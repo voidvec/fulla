@@ -429,6 +429,69 @@ export type UpstreamProviderCreate = {
 };
 
 /**
+ * P2-2b: registered webhook subscription (plaintext secret is never echoed).
+ */
+export type WebhookSubscription = {
+    id: number;
+    /**
+     * HTTPS destination URL.
+     */
+    endpoint_url: string;
+    secret_set: boolean;
+    /**
+     * Closed-set audit event filter; empty array subscribes to all events.
+     */
+    events: Array<string>;
+    description?: string;
+    enabled: boolean;
+    created_at?: string;
+    updated_at?: string;
+};
+
+/**
+ * P2-2b: created webhook subscription including one-time plaintext signing secret.
+ */
+export type WebhookSubscriptionCreated = {
+    id: number;
+    endpoint_url: string;
+    secret_set: boolean;
+    /**
+     * One-time plaintext HMAC-SHA256 signing secret.
+     */
+    secret: string;
+    events: Array<string>;
+    description?: string;
+    enabled: boolean;
+    created_at?: string;
+    updated_at?: string;
+};
+
+/**
+ * P2-2b: create/update body for webhook subscriptions. On PUT updates, omitted optional fields (events, description, enabled) preserve existing stored values; pass events: [] explicitly to subscribe to all events.
+ */
+export type WebhookSubscriptionCreate = {
+    /**
+     * Must start with https:// (non-private targets unless custom_config.webhooks.allow_private_targets is enabled).
+     */
+    endpoint_url: string;
+    /**
+     * Optional event filter from audit_events::kAllEvents; on POST omitted or [] subscribes to all events; on PUT omitted preserves the current filter.
+     */
+    events?: Array<string>;
+    description?: string;
+    enabled?: boolean;
+};
+
+/**
+ * P2-2b: one-time response after rotating a webhook signing secret.
+ */
+export type WebhookSecretRotateResponse = {
+    status: string;
+    id: number;
+    secret: string;
+};
+
+/**
  * RFC 8628 device authorization response. The verification URIs point at the admin console device-approval page by default (admin_console.url config + /admin/devices, #146); override with custom_config.device_authorization.verification_uri.
  */
 export type DeviceAuthorizationResponse = {
@@ -886,6 +949,219 @@ export type PutApiAdminUpstreamProvidersProviderKeyResponses = {
      */
     200: unknown;
 };
+
+export type GetApiAdminWebhooksData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/admin/webhooks';
+};
+
+export type GetApiAdminWebhooksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires webhooks:read or admin scope + admin role)
+     */
+    403: unknown;
+};
+
+export type GetApiAdminWebhooksResponses = {
+    /**
+     * Webhook subscription list
+     */
+    200: {
+        status?: string;
+        total?: number;
+        webhooks?: Array<WebhookSubscription>;
+    };
+};
+
+export type GetApiAdminWebhooksResponse = GetApiAdminWebhooksResponses[keyof GetApiAdminWebhooksResponses];
+
+export type PostApiAdminWebhooksData = {
+    body: WebhookSubscriptionCreate;
+    path?: never;
+    query?: never;
+    url: '/api/admin/webhooks';
+};
+
+export type PostApiAdminWebhooksErrors = {
+    /**
+     * VALIDATION_MISSING_REQUIRED_FIELD / VALIDATION_FORMAT_ERROR
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires webhooks:write or admin scope + admin role)
+     */
+    403: unknown;
+};
+
+export type PostApiAdminWebhooksResponses = {
+    /**
+     * Created
+     */
+    201: WebhookSubscriptionCreated;
+};
+
+export type PostApiAdminWebhooksResponse = PostApiAdminWebhooksResponses[keyof PostApiAdminWebhooksResponses];
+
+export type DeleteApiAdminWebhooksWebhookIdData = {
+    body?: never;
+    path: {
+        webhookId: string;
+    };
+    query?: never;
+    url: '/api/admin/webhooks/{webhookId}';
+};
+
+export type DeleteApiAdminWebhooksWebhookIdErrors = {
+    /**
+     * VALIDATION_FORMAT_ERROR
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires webhooks:write or admin scope + admin role)
+     */
+    403: unknown;
+    /**
+     * VALIDATION_RESOURCE_NOT_FOUND
+     */
+    404: unknown;
+};
+
+export type DeleteApiAdminWebhooksWebhookIdResponses = {
+    /**
+     * Deleted
+     */
+    200: unknown;
+};
+
+export type GetApiAdminWebhooksWebhookIdData = {
+    body?: never;
+    path: {
+        webhookId: string;
+    };
+    query?: never;
+    url: '/api/admin/webhooks/{webhookId}';
+};
+
+export type GetApiAdminWebhooksWebhookIdErrors = {
+    /**
+     * VALIDATION_FORMAT_ERROR
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires webhooks:read or admin scope + admin role)
+     */
+    403: unknown;
+    /**
+     * VALIDATION_RESOURCE_NOT_FOUND
+     */
+    404: unknown;
+};
+
+export type GetApiAdminWebhooksWebhookIdResponses = {
+    /**
+     * Webhook subscription
+     */
+    200: WebhookSubscription;
+};
+
+export type GetApiAdminWebhooksWebhookIdResponse = GetApiAdminWebhooksWebhookIdResponses[keyof GetApiAdminWebhooksWebhookIdResponses];
+
+export type PutApiAdminWebhooksWebhookIdData = {
+    body: WebhookSubscriptionCreate;
+    path: {
+        webhookId: string;
+    };
+    query?: never;
+    url: '/api/admin/webhooks/{webhookId}';
+};
+
+export type PutApiAdminWebhooksWebhookIdErrors = {
+    /**
+     * VALIDATION_MISSING_REQUIRED_FIELD / VALIDATION_FORMAT_ERROR
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires webhooks:write or admin scope + admin role)
+     */
+    403: unknown;
+    /**
+     * VALIDATION_RESOURCE_NOT_FOUND
+     */
+    404: unknown;
+};
+
+export type PutApiAdminWebhooksWebhookIdResponses = {
+    /**
+     * Updated
+     */
+    200: WebhookSubscription;
+};
+
+export type PutApiAdminWebhooksWebhookIdResponse = PutApiAdminWebhooksWebhookIdResponses[keyof PutApiAdminWebhooksWebhookIdResponses];
+
+export type PostApiAdminWebhooksWebhookIdRotateSecretData = {
+    /**
+     * Optional empty body (action-style operation).
+     */
+    body?: {
+        [key: string]: unknown;
+    };
+    path: {
+        webhookId: string;
+    };
+    query?: never;
+    url: '/api/admin/webhooks/{webhookId}/rotate-secret';
+};
+
+export type PostApiAdminWebhooksWebhookIdRotateSecretErrors = {
+    /**
+     * VALIDATION_FORMAT_ERROR
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires webhooks:write or admin scope + admin role)
+     */
+    403: unknown;
+    /**
+     * VALIDATION_RESOURCE_NOT_FOUND
+     */
+    404: unknown;
+};
+
+export type PostApiAdminWebhooksWebhookIdRotateSecretResponses = {
+    /**
+     * Rotated
+     */
+    200: WebhookSecretRotateResponse;
+};
+
+export type PostApiAdminWebhooksWebhookIdRotateSecretResponse = PostApiAdminWebhooksWebhookIdRotateSecretResponses[keyof PostApiAdminWebhooksWebhookIdRotateSecretResponses];
 
 export type GetApiAdminClientsData = {
     body?: never;

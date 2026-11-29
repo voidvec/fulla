@@ -237,7 +237,7 @@
                         // the user’s admin RBAC role).
                         "client_type": "PUBLIC",
                         "redirect_uri": "http://127.0.0.1:5174/admin/callback,http://127.0.0.1:8081/admin/callback",
-                        "allowed_scopes": ["openid", "profile", "admin", "users:read", "users:write", "clients:read", "clients:write", "tokens:read", "tokens:write", "roles:read", "roles:write", "audit:read"]
+                        "allowed_scopes": ["openid", "profile", "admin", "users:read", "users:write", "clients:read", "clients:write", "tokens:read", "tokens:write", "roles:read", "roles:write", "audit:read", "webhooks:read", "webhooks:write"]
                     }
                 },
                 "admin_users": {

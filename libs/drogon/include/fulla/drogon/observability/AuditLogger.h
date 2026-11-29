@@ -14,6 +14,8 @@
 
 #include <fulla/common/observability/AuditEvent.h>
 
+#include <functional>
+
 namespace fulla::drogon::observability
 {
 
@@ -27,10 +29,23 @@ namespace fulla::drogon::observability
 class AuditLogger
 {
   public:
+    using AuditRecordedListener =
+      std::function<void(const fulla::common::observability::AuditEvent &)>;
+
     /**
      * @brief Log an audit event asynchronously (fire-and-forget DB write).
      */
     static void log(const fulla::common::observability::AuditEvent &event);
+
+    /**
+     * @brief Register an optional listener invoked asynchronously after an
+     * audit event is persisted to `audit_logs` in Postgres.
+     *
+     * Never fires in memory storage mode (`AuditLogger::log` returns early
+     * when no DbClient / non-Postgres storage is active). Callers pass
+     * `nullptr` on teardown to clear the hook.
+     */
+    static void setRecordedListener(AuditRecordedListener listener);
 };
 
 }  // namespace fulla::drogon::observability

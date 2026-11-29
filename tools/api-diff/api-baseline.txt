@@ -3422,6 +3422,77 @@ fulla::identity::WebAuthnService *webAuthnService_ = nullptr;
 fulla::identity::IUserRepository *userRepo_ = nullptr;
 };
 }
+=== libs/drogon/include/fulla/drogon/controllers/WebhookAdminController.h
+#pragma once
+#include <drogon/HttpController.h>
+#include <functional>
+#include <memory>
+#include <string>
+namespace fulla::identity
+{
+class WebhookDeliveryService;
+}
+namespace fulla::drogon::controllers
+{
+class WebhookAdminController : public ::drogon::HttpController<WebhookAdminController, false>
+{
+public:
+static void initApiDocs();
+void setService(std::shared_ptr<fulla::identity::WebhookDeliveryService> service)
+;
+METHOD_LIST_BEGIN
+ADD_METHOD_TO(
+WebhookAdminController::list,
+"/api/admin/webhooks", ::drogon::Get,
+"fulla::drogon::filters::AuthorizationFilter");
+ADD_METHOD_TO(
+WebhookAdminController::getOne,
+"/api/admin/webhooks/{webhookId}", ::drogon::Get,
+"fulla::drogon::filters::AuthorizationFilter");
+ADD_METHOD_TO(
+WebhookAdminController::create,
+"/api/admin/webhooks", ::drogon::Post,
+"fulla::drogon::filters::AuthorizationFilter");
+ADD_METHOD_TO(
+WebhookAdminController::update,
+"/api/admin/webhooks/{webhookId}", ::drogon::Put,
+"fulla::drogon::filters::AuthorizationFilter");
+ADD_METHOD_TO(
+WebhookAdminController::rotateSecret,
+"/api/admin/webhooks/{webhookId}/rotate-secret", ::drogon::Post,
+"fulla::drogon::filters::AuthorizationFilter");
+ADD_METHOD_TO(
+WebhookAdminController::remove,
+"/api/admin/webhooks/{webhookId}", ::drogon::Delete,
+"fulla::drogon::filters::AuthorizationFilter");
+METHOD_LIST_END
+void list(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback);
+void getOne(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &webhookId);
+void create(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback);
+void update(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &webhookId);
+void rotateSecret(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &webhookId);
+void remove(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &webhookId);
+private:
+static void initApiDocsImpl();
+std::shared_ptr<fulla::identity::WebhookDeliveryService> service_;
+};
+}
 === libs/drogon/include/fulla/drogon/error/ErrorHandler.h
 #pragma once
 #include <fulla/common/error/ErrorTypes.h>
@@ -3662,12 +3733,16 @@ double timeoutSeconds = 10.0
 === libs/drogon/include/fulla/drogon/observability/AuditLogger.h
 #pragma once
 #include <fulla/common/observability/AuditEvent.h>
+#include <functional>
 namespace fulla::drogon::observability
 {
 class AuditLogger
 {
 public:
+using AuditRecordedListener =
+std::function<void(const fulla::common::observability::AuditEvent &)>;
 static void log(const fulla::common::observability::AuditEvent &event);
+static void setRecordedListener(AuditRecordedListener listener);
 };
 }
 === libs/drogon/include/fulla/drogon/observability/Metrics.h
@@ -5531,6 +5606,73 @@ BoolCallback &&cb
 virtual void listCredentials(int32_t userId, ListCredentialsCallback &&cb) = 0;
 };
 }
+=== libs/identity/include/fulla/identity/IWebhookRepository.h
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+namespace fulla::identity
+{
+struct WebhookSubscriptionRecord
+{
+int32_t id = 0;
+std::string endpointUrl;
+std::string secret;
+std::vector<std::string> events;
+bool eventsCorrupted = false;
+std::string description;
+bool enabled = true;
+std::string createdAt;
+std::string updatedAt;
+};
+struct WebhookDeliveryRecord
+{
+int64_t id = 0;
+int32_t subscriptionId = 0;
+std::string eventAction;
+std::string eventId;
+std::string payloadJson;
+std::string status = "pending";
+int32_t attemptCount = 0;
+std::optional<int32_t> lastHttpStatus;
+std::string lastError;
+int64_t nextAttemptAtEpoch = 0;
+};
+class IWebhookRepository
+{
+public:
+virtual ~IWebhookRepository() = default;
+using ListCallback = std::function<void(bool ok, std::vector<WebhookSubscriptionRecord> records)>;
+using FindCallback = std::function<void(bool ok, std::optional<WebhookSubscriptionRecord> record)>;
+using MutationCallback = std::function<
+void(bool ok, const std::string &error, std::optional<WebhookSubscriptionRecord> record)>;
+using DeliveryListCallback = std::function<void(bool ok, std::vector<WebhookDeliveryRecord> records)>;
+using DeliveryMutationCallback = std::function<
+void(bool ok, const std::string &error, std::optional<WebhookDeliveryRecord> record)>;
+using PurgeCallback = std::function<void(bool ok, const std::string &error, int64_t deletedCount)>;
+virtual void listAll(ListCallback &&cb) = 0;
+virtual void listEnabled(ListCallback &&cb) = 0;
+virtual void findById(int32_t id, FindCallback &&cb) = 0;
+virtual void insertSubscription(const WebhookSubscriptionRecord &record, MutationCallback &&cb) = 0;
+virtual void updateSubscription(int32_t id,
+const WebhookSubscriptionRecord &record,
+MutationCallback &&cb) = 0;
+virtual void updateSecret(int32_t id, const std::string &newSecret, MutationCallback &&cb) = 0;
+virtual void deleteById(int32_t id, MutationCallback &&cb) = 0;
+virtual void insertDelivery(const WebhookDeliveryRecord &delivery,
+DeliveryMutationCallback &&cb) = 0;
+virtual void updateDelivery(const WebhookDeliveryRecord &delivery,
+DeliveryMutationCallback &&cb) = 0;
+virtual void listDueDeliveries(int64_t nowEpoch, int32_t limit, DeliveryListCallback &&cb) = 0;
+virtual void claimDueDeliveries(int64_t nowEpoch,
+int32_t limit,
+int64_t staleDeliveringSeconds,
+DeliveryListCallback &&cb) = 0;
+virtual void purgeOldDeliveries(int64_t cutoffEpoch, PurgeCallback &&cb) = 0;
+};
+}
 === libs/identity/include/fulla/identity/MfaService.h
 #pragma once
 #include <fulla/common/ports/IClock.h>
@@ -6164,6 +6306,108 @@ std::string challenge;
 int64_t issuedAt = 0;
 };
 std::unordered_map<std::string, ChallengeEntry> registrationChallenges_;
+};
+}
+=== libs/identity/include/fulla/identity/WebhookDeliveryService.h
+#pragma once
+#include <fulla/common/observability/AuditEvent.h>
+#include <fulla/common/ports/IClock.h>
+#include <fulla/common/ports/ICryptoProvider.h>
+#include <fulla/identity/IWebhookRepository.h>
+#include <array>
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+namespace fulla::identity
+{
+class WebhookDeliveryService : public std::enable_shared_from_this<WebhookDeliveryService>
+{
+public:
+static constexpr std::array<int64_t, 3> kRetryBackoffSeconds = {60, 300, 1800};
+static constexpr int64_t kStaleDeliveringSeconds = 300;
+using PostCallback =
+std::function<void(bool transportOk, int statusCode, std::string error)>;
+using HttpPostJson = std::function<void(
+const std::string &url,
+const std::string &body,
+const std::vector<std::pair<std::string, std::string>> &headers,
+PostCallback &&cb)>;
+using HostResolver =
+std::function<bool(const std::string &host, std::vector<std::string> &resolvedIps)>;
+using IdGenerator = std::function<std::string()>;
+using LogCallback = std::function<void(const std::string &message)>;
+struct RetryDecision
+{
+bool shouldRetry = false;
+std::string nextStatus;
+int64_t delaySeconds = 0;
+};
+WebhookDeliveryService(
+std::shared_ptr<IWebhookRepository> repo,
+std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto,
+std::shared_ptr<fulla::common::ports::IClock> clock,
+HttpPostJson httpPostJson,
+IdGenerator idGenerator = nullptr,
+LogCallback warnLogger = nullptr,
+bool allowPrivateTargets = false,
+HostResolver hostResolver = nullptr);
+static bool extractHostFromHttpsUrl(const std::string &url, std::string &hostOut);
+static bool isPrivateOrReservedIp(std::string_view ipText);
+static bool validateEndpointUrl(const std::string &url,
+std::string &detail,
+bool allowPrivateTargets = false);
+bool validateEndpointForRegistration(const std::string &url, std::string &detail) const;
+static bool validateEvents(const std::vector<std::string> &events, std::string &invalidEvent);
+static std::vector<std::string> normalizeEvents(const std::vector<std::string> &events);
+static bool matchesSubscription(const WebhookSubscriptionRecord &sub,
+std::string_view eventAction);
+static std::string computeSignatureHeader(fulla::common::ports::ICryptoProvider &crypto,
+const std::string &secret,
+int64_t timestampEpoch,
+const std::string &rawBody);
+static std::string generateSecret(fulla::common::ports::ICryptoProvider &crypto);
+static RetryDecision decideRetry(int32_t failedAttempts);
+static std::string serializeEventPayload(const fulla::common::observability::AuditEvent &event,
+const std::string &eventId,
+int64_t timestampEpoch);
+std::shared_ptr<IWebhookRepository> repository() const
+;
+std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto() const
+;
+bool allowPrivateTargets() const
+;
+void refreshSubscriptions(std::function<void()> &&done = nullptr);
+void dispatchEvent(const fulla::common::observability::AuditEvent &event);
+void processDueRetries(int32_t batchLimit = 50,
+std::function<void(size_t processed)> &&done = nullptr);
+void purgeExpiredDeliveries(
+int32_t retentionDays,
+std::function<void(bool ok, int64_t deleted)> &&done = nullptr);
+private:
+void attemptDelivery(const WebhookSubscriptionRecord &sub,
+WebhookDeliveryRecord delivery,
+std::function<void()> &&done = nullptr);
+std::string nextEventId() const;
+void logWarn(const std::string &msg) const;
+std::shared_ptr<IWebhookRepository> repo_;
+std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto_;
+std::shared_ptr<fulla::common::ports::IClock> clock_;
+HttpPostJson httpPostJson_;
+IdGenerator idGenerator_;
+LogCallback warnLogger_;
+bool allowPrivateTargets_ = false;
+HostResolver hostResolver_;
+std::atomic<bool> retryInFlight_{false};
+mutable std::mutex subscriptionsMutex_;
+bool subscriptionsLoaded_ = false;
+bool subscriptionsHealthy_ = false;
+std::vector<WebhookSubscriptionRecord> enabledSubscriptions_;
 };
 }
 === libs/identity/include/fulla/identity/testing/FakeOAuthHttpClient.h
@@ -8273,6 +8517,49 @@ int newSignCount,
 BoolCallback &&cb
 ) override;
 void listCredentials(int32_t userId, ListCredentialsCallback &&cb) override;
+private:
+::drogon::orm::DbClientPtr dbClient_;
+};
+}
+=== libs/storage-postgres/include/fulla/storage/postgres/PostgresWebhookRepository.h
+#pragma once
+#include <fulla/identity/IWebhookRepository.h>
+#include <drogon/orm/DbClient.h>
+#include <memory>
+namespace fulla::storage::postgres
+{
+class PostgresWebhookRepository
+: public fulla::identity::IWebhookRepository,
+public std::enable_shared_from_this<PostgresWebhookRepository>
+{
+public:
+explicit PostgresWebhookRepository(::drogon::orm::DbClientPtr dbClient)
+: dbClient_(std::move(dbClient))
+;
+void listAll(ListCallback &&cb) override;
+void listEnabled(ListCallback &&cb) override;
+void findById(int32_t id, FindCallback &&cb) override;
+void insertSubscription(const fulla::identity::WebhookSubscriptionRecord &record,
+MutationCallback &&cb) override;
+void updateSubscription(int32_t id,
+const fulla::identity::WebhookSubscriptionRecord &record,
+MutationCallback &&cb) override;
+void updateSecret(int32_t id,
+const std::string &newSecret,
+MutationCallback &&cb) override;
+void deleteById(int32_t id, MutationCallback &&cb) override;
+void insertDelivery(const fulla::identity::WebhookDeliveryRecord &delivery,
+DeliveryMutationCallback &&cb) override;
+void updateDelivery(const fulla::identity::WebhookDeliveryRecord &delivery,
+DeliveryMutationCallback &&cb) override;
+void listDueDeliveries(int64_t nowEpoch,
+int32_t limit,
+DeliveryListCallback &&cb) override;
+void claimDueDeliveries(int64_t nowEpoch,
+int32_t limit,
+int64_t staleDeliveringSeconds,
+DeliveryListCallback &&cb) override;
+void purgeOldDeliveries(int64_t cutoffEpoch, PurgeCallback &&cb) override;
 private:
 ::drogon::orm::DbClientPtr dbClient_;
 };
@@ -12869,6 +13156,335 @@ const bool notNull_;
 };
 static const std::vector<MetaData> metaData_;
 bool dirtyFlag_[9]={ false };
+public:
+static const std::string &sqlForFindingByPrimaryKey()
+;
+static const std::string &sqlForDeletingByPrimaryKey()
+;
+std::string sqlForInserting(bool &needSelection) const
+;
+};
+}
+}
+=== libs/storage-postgres/include/fulla/storage/postgres/models/WebhookDeliveries.h
+#pragma once
+#include <drogon/orm/Result.h>
+#include <drogon/orm/Row.h>
+#include <drogon/orm/Field.h>
+#include <drogon/orm/SqlBinder.h>
+#include <drogon/orm/Mapper.h>
+#include <drogon/orm/BaseBuilder.h>
+#ifdef __cpp_impl_coroutine
+#include <drogon/orm/CoroMapper.h>
+#endif
+#include <trantor/utils/Date.h>
+#include <trantor/utils/Logger.h>
+#include <json/json.h>
+#include <string>
+#include <string_view>
+#include <memory>
+#include <vector>
+#include <tuple>
+#include <stdint.h>
+#include <iostream>
+namespace drogon
+{
+namespace orm
+{
+class DbClient;
+using DbClientPtr = std::shared_ptr<DbClient>;
+}
+}
+namespace drogon_model
+{
+namespace fulla_db
+{
+class WebhookSubscriptions;
+class WebhookDeliveries
+{
+public:
+struct Cols
+{
+static const std::string _id;
+static const std::string _subscription_id;
+static const std::string _event_action;
+static const std::string _event_id;
+static const std::string _payload;
+static const std::string _status;
+static const std::string _attempt_count;
+static const std::string _last_http_status;
+static const std::string _last_error;
+static const std::string _next_attempt_at;
+static const std::string _created_at;
+static const std::string _updated_at;
+};
+static const int primaryKeyNumber;
+static const std::string tableName;
+static const bool hasPrimaryKey;
+static const std::string primaryKeyName;
+using PrimaryKeyType = int64_t;
+const PrimaryKeyType &getPrimaryKey() const;
+explicit WebhookDeliveries(const drogon::orm::Row &r, const ssize_t indexOffset = 0) noexcept;
+explicit WebhookDeliveries(const Json::Value &pJson) noexcept(false);
+WebhookDeliveries(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+WebhookDeliveries() = default;
+void updateByJson(const Json::Value &pJson) noexcept(false);
+void updateByMasqueradedJson(const Json::Value &pJson,
+const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+static bool validateJsonForCreation(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForCreation(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validateJsonForUpdate(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForUpdate(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validJsonOfField(size_t index,
+const std::string &fieldName,
+const Json::Value &pJson,
+std::string &err,
+bool isForCreation);
+const int64_t &getValueOfId() const noexcept;
+const std::shared_ptr<int64_t> &getId() const noexcept;
+void setId(const int64_t &pId) noexcept;
+const int32_t &getValueOfSubscriptionId() const noexcept;
+const std::shared_ptr<int32_t> &getSubscriptionId() const noexcept;
+void setSubscriptionId(const int32_t &pSubscriptionId) noexcept;
+const std::string &getValueOfEventAction() const noexcept;
+const std::shared_ptr<std::string> &getEventAction() const noexcept;
+void setEventAction(const std::string &pEventAction) noexcept;
+void setEventAction(std::string &&pEventAction) noexcept;
+const std::string &getValueOfEventId() const noexcept;
+const std::shared_ptr<std::string> &getEventId() const noexcept;
+void setEventId(const std::string &pEventId) noexcept;
+void setEventId(std::string &&pEventId) noexcept;
+const std::string &getValueOfPayload() const noexcept;
+const std::shared_ptr<std::string> &getPayload() const noexcept;
+void setPayload(const std::string &pPayload) noexcept;
+void setPayload(std::string &&pPayload) noexcept;
+const std::string &getValueOfStatus() const noexcept;
+const std::shared_ptr<std::string> &getStatus() const noexcept;
+void setStatus(const std::string &pStatus) noexcept;
+void setStatus(std::string &&pStatus) noexcept;
+const int32_t &getValueOfAttemptCount() const noexcept;
+const std::shared_ptr<int32_t> &getAttemptCount() const noexcept;
+void setAttemptCount(const int32_t &pAttemptCount) noexcept;
+const int32_t &getValueOfLastHttpStatus() const noexcept;
+const std::shared_ptr<int32_t> &getLastHttpStatus() const noexcept;
+void setLastHttpStatus(const int32_t &pLastHttpStatus) noexcept;
+void setLastHttpStatusToNull() noexcept;
+const std::string &getValueOfLastError() const noexcept;
+const std::shared_ptr<std::string> &getLastError() const noexcept;
+void setLastError(const std::string &pLastError) noexcept;
+void setLastError(std::string &&pLastError) noexcept;
+void setLastErrorToNull() noexcept;
+const ::trantor::Date &getValueOfNextAttemptAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getNextAttemptAt() const noexcept;
+void setNextAttemptAt(const ::trantor::Date &pNextAttemptAt) noexcept;
+void setNextAttemptAtToNull() noexcept;
+const ::trantor::Date &getValueOfCreatedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getCreatedAt() const noexcept;
+void setCreatedAt(const ::trantor::Date &pCreatedAt) noexcept;
+const ::trantor::Date &getValueOfUpdatedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getUpdatedAt() const noexcept;
+void setUpdatedAt(const ::trantor::Date &pUpdatedAt) noexcept;
+static size_t getColumnNumber() noexcept ;
+static const std::string &getColumnName(size_t index) noexcept(false);
+Json::Value toJson() const;
+std::string toString() const;
+Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
+WebhookSubscriptions getWebhookSubscriptions(const drogon::orm::DbClientPtr &clientPtr) const;
+void getWebhookSubscriptions(const drogon::orm::DbClientPtr &clientPtr,
+const std::function<void(WebhookSubscriptions)> &rcb,
+const drogon::orm::ExceptionCallback &ecb) const;
+private:
+friend drogon::orm::Mapper<WebhookDeliveries>;
+friend drogon::orm::BaseBuilder<WebhookDeliveries, true, true>;
+friend drogon::orm::BaseBuilder<WebhookDeliveries, true, false>;
+friend drogon::orm::BaseBuilder<WebhookDeliveries, false, true>;
+friend drogon::orm::BaseBuilder<WebhookDeliveries, false, false>;
+#ifdef __cpp_impl_coroutine
+friend drogon::orm::CoroMapper<WebhookDeliveries>;
+#endif
+static const std::vector<std::string> &insertColumns() noexcept;
+void outputArgs(drogon::orm::internal::SqlBinder &binder) const;
+const std::vector<std::string> updateColumns() const;
+void updateArgs(drogon::orm::internal::SqlBinder &binder) const;
+void updateId(const uint64_t id);
+std::shared_ptr<int64_t> id_;
+std::shared_ptr<int32_t> subscriptionId_;
+std::shared_ptr<std::string> eventAction_;
+std::shared_ptr<std::string> eventId_;
+std::shared_ptr<std::string> payload_;
+std::shared_ptr<std::string> status_;
+std::shared_ptr<int32_t> attemptCount_;
+std::shared_ptr<int32_t> lastHttpStatus_;
+std::shared_ptr<std::string> lastError_;
+std::shared_ptr<::trantor::Date> nextAttemptAt_;
+std::shared_ptr<::trantor::Date> createdAt_;
+std::shared_ptr<::trantor::Date> updatedAt_;
+struct MetaData
+{
+const std::string colName_;
+const std::string colType_;
+const std::string colDatabaseType_;
+const ssize_t colLength_;
+const bool isAutoVal_;
+const bool isPrimaryKey_;
+const bool notNull_;
+};
+static const std::vector<MetaData> metaData_;
+bool dirtyFlag_[12]={ false };
+public:
+static const std::string &sqlForFindingByPrimaryKey()
+;
+static const std::string &sqlForDeletingByPrimaryKey()
+;
+std::string sqlForInserting(bool &needSelection) const
+;
+};
+}
+}
+=== libs/storage-postgres/include/fulla/storage/postgres/models/WebhookSubscriptions.h
+#pragma once
+#include <drogon/orm/Result.h>
+#include <drogon/orm/Row.h>
+#include <drogon/orm/Field.h>
+#include <drogon/orm/SqlBinder.h>
+#include <drogon/orm/Mapper.h>
+#include <drogon/orm/BaseBuilder.h>
+#ifdef __cpp_impl_coroutine
+#include <drogon/orm/CoroMapper.h>
+#endif
+#include <trantor/utils/Date.h>
+#include <trantor/utils/Logger.h>
+#include <json/json.h>
+#include <string>
+#include <string_view>
+#include <memory>
+#include <vector>
+#include <tuple>
+#include <stdint.h>
+#include <iostream>
+namespace drogon
+{
+namespace orm
+{
+class DbClient;
+using DbClientPtr = std::shared_ptr<DbClient>;
+}
+}
+namespace drogon_model
+{
+namespace fulla_db
+{
+class WebhookSubscriptions
+{
+public:
+struct Cols
+{
+static const std::string _id;
+static const std::string _endpoint_url;
+static const std::string _secret;
+static const std::string _events;
+static const std::string _description;
+static const std::string _enabled;
+static const std::string _created_at;
+static const std::string _updated_at;
+};
+static const int primaryKeyNumber;
+static const std::string tableName;
+static const bool hasPrimaryKey;
+static const std::string primaryKeyName;
+using PrimaryKeyType = int32_t;
+const PrimaryKeyType &getPrimaryKey() const;
+explicit WebhookSubscriptions(const drogon::orm::Row &r, const ssize_t indexOffset = 0) noexcept;
+explicit WebhookSubscriptions(const Json::Value &pJson) noexcept(false);
+WebhookSubscriptions(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+WebhookSubscriptions() = default;
+void updateByJson(const Json::Value &pJson) noexcept(false);
+void updateByMasqueradedJson(const Json::Value &pJson,
+const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+static bool validateJsonForCreation(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForCreation(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validateJsonForUpdate(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForUpdate(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validJsonOfField(size_t index,
+const std::string &fieldName,
+const Json::Value &pJson,
+std::string &err,
+bool isForCreation);
+const int32_t &getValueOfId() const noexcept;
+const std::shared_ptr<int32_t> &getId() const noexcept;
+void setId(const int32_t &pId) noexcept;
+const std::string &getValueOfEndpointUrl() const noexcept;
+const std::shared_ptr<std::string> &getEndpointUrl() const noexcept;
+void setEndpointUrl(const std::string &pEndpointUrl) noexcept;
+void setEndpointUrl(std::string &&pEndpointUrl) noexcept;
+const std::string &getValueOfSecret() const noexcept;
+const std::shared_ptr<std::string> &getSecret() const noexcept;
+void setSecret(const std::string &pSecret) noexcept;
+void setSecret(std::string &&pSecret) noexcept;
+const std::string &getValueOfEvents() const noexcept;
+const std::shared_ptr<std::string> &getEvents() const noexcept;
+void setEvents(const std::string &pEvents) noexcept;
+void setEvents(std::string &&pEvents) noexcept;
+const std::string &getValueOfDescription() const noexcept;
+const std::shared_ptr<std::string> &getDescription() const noexcept;
+void setDescription(const std::string &pDescription) noexcept;
+void setDescription(std::string &&pDescription) noexcept;
+const bool &getValueOfEnabled() const noexcept;
+const std::shared_ptr<bool> &getEnabled() const noexcept;
+void setEnabled(const bool &pEnabled) noexcept;
+const ::trantor::Date &getValueOfCreatedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getCreatedAt() const noexcept;
+void setCreatedAt(const ::trantor::Date &pCreatedAt) noexcept;
+const ::trantor::Date &getValueOfUpdatedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getUpdatedAt() const noexcept;
+void setUpdatedAt(const ::trantor::Date &pUpdatedAt) noexcept;
+static size_t getColumnNumber() noexcept ;
+static const std::string &getColumnName(size_t index) noexcept(false);
+Json::Value toJson() const;
+std::string toString() const;
+Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
+private:
+friend drogon::orm::Mapper<WebhookSubscriptions>;
+friend drogon::orm::BaseBuilder<WebhookSubscriptions, true, true>;
+friend drogon::orm::BaseBuilder<WebhookSubscriptions, true, false>;
+friend drogon::orm::BaseBuilder<WebhookSubscriptions, false, true>;
+friend drogon::orm::BaseBuilder<WebhookSubscriptions, false, false>;
+#ifdef __cpp_impl_coroutine
+friend drogon::orm::CoroMapper<WebhookSubscriptions>;
+#endif
+static const std::vector<std::string> &insertColumns() noexcept;
+void outputArgs(drogon::orm::internal::SqlBinder &binder) const;
+const std::vector<std::string> updateColumns() const;
+void updateArgs(drogon::orm::internal::SqlBinder &binder) const;
+void updateId(const uint64_t id);
+std::shared_ptr<int32_t> id_;
+std::shared_ptr<std::string> endpointUrl_;
+std::shared_ptr<std::string> secret_;
+std::shared_ptr<std::string> events_;
+std::shared_ptr<std::string> description_;
+std::shared_ptr<bool> enabled_;
+std::shared_ptr<::trantor::Date> createdAt_;
+std::shared_ptr<::trantor::Date> updatedAt_;
+struct MetaData
+{
+const std::string colName_;
+const std::string colType_;
+const std::string colDatabaseType_;
+const ssize_t colLength_;
+const bool isAutoVal_;
+const bool isPrimaryKey_;
+const bool notNull_;
+};
+static const std::vector<MetaData> metaData_;
+bool dirtyFlag_[8]={ false };
 public:
 static const std::string &sqlForFindingByPrimaryKey()
 ;

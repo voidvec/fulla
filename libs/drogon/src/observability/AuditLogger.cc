@@ -4,6 +4,8 @@
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/storage/postgres/models/AuditLogs.h>
 
+#include <mutex>
+
 namespace fulla::drogon::observability
 {
 
@@ -14,7 +16,54 @@ fulla::common::ports::ILogger &logger()
     static fulla::drogon::adapters::DrogonLogger instance;
     return instance;
 }
+
+struct ListenerState
+{
+    std::mutex mutex;
+    AuditLogger::AuditRecordedListener listener;
+};
+
+ListenerState &listenerState()
+{
+    static ListenerState state;
+    return state;
+}
+
+void notifyRecorded(const fulla::common::observability::AuditEvent &event)
+{
+    AuditLogger::AuditRecordedListener listenerCopy;
+    {
+        std::lock_guard<std::mutex> lock(listenerState().mutex);
+        listenerCopy = listenerState().listener;
+    }
+    if (!listenerCopy)
+    {
+        return;
+    }
+    try
+    {
+        listenerCopy(event);
+    }
+    catch (const std::exception &e)
+    {
+        logger().log(
+          fulla::common::ports::LogLevel::Warn,
+          "AuditLogger: recorded listener exception: " + std::string(e.what()));
+    }
+    catch (...)
+    {
+        logger().log(
+          fulla::common::ports::LogLevel::Warn,
+          "AuditLogger: recorded listener unknown exception");
+    }
+}
 }  // namespace
+
+void AuditLogger::setRecordedListener(AuditRecordedListener listener)
+{
+    std::lock_guard<std::mutex> lock(listenerState().mutex);
+    listenerState().listener = std::move(listener);
+}
 
 void AuditLogger::log(const fulla::common::observability::AuditEvent &event)
 {
@@ -88,8 +137,9 @@ void AuditLogger::log(const fulla::common::observability::AuditEvent &event)
         ::drogon::orm::Mapper<drogon_model::fulla_db::AuditLogs> mapper(db);
         mapper.insert(
           auditLog,
-          [action = event.action](const drogon_model::fulla_db::AuditLogs &) {
-              LOG_DEBUG << "[AuditLogger] Mapper::insert OK for action=" << action;
+          [event](const drogon_model::fulla_db::AuditLogs &) {
+              LOG_DEBUG << "[AuditLogger] Mapper::insert OK for action=" << event.action;
+              notifyRecorded(event);
           },
           [sharedCb](const ::drogon::orm::DrogonDbException &e) { (*sharedCb)(e); }
         );

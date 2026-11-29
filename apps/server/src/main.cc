@@ -24,6 +24,7 @@
 #include <fulla/drogon/controllers/RoleScopeAdminController.h>
 #include <fulla/drogon/controllers/EmailTemplateAdminController.h>
 #include <fulla/drogon/controllers/AuditController.h>
+#include <fulla/drogon/controllers/WebhookAdminController.h>
 #include <fulla/drogon/controllers/AuthProvidersController.h>
 #ifdef WITH_SOCIAL
 // P2-1: OIDC-in upstream federation endpoints (login exchange + admin).
@@ -390,6 +391,7 @@ int main(int argc, char *argv[])
     fulla::drogon::controllers::RoleScopeAdminController::initApiDocs();
     fulla::drogon::controllers::EmailTemplateAdminController::initApiDocs();
     fulla::drogon::controllers::AuditController::initApiDocs();
+    fulla::drogon::controllers::WebhookAdminController::initApiDocs();
     fulla::drogon::controllers::UserSelfServiceController::initApiDocs();
     fulla::drogon::controllers::AuthProvidersController::initApiDocs();
 #ifdef WITH_SOCIAL

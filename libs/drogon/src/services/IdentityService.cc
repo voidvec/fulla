@@ -261,8 +261,9 @@ bool IdentityService::scopeRequiresAdminRole(const std::string &scope)
     // compile-time default below as the pre-load / memory fallback. The
     // signature is unchanged (api-diff: query changed, signature kept).
     static const std::vector<std::string> defaultAdminScopes =
-      {"admin", "users:read", "users:write", "clients:read", "clients:write",
-       "tokens:read", "tokens:write", "roles:read", "roles:write", "audit:read"};
+      {"admin",       "users:read",  "users:write",    "clients:read", "clients:write",
+       "tokens:read", "tokens:write", "roles:read",    "roles:write",  "audit:read",
+       "webhooks:read", "webhooks:write"};
 
     {
         std::shared_lock<std::shared_mutex> lock(adminScopeClassMutex());

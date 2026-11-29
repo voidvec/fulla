@@ -85,6 +85,7 @@ static void flushGcovIfInstrumented()
 #include <fulla/drogon/controllers/EmailTemplateAdminController.h>
 #include <fulla/drogon/controllers/TokenAdminController.h>
 #include <fulla/drogon/controllers/AuditController.h>
+#include <fulla/drogon/controllers/WebhookAdminController.h>
 #include <fulla/drogon/controllers/AuthorizationEndpointController.h>
 #include <fulla/drogon/controllers/ConsentContextController.h>
 #include <fulla/drogon/controllers/AuthorizeContextController.h>
@@ -390,6 +391,9 @@ int main(int argc, char **argv)
       std::make_shared<fulla::drogon::controllers::AuditController>()
     );
     drogon::app().registerController(
+      std::make_shared<fulla::drogon::controllers::WebhookAdminController>()
+    );
+    drogon::app().registerController(
       std::make_shared<fulla::drogon::controllers::AuthorizationEndpointController>()
     );
     drogon::app().registerController(
@@ -421,6 +425,7 @@ int main(int argc, char **argv)
     fulla::drogon::controllers::RoleScopeAdminController::initApiDocs();
     fulla::drogon::controllers::EmailTemplateAdminController::initApiDocs();
     fulla::drogon::controllers::AuditController::initApiDocs();
+    fulla::drogon::controllers::WebhookAdminController::initApiDocs();
     fulla::drogon::controllers::UserSelfServiceController::initApiDocs();
     fulla::drogon::controllers::AuthProvidersController::initApiDocs();
 #ifdef WITH_SOCIAL

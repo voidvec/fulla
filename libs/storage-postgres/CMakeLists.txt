@@ -107,6 +107,8 @@ target_sources(${PROJECT_NAME} PRIVATE
     src/PostgresSocialAccountRepository.cc
     # P2-1: OIDC-in upstream provider registry (upstream_providers)
     src/PostgresUpstreamProviderRepository.cc
+    # P2-2b: Webhook subscriptions & deliveries
+    src/PostgresWebhookRepository.cc
     src/PostgresRepositoryBase.cc
     src/ClientOwnersRepository.cc
     src/OrgConsentRepository.cc

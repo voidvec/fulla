@@ -44,7 +44,8 @@
     "V042__organizations_soft_delete.sql": "bc704bae070e48239197b6924503a2bf2cbe15d36775331c64acf29dd411efa8",
     "V043__rbac_permissions_seed.sql": "83419a0dfe6df75d2289060a35c4fa8d7cef22e31273a317f404352f7c5ecade",
     "V044__custom_attributes_claim_mappings.sql": "0b93a42424f6f99cc3ae170fa09c9c67ae6c4de5c8f8ee50cca474a21f3c0f8e",
-    "V045__upstream_providers.sql": "a55dfdb82b18ebe87c430b2056249dbd63e7bdeaf5d2b71a81fbec1676cca9af"
+    "V045__upstream_providers.sql": "a55dfdb82b18ebe87c430b2056249dbd63e7bdeaf5d2b71a81fbec1676cca9af",
+    "V046__webhook_subscriptions.sql": "3a28251124f12e27f79c8e07f2a83d60619e286e495fce18d15c89b31e48c41a"
   },
   "ratified_destructive": [
     "V036__organization_consents_org_context.sql"

@@ -1844,6 +1844,171 @@
         ]
       }
     },
+    "/api/admin/webhooks" : 
+    {
+      "get" : 
+      {
+        "description" : "P2-2b webhook subscriptions for audit events. Endpoint URLs require https:// (non-private targets unless explicitly enabled); event filters validate against audit_events::kAllEvents (empty array subscribes to all events). HMAC-SHA256 secrets are server-generated and returned in plaintext only on create and rotate-secret.",
+        "operationId" : "get_api_admin_webhooks",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "List Webhook Subscriptions",
+        "tags" : 
+        [
+          "Admin",
+          "Webhooks"
+        ],
+        "x-required-scopes" : 
+        [
+          "webhooks:read"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      },
+      "post" : 
+      {
+        "description" : "P2-2b webhook subscriptions for audit events. Endpoint URLs require https:// (non-private targets unless explicitly enabled); event filters validate against audit_events::kAllEvents (empty array subscribes to all events). HMAC-SHA256 secrets are server-generated and returned in plaintext only on create and rotate-secret.",
+        "operationId" : "post_api_admin_webhooks",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Create Webhook Subscription",
+        "tags" : 
+        [
+          "Admin",
+          "Webhooks"
+        ],
+        "x-required-scopes" : 
+        [
+          "webhooks:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/webhooks/{webhookId}" : 
+    {
+      "delete" : 
+      {
+        "description" : "P2-2b webhook subscriptions for audit events. Endpoint URLs require https:// (non-private targets unless explicitly enabled); event filters validate against audit_events::kAllEvents (empty array subscribes to all events). HMAC-SHA256 secrets are server-generated and returned in plaintext only on create and rotate-secret.",
+        "operationId" : "delete_api_admin_webhooks_{webhookId}",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Delete Webhook Subscription",
+        "tags" : 
+        [
+          "Admin",
+          "Webhooks"
+        ],
+        "x-required-scopes" : 
+        [
+          "webhooks:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      },
+      "get" : 
+      {
+        "description" : "P2-2b webhook subscriptions for audit events. Endpoint URLs require https:// (non-private targets unless explicitly enabled); event filters validate against audit_events::kAllEvents (empty array subscribes to all events). HMAC-SHA256 secrets are server-generated and returned in plaintext only on create and rotate-secret.",
+        "operationId" : "get_api_admin_webhooks_{webhookId}",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Get Webhook Subscription",
+        "tags" : 
+        [
+          "Admin",
+          "Webhooks"
+        ],
+        "x-required-scopes" : 
+        [
+          "webhooks:read"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      },
+      "put" : 
+      {
+        "description" : "P2-2b webhook subscriptions for audit events. Endpoint URLs require https:// (non-private targets unless explicitly enabled); event filters validate against audit_events::kAllEvents (empty array subscribes to all events). HMAC-SHA256 secrets are server-generated and returned in plaintext only on create and rotate-secret.",
+        "operationId" : "put_api_admin_webhooks_{webhookId}",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Update Webhook Subscription",
+        "tags" : 
+        [
+          "Admin",
+          "Webhooks"
+        ],
+        "x-required-scopes" : 
+        [
+          "webhooks:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/webhooks/{webhookId}/rotate-secret" : 
+    {
+      "post" : 
+      {
+        "description" : "P2-2b webhook subscriptions for audit events. Endpoint URLs require https:// (non-private targets unless explicitly enabled); event filters validate against audit_events::kAllEvents (empty array subscribes to all events). HMAC-SHA256 secrets are server-generated and returned in plaintext only on create and rotate-secret.",
+        "operationId" : "post_api_admin_webhooks_{webhookId}_rotate-secret",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Rotate Webhook Secret",
+        "tags" : 
+        [
+          "Admin",
+          "Webhooks"
+        ],
+        "x-required-scopes" : 
+        [
+          "webhooks:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      }
+    },
     "/api/auth/oidc/{provider}/login" : 
     {
       "post" : 

@@ -17,5 +17,5 @@ ON CONFLICT (client_id) DO NOTHING;
 
 -- Grant scopes to fulla-admin-console
 INSERT INTO oauth2_client_scopes (client_id, scope_name)
-SELECT 'fulla-admin-console', name FROM oauth2_scopes WHERE name IN ('openid', 'profile', 'admin', 'users:read', 'users:write', 'clients:read', 'clients:write', 'tokens:read', 'tokens:write', 'roles:read', 'roles:write', 'audit:read')
+SELECT 'fulla-admin-console', name FROM oauth2_scopes WHERE name IN ('openid', 'profile', 'admin', 'users:read', 'users:write', 'clients:read', 'clients:write', 'tokens:read', 'tokens:write', 'roles:read', 'roles:write', 'audit:read', 'webhooks:read', 'webhooks:write')
 ON CONFLICT (client_id, scope_name) DO NOTHING;

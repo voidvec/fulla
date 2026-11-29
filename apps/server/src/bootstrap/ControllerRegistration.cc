@@ -40,6 +40,7 @@
 #include <fulla/drogon/controllers/EmailTemplateAdminController.h>
 #include <fulla/drogon/controllers/TokenAdminController.h>
 #include <fulla/drogon/controllers/AuditController.h>
+#include <fulla/drogon/controllers/WebhookAdminController.h>
 #include <fulla/drogon/filters/AuthorizationFilter.h>
 #include <fulla/drogon/filters/OAuth2AuthFilter.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
@@ -133,6 +134,9 @@ void registerAllControllers()
     );
     drogon::app().registerController(
       std::make_shared<fulla::drogon::controllers::AuditController>()
+    );
+    drogon::app().registerController(
+      std::make_shared<fulla::drogon::controllers::WebhookAdminController>()
     );
     drogon::app().registerController(
       std::make_shared<fulla::drogon::controllers::AuthorizationEndpointController>()
