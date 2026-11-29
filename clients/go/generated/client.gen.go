@@ -1001,6 +1001,56 @@ type WebAuthnRegistrationCredential struct {
 	} `json:"response"`
 }
 
+// WebhookSecretRotateResponse P2-2b: one-time response after rotating a webhook signing secret.
+type WebhookSecretRotateResponse struct {
+	Id     int    `json:"id"`
+	Secret string `json:"secret"`
+	Status string `json:"status"`
+}
+
+// WebhookSubscription P2-2b: registered webhook subscription (plaintext secret is never echoed).
+type WebhookSubscription struct {
+	CreatedAt   *string `json:"created_at,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Enabled     bool    `json:"enabled"`
+
+	// EndpointUrl HTTPS destination URL.
+	EndpointUrl string `json:"endpoint_url"`
+
+	// Events Closed-set audit event filter; empty array subscribes to all events.
+	Events    []string `json:"events"`
+	Id        int      `json:"id"`
+	SecretSet bool     `json:"secret_set"`
+	UpdatedAt *string  `json:"updated_at,omitempty"`
+}
+
+// WebhookSubscriptionCreate P2-2b: create/update body for webhook subscriptions.
+type WebhookSubscriptionCreate struct {
+	Description *string `json:"description,omitempty"`
+	Enabled     *bool   `json:"enabled,omitempty"`
+
+	// EndpointUrl Must start with https://.
+	EndpointUrl string `json:"endpoint_url"`
+
+	// Events Optional event filter from audit_events::kAllEvents; omit or [] for all events.
+	Events *[]string `json:"events,omitempty"`
+}
+
+// WebhookSubscriptionCreated P2-2b: created webhook subscription including one-time plaintext signing secret.
+type WebhookSubscriptionCreated struct {
+	CreatedAt   *string  `json:"created_at,omitempty"`
+	Description *string  `json:"description,omitempty"`
+	Enabled     bool     `json:"enabled"`
+	EndpointUrl string   `json:"endpoint_url"`
+	Events      []string `json:"events"`
+	Id          int      `json:"id"`
+
+	// Secret One-time plaintext HMAC-SHA256 signing secret.
+	Secret    string  `json:"secret"`
+	SecretSet bool    `json:"secret_set"`
+	UpdatedAt *string `json:"updated_at,omitempty"`
+}
+
 // PostApiAdminClaimMappingsJSONBody defines parameters for PostApiAdminClaimMappings.
 type PostApiAdminClaimMappingsJSONBody struct {
 	ClaimName  string                                      `json:"claim_name"`
@@ -1252,6 +1302,9 @@ type PostApiAdminUsersUserIdEnableJSONBody = map[string]interface{}
 type PutApiAdminUsersUserIdRolesJSONBody struct {
 	Roles []string `json:"roles"`
 }
+
+// PostApiAdminWebhooksWebhookIdRotateSecretJSONBody defines parameters for PostApiAdminWebhooksWebhookIdRotateSecret.
+type PostApiAdminWebhooksWebhookIdRotateSecretJSONBody = map[string]interface{}
 
 // PostApiAuthOidcProviderLoginJSONBody defines parameters for PostApiAuthOidcProviderLogin.
 type PostApiAuthOidcProviderLoginJSONBody struct {
@@ -1728,6 +1781,15 @@ type PostApiAdminUsersUserIdEnableJSONRequestBody = PostApiAdminUsersUserIdEnabl
 
 // PutApiAdminUsersUserIdRolesJSONRequestBody defines body for PutApiAdminUsersUserIdRoles for application/json ContentType.
 type PutApiAdminUsersUserIdRolesJSONRequestBody PutApiAdminUsersUserIdRolesJSONBody
+
+// PostApiAdminWebhooksJSONRequestBody defines body for PostApiAdminWebhooks for application/json ContentType.
+type PostApiAdminWebhooksJSONRequestBody = WebhookSubscriptionCreate
+
+// PutApiAdminWebhooksWebhookIdJSONRequestBody defines body for PutApiAdminWebhooksWebhookId for application/json ContentType.
+type PutApiAdminWebhooksWebhookIdJSONRequestBody = WebhookSubscriptionCreate
+
+// PostApiAdminWebhooksWebhookIdRotateSecretJSONRequestBody defines body for PostApiAdminWebhooksWebhookIdRotateSecret for application/json ContentType.
+type PostApiAdminWebhooksWebhookIdRotateSecretJSONRequestBody = PostApiAdminWebhooksWebhookIdRotateSecretJSONBody
 
 // PostApiAuthOidcProviderLoginJSONRequestBody defines body for PostApiAuthOidcProviderLogin for application/json ContentType.
 type PostApiAuthOidcProviderLoginJSONRequestBody PostApiAuthOidcProviderLoginJSONBody
@@ -2778,6 +2840,81 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /api/admin/users/{userId}/roles (the `PutApiAdminUsersUserIdRoles` operationId).
 	PutApiAdminUsersUserIdRoles(ctx context.Context, userId int, body PutApiAdminUsersUserIdRolesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetApiAdminWebhooks List Webhook Subscriptions
+	//
+	// P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed).
+	//
+	// Corresponds with GET /api/admin/webhooks (the `GetApiAdminWebhooks` operationId).
+	GetApiAdminWebhooks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostApiAdminWebhooksWithBody Create Webhook Subscription
+	//
+	// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/admin/webhooks (the `PostApiAdminWebhooks` operationId).
+	PostApiAdminWebhooksWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostApiAdminWebhooks Create Webhook Subscription
+	//
+	// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/admin/webhooks (the `PostApiAdminWebhooks` operationId).
+	PostApiAdminWebhooks(ctx context.Context, body PostApiAdminWebhooksJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteApiAdminWebhooksWebhookId Delete Webhook Subscription
+	//
+	// P2-2b: delete a webhook subscription and its delivery records.
+	//
+	// Corresponds with DELETE /api/admin/webhooks/{webhookId} (the `DeleteApiAdminWebhooksWebhookId` operationId).
+	DeleteApiAdminWebhooksWebhookId(ctx context.Context, webhookId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetApiAdminWebhooksWebhookId Get Webhook Subscription
+	//
+	// P2-2b: fetch a single webhook subscription (plaintext secret never echoed).
+	//
+	// Corresponds with GET /api/admin/webhooks/{webhookId} (the `GetApiAdminWebhooksWebhookId` operationId).
+	GetApiAdminWebhooksWebhookId(ctx context.Context, webhookId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutApiAdminWebhooksWebhookIdWithBody Update Webhook Subscription
+	//
+	// P2-2b: update endpoint_url, events filter, description, and enabled state.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /api/admin/webhooks/{webhookId} (the `PutApiAdminWebhooksWebhookId` operationId).
+	PutApiAdminWebhooksWebhookIdWithBody(ctx context.Context, webhookId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutApiAdminWebhooksWebhookId Update Webhook Subscription
+	//
+	// P2-2b: update endpoint_url, events filter, description, and enabled state.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /api/admin/webhooks/{webhookId} (the `PutApiAdminWebhooksWebhookId` operationId).
+	PutApiAdminWebhooksWebhookId(ctx context.Context, webhookId string, body PutApiAdminWebhooksWebhookIdJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostApiAdminWebhooksWebhookIdRotateSecretWithBody Rotate Webhook Secret
+	//
+	// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/admin/webhooks/{webhookId}/rotate-secret (the `PostApiAdminWebhooksWebhookIdRotateSecret` operationId).
+	PostApiAdminWebhooksWebhookIdRotateSecretWithBody(ctx context.Context, webhookId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostApiAdminWebhooksWebhookIdRotateSecret Rotate Webhook Secret
+	//
+	// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/admin/webhooks/{webhookId}/rotate-secret (the `PostApiAdminWebhooksWebhookIdRotateSecret` operationId).
+	PostApiAdminWebhooksWebhookIdRotateSecret(ctx context.Context, webhookId string, body PostApiAdminWebhooksWebhookIdRotateSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostApiAuthOidcProviderLoginWithBody OIDC Upstream Login (registry provider)
 	//
@@ -5483,6 +5620,171 @@ func (c *Client) PutApiAdminUsersUserIdRolesWithBody(ctx context.Context, userId
 // Corresponds with PUT /api/admin/users/{userId}/roles (the `PutApiAdminUsersUserIdRoles` operationId).
 func (c *Client) PutApiAdminUsersUserIdRoles(ctx context.Context, userId int, body PutApiAdminUsersUserIdRolesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutApiAdminUsersUserIdRolesRequest(c.Server, userId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetApiAdminWebhooks List Webhook Subscriptions
+//
+// P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed).
+//
+// Corresponds with GET /api/admin/webhooks (the `GetApiAdminWebhooks` operationId).
+func (c *Client) GetApiAdminWebhooks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetApiAdminWebhooksRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostApiAdminWebhooksWithBody Create Webhook Subscription
+//
+// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/admin/webhooks (the `PostApiAdminWebhooks` operationId).
+func (c *Client) PostApiAdminWebhooksWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostApiAdminWebhooksRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostApiAdminWebhooks Create Webhook Subscription
+//
+// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/admin/webhooks (the `PostApiAdminWebhooks` operationId).
+func (c *Client) PostApiAdminWebhooks(ctx context.Context, body PostApiAdminWebhooksJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostApiAdminWebhooksRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteApiAdminWebhooksWebhookId Delete Webhook Subscription
+//
+// P2-2b: delete a webhook subscription and its delivery records.
+//
+// Corresponds with DELETE /api/admin/webhooks/{webhookId} (the `DeleteApiAdminWebhooksWebhookId` operationId).
+func (c *Client) DeleteApiAdminWebhooksWebhookId(ctx context.Context, webhookId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteApiAdminWebhooksWebhookIdRequest(c.Server, webhookId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetApiAdminWebhooksWebhookId Get Webhook Subscription
+//
+// P2-2b: fetch a single webhook subscription (plaintext secret never echoed).
+//
+// Corresponds with GET /api/admin/webhooks/{webhookId} (the `GetApiAdminWebhooksWebhookId` operationId).
+func (c *Client) GetApiAdminWebhooksWebhookId(ctx context.Context, webhookId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetApiAdminWebhooksWebhookIdRequest(c.Server, webhookId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutApiAdminWebhooksWebhookIdWithBody Update Webhook Subscription
+//
+// P2-2b: update endpoint_url, events filter, description, and enabled state.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /api/admin/webhooks/{webhookId} (the `PutApiAdminWebhooksWebhookId` operationId).
+func (c *Client) PutApiAdminWebhooksWebhookIdWithBody(ctx context.Context, webhookId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutApiAdminWebhooksWebhookIdRequestWithBody(c.Server, webhookId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutApiAdminWebhooksWebhookId Update Webhook Subscription
+//
+// P2-2b: update endpoint_url, events filter, description, and enabled state.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /api/admin/webhooks/{webhookId} (the `PutApiAdminWebhooksWebhookId` operationId).
+func (c *Client) PutApiAdminWebhooksWebhookId(ctx context.Context, webhookId string, body PutApiAdminWebhooksWebhookIdJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutApiAdminWebhooksWebhookIdRequest(c.Server, webhookId, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostApiAdminWebhooksWebhookIdRotateSecretWithBody Rotate Webhook Secret
+//
+// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/admin/webhooks/{webhookId}/rotate-secret (the `PostApiAdminWebhooksWebhookIdRotateSecret` operationId).
+func (c *Client) PostApiAdminWebhooksWebhookIdRotateSecretWithBody(ctx context.Context, webhookId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostApiAdminWebhooksWebhookIdRotateSecretRequestWithBody(c.Server, webhookId, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostApiAdminWebhooksWebhookIdRotateSecret Rotate Webhook Secret
+//
+// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/admin/webhooks/{webhookId}/rotate-secret (the `PostApiAdminWebhooksWebhookIdRotateSecret` operationId).
+func (c *Client) PostApiAdminWebhooksWebhookIdRotateSecret(ctx context.Context, webhookId string, body PostApiAdminWebhooksWebhookIdRotateSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostApiAdminWebhooksWebhookIdRotateSecretRequest(c.Server, webhookId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10407,6 +10709,235 @@ func NewPutApiAdminUsersUserIdRolesRequestWithBody(server string, userId int, co
 	return req, nil
 }
 
+// NewGetApiAdminWebhooksRequest constructs an http.Request for the GetApiAdminWebhooks method
+func NewGetApiAdminWebhooksRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/webhooks")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPostApiAdminWebhooksRequest calls the generic PostApiAdminWebhooks builder with application/json body
+func NewPostApiAdminWebhooksRequest(server string, body PostApiAdminWebhooksJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostApiAdminWebhooksRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPostApiAdminWebhooksRequestWithBody constructs an http.Request for the PostApiAdminWebhooks method, with any body, and a specified content type
+func NewPostApiAdminWebhooksRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/webhooks")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteApiAdminWebhooksWebhookIdRequest constructs an http.Request for the DeleteApiAdminWebhooksWebhookId method
+func NewDeleteApiAdminWebhooksWebhookIdRequest(server string, webhookId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "webhookId", webhookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/webhooks/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetApiAdminWebhooksWebhookIdRequest constructs an http.Request for the GetApiAdminWebhooksWebhookId method
+func NewGetApiAdminWebhooksWebhookIdRequest(server string, webhookId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "webhookId", webhookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/webhooks/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutApiAdminWebhooksWebhookIdRequest calls the generic PutApiAdminWebhooksWebhookId builder with application/json body
+func NewPutApiAdminWebhooksWebhookIdRequest(server string, webhookId string, body PutApiAdminWebhooksWebhookIdJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutApiAdminWebhooksWebhookIdRequestWithBody(server, webhookId, "application/json", bodyReader)
+}
+
+// NewPutApiAdminWebhooksWebhookIdRequestWithBody constructs an http.Request for the PutApiAdminWebhooksWebhookId method, with any body, and a specified content type
+func NewPutApiAdminWebhooksWebhookIdRequestWithBody(server string, webhookId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "webhookId", webhookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/webhooks/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPostApiAdminWebhooksWebhookIdRotateSecretRequest calls the generic PostApiAdminWebhooksWebhookIdRotateSecret builder with application/json body
+func NewPostApiAdminWebhooksWebhookIdRotateSecretRequest(server string, webhookId string, body PostApiAdminWebhooksWebhookIdRotateSecretJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostApiAdminWebhooksWebhookIdRotateSecretRequestWithBody(server, webhookId, "application/json", bodyReader)
+}
+
+// NewPostApiAdminWebhooksWebhookIdRotateSecretRequestWithBody constructs an http.Request for the PostApiAdminWebhooksWebhookIdRotateSecret method, with any body, and a specified content type
+func NewPostApiAdminWebhooksWebhookIdRotateSecretRequestWithBody(server string, webhookId string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "webhookId", webhookId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/webhooks/%s/rotate-secret", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewPostApiAuthOidcProviderLoginRequest calls the generic PostApiAuthOidcProviderLogin builder with application/json body
 func NewPostApiAuthOidcProviderLoginRequest(server string, provider string, body PostApiAuthOidcProviderLoginJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -14685,6 +15216,87 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /api/admin/users/{userId}/roles (the `PutApiAdminUsersUserIdRoles` operationId).
 	PutApiAdminUsersUserIdRolesWithResponse(ctx context.Context, userId int, body PutApiAdminUsersUserIdRolesJSONRequestBody, reqEditors ...RequestEditorFn) (*PutApiAdminUsersUserIdRolesResponse, error)
 
+	// GetApiAdminWebhooksWithResponse List Webhook Subscriptions
+	//
+	// P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/webhooks (the `GetApiAdminWebhooks` operationId).
+	GetApiAdminWebhooksWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiAdminWebhooksResponse, error)
+
+	// PostApiAdminWebhooksWithBodyWithResponse Create Webhook Subscription
+	//
+	// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/webhooks (the `PostApiAdminWebhooks` operationId).
+	PostApiAdminWebhooksWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostApiAdminWebhooksResponse, error)
+
+	// PostApiAdminWebhooksWithResponse Create Webhook Subscription
+	//
+	// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/webhooks (the `PostApiAdminWebhooks` operationId).
+	PostApiAdminWebhooksWithResponse(ctx context.Context, body PostApiAdminWebhooksJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiAdminWebhooksResponse, error)
+
+	// DeleteApiAdminWebhooksWebhookIdWithResponse Delete Webhook Subscription
+	//
+	// P2-2b: delete a webhook subscription and its delivery records.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/admin/webhooks/{webhookId} (the `DeleteApiAdminWebhooksWebhookId` operationId).
+	DeleteApiAdminWebhooksWebhookIdWithResponse(ctx context.Context, webhookId string, reqEditors ...RequestEditorFn) (*DeleteApiAdminWebhooksWebhookIdResponse, error)
+
+	// GetApiAdminWebhooksWebhookIdWithResponse Get Webhook Subscription
+	//
+	// P2-2b: fetch a single webhook subscription (plaintext secret never echoed).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/webhooks/{webhookId} (the `GetApiAdminWebhooksWebhookId` operationId).
+	GetApiAdminWebhooksWebhookIdWithResponse(ctx context.Context, webhookId string, reqEditors ...RequestEditorFn) (*GetApiAdminWebhooksWebhookIdResponse, error)
+
+	// PutApiAdminWebhooksWebhookIdWithBodyWithResponse Update Webhook Subscription
+	//
+	// P2-2b: update endpoint_url, events filter, description, and enabled state.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/admin/webhooks/{webhookId} (the `PutApiAdminWebhooksWebhookId` operationId).
+	PutApiAdminWebhooksWebhookIdWithBodyWithResponse(ctx context.Context, webhookId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutApiAdminWebhooksWebhookIdResponse, error)
+
+	// PutApiAdminWebhooksWebhookIdWithResponse Update Webhook Subscription
+	//
+	// P2-2b: update endpoint_url, events filter, description, and enabled state.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/admin/webhooks/{webhookId} (the `PutApiAdminWebhooksWebhookId` operationId).
+	PutApiAdminWebhooksWebhookIdWithResponse(ctx context.Context, webhookId string, body PutApiAdminWebhooksWebhookIdJSONRequestBody, reqEditors ...RequestEditorFn) (*PutApiAdminWebhooksWebhookIdResponse, error)
+
+	// PostApiAdminWebhooksWebhookIdRotateSecretWithBodyWithResponse Rotate Webhook Secret
+	//
+	// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/webhooks/{webhookId}/rotate-secret (the `PostApiAdminWebhooksWebhookIdRotateSecret` operationId).
+	PostApiAdminWebhooksWebhookIdRotateSecretWithBodyWithResponse(ctx context.Context, webhookId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostApiAdminWebhooksWebhookIdRotateSecretResponse, error)
+
+	// PostApiAdminWebhooksWebhookIdRotateSecretWithResponse Rotate Webhook Secret
+	//
+	// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/webhooks/{webhookId}/rotate-secret (the `PostApiAdminWebhooksWebhookIdRotateSecret` operationId).
+	PostApiAdminWebhooksWebhookIdRotateSecretWithResponse(ctx context.Context, webhookId string, body PostApiAdminWebhooksWebhookIdRotateSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiAdminWebhooksWebhookIdRotateSecretResponse, error)
+
 	// PostApiAuthOidcProviderLoginWithBodyWithResponse OIDC Upstream Login (registry provider)
 	//
 	// P2-1: exchange an authorization code from a registry-configured OIDC upstream (upstream_providers row) for a first-party token pair: code -> token endpoint -> userinfo -> claims mapping -> the same find-or-create account flow as google/wechat/github (oauth2_subject_mappings.provider = provider_key). Requires the one-time state from the authorize endpoint, an allowed Origin and the browser binding cookie.
@@ -18404,6 +19016,253 @@ func (r PutApiAdminUsersUserIdRolesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PutApiAdminUsersUserIdRolesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetApiAdminWebhooksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Status   *string                `json:"status,omitempty"`
+		Total    *int                   `json:"total,omitempty"`
+		Webhooks *[]WebhookSubscription `json:"webhooks,omitempty"`
+	}
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetApiAdminWebhooksResponse) GetJSON200() *struct {
+	Status   *string                `json:"status,omitempty"`
+	Total    *int                   `json:"total,omitempty"`
+	Webhooks *[]WebhookSubscription `json:"webhooks,omitempty"`
+} {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetApiAdminWebhooksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetApiAdminWebhooksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetApiAdminWebhooksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetApiAdminWebhooksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostApiAdminWebhooksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *WebhookSubscriptionCreated
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PostApiAdminWebhooksResponse) GetJSON201() *WebhookSubscriptionCreated {
+	return r.JSON201
+}
+
+// GetBody returns the raw response body bytes
+func (r PostApiAdminWebhooksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostApiAdminWebhooksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostApiAdminWebhooksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostApiAdminWebhooksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteApiAdminWebhooksWebhookIdResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteApiAdminWebhooksWebhookIdResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteApiAdminWebhooksWebhookIdResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteApiAdminWebhooksWebhookIdResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteApiAdminWebhooksWebhookIdResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetApiAdminWebhooksWebhookIdResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookSubscription
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetApiAdminWebhooksWebhookIdResponse) GetJSON200() *WebhookSubscription {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetApiAdminWebhooksWebhookIdResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetApiAdminWebhooksWebhookIdResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetApiAdminWebhooksWebhookIdResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetApiAdminWebhooksWebhookIdResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutApiAdminWebhooksWebhookIdResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookSubscription
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutApiAdminWebhooksWebhookIdResponse) GetJSON200() *WebhookSubscription {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r PutApiAdminWebhooksWebhookIdResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutApiAdminWebhooksWebhookIdResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutApiAdminWebhooksWebhookIdResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutApiAdminWebhooksWebhookIdResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostApiAdminWebhooksWebhookIdRotateSecretResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WebhookSecretRotateResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostApiAdminWebhooksWebhookIdRotateSecretResponse) GetJSON200() *WebhookSecretRotateResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r PostApiAdminWebhooksWebhookIdRotateSecretResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostApiAdminWebhooksWebhookIdRotateSecretResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostApiAdminWebhooksWebhookIdRotateSecretResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostApiAdminWebhooksWebhookIdRotateSecretResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -24320,6 +25179,141 @@ func (c *ClientWithResponses) PutApiAdminUsersUserIdRolesWithResponse(ctx contex
 	return ParsePutApiAdminUsersUserIdRolesResponse(rsp)
 }
 
+// GetApiAdminWebhooksWithResponse List Webhook Subscriptions
+//
+// P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/webhooks (the `GetApiAdminWebhooks` operationId).
+func (c *ClientWithResponses) GetApiAdminWebhooksWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiAdminWebhooksResponse, error) {
+	rsp, err := c.GetApiAdminWebhooks(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetApiAdminWebhooksResponse(rsp)
+}
+
+// PostApiAdminWebhooksWithBodyWithResponse Create Webhook Subscription
+//
+// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/webhooks (the `PostApiAdminWebhooks` operationId).
+func (c *ClientWithResponses) PostApiAdminWebhooksWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostApiAdminWebhooksResponse, error) {
+	rsp, err := c.PostApiAdminWebhooksWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostApiAdminWebhooksResponse(rsp)
+}
+
+// PostApiAdminWebhooksWithResponse Create Webhook Subscription
+//
+// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/webhooks (the `PostApiAdminWebhooks` operationId).
+func (c *ClientWithResponses) PostApiAdminWebhooksWithResponse(ctx context.Context, body PostApiAdminWebhooksJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiAdminWebhooksResponse, error) {
+	rsp, err := c.PostApiAdminWebhooks(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostApiAdminWebhooksResponse(rsp)
+}
+
+// DeleteApiAdminWebhooksWebhookIdWithResponse Delete Webhook Subscription
+//
+// P2-2b: delete a webhook subscription and its delivery records.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/admin/webhooks/{webhookId} (the `DeleteApiAdminWebhooksWebhookId` operationId).
+func (c *ClientWithResponses) DeleteApiAdminWebhooksWebhookIdWithResponse(ctx context.Context, webhookId string, reqEditors ...RequestEditorFn) (*DeleteApiAdminWebhooksWebhookIdResponse, error) {
+	rsp, err := c.DeleteApiAdminWebhooksWebhookId(ctx, webhookId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteApiAdminWebhooksWebhookIdResponse(rsp)
+}
+
+// GetApiAdminWebhooksWebhookIdWithResponse Get Webhook Subscription
+//
+// P2-2b: fetch a single webhook subscription (plaintext secret never echoed).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/webhooks/{webhookId} (the `GetApiAdminWebhooksWebhookId` operationId).
+func (c *ClientWithResponses) GetApiAdminWebhooksWebhookIdWithResponse(ctx context.Context, webhookId string, reqEditors ...RequestEditorFn) (*GetApiAdminWebhooksWebhookIdResponse, error) {
+	rsp, err := c.GetApiAdminWebhooksWebhookId(ctx, webhookId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetApiAdminWebhooksWebhookIdResponse(rsp)
+}
+
+// PutApiAdminWebhooksWebhookIdWithBodyWithResponse Update Webhook Subscription
+//
+// P2-2b: update endpoint_url, events filter, description, and enabled state.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/admin/webhooks/{webhookId} (the `PutApiAdminWebhooksWebhookId` operationId).
+func (c *ClientWithResponses) PutApiAdminWebhooksWebhookIdWithBodyWithResponse(ctx context.Context, webhookId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutApiAdminWebhooksWebhookIdResponse, error) {
+	rsp, err := c.PutApiAdminWebhooksWebhookIdWithBody(ctx, webhookId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutApiAdminWebhooksWebhookIdResponse(rsp)
+}
+
+// PutApiAdminWebhooksWebhookIdWithResponse Update Webhook Subscription
+//
+// P2-2b: update endpoint_url, events filter, description, and enabled state.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/admin/webhooks/{webhookId} (the `PutApiAdminWebhooksWebhookId` operationId).
+func (c *ClientWithResponses) PutApiAdminWebhooksWebhookIdWithResponse(ctx context.Context, webhookId string, body PutApiAdminWebhooksWebhookIdJSONRequestBody, reqEditors ...RequestEditorFn) (*PutApiAdminWebhooksWebhookIdResponse, error) {
+	rsp, err := c.PutApiAdminWebhooksWebhookId(ctx, webhookId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutApiAdminWebhooksWebhookIdResponse(rsp)
+}
+
+// PostApiAdminWebhooksWebhookIdRotateSecretWithBodyWithResponse Rotate Webhook Secret
+//
+// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/webhooks/{webhookId}/rotate-secret (the `PostApiAdminWebhooksWebhookIdRotateSecret` operationId).
+func (c *ClientWithResponses) PostApiAdminWebhooksWebhookIdRotateSecretWithBodyWithResponse(ctx context.Context, webhookId string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostApiAdminWebhooksWebhookIdRotateSecretResponse, error) {
+	rsp, err := c.PostApiAdminWebhooksWebhookIdRotateSecretWithBody(ctx, webhookId, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostApiAdminWebhooksWebhookIdRotateSecretResponse(rsp)
+}
+
+// PostApiAdminWebhooksWebhookIdRotateSecretWithResponse Rotate Webhook Secret
+//
+// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/webhooks/{webhookId}/rotate-secret (the `PostApiAdminWebhooksWebhookIdRotateSecret` operationId).
+func (c *ClientWithResponses) PostApiAdminWebhooksWebhookIdRotateSecretWithResponse(ctx context.Context, webhookId string, body PostApiAdminWebhooksWebhookIdRotateSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiAdminWebhooksWebhookIdRotateSecretResponse, error) {
+	rsp, err := c.PostApiAdminWebhooksWebhookIdRotateSecret(ctx, webhookId, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostApiAdminWebhooksWebhookIdRotateSecretResponse(rsp)
+}
+
 // PostApiAuthOidcProviderLoginWithBodyWithResponse OIDC Upstream Login (registry provider)
 //
 // P2-1: exchange an authorization code from a registry-configured OIDC upstream (upstream_providers row) for a first-party token pair: code -> token endpoint -> userinfo -> claims mapping -> the same find-or-create account flow as google/wechat/github (oauth2_subject_mappings.provider = provider_key). Requires the one-time state from the authorize endpoint, an allowed Origin and the browser binding cookie.
@@ -27678,6 +28672,177 @@ func ParsePutApiAdminUsersUserIdRolesResponse(rsp *http.Response) (*PutApiAdminU
 	response := &PutApiAdminUsersUserIdRolesResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetApiAdminWebhooksResponse parses an HTTP response from a GetApiAdminWebhooksWithResponse call
+func ParseGetApiAdminWebhooksResponse(rsp *http.Response) (*GetApiAdminWebhooksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetApiAdminWebhooksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Status   *string                `json:"status,omitempty"`
+			Total    *int                   `json:"total,omitempty"`
+			Webhooks *[]WebhookSubscription `json:"webhooks,omitempty"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostApiAdminWebhooksResponse parses an HTTP response from a PostApiAdminWebhooksWithResponse call
+func ParsePostApiAdminWebhooksResponse(rsp *http.Response) (*PostApiAdminWebhooksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostApiAdminWebhooksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest WebhookSubscriptionCreated
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteApiAdminWebhooksWebhookIdResponse parses an HTTP response from a DeleteApiAdminWebhooksWebhookIdWithResponse call
+func ParseDeleteApiAdminWebhooksWebhookIdResponse(rsp *http.Response) (*DeleteApiAdminWebhooksWebhookIdResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteApiAdminWebhooksWebhookIdResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetApiAdminWebhooksWebhookIdResponse parses an HTTP response from a GetApiAdminWebhooksWebhookIdWithResponse call
+func ParseGetApiAdminWebhooksWebhookIdResponse(rsp *http.Response) (*GetApiAdminWebhooksWebhookIdResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetApiAdminWebhooksWebhookIdResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookSubscription
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParsePutApiAdminWebhooksWebhookIdResponse parses an HTTP response from a PutApiAdminWebhooksWebhookIdWithResponse call
+func ParsePutApiAdminWebhooksWebhookIdResponse(rsp *http.Response) (*PutApiAdminWebhooksWebhookIdResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutApiAdminWebhooksWebhookIdResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookSubscription
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParsePostApiAdminWebhooksWebhookIdRotateSecretResponse parses an HTTP response from a PostApiAdminWebhooksWebhookIdRotateSecretWithResponse call
+func ParsePostApiAdminWebhooksWebhookIdRotateSecretResponse(rsp *http.Response) (*PostApiAdminWebhooksWebhookIdRotateSecretResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostApiAdminWebhooksWebhookIdRotateSecretResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WebhookSecretRotateResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
 	}
 
 	return response, nil

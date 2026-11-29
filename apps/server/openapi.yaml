@@ -695,6 +695,100 @@ components:
       - client_id
       - client_secret
       type: object
+    WebhookSubscription:
+      description: 'P2-2b: registered webhook subscription (plaintext secret is never echoed).'
+      properties:
+        id:
+          type: integer
+        endpoint_url:
+          type: string
+          description: HTTPS destination URL.
+        secret_set:
+          type: boolean
+        events:
+          type: array
+          items:
+            type: string
+          description: Closed-set audit event filter; empty array subscribes to all events.
+        description:
+          type: string
+        enabled:
+          type: boolean
+        created_at:
+          type: string
+        updated_at:
+          type: string
+      required:
+      - id
+      - endpoint_url
+      - secret_set
+      - events
+      - enabled
+      type: object
+    WebhookSubscriptionCreated:
+      description: 'P2-2b: created webhook subscription including one-time plaintext signing secret.'
+      properties:
+        id:
+          type: integer
+        endpoint_url:
+          type: string
+        secret_set:
+          type: boolean
+        secret:
+          type: string
+          description: One-time plaintext HMAC-SHA256 signing secret.
+        events:
+          type: array
+          items:
+            type: string
+        description:
+          type: string
+        enabled:
+          type: boolean
+        created_at:
+          type: string
+        updated_at:
+          type: string
+      required:
+      - id
+      - endpoint_url
+      - secret_set
+      - secret
+      - events
+      - enabled
+      type: object
+    WebhookSubscriptionCreate:
+      description: 'P2-2b: create/update body for webhook subscriptions.'
+      properties:
+        endpoint_url:
+          type: string
+          description: Must start with https://.
+        events:
+          type: array
+          items:
+            type: string
+          description: Optional event filter from audit_events::kAllEvents; omit or [] for all events.
+        description:
+          type: string
+        enabled:
+          type: boolean
+      required:
+      - endpoint_url
+      type: object
+    WebhookSecretRotateResponse:
+      description: 'P2-2b: one-time response after rotating a webhook signing secret.'
+      properties:
+        status:
+          type: string
+        id:
+          type: integer
+        secret:
+          type: string
+      required:
+      - status
+      - id
+      - secret
+      type: object
     DeviceAuthorizationResponse:
       description: 'RFC 8628 device authorization response. The verification URIs
         point at the admin console device-approval page by default (admin_console.url
@@ -1228,6 +1322,171 @@ paths:
       tags:
       - Admin
       - External Auth
+  /api/admin/webhooks:
+    get:
+      description: 'P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed).'
+      operationId: get_api_admin_webhooks
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  total:
+                    type: integer
+                  webhooks:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WebhookSubscription'
+          description: Webhook subscription list
+      summary: List Webhook Subscriptions
+      tags:
+      - Admin
+      - Webhooks
+    post:
+      description: 'P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.'
+      operationId: post_api_admin_webhooks
+      security:
+      - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookSubscriptionCreate'
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSubscriptionCreated'
+          description: Created
+        '400':
+          description: VALIDATION_MISSING_REQUIRED_FIELD / VALIDATION_FORMAT_ERROR
+      summary: Create Webhook Subscription
+      tags:
+      - Admin
+      - Webhooks
+  /api/admin/webhooks/{webhookId}:
+    get:
+      description: 'P2-2b: fetch a single webhook subscription (plaintext secret never echoed).'
+      operationId: get_api_admin_webhooks__webhookId_
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: webhookId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSubscription'
+          description: Webhook subscription
+        '400':
+          description: VALIDATION_FORMAT_ERROR
+        '404':
+          description: VALIDATION_RESOURCE_NOT_FOUND
+      summary: Get Webhook Subscription
+      tags:
+      - Admin
+      - Webhooks
+    put:
+      description: 'P2-2b: update endpoint_url, events filter, description, and enabled state.'
+      operationId: put_api_admin_webhooks__webhookId_
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: webhookId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WebhookSubscriptionCreate'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSubscription'
+          description: Updated
+        '400':
+          description: VALIDATION_MISSING_REQUIRED_FIELD / VALIDATION_FORMAT_ERROR
+        '404':
+          description: VALIDATION_RESOURCE_NOT_FOUND
+      summary: Update Webhook Subscription
+      tags:
+      - Admin
+      - Webhooks
+    delete:
+      description: 'P2-2b: delete a webhook subscription and its delivery records.'
+      operationId: delete_api_admin_webhooks__webhookId_
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: webhookId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Deleted
+        '400':
+          description: VALIDATION_FORMAT_ERROR
+        '404':
+          description: VALIDATION_RESOURCE_NOT_FOUND
+      summary: Delete Webhook Subscription
+      tags:
+      - Admin
+      - Webhooks
+  /api/admin/webhooks/{webhookId}/rotate-secret:
+    post:
+      description: 'P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.'
+      operationId: post_api_admin_webhooks__webhookId__rotate_secret
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: webhookId
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              description: Optional empty body (action-style operation).
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WebhookSecretRotateResponse'
+          description: Rotated
+        '400':
+          description: VALIDATION_FORMAT_ERROR
+        '404':
+          description: VALIDATION_RESOURCE_NOT_FOUND
+      summary: Rotate Webhook Secret
+      tags:
+      - Admin
+      - Webhooks
   /api/admin/clients:
     get:
       description: Get a paginated list of registered OAuth2 clients.

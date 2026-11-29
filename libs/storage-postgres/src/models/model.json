@@ -32,7 +32,10 @@
         "organization_succession_nominations",
         "organization_consent_requests",
         "email_templates",
-        "claim_mappings"
+        "claim_mappings",
+        "upstream_providers",
+        "webhook_subscriptions",
+        "webhook_deliveries"
     ],    "relationships": {
         "enabled": true,
         "items": [

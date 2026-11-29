@@ -14,6 +14,7 @@
 #include <fulla/drogon/controllers/MfaController.h>
 #include <fulla/drogon/controllers/SessionController.h>
 #include <fulla/drogon/controllers/UserSelfServiceController.h>
+#include <fulla/drogon/controllers/WebhookAdminController.h>
 #ifdef WITH_WEBAUTHN
 #include <fulla/drogon/controllers/WebAuthnController.h>
 #endif  // WITH_WEBAUTHN
@@ -25,6 +26,7 @@
 #include <fulla/identity/SocialAuthService.h>
 #include <fulla/identity/SocialLinkService.h>
 #include <fulla/identity/WebAuthnService.h>
+#include <fulla/identity/WebhookDeliveryService.h>
 #include <fulla/drogon/adapters/RedisSocialLinkStateStore.h>
 #include <fulla/drogon/adapters/RedisSocialLoginStateStore.h>
 #include <fulla/drogon/services/SocialLoginGuard.h>
@@ -35,6 +37,7 @@
 #include <fulla/storage/postgres/PostgresSocialAccountRepository.h>
 #include <fulla/storage/postgres/PostgresUpstreamProviderRepository.h>
 #include <fulla/storage/postgres/PostgresWebAuthnRepository.h>
+#include <fulla/storage/postgres/PostgresWebhookRepository.h>
 #include <drogon/DrClassMap.h>
 #include <drogon/drogon.h>
 #ifdef WITH_SOCIAL
@@ -48,6 +51,7 @@
 #include <string>
 #include <vector>
 #include <fulla/drogon/adapters/OpenSslCryptoProvider.h>
+#include <fulla/drogon/adapters/OpenSslUuidGenerator.h>
 #include <fulla/drogon/adapters/SystemClock.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 
@@ -66,6 +70,9 @@ struct IdentityState
     std::shared_ptr<fulla::drogon::adapters::BackchannelLogoutNotifier> notifier;
     std::shared_ptr<fulla::identity::SessionManager> sessionManager;
     std::shared_ptr<fulla::identity::MfaService> mfaService;
+    std::shared_ptr<fulla::identity::WebhookDeliveryService> webhookService;
+    trantor::TimerId webhookRefreshTimerId = 0;
+    trantor::TimerId webhookRetryTimerId = 0;
 #ifdef WITH_WEBAUTHN
     std::shared_ptr<fulla::identity::WebAuthnService> webAuthnService;
 #endif  // WITH_WEBAUTHN
@@ -687,6 +694,105 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
     drogon::DrClassMap::getSingleInstance<fulla::drogon::controllers::AuthProvidersController>()
       ->setProviders(std::move(enabledProviderNames));
 
+    // P2-2b: Webhook subscription management and asynchronous audit-event delivery.
+    {
+        auto webhookRepo =
+          std::make_shared<fulla::storage::postgres::PostgresWebhookRepository>(dbClient);
+        auto uuidGen = std::make_shared<fulla::drogon::adapters::OpenSslUuidGenerator>();
+        auto webhookPostJson = [](
+          const std::string &url,
+          const std::string &body,
+          const std::vector<std::pair<std::string, std::string>> &headers,
+          fulla::identity::WebhookDeliveryService::PostCallback &&cb) {
+            auto sharedCb =
+              std::make_shared<fulla::identity::WebhookDeliveryService::PostCallback>(
+                std::move(cb));
+            try
+            {
+                const auto schemeEnd = url.find("://");
+                if (schemeEnd == std::string::npos)
+                {
+                    (*sharedCb)(false, 0, "invalid webhook url");
+                    return;
+                }
+                const auto sep = url.find('/', schemeEnd + 3);
+                const std::string host = sep == std::string::npos ? url : url.substr(0, sep);
+                const std::string path = sep == std::string::npos ? "/" : url.substr(sep);
+                auto req = ::drogon::HttpRequest::newHttpRequest();
+                req->setMethod(::drogon::Post);
+                req->setPath(path);
+                // setContentTypeString (not addHeader): avoids duplicate Content-Type headers.
+                req->setContentTypeString("application/json");
+                for (const auto &[headerName, headerVal] : headers)
+                {
+                    req->addHeader(headerName, headerVal);
+                }
+                req->setBody(body);
+                auto *loop = ::drogon::app().getLoop();
+                if (!loop)
+                {
+                    (*sharedCb)(false, 0, "event loop unavailable");
+                    return;
+                }
+                auto client = ::drogon::HttpClient::newHttpClient(host, loop);
+                client->sendRequest(
+                  req,
+                  [sharedCb, client](::drogon::ReqResult result,
+                                     const ::drogon::HttpResponsePtr &resp) {
+                      if (result != ::drogon::ReqResult::Ok || !resp)
+                      {
+                          (*sharedCb)(false, 0, "http transport error");
+                          return;
+                      }
+                      (*sharedCb)(true, static_cast<int>(resp->getStatusCode()), "");
+                  },
+                  10.0);
+            }
+            catch (const std::exception &e)
+            {
+                (*sharedCb)(false, 0, e.what());
+            }
+            catch (...)
+            {
+                (*sharedCb)(false, 0, "unknown http client error");
+            }
+        };
+
+        state.webhookService = std::make_shared<fulla::identity::WebhookDeliveryService>(
+          webhookRepo,
+          crypto,
+          clock,
+          std::move(webhookPostJson),
+          [uuidGen]() { return uuidGen->generate(); },
+          [](const std::string &msg) { LOG_WARN << msg; });
+
+        drogon::DrClassMap::getSingleInstance<fulla::drogon::controllers::WebhookAdminController>()
+          ->setService(state.webhookService);
+        state.webhookService->refreshSubscriptions();
+
+        std::weak_ptr<fulla::identity::WebhookDeliveryService> weakWebhook =
+          state.webhookService;
+        ::fulla::drogon::observability::AuditLogger::setRecordedListener(
+          [weakWebhook](const fulla::common::observability::AuditEvent &event) {
+              if (auto svc = weakWebhook.lock())
+              {
+                  svc->dispatchEvent(event);
+              }
+          });
+
+        if (auto *loop = ::drogon::app().getLoop())
+        {
+            state.webhookRefreshTimerId = loop->runEvery(60.0, [weakWebhook]() {
+                if (auto svc = weakWebhook.lock())
+                    svc->refreshSubscriptions();
+            });
+            state.webhookRetryTimerId = loop->runEvery(30.0, [weakWebhook]() {
+                if (auto svc = weakWebhook.lock())
+                    svc->processDueRetries();
+            });
+        }
+    }
+
     LOG_INFO << "Identity services wired into SessionController/MfaController/"
                 "WebAuthnController/Google|WeChat|GitHubController "
                 "(fulla::identity::AuthService + SessionManager + MfaService + "
@@ -696,6 +802,29 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
 void shutdownIdentityServices()
 {
     auto &state = identityState();
+
+    ::fulla::drogon::observability::AuditLogger::setRecordedListener(nullptr);
+    if (state.webhookRefreshTimerId != 0)
+    {
+        if (auto *loop = ::drogon::app().getLoop(); loop && loop->isRunning())
+        {
+            loop->invalidateTimer(state.webhookRefreshTimerId);
+        }
+        state.webhookRefreshTimerId = 0;
+    }
+    if (state.webhookRetryTimerId != 0)
+    {
+        if (auto *loop = ::drogon::app().getLoop(); loop && loop->isRunning())
+        {
+            loop->invalidateTimer(state.webhookRetryTimerId);
+        }
+        state.webhookRetryTimerId = 0;
+    }
+    if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::WebhookAdminController>())
+    {
+        ctrl->setService(nullptr);
+    }
 
 #ifdef WITH_SOCIAL
     if (state.upstreamRefreshTimerId != 0)
@@ -787,6 +916,7 @@ void shutdownIdentityServices()
     state.webAuthnService.reset();
 #endif  // WITH_WEBAUTHN
     state.mfaService.reset();
+    state.webhookService.reset();
     state.sessionManager.reset();
     state.notifier.reset();
     state.oauthHttpClient.reset();

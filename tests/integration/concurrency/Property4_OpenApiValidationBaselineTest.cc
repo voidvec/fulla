@@ -118,6 +118,7 @@ const std::string &expectedFingerprint()
       "DELETE /api/admin/tokens/{tokenPrefix}\n"
       "DELETE /api/admin/upstream-providers/{providerKey}\n"
       "DELETE /api/admin/users/{userId}\n"
+      "DELETE /api/admin/webhooks/{webhookId}\n"
       "DELETE /api/me\n"
       "DELETE /api/me/applications/{clientId}\n"
       "DELETE /api/me/authorized-apps/{clientId}\n"
@@ -155,6 +156,8 @@ const std::string &expectedFingerprint()
       "GET /api/admin/users\n"
       "GET /api/admin/users/{userId}\n"
       "GET /api/admin/users/{userId}/roles\n"
+      "GET /api/admin/webhooks\n"
+      "GET /api/admin/webhooks/{webhookId}\n"
       "GET /api/auth/providers\n"
       "GET /api/me\n"
       "GET /api/me/applications\n"
@@ -196,6 +199,8 @@ const std::string &expectedFingerprint()
       "POST /api/admin/upstream-providers\n"
       "POST /api/admin/users\n"
       "POST /api/admin/users/{userId}/enable\n"
+      "POST /api/admin/webhooks\n"
+      "POST /api/admin/webhooks/{webhookId}/rotate-secret\n"
       "POST /api/auth/oidc/{provider}/login\n"
       "POST /api/auth/providers/{provider}/authorize\n"
       "POST /api/github/login\n"
@@ -249,6 +254,7 @@ const std::string &expectedFingerprint()
       "PUT /api/admin/users/{userId}\n"
       "PUT /api/admin/users/{userId}/disable\n"
       "PUT /api/admin/users/{userId}/roles\n"
+      "PUT /api/admin/webhooks/{webhookId}\n"
       "PUT /api/me/password\n"
       "PUT /api/me/profile/custom-attributes\n";
     static const auto enabled = fulla::test::features::expectedRoutes(kFingerprint);

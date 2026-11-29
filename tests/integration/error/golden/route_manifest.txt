@@ -7,6 +7,7 @@ DELETE /api/admin/scopes/{scopeId}
 DELETE /api/admin/tokens/{tokenPrefix}
 DELETE /api/admin/upstream-providers/{providerKey}
 DELETE /api/admin/users/{userId}
+DELETE /api/admin/webhooks/{webhookId}
 DELETE /api/me
 DELETE /api/me/applications/{clientId}
 DELETE /api/me/authorized-apps/{clientId}
@@ -44,6 +45,8 @@ GET /api/admin/upstream-providers/{providerKey}
 GET /api/admin/users
 GET /api/admin/users/{userId}
 GET /api/admin/users/{userId}/roles
+GET /api/admin/webhooks
+GET /api/admin/webhooks/{webhookId}
 GET /api/auth/providers
 GET /api/me
 GET /api/me/applications
@@ -93,6 +96,8 @@ POST /api/admin/tokens/revoke-by-user
 POST /api/admin/upstream-providers
 POST /api/admin/users
 POST /api/admin/users/{userId}/enable
+POST /api/admin/webhooks
+POST /api/admin/webhooks/{webhookId}/rotate-secret
 POST /api/auth/oidc/{provider}/login
 POST /api/auth/providers/{provider}/authorize
 POST /api/github/login
@@ -146,5 +151,6 @@ PUT /api/admin/upstream-providers/{providerKey}
 PUT /api/admin/users/{userId}
 PUT /api/admin/users/{userId}/disable
 PUT /api/admin/users/{userId}/roles
+PUT /api/admin/webhooks/{webhookId}
 PUT /api/me/password
 PUT /api/me/profile/custom-attributes

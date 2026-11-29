@@ -49,6 +49,7 @@ from .get_api_admin_users_locked import GetApiAdminUsersLocked
 from .get_api_admin_users_user_id_response_200 import GetApiAdminUsersUserIdResponse200
 from .get_api_admin_users_user_id_roles_response_200 import GetApiAdminUsersUserIdRolesResponse200
 from .get_api_admin_users_user_id_roles_response_200_roles_item import GetApiAdminUsersUserIdRolesResponse200RolesItem
+from .get_api_admin_webhooks_response_200 import GetApiAdminWebhooksResponse200
 from .get_api_me_applications_response_200 import GetApiMeApplicationsResponse200
 from .get_api_me_applications_response_200_applications_item import GetApiMeApplicationsResponse200ApplicationsItem
 from .get_api_me_applications_response_200_applications_item_client_type import (
@@ -148,6 +149,7 @@ from .post_api_admin_tokens_revoke_by_client_body import PostApiAdminTokensRevok
 from .post_api_admin_tokens_revoke_by_user_body import PostApiAdminTokensRevokeByUserBody
 from .post_api_admin_users_body import PostApiAdminUsersBody
 from .post_api_admin_users_user_id_enable_body import PostApiAdminUsersUserIdEnableBody
+from .post_api_admin_webhooks_webhook_id_rotate_secret_body import PostApiAdminWebhooksWebhookIdRotateSecretBody
 from .post_api_auth_oidc_provider_login_data_body import PostApiAuthOidcProviderLoginDataBody
 from .post_api_auth_oidc_provider_login_json_body import PostApiAuthOidcProviderLoginJsonBody
 from .post_api_auth_oidc_provider_login_response_200 import PostApiAuthOidcProviderLoginResponse200
@@ -258,6 +260,10 @@ from .web_authn_assertion_credential import WebAuthnAssertionCredential
 from .web_authn_assertion_credential_response import WebAuthnAssertionCredentialResponse
 from .web_authn_registration_credential import WebAuthnRegistrationCredential
 from .web_authn_registration_credential_response import WebAuthnRegistrationCredentialResponse
+from .webhook_secret_rotate_response import WebhookSecretRotateResponse
+from .webhook_subscription import WebhookSubscription
+from .webhook_subscription_create import WebhookSubscriptionCreate
+from .webhook_subscription_created import WebhookSubscriptionCreated
 
 __all__ = (
     "AuthProvider",
@@ -295,6 +301,7 @@ __all__ = (
     "GetApiAdminUsersUserIdResponse200",
     "GetApiAdminUsersUserIdRolesResponse200",
     "GetApiAdminUsersUserIdRolesResponse200RolesItem",
+    "GetApiAdminWebhooksResponse200",
     "GetApiMeApplicationsResponse200",
     "GetApiMeApplicationsResponse200ApplicationsItem",
     "GetApiMeApplicationsResponse200ApplicationsItemClientType",
@@ -362,6 +369,7 @@ __all__ = (
     "PostApiAdminTokensRevokeByUserBody",
     "PostApiAdminUsersBody",
     "PostApiAdminUsersUserIdEnableBody",
+    "PostApiAdminWebhooksWebhookIdRotateSecretBody",
     "PostApiAuthOidcProviderLoginDataBody",
     "PostApiAuthOidcProviderLoginJsonBody",
     "PostApiAuthOidcProviderLoginResponse200",
@@ -452,4 +460,8 @@ __all__ = (
     "WebAuthnAssertionCredentialResponse",
     "WebAuthnRegistrationCredential",
     "WebAuthnRegistrationCredentialResponse",
+    "WebhookSecretRotateResponse",
+    "WebhookSubscription",
+    "WebhookSubscriptionCreate",
+    "WebhookSubscriptionCreated",
 )
