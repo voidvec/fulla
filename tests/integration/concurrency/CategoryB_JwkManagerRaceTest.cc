@@ -264,6 +264,11 @@ DROGON_TEST(Integration_P1_Concurrency_1_5_JwkManager_ConcurrentAssignmentAndIni
     JwkManager target;
     SpinBarrier barrier(3);
     std::atomic<bool> start{false};
+    // #381: the reader's exit condition must be an independent latch. Reusing
+    // `start` (flipped back to false after writer.join()) lets a post-barrier
+    // deschedule livelock the reader: by the time it observes the flag it is
+    // already false, so it spins in the "wait for start" loop forever.
+    std::atomic<bool> stop{false};
     std::atomic<int> readerCalls{0};
     constexpr int kAssignmentRounds = 2000;
 
@@ -301,13 +306,13 @@ DROGON_TEST(Integration_P1_Concurrency_1_5_JwkManager_ConcurrentAssignmentAndIni
             (void)target.getJwks();
             (void)target.isInitialized();
             readerCalls.fetch_add(1, std::memory_order_relaxed);
-        } while (start.load(std::memory_order_acquire));
+        } while (!stop.load(std::memory_order_acquire));
     });
 
     barrier.arriveAndWait();
     start.store(true, std::memory_order_release);
     writer.join();
-    start.store(false, std::memory_order_release);
+    stop.store(true, std::memory_order_release);
     reader.join();
 
     CHECK(readerCalls.load(std::memory_order_relaxed) > 0);
