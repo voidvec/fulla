@@ -362,6 +362,7 @@ DROGON_TEST(
     cfg["array-uri-client"]["redirect_uri"] = Json::Value(Json::arrayValue);
     cfg["array-uri-client"]["redirect_uri"].append(firstUri);
     cfg["array-uri-client"]["redirect_uri"].append(secondUri);
+    cfg["array-uri-client"]["redirect_uri"].append(firstUri);
     repo->initFromConfig(cfg);
 
     auto completion = std::make_shared<std::promise<std::optional<OAuth2Client>>>();
@@ -372,9 +373,27 @@ DROGON_TEST(
     REQUIRE(result.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
     const auto client = result.get();
     REQUIRE(client.has_value());
-    REQUIRE(client->redirectUris.size() == 2u);
+    REQUIRE(client->redirectUris.size() == 3u);
     CHECK(client->redirectUris[0] == firstUri);
     CHECK(client->redirectUris[1] == secondUri);
+    CHECK(client->redirectUris[2] == firstUri);
+}
+
+DROGON_TEST(
+  Integration_P0_Contract_Functional_ClientRepository_Memory_InitFromConfig_RedirectUri_EmptyArrayRemainsEmpty
+)
+{
+    auto repo = std::make_shared<fulla::storage::memory::MemoryClientRepository>();
+    Json::Value cfg;
+    cfg["empty-array-uri-client"]["client_type"] = "PUBLIC";
+    cfg["empty-array-uri-client"]["redirect_uri"] = Json::Value(Json::arrayValue);
+    repo->initFromConfig(cfg);
+
+    auto client = waitForValue<std::optional<OAuth2Client>>([&](auto cb) {
+        repo->getClient("empty-array-uri-client", std::move(cb));
+    });
+    REQUIRE(client.has_value());
+    CHECK(client->redirectUris.empty());
 }
 
 DROGON_TEST(Integration_P0_Contract_Functional_ClientRepository_Memory_InitFromConfig_AllowedScopes_SingleString)
