@@ -70,13 +70,12 @@ async function redirectToLogin(): Promise<void> {
  * and drops the ones the client allowlist or the user's permissions do not
  * cover, instead of rejecting the request.
  *
- * The shipped `fulla-admin-console` client allows only openid/profile/admin,
- * so today the resource scopes are dropped at the client-allowlist tier and
- * the granted scope is exactly what it was before this change. A deployment
- * that widens that client's allowlist gets delegated sign-in with no further
- * frontend change; without it a delegated account signs in with no
- * admin-class scope, every console probe answers 403 and the login is
- * refused the same way it always was.
+ * The shipped `fulla-admin-console` allowlist covers all twelve names
+ * (#375), so delegated sign-in works out of the box and entitlements alone
+ * decide which scopes are issued. A deployment that narrows the allowlist
+ * drops the resource scopes at the client tier again: a delegated account
+ * then signs in with no admin-class scope, every console probe answers 403
+ * and the login is refused.
  *
  * Keep the names in step with the V045 seed: a resource scope missing here
  * is never issued, so its console domain stays hidden for delegates.
