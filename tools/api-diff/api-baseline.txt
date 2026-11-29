@@ -1424,6 +1424,77 @@ double timeoutSeconds_;
 std::atomic<uint64_t> seq_{0};
 };
 }
+=== libs/drogon/include/fulla/drogon/adapters/RedisSessionStateBridge.h
+#pragma once
+#include <drogon/HttpRequest.h>
+#include <drogon/HttpResponse.h>
+#include <drogon/Session.h>
+#include <drogon/drogon_callbacks.h>
+#include <drogon/nosql/RedisClient.h>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+namespace fulla::drogon::adapters
+{
+struct SessionStateSnapshot
+{
+std::optional<std::string> userId;
+std::optional<std::string> sub;
+std::optional<int64_t> authTime;
+std::optional<std::string> amr;
+std::optional<bool> mfaPending;
+std::optional<bool> mustChangePassword;
+std::optional<std::string> mfaCodeChallenge;
+std::optional<std::string> mfaCodeChallengeMethod;
+bool isEmpty() const noexcept;
+bool operator==(const SessionStateSnapshot &other) const noexcept;
+static SessionStateSnapshot captureFromSession(::drogon::Session &session);
+static void clearAuthKeys(::drogon::Session &session);
+static void applyToSession(
+::drogon::Session &session,
+const SessionStateSnapshot &snapshot
+);
+static std::string serialize(const SessionStateSnapshot &snapshot);
+static std::optional<SessionStateSnapshot> deserialize(const std::string &json);
+};
+class RedisSessionStateBridge : public std::enable_shared_from_this<RedisSessionStateBridge>
+{
+public:
+using LoadCallback =
+std::function<void(bool ok, std::optional<SessionStateSnapshot> snapshot, std::string rawJson)>;
+using MutationCallback = std::function<void(bool ok)>;
+explicit RedisSessionStateBridge(
+::drogon::nosql::RedisClientPtr redisClient,
+int64_t ttlSeconds = 3600,
+std::string sessionCookieKey = "JSESSIONID",
+std::string keyPrefix = "fulla:session:state:"
+);
+void hydrateRequest(
+const ::drogon::HttpRequestPtr &req,
+::drogon::AdviceCallback &&acb,
+::drogon::AdviceChainCallback &&accb
+);
+void persistResponse(
+const ::drogon::HttpRequestPtr &req,
+const ::drogon::HttpResponsePtr &resp
+);
+void loadSnapshot(const std::string &sessionId, LoadCallback &&cb);
+void saveSnapshot(
+const std::string &sessionId,
+const SessionStateSnapshot &snapshot,
+MutationCallback &&cb = {}
+);
+void deleteSnapshot(const std::string &sessionId, MutationCallback &&cb = {});
+std::string keyFor(const std::string &sessionId) const;
+private:
+::drogon::nosql::RedisClientPtr redisClient_;
+int64_t ttlSeconds_;
+std::string sessionCookieKey_;
+std::string keyPrefix_;
+};
+}
 === libs/drogon/include/fulla/drogon/adapters/RedisSessionStore.h
 #pragma once
 #include <fulla/common/ports/IClock.h>

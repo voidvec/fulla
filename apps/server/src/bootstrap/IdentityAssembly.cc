@@ -64,6 +64,7 @@
 #include <fulla/common/utils/RateLimiter.h>
 #include <fulla/drogon/adapters/RedisConsentChallengeStore.h>
 #include <fulla/drogon/adapters/RedisFailureRateLimiter.h>
+#include <fulla/drogon/adapters/RedisSessionStateBridge.h>
 #include <fulla/drogon/controllers/ConsentContextController.h>
 #include <fulla/drogon/controllers/TokenEndpointController.h>
 #include <fulla/drogon/services/EmailVerificationService.h>
@@ -151,6 +152,7 @@ struct IdentityState
 #endif  // WITH_SOCIAL
     std::shared_ptr<fulla::common::ports::IFailureRateLimiter> failureRateLimiter;
     std::shared_ptr<fulla::common::ports::IConsentChallengeStore> consentChallengeStore;
+    std::shared_ptr<fulla::drogon::adapters::RedisSessionStateBridge> sessionStateBridge;
 #ifdef WITH_WEBAUTHN
     std::shared_ptr<fulla::identity::IWebAuthnChallengeStore> webAuthnChallengeStore;
 #endif  // WITH_WEBAUTHN
@@ -216,13 +218,17 @@ void wireSharedStateStores(
       resolveSharedStateBackend(customConfig, "rate_limit", "FULLA_RATE_LIMIT_BACKEND");
     const std::string consentBackend =
       resolveSharedStateBackend(customConfig, "consent", "FULLA_CONSENT_CHALLENGE_BACKEND");
+    const std::string sessionBackend =
+      resolveSharedStateBackend(customConfig, "session", "FULLA_SESSION_STATE_BACKEND");
 #ifdef WITH_WEBAUTHN
     const std::string webauthnBackend =
       resolveSharedStateBackend(customConfig, "webauthn", "FULLA_WEBAUTHN_CHALLENGE_BACKEND");
     const bool needRedis =
-      (rlBackend == "redis" || consentBackend == "redis" || webauthnBackend == "redis");
+      (rlBackend == "redis" || consentBackend == "redis" || sessionBackend == "redis" ||
+       webauthnBackend == "redis");
 #else
-    const bool needRedis = (rlBackend == "redis" || consentBackend == "redis");
+    const bool needRedis =
+      (rlBackend == "redis" || consentBackend == "redis" || sessionBackend == "redis");
 #endif  // WITH_WEBAUTHN
 
     ::drogon::nosql::RedisClientPtr sharedRedis;
@@ -318,6 +324,68 @@ void wireSharedStateStores(
         ctrl->setChallengeStore(state.webAuthnChallengeStore);
     }
 #endif  // WITH_WEBAUTHN
+
+    if (sessionBackend == "redis" && sharedRedis)
+    {
+        int64_t sessionTtl = 3600;
+        std::string cookieKey = "JSESSIONID";
+        if (runtimeConfig.isMember("app") && runtimeConfig["app"].isObject())
+        {
+            const auto &appCfg = runtimeConfig["app"];
+            if (appCfg.isMember("session_timeout") && appCfg["session_timeout"].isIntegral())
+            {
+                const int64_t configured = appCfg["session_timeout"].asInt64();
+                if (configured > 0)
+                    sessionTtl = configured;
+            }
+            if (appCfg.isMember("session_cookie_key") &&
+                appCfg["session_cookie_key"].isString() &&
+                !appCfg["session_cookie_key"].asString().empty())
+            {
+                cookieKey = appCfg["session_cookie_key"].asString();
+            }
+        }
+        state.sessionStateBridge =
+          std::make_shared<fulla::drogon::adapters::RedisSessionStateBridge>(
+            sharedRedis, sessionTtl, cookieKey
+          );
+
+        static bool sessionBridgeAdvicesRegistered = false;
+        if (!sessionBridgeAdvicesRegistered)
+        {
+            sessionBridgeAdvicesRegistered = true;
+            ::drogon::app().registerPreHandlingAdvice(
+              [](const ::drogon::HttpRequestPtr &req,
+                 ::drogon::AdviceCallback &&acb,
+                 ::drogon::AdviceChainCallback &&accb) {
+                  auto bridge = identityState().sessionStateBridge;
+                  if (bridge)
+                  {
+                      bridge->hydrateRequest(req, std::move(acb), std::move(accb));
+                  }
+                  else
+                  {
+                      accb();
+                  }
+              }
+            );
+            ::drogon::app().registerPreSendingAdvice(
+              [](const ::drogon::HttpRequestPtr &req, const ::drogon::HttpResponsePtr &resp) {
+                  auto bridge = identityState().sessionStateBridge;
+                  if (bridge)
+                  {
+                      bridge->persistResponse(req, resp);
+                  }
+              }
+            );
+        }
+        LOG_INFO << "Shared state: session state bridge backend = redis (ttl=" << sessionTtl
+                 << "s)";
+    }
+    else
+    {
+        state.sessionStateBridge.reset();
+    }
 }
 
 }  // namespace

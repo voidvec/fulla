@@ -1,5 +1,6 @@
 #include <fulla/drogon/adapters/RedisConsentChallengeStore.h>
 #include <fulla/drogon/adapters/RedisFailureRateLimiter.h>
+#include <fulla/drogon/adapters/RedisSessionStateBridge.h>
 #include <fulla/drogon/adapters/RedisWebAuthnChallengeStore.h>
 
 #include <gtest/gtest.h>
@@ -14,7 +15,9 @@ using fulla::common::ports::ConsentChallengeStatus;
 using fulla::common::utils::RateLimiterConfig;
 using fulla::drogon::adapters::RedisConsentChallengeStore;
 using fulla::drogon::adapters::RedisFailureRateLimiter;
+using fulla::drogon::adapters::RedisSessionStateBridge;
 using fulla::drogon::adapters::RedisWebAuthnChallengeStore;
+using fulla::drogon::adapters::SessionStateSnapshot;
 using fulla::identity::ChallengeStoreStatus;
 
 TEST(RedisSharedStateStoresTest, FailureRateLimiterNullRedisIsFailOpen)
@@ -113,6 +116,74 @@ TEST(RedisSharedStateStoresTest, ConsentChallengeStoreNullRedisOrEmptyArgsFailCl
     st = ConsentChallengeStatus::Ok;
     store.peekCsrf("sid-1", "", [&](ConsentChallengeStatus s) { st = s; });
     EXPECT_EQ(st, ConsentChallengeStatus::Unavailable);
+}
+
+TEST(RedisSharedStateStoresTest, SessionStateSnapshotSerializeDeserializeRoundTrip)
+{
+    SessionStateSnapshot full;
+    full.userId = "42";
+    full.sub = "11111111-2222-3333-4444-555555555555";
+    full.authTime = 1764000123;
+    full.amr = "pwd mfa";
+    full.mfaPending = true;
+    full.mustChangePassword = false;
+    full.mfaCodeChallenge = "abc123challenge";
+    full.mfaCodeChallengeMethod = "S256";
+    EXPECT_FALSE(full.isEmpty());
+
+    const std::string json = SessionStateSnapshot::serialize(full);
+    const auto decoded = SessionStateSnapshot::deserialize(json);
+    ASSERT_TRUE(decoded.has_value());
+    EXPECT_EQ(*decoded, full);
+
+    SessionStateSnapshot empty;
+    EXPECT_TRUE(empty.isEmpty());
+    const auto decodedEmpty =
+      SessionStateSnapshot::deserialize(SessionStateSnapshot::serialize(empty));
+    ASSERT_TRUE(decodedEmpty.has_value());
+    EXPECT_TRUE(decodedEmpty->isEmpty());
+
+    EXPECT_FALSE(SessionStateSnapshot::deserialize("").has_value());
+    EXPECT_FALSE(SessionStateSnapshot::deserialize("{bad json").has_value());
+    EXPECT_FALSE(SessionStateSnapshot::deserialize("[]").has_value());
+    EXPECT_FALSE(SessionStateSnapshot::deserialize("{\"auth_time\":\"not-int\"}").has_value());
+    EXPECT_FALSE(SessionStateSnapshot::deserialize("{\"mfa_pending\":123}").has_value());
+}
+
+TEST(RedisSharedStateStoresTest, SessionStateBridgeNullRedisIsSafeNoOp)
+{
+    RedisSessionStateBridge bridge(nullptr, 1800);
+    EXPECT_EQ(bridge.keyFor("sid-abc"), "fulla:session:state:sid-abc");
+
+    bool loadOk = true;
+    std::optional<SessionStateSnapshot> loaded;
+    bridge.loadSnapshot(
+      "sid-abc",
+      [&](bool ok, std::optional<SessionStateSnapshot> snap, std::string) {
+          loadOk = ok;
+          loaded = std::move(snap);
+      }
+    );
+    EXPECT_FALSE(loadOk);
+    EXPECT_FALSE(loaded.has_value());
+
+    SessionStateSnapshot snap;
+    snap.userId = "7";
+    bool saveOk = true;
+    bridge.saveSnapshot("sid-abc", snap, [&](bool ok) { saveOk = ok; });
+    EXPECT_FALSE(saveOk);
+
+    bool delOk = true;
+    bridge.deleteSnapshot("sid-abc", [&](bool ok) { delOk = ok; });
+    EXPECT_FALSE(delOk);
+
+    bool chainCalled = false;
+    bridge.hydrateRequest(
+      nullptr,
+      [](const ::drogon::HttpResponsePtr &) {},
+      [&]() { chainCalled = true; }
+    );
+    EXPECT_TRUE(chainCalled);
 }
 
 }  // namespace
