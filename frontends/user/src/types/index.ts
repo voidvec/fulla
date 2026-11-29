@@ -49,6 +49,18 @@ export interface SocialLink {
   linked_at?: string
 }
 
+export interface UserSession {
+  session_id: string
+  ip_address: string
+  user_agent: string
+  amr: string
+  auth_time: number
+  created_at: number
+  last_seen_at: number
+  expires_at: number
+  is_current: boolean
+}
+
 // v1.4.0 provider tiers: one entry of the GET /api/auth/providers discovery
 // response. Begin a browser-bound transaction to obtain a navigation URL.
 export interface ExternalProviderInfo {

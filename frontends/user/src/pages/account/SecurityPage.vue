@@ -10,7 +10,7 @@ import AppButton from '../../components/ui/AppButton.vue'
 import { getErrorMessage } from '../../services/messages'
 import { useAuthStore } from '../../stores/auth'
 import { base64UrlEncode, base64UrlDecode } from '../../utils/pkce'
-import type { SocialLink } from '../../types'
+import type { SocialLink, UserSession } from '../../types'
 import AppAlert from '../../components/ui/AppAlert.vue'
 import AppBadge from '../../components/ui/AppBadge.vue'
 import AppCard from '../../components/ui/AppCard.vue'
@@ -62,6 +62,82 @@ const socialLinksLoaded = ref(false)
 const unlinkingProvider = ref('')
 const linkingProvider = ref('')
 const providerLabels: Record<string, string> = { github: 'GitHub', google: 'Google', wechat: 'WeChat' }
+
+// Active browser sessions (P2-3b)
+const sessions = ref<UserSession[]>([])
+const sessionsLoaded = ref(false)
+const revokingSessionId = ref('')
+const revokingBulk = ref(false)
+const hasOtherSessions = computed(() => sessions.value.some((s) => !s.is_current))
+
+function formatSessionTime(epochSeconds: number): string {
+  if (!epochSeconds || epochSeconds <= 0) return '—'
+  return new Date(epochSeconds * 1000).toLocaleString()
+}
+
+async function fetchSessions() {
+  try {
+    sessions.value = await userService.getSessions()
+  } catch {
+    sessions.value = []
+  } finally {
+    sessionsLoaded.value = true
+  }
+}
+
+function revokeSession(session: UserSession) {
+  const deviceLabel = session.user_agent || t('account.security.sessions.unknownDevice')
+  const prompt = session.is_current
+    ? t('account.security.sessions.revokeCurrentConfirm')
+    : t('account.security.sessions.revokeConfirm', { device: deviceLabel })
+  askConfirm(prompt, async () => {
+    revokingSessionId.value = session.session_id
+    try {
+      await userService.revokeSession(session.session_id)
+      if (session.is_current) {
+        auth.logoutLocal()
+        await router.replace({ path: '/login' })
+        return
+      }
+      showSuccess(t('account.security.sessions.revoked'))
+      await fetchSessions()
+    } catch (e: unknown) {
+      showError(normalizeError(e))
+    } finally {
+      revokingSessionId.value = ''
+    }
+  })
+}
+
+function revokeOtherSessions() {
+  askConfirm(t('account.security.sessions.revokeOthersConfirm'), async () => {
+    revokingBulk.value = true
+    try {
+      const { revoked_count: count } = await userService.revokeAllSessions(true)
+      showSuccess(t('account.security.sessions.revokedOthers', { count }))
+      await fetchSessions()
+    } catch (e: unknown) {
+      showError(normalizeError(e))
+    } finally {
+      revokingBulk.value = false
+    }
+  })
+}
+
+function revokeAllSessions() {
+  askConfirm(t('account.security.sessions.revokeAllConfirm'), async () => {
+    revokingBulk.value = true
+    try {
+      await userService.revokeAllSessions(false)
+      auth.logoutLocal()
+      await router.replace({ path: '/login' })
+    } catch (e: unknown) {
+      showError(normalizeError(e))
+    } finally {
+      revokingBulk.value = false
+    }
+  })
+}
 
 // #181: destructive actions route through the shared confirm dialog instead
 // of native confirm() (which needed page.on('dialog') shims in the e2e suite).
@@ -139,6 +215,7 @@ async function fetchProfile() {
     if (webauthnSupported) fetchWebauthnCredentials()
   } catch {} finally { loading.value = false }
   fetchSocialLinks()
+  fetchSessions()
 }
 
 function showSuccess(msg: string) { success.value = msg; error.value = null; setTimeout(() => { success.value = '' }, 4000) }
@@ -731,6 +808,98 @@ onMounted(() => {
         >
           {{ linkingProvider === 'google' ? $t('account.security.social.redirecting') : $t('account.security.social.linkGoogle') }}
         </AppButton>
+      </AppCard>
+
+      <!-- Active Sessions (P2-3b) -->
+      <AppCard data-testid="active-sessions-card">
+        <div class="flex flex-wrap items-start justify-between gap-3 mb-4">
+          <div>
+            <h2 class="text-lg font-semibold text-neutral-900">
+              {{ $t('account.security.sessions.title') }}
+            </h2>
+            <p class="text-sm text-neutral-600 mt-1">
+              {{ $t('account.security.sessions.intro') }}
+            </p>
+          </div>
+          <div
+            v-if="sessionsLoaded && sessions.length > 0"
+            class="flex flex-wrap gap-2"
+          >
+            <button
+              v-if="hasOtherSessions"
+              type="button"
+              data-testid="sessions-revoke-others-button"
+              :disabled="revokingBulk || revokingSessionId !== ''"
+              class="px-3 py-1.5 border border-neutral-300 text-neutral-700 rounded-ctl text-sm hover:bg-neutral-50 disabled:opacity-50"
+              @click="revokeOtherSessions"
+            >
+              {{ $t('account.security.sessions.revokeOthers') }}
+            </button>
+            <button
+              type="button"
+              data-testid="sessions-revoke-all-button"
+              :disabled="revokingBulk || revokingSessionId !== ''"
+              class="px-3 py-1.5 border border-error-200 text-error-600 rounded-ctl text-sm hover:bg-error-50 disabled:opacity-50"
+              @click="revokeAllSessions"
+            >
+              {{ $t('account.security.sessions.revokeAll') }}
+            </button>
+          </div>
+        </div>
+
+        <div
+          v-if="sessionsLoaded && sessions.length > 0"
+          class="space-y-2"
+        >
+          <div
+            v-for="session in sessions"
+            :key="session.session_id"
+            data-testid="active-session-item"
+            class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3 bg-neutral-50 rounded-ctl"
+          >
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="text-sm font-medium text-neutral-900 truncate">
+                  {{ session.user_agent || $t('account.security.sessions.unknownDevice') }}
+                </p>
+                <AppBadge
+                  v-if="session.is_current"
+                  variant="success"
+                  size="sm"
+                >
+                  {{ $t('account.security.sessions.currentBadge') }}
+                </AppBadge>
+                <AppBadge
+                  v-if="session.amr"
+                  variant="info"
+                  size="sm"
+                >
+                  {{ session.amr }}
+                </AppBadge>
+              </div>
+              <p class="text-xs text-neutral-500 mt-1">
+                {{ $t('account.security.sessions.ipLabel') }}: {{ session.ip_address || $t('account.security.sessions.unknownIp') }}
+                · {{ $t('account.security.sessions.lastSeen') }}: {{ formatSessionTime(session.last_seen_at) }}
+                · {{ $t('account.security.sessions.expiresAt') }}: {{ formatSessionTime(session.expires_at) }}
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="session-revoke-button"
+              :disabled="revokingBulk || revokingSessionId === session.session_id"
+              class="self-start sm:self-center shrink-0 px-3 py-1.5 border border-error-200 text-error-600 rounded-ctl text-sm hover:bg-error-50 disabled:opacity-50"
+              @click="revokeSession(session)"
+            >
+              {{ revokingSessionId === session.session_id ? $t('account.security.sessions.revoking') : $t('account.security.sessions.revoke') }}
+            </button>
+          </div>
+        </div>
+        <div
+          v-else-if="sessionsLoaded"
+          class="p-3 bg-neutral-50 rounded-ctl text-sm text-neutral-500"
+        >
+          {{ $t('account.security.sessions.empty') }}
+        </div>
       </AppCard>
 
       <!-- Delete Account -->
