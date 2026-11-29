@@ -2,6 +2,7 @@
 
 #include <fulla/drogon/adapters/RedisConsentChallengeStore.h>
 #include <fulla/drogon/adapters/RedisFailureRateLimiter.h>
+#include <fulla/drogon/adapters/RedisSessionStateBridge.h>
 #include <fulla/drogon/adapters/RedisWebAuthnChallengeStore.h>
 
 #include "contract/ContractFixtures.h"
@@ -16,7 +17,9 @@ using fulla::common::ports::ConsentChallengeStatus;
 using fulla::common::utils::RateLimiterConfig;
 using fulla::drogon::adapters::RedisConsentChallengeStore;
 using fulla::drogon::adapters::RedisFailureRateLimiter;
+using fulla::drogon::adapters::RedisSessionStateBridge;
 using fulla::drogon::adapters::RedisWebAuthnChallengeStore;
+using fulla::drogon::adapters::SessionStateSnapshot;
 using fulla::identity::ChallengeStoreStatus;
 using fulla::test::contract::getRedisClientOrNull;
 using fulla::test::contract::uniqueSuffix;
@@ -250,4 +253,77 @@ DROGON_TEST(Integration_P2_SharedState_RedisConsentChallengeLifecycle)
     auto kept3 = consumeOrg("s3");
     CHECK(kept3.first == ConsentChallengeStatus::Ok);
     CHECK(kept3.second == std::optional<int32_t>(3));
+}
+
+DROGON_TEST(Integration_P2_SharedState_RedisSessionStateBridge_CrossReplicaRoundTrip)
+{
+    auto redis = getRedisClientOrNull();
+    if (!redis)
+    {
+        return;
+    }
+
+    const std::string prefix = "fulla:test:sessstate:" + uniqueSuffix() + ":";
+    auto bridgeA = std::make_shared<RedisSessionStateBridge>(redis, 120, "JSESSIONID", prefix);
+    auto bridgeB = std::make_shared<RedisSessionStateBridge>(redis, 120, "JSESSIONID", prefix);
+    const std::string sid = "sid-" + uniqueSuffix();
+
+    auto loadOn = [&](const std::shared_ptr<RedisSessionStateBridge> &bridge) {
+        std::promise<std::pair<bool, std::optional<SessionStateSnapshot>>> p;
+        auto f = p.get_future();
+        bridge->loadSnapshot(
+          sid,
+          [&](bool ok, std::optional<SessionStateSnapshot> snap, std::string) {
+              p.set_value({ok, std::move(snap)});
+          }
+        );
+        if (f.wait_for(std::chrono::seconds(10)) != std::future_status::ready)
+            throw std::runtime_error("timeout waiting for loadSnapshot");
+        return f.get();
+    };
+
+    // 1. Replica A persists MFA-pending login snapshot -> Replica B reads exact fields.
+    SessionStateSnapshot pending;
+    pending.userId = "101";
+    pending.sub = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    pending.authTime = 1764001000;
+    pending.amr = "pwd";
+    pending.mfaPending = true;
+    pending.mfaCodeChallenge = "pkce-chal-xyz";
+    pending.mfaCodeChallengeMethod = "S256";
+
+    CHECK(waitForValue<bool>([&](auto cb) {
+        bridgeA->saveSnapshot(sid, pending, std::move(cb));
+    }));
+
+    auto loaded1 = loadOn(bridgeB);
+    REQUIRE(loaded1.first);
+    REQUIRE(loaded1.second.has_value());
+    CHECK(*loaded1.second == pending);
+
+    // 2. Replica B elevates session (clears mfaPending, updates amr/authTime) -> Replica A sees it.
+    SessionStateSnapshot elevated;
+    elevated.userId = "101";
+    elevated.sub = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+    elevated.authTime = 1764001050;
+    elevated.amr = "pwd mfa";
+
+    CHECK(waitForValue<bool>([&](auto cb) {
+        bridgeB->saveSnapshot(sid, elevated, std::move(cb));
+    }));
+
+    auto loaded2 = loadOn(bridgeA);
+    REQUIRE(loaded2.first);
+    REQUIRE(loaded2.second.has_value());
+    CHECK(*loaded2.second == elevated);
+    CHECK(!loaded2.second->mfaPending.has_value());
+
+    // 3. Replica B deletes on logout -> Replica A observes nil.
+    CHECK(waitForValue<bool>([&](auto cb) {
+        bridgeB->deleteSnapshot(sid, std::move(cb));
+    }));
+
+    auto loaded3 = loadOn(bridgeA);
+    CHECK(loaded3.first);
+    CHECK(!loaded3.second.has_value());
 }

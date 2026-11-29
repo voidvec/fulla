@@ -1,0 +1,38 @@
+worker_processes 1;
+pid __WORK_DIR__/nginx.pid;
+error_log stderr warn;
+
+events {
+    worker_connections 256;
+}
+
+http {
+    access_log off;
+    client_body_temp_path __WORK_DIR__/nginx-client-body;
+    proxy_temp_path __WORK_DIR__/nginx-proxy;
+    fastcgi_temp_path __WORK_DIR__/nginx-fastcgi;
+    uwsgi_temp_path __WORK_DIR__/nginx-uwsgi;
+    scgi_temp_path __WORK_DIR__/nginx-scgi;
+
+    # Non-sticky round-robin upstream across two fulla-server replicas.
+    # Deliberately NO ip_hash and NO sticky cookie directives so sequential
+    # requests in a single browser session alternate across replicas.
+    upstream fulla_replicas {
+        server __REPLICA1__;
+        server __REPLICA2__;
+    }
+
+    server {
+        listen __NGINX_PORT__;
+
+        location / {
+            proxy_pass http://fulla_replicas;
+            proxy_http_version 1.1;
+            proxy_set_header Host $http_host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            add_header X-Upstream-Addr $upstream_addr always;
+        }
+    }
+}
