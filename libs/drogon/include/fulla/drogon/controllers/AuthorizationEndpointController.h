@@ -15,6 +15,11 @@ namespace fulla::identity
 class ISessionStore;
 }
 
+namespace fulla::common::ports
+{
+class IConsentChallengeStore;
+}
+
 namespace fulla::drogon::controllers
 {
 
@@ -34,6 +39,13 @@ class AuthorizationEndpointController
         sessionStore_ = std::move(store);
     }
 
+    void setConsentChallengeStore(
+      std::shared_ptr<fulla::common::ports::IConsentChallengeStore> store
+    )
+    {
+        consentChallengeStore_ = std::move(store);
+    }
+
     METHOD_LIST_BEGIN
     ADD_METHOD_TO(AuthorizationEndpointController::authorize, "/oauth2/authorize", ::drogon::Get);
     METHOD_LIST_END
@@ -48,6 +60,7 @@ class AuthorizationEndpointController
 
     ::OAuth2Plugin *plugin_ = nullptr;
     std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
+    std::shared_ptr<fulla::common::ports::IConsentChallengeStore> consentChallengeStore_;
 
     ::OAuth2Plugin *resolvePlugin() const;
 };

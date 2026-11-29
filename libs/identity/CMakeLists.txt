@@ -37,6 +37,7 @@ set(_identity_webauthn_deps)
 if(WITH_WEBAUTHN)
     find_package(libcbor REQUIRED)
     list(APPEND _identity_webauthn_sources
+        src/webauthn/MemoryWebAuthnChallengeStore.cc
         src/webauthn/WebAuthnService.cc
         src/webauthn/WebAuthnCrypto.cc)
     list(APPEND _identity_webauthn_deps libcbor::libcbor)
@@ -91,6 +92,8 @@ set(IDENTITY_HEADERS
     include/fulla/identity/WebhookDeliveryService.h
     include/fulla/identity/IBackchannelLogoutNotifier.h
     include/fulla/identity/IOAuthHttpClient.h
+    $<$<BOOL:${WITH_WEBAUTHN}>:include/fulla/identity/IWebAuthnChallengeStore.h>
+    $<$<BOOL:${WITH_WEBAUTHN}>:include/fulla/identity/MemoryWebAuthnChallengeStore.h>
     $<$<BOOL:${WITH_WEBAUTHN}>:include/fulla/identity/WebAuthnService.h>
     $<$<BOOL:${WITH_WEBAUTHN}>:include/fulla/identity/IWebAuthnRepository.h>
     $<$<BOOL:${WITH_SOCIAL}>:include/fulla/identity/SocialAuthService.h>

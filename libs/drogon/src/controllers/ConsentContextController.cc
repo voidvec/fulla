@@ -1,4 +1,5 @@
 #include <fulla/drogon/controllers/ConsentContextController.h>
+#include <fulla/common/ports/IConsentChallengeStore.h>
 #include <fulla/drogon/error/ErrorResponder.h>
 #include <fulla/drogon/observability/openapi/OpenApiGenerator.h>
 #include <fulla/drogon/utils/ConsentCsrfSlots.h>
@@ -70,6 +71,7 @@ void finishOwnerAndOrg(
   const ::drogon::orm::DbClientPtr &db,
   const std::string &clientId,
   const std::string &state,
+  const std::shared_ptr<fulla::common::ports::IConsentChallengeStore> &consentStore,
   Json::Value json
 );
 
@@ -193,20 +195,17 @@ void ConsentContextController::context(
 
     // Gate 3 - the CSRF nonce must be live for THIS session (peek; the
     // consume stays with the consent POST).
-    {
-        const int64_t now = static_cast<int64_t>(
-          ::trantor::Date::now().secondsSinceEpoch()
-        );
-        if (!::fulla::drogon::utils::ConsentCsrfSlots::peek(req->session(), consentCsrf, now))
-        {
-            respondError(
-              req, *sharedCb, "VALIDATION_INVALID_INPUT",
-              "consent context: missing, expired, or mismatched consent_csrf"
-            );
-            return;
-        }
-    }
-
+    auto consentStore = consentChallengeStore_;
+    auto continueAfterGate3 =
+      [req,
+       sharedCb,
+       plugin = resolvePlugin(),
+       consentStore,
+       clientId,
+       redirectUri,
+       state,
+       scopesParam,
+       zh]() {
     if (clientId.empty() || redirectUri.empty())
     {
         respondError(
@@ -216,7 +215,6 @@ void ConsentContextController::context(
         return;
     }
 
-    auto plugin = resolvePlugin();
     if (!plugin)
     {
         respondError(
@@ -232,7 +230,7 @@ void ConsentContextController::context(
     plugin->validateRedirectUri(
       clientId,
       redirectUri,
-      [req, sharedCb, plugin, clientId, state, scopesParam, zh](
+      [req, sharedCb, plugin, consentStore, clientId, state, scopesParam, zh](
         bool validUri
       ) {
           if (!validUri)
@@ -289,7 +287,7 @@ void ConsentContextController::context(
                   ::drogon::orm::Criteria(
                     drogon_model::fulla_db::Oauth2Clients::Cols::_deleted_at,
                     ::drogon::orm::CompareOperator::IsNull),
-                [req, sharedCb, db, clientId, state, scopesParam, zh, json](
+                [req, sharedCb, db, consentStore, clientId, state, scopesParam, zh, json](
                   const std::vector<drogon_model::fulla_db::Oauth2Clients> &rows
                 ) mutable {
                     if (!rows.empty())
@@ -307,8 +305,8 @@ void ConsentContextController::context(
                     // simply omitted (the frontend dictionary is the
                     // missing-key fallback).
                     auto next = std::make_shared<std::function<void()>>(
-                      [req, sharedCb, db, clientId, state, json]() mutable {
-                          finishOwnerAndOrg(req, sharedCb, db, clientId, state, json);
+                      [req, sharedCb, db, consentStore, clientId, state, json]() mutable {
+                          finishOwnerAndOrg(req, sharedCb, db, clientId, state, consentStore, json);
                       });
                     if (scopesParam.empty())
                     {
@@ -375,19 +373,73 @@ void ConsentContextController::context(
                         (*next)();
                     }
                 },
-                [req, sharedCb, db, clientId, state, json](
+                [req, sharedCb, db, consentStore, clientId, state, json](
                   const ::drogon::orm::DrogonDbException &) mutable {
                     // Client display lookup failed: continue with the
                     // id-as-name degrade shape.
-                    finishOwnerAndOrg(req, sharedCb, db, clientId, state, json);
+                    finishOwnerAndOrg(req, sharedCb, db, clientId, state, consentStore, json);
                 });
           }
           catch (...)
           {
-              finishOwnerAndOrg(req, sharedCb, db, clientId, state, json);
+              finishOwnerAndOrg(req, sharedCb, db, clientId, state, consentStore, json);
           }
       }
     );
+    };
+
+    if (consentStore)
+    {
+        if (!req->session())
+        {
+            respondError(
+              req, *sharedCb, "AUTH_SESSION_REQUIRED",
+              "consent context: an authenticated session is required"
+            );
+            return;
+        }
+        consentStore->peekCsrf(
+          req->session()->sessionId(),
+          consentCsrf,
+          [req, sharedCb, continueAfterGate3](
+            fulla::common::ports::ConsentChallengeStatus status
+          ) {
+              if (status == fulla::common::ports::ConsentChallengeStatus::Unavailable)
+              {
+                  respondError(
+                    req, *sharedCb, "INTERNAL_ERROR",
+                    "consent context: challenge storage unavailable"
+                  );
+                  return;
+              }
+              if (status != fulla::common::ports::ConsentChallengeStatus::Ok)
+              {
+                  respondError(
+                    req, *sharedCb, "VALIDATION_INVALID_INPUT",
+                    "consent context: missing, expired, or mismatched consent_csrf"
+                  );
+                  return;
+              }
+              continueAfterGate3();
+          }
+        );
+        return;
+    }
+
+    {
+        const int64_t now = static_cast<int64_t>(
+          ::trantor::Date::now().secondsSinceEpoch()
+        );
+        if (!::fulla::drogon::utils::ConsentCsrfSlots::peek(req->session(), consentCsrf, now))
+        {
+            respondError(
+              req, *sharedCb, "VALIDATION_INVALID_INPUT",
+              "consent context: missing, expired, or mismatched consent_csrf"
+            );
+            return;
+        }
+    }
+    continueAfterGate3();
 }
 
 // Shared tail of the consent-context chain: owner attribution label (P0-6
@@ -400,6 +452,7 @@ void finishOwnerAndOrg(
   const ::drogon::orm::DbClientPtr &db,
   const std::string &clientId,
   const std::string &state,
+  const std::shared_ptr<fulla::common::ports::IConsentChallengeStore> &consentStore,
   Json::Value json
 )
 {
@@ -408,63 +461,85 @@ void finishOwnerAndOrg(
     ::fulla::storage::postgres::ClientOwnersRepository ownersRepo(db);
     ownersRepo.resolveOwnerLabel(
       clientId,
-      [req, sharedCb, db, state, json](
+      [req, sharedCb, db, state, consentStore, json](
         const std::string &label
       ) mutable {
           json["owner_name"] = label;
 
+          auto handleResolvedOrg =
+            [sharedCb, db, json](std::optional<int32_t> orgId) mutable {
+                if (!orgId.has_value())
+                {
+                    (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+                    return;
+                }
+
+                // Org name by id (the slot's orgId is server-stashed, never
+                // client-supplied). NoRow (org deleted mid-flight) and Error
+                // both degrade to org=null - never a wrong-org banner.
+                try
+                {
+                    ::fulla::storage::postgres::ClientOwnersRepository repo(db);
+                    repo.findOrganization(
+                      std::to_string(*orgId),
+                      [sharedCb, orgId = *orgId, json](
+                        const ::fulla::storage::postgres::OrganizationLookup &lookup
+                      ) mutable {
+                          if (lookup.status ==
+                              ::fulla::storage::postgres::LookupStatus::Found)
+                          {
+                              Json::Value org;
+                              org["org_id"] = orgId;
+                              org["org_name"] = lookup.row.getValueOfName();
+                              // P1-1 (#279): org brand fields (display-only;
+                              // absent when unset).
+                              const std::string orgLogo = lookup.row.getValueOfLogoUri();
+                              if (!orgLogo.empty())
+                                  org["logo_uri"] = orgLogo;
+                              const std::string orgColor = lookup.row.getValueOfPrimaryColor();
+                              if (!orgColor.empty())
+                                  org["primary_color"] = orgColor;
+                              json["org"] = org;
+                          }
+                          (*sharedCb)(
+                            ::drogon::HttpResponse::newHttpJsonResponse(json)
+                          );
+                      }
+                    );
+                }
+                catch (...)
+                {
+                    (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+                }
+            };
+
           // Org banner: the binding stashed at authorize time (peek -
           // the issuance-path consume stays untouched). Unknown/expired
           // state or no binding -> org stays null.
-          const int64_t now = static_cast<int64_t>(
-            ::trantor::Date::now().secondsSinceEpoch()
-          );
-          auto orgId = ::fulla::drogon::utils::OrgContextSlots::peek(
-            req->session(), state, now
-          );
-          if (!orgId.has_value())
+          if (consentStore && req->session() && !state.empty())
           {
-              (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
-              return;
-          }
-
-          // Org name by id (the slot's orgId is server-stashed, never
-          // client-supplied). NoRow (org deleted mid-flight) and Error
-          // both degrade to org=null - never a wrong-org banner.
-          try
-          {
-              ::fulla::storage::postgres::ClientOwnersRepository repo(db);
-              repo.findOrganization(
-                std::to_string(*orgId),
-                [sharedCb, orgId = *orgId, json](
-                  const ::fulla::storage::postgres::OrganizationLookup &lookup
+              consentStore->peekOrgContext(
+                req->session()->sessionId(),
+                state,
+                [handleResolvedOrg = std::move(handleResolvedOrg)](
+                  fulla::common::ports::ConsentChallengeStatus status,
+                  std::optional<int32_t> orgId
                 ) mutable {
-                    if (lookup.status ==
-                        ::fulla::storage::postgres::LookupStatus::Found)
-                    {
-                        Json::Value org;
-                        org["org_id"] = orgId;
-                        org["org_name"] = lookup.row.getValueOfName();
-                        // P1-1 (#279): org brand fields (display-only;
-                        // absent when unset).
-                        const std::string orgLogo = lookup.row.getValueOfLogoUri();
-                        if (!orgLogo.empty())
-                            org["logo_uri"] = orgLogo;
-                        const std::string orgColor = lookup.row.getValueOfPrimaryColor();
-                        if (!orgColor.empty())
-                            org["primary_color"] = orgColor;
-                        json["org"] = org;
-                    }
-                    (*sharedCb)(
-                      ::drogon::HttpResponse::newHttpJsonResponse(json)
+                    handleResolvedOrg(
+                      status == fulla::common::ports::ConsentChallengeStatus::Ok ? orgId
+                                                                                 : std::nullopt
                     );
                 }
               );
+              return;
           }
-          catch (...)
-          {
-              (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
-          }
+
+          const int64_t now = static_cast<int64_t>(
+            ::trantor::Date::now().secondsSinceEpoch()
+          );
+          handleResolvedOrg(::fulla::drogon::utils::OrgContextSlots::peek(
+            req->session(), state, now
+          ));
       }
     );
 }

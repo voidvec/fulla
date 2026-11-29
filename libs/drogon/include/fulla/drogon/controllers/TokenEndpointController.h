@@ -7,7 +7,13 @@
 #include <drogon/HttpController.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 
+#include <memory>
 #include <string>
+
+namespace fulla::common::ports
+{
+class IFailureRateLimiter;
+}
 
 namespace fulla::drogon::controllers
 {
@@ -28,6 +34,11 @@ class TokenEndpointController : public ::drogon::HttpController<TokenEndpointCon
     void setPlugin(::OAuth2Plugin *plugin)
     {
         plugin_ = plugin;
+    }
+
+    void setFailureRateLimiter(std::shared_ptr<fulla::common::ports::IFailureRateLimiter> limiter)
+    {
+        failureRateLimiter_ = std::move(limiter);
     }
 
     METHOD_LIST_BEGIN
@@ -126,7 +137,15 @@ class TokenEndpointController : public ::drogon::HttpController<TokenEndpointCon
     static void recordRateLimitSuccess(const ::drogon::HttpRequestPtr &req, const std::string &clientId);
     static void recordRateLimitFailure(const ::drogon::HttpRequestPtr &req, const std::string &clientId);
 
+    void withRateLimitGate(
+      const ::drogon::HttpRequestPtr &req,
+      const std::string &clientId,
+      std::function<void(const ::drogon::HttpResponsePtr &)> callback,
+      std::function<void(std::function<void(const ::drogon::HttpResponsePtr &)>)> proceed
+    );
+
     ::OAuth2Plugin *plugin_ = nullptr;
+    std::shared_ptr<fulla::common::ports::IFailureRateLimiter> failureRateLimiter_;
 
     ::OAuth2Plugin *resolvePlugin() const;
 };

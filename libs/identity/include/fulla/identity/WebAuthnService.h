@@ -252,6 +252,15 @@ class WebAuthnService
         challengeTtlSeconds_ = seconds > 0 ? seconds : 300;
     }
 
+    /// @brief Current challenge TTL in seconds.
+    int64_t challengeTtlSeconds() const
+    {
+        return challengeTtlSeconds_;
+    }
+
+    /// @brief Generate a base64url challenge without storing it internally.
+    std::optional<std::string> generateChallengeValue() const;
+
     /**
      * @brief Clone-detection observability hook (the domain layer stays
      * logging-free): fired when an assertion's signCount regressed
@@ -339,6 +348,17 @@ class WebAuthnService
     void finishRegistrationVerified(
       int32_t userId,
       const std::string &subject,
+      const std::string &presentedChallenge,
+      const RegistrationInput &input,
+      std::function<void(const std::string &errorCode)> &&callback
+    );
+
+    /**
+     * @brief Finish registration after an external IWebAuthnChallengeStore
+     * has already verified and consumed the challenge.
+     */
+    void verifyRegistrationWithConsumedChallenge(
+      int32_t userId,
       const std::string &presentedChallenge,
       const RegistrationInput &input,
       std::function<void(const std::string &errorCode)> &&callback

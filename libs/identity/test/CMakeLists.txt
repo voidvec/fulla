@@ -14,7 +14,7 @@ file(GLOB_RECURSE FULLA_IDENTITY_TEST_SOURCES "*.cc")
 # disabled -- those tests reference symbols (WebAuthnService::*,
 # SocialAuthService::*) that are no longer compiled into fulla::identity.
 if(NOT WITH_WEBAUTHN)
-    list(FILTER FULLA_IDENTITY_TEST_SOURCES EXCLUDE REGEX "(WebAuthnServiceTest|WebAuthnCryptoTest|CborReaderTest)\\.cc$")
+    list(FILTER FULLA_IDENTITY_TEST_SOURCES EXCLUDE REGEX "(WebAuthnServiceTest|WebAuthnCryptoTest|CborReaderTest|MemoryWebAuthnChallengeStoreTest)\\.cc$")
 endif()
 if(NOT WITH_SOCIAL)
     list(FILTER FULLA_IDENTITY_TEST_SOURCES EXCLUDE REGEX "SocialAuthServiceTest\\.cc$")

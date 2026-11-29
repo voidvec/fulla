@@ -17,6 +17,7 @@ namespace fulla::identity
 class ISessionStore;
 class WebAuthnService;
 class IUserRepository;
+class IWebAuthnChallengeStore;
 }  // namespace fulla::identity
 
 namespace fulla::drogon::controllers
@@ -56,6 +57,11 @@ class WebAuthnController : public ::drogon::HttpController<WebAuthnController, f
     {
         sessionStore_ = std::move(store);
         sessionTtlSeconds_ = ttlSeconds > 0 ? ttlSeconds : 3600;
+    }
+
+    void setChallengeStore(std::shared_ptr<fulla::identity::IWebAuthnChallengeStore> store)
+    {
+        challengeStore_ = std::move(store);
     }
 
     METHOD_LIST_BEGIN
@@ -131,6 +137,7 @@ class WebAuthnController : public ::drogon::HttpController<WebAuthnController, f
     fulla::identity::IUserRepository *userRepo_ = nullptr;
     std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
     int64_t sessionTtlSeconds_ = 3600;
+    std::shared_ptr<fulla::identity::IWebAuthnChallengeStore> challengeStore_;
 };
 
 }  // namespace fulla::drogon::controllers
