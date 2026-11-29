@@ -59,6 +59,18 @@
 #include <fulla/drogon/adapters/SystemClock.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/drogon/utils/SessionStoreHelper.h>
+#include <fulla/common/ports/IConsentChallengeStore.h>
+#include <fulla/common/ports/IFailureRateLimiter.h>
+#include <fulla/common/utils/RateLimiter.h>
+#include <fulla/drogon/adapters/RedisConsentChallengeStore.h>
+#include <fulla/drogon/adapters/RedisFailureRateLimiter.h>
+#include <fulla/drogon/controllers/ConsentContextController.h>
+#include <fulla/drogon/controllers/TokenEndpointController.h>
+#include <fulla/drogon/services/EmailVerificationService.h>
+#ifdef WITH_WEBAUTHN
+#include <fulla/identity/IWebAuthnChallengeStore.h>
+#include <fulla/drogon/adapters/RedisWebAuthnChallengeStore.h>
+#endif  // WITH_WEBAUTHN
 
 #include <memory>
 #ifdef _WIN32
@@ -137,6 +149,11 @@ struct IdentityState
     std::shared_ptr<fulla::drogon::services::UpstreamProviderRuntime> upstreamRuntime;
     trantor::TimerId upstreamRefreshTimerId = 0;
 #endif  // WITH_SOCIAL
+    std::shared_ptr<fulla::common::ports::IFailureRateLimiter> failureRateLimiter;
+    std::shared_ptr<fulla::common::ports::IConsentChallengeStore> consentChallengeStore;
+#ifdef WITH_WEBAUTHN
+    std::shared_ptr<fulla::identity::IWebAuthnChallengeStore> webAuthnChallengeStore;
+#endif  // WITH_WEBAUTHN
 };
 
 IdentityState &identityState()
@@ -145,11 +162,170 @@ IdentityState &identityState()
     return state;
 }
 
+std::string resolveSharedStateBackend(
+  const Json::Value &customConfig,
+  const char *key,
+  const char *envVar
+)
+{
+    if (const char *specificEnv = fulla::common::config::ConfigManager::getEnv(envVar))
+    {
+        if (*specificEnv != '\0')
+            return specificEnv;
+    }
+    if (customConfig.isMember("shared_state") && customConfig["shared_state"].isObject())
+    {
+        const auto &ss = customConfig["shared_state"];
+        if (ss.isMember(key) && ss[key].isString() && !ss[key].asString().empty())
+            return ss[key].asString();
+    }
+    if (const char *globalEnv =
+          fulla::common::config::ConfigManager::getEnv("FULLA_SHARED_STATE_BACKEND"))
+    {
+        if (*globalEnv != '\0')
+            return globalEnv;
+    }
+    if (customConfig.isMember("shared_state") && customConfig["shared_state"].isObject())
+    {
+        const auto &ss = customConfig["shared_state"];
+        if (ss.isMember("backend") && ss["backend"].isString() && !ss["backend"].asString().empty())
+            return ss["backend"].asString();
+    }
+    return "memory";
+}
+
+::drogon::nosql::RedisClientPtr getDefaultRedisClientOrNull(const Json::Value &runtimeConfig)
+{
+    if (!runtimeConfig.isMember("redis_clients") || !runtimeConfig["redis_clients"].isArray())
+        return nullptr;
+    for (const auto &client : runtimeConfig["redis_clients"])
+    {
+        if (client.get("name", "default").asString() == "default")
+            return ::drogon::app().getRedisClient("default");
+    }
+    return nullptr;
+}
+
+void wireSharedStateStores(
+  const Json::Value &runtimeConfig,
+  const Json::Value &customConfig,
+  IdentityState &state
+)
+{
+    const std::string rlBackend =
+      resolveSharedStateBackend(customConfig, "rate_limit", "FULLA_RATE_LIMIT_BACKEND");
+    const std::string consentBackend =
+      resolveSharedStateBackend(customConfig, "consent", "FULLA_CONSENT_CHALLENGE_BACKEND");
+#ifdef WITH_WEBAUTHN
+    const std::string webauthnBackend =
+      resolveSharedStateBackend(customConfig, "webauthn", "FULLA_WEBAUTHN_CHALLENGE_BACKEND");
+    const bool needRedis =
+      (rlBackend == "redis" || consentBackend == "redis" || webauthnBackend == "redis");
+#else
+    const bool needRedis = (rlBackend == "redis" || consentBackend == "redis");
+#endif  // WITH_WEBAUTHN
+
+    ::drogon::nosql::RedisClientPtr sharedRedis;
+    if (needRedis)
+    {
+        sharedRedis = getDefaultRedisClientOrNull(runtimeConfig);
+        if (!sharedRedis)
+        {
+            LOG_WARN << "wireSharedStateStores: redis backend requested but no 'default' Redis "
+                        "client is configured; staying on legacy in-memory paths";
+        }
+    }
+
+    auto clock = std::make_shared<fulla::drogon::adapters::SystemClock>();
+
+    if (rlBackend == "redis" && sharedRedis)
+    {
+        fulla::common::utils::RateLimiterConfig rlCfg =
+          fulla::common::utils::RateLimiterConfig::defaults();
+        if (customConfig.isMember("auth") && customConfig["auth"].isMember("rate_limit") &&
+            customConfig["auth"]["rate_limit"].isObject())
+        {
+            const auto &rl = customConfig["auth"]["rate_limit"];
+            if (rl.isMember("max_failures") && rl["max_failures"].isUInt())
+                rlCfg.maxFailures = static_cast<std::size_t>(rl["max_failures"].asUInt());
+            if (rl.isMember("window_seconds") && rl["window_seconds"].isUInt())
+                rlCfg.windowSeconds = std::chrono::seconds(rl["window_seconds"].asUInt());
+        }
+        state.failureRateLimiter =
+          std::make_shared<fulla::drogon::adapters::RedisFailureRateLimiter>(
+            sharedRedis, rlCfg, clock
+          );
+        LOG_INFO << "Shared state: failure rate limiter backend = redis";
+    }
+    else
+    {
+        state.failureRateLimiter.reset();
+    }
+
+    if (auto ctrl = ::drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::TokenEndpointController>())
+    {
+        ctrl->setFailureRateLimiter(state.failureRateLimiter);
+    }
+    fulla::drogon::services::EmailVerificationService::setFailureRateLimiter(
+      state.failureRateLimiter
+    );
+
+    if (consentBackend == "redis" && sharedRedis)
+    {
+        state.consentChallengeStore =
+          std::make_shared<fulla::drogon::adapters::RedisConsentChallengeStore>(
+            sharedRedis, clock
+          );
+        LOG_INFO << "Shared state: consent challenge store backend = redis";
+    }
+    else
+    {
+        state.consentChallengeStore.reset();
+    }
+
+    if (auto ctrl = ::drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::AuthorizationEndpointController>())
+    {
+        ctrl->setConsentChallengeStore(state.consentChallengeStore);
+    }
+    if (auto ctrl = ::drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::ConsentContextController>())
+    {
+        ctrl->setConsentChallengeStore(state.consentChallengeStore);
+    }
+    if (auto ctrl = ::drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::SessionController>())
+    {
+        ctrl->setConsentChallengeStore(state.consentChallengeStore);
+    }
+
+#ifdef WITH_WEBAUTHN
+    if (webauthnBackend == "redis" && sharedRedis)
+    {
+        state.webAuthnChallengeStore =
+          std::make_shared<fulla::drogon::adapters::RedisWebAuthnChallengeStore>(sharedRedis);
+        LOG_INFO << "Shared state: WebAuthn challenge store backend = redis";
+    }
+    else
+    {
+        state.webAuthnChallengeStore.reset();
+    }
+
+    if (auto ctrl = ::drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::WebAuthnController>())
+    {
+        ctrl->setChallengeStore(state.webAuthnChallengeStore);
+    }
+#endif  // WITH_WEBAUTHN
+}
+
 }  // namespace
 
 void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
 {
     auto &state = identityState();
+    wireSharedStateStores(runtimeConfig, ::drogon::app().getCustomConfig(), state);
 
     // P2-3a: wire ISessionStore BEFORE the memory-storage early return so
     // session governance (/api/me/sessions*) and external Redis session
@@ -1070,7 +1246,24 @@ void shutdownIdentityServices()
         ctrl->setIdentityAuthService(nullptr);
         ctrl->setSessionManager(nullptr);
         ctrl->setSessionStore(nullptr);
+        ctrl->setConsentChallengeStore(nullptr);
     }
+    if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::AuthorizationEndpointController>())
+    {
+        ctrl->setConsentChallengeStore(nullptr);
+    }
+    if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::ConsentContextController>())
+    {
+        ctrl->setConsentChallengeStore(nullptr);
+    }
+    if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::TokenEndpointController>())
+    {
+        ctrl->setFailureRateLimiter(nullptr);
+    }
+    fulla::drogon::services::EmailVerificationService::setFailureRateLimiter(nullptr);
     if (auto ctrl =
           drogon::DrClassMap::getSingleInstance<fulla::drogon::controllers::MfaController>())
     {
@@ -1085,6 +1278,7 @@ void shutdownIdentityServices()
         ctrl->setWebAuthnService(nullptr);
         ctrl->setUserRepository(nullptr);
         ctrl->setSessionStore(nullptr);
+        ctrl->setChallengeStore(nullptr);
     }
 #endif  // WITH_WEBAUTHN
     if (auto ctrl = drogon::DrClassMap::getSingleInstance<
@@ -1153,8 +1347,11 @@ void shutdownIdentityServices()
     state.googleAuthService.reset();
 #endif  // WITH_SOCIAL
 #ifdef WITH_WEBAUTHN
+    state.webAuthnChallengeStore.reset();
     state.webAuthnService.reset();
 #endif  // WITH_WEBAUTHN
+    state.consentChallengeStore.reset();
+    state.failureRateLimiter.reset();
     state.mfaService.reset();
     state.webhookService.reset();
     state.sessionStore.reset();

@@ -1,4 +1,5 @@
 #include <fulla/drogon/controllers/AuthorizationEndpointController.h>
+#include <fulla/common/ports/IConsentChallengeStore.h>
 #include <fulla/oauth2/access/ScopeDecision.h>
 #include <fulla/drogon/authz/OrgContextGate.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
@@ -300,6 +301,7 @@ void AuthorizationEndpointController::authorize(
       clientId,
       [this,
        plugin,
+       consentStore = consentChallengeStore_,
        clientId,
        redirectUri,
        scope,
@@ -340,6 +342,7 @@ void AuthorizationEndpointController::authorize(
             redirectUri,
             [this,
              plugin,
+             consentStore,
              clientId,
              redirectUri,
              scope,
@@ -654,7 +657,7 @@ void AuthorizationEndpointController::authorize(
                 // scope/consent/issuance tail; the tail body keeps its
                 // original indentation so the wrap stays diff-reviewable.
                 auto proceedWithOrgContext =
-                  [plugin, req, clientId, userId, publicSub, redirectUri, state, scope,
+                  [plugin, consentStore, req, clientId, userId, publicSub, redirectUri, state, scope,
                    codeChallenge, codeChallengeMethod, nonce, promptNone,
                    promptConsent, sessAuthTime, sessAmr, requestedScopes,
                    callback = std::move(callback)](
@@ -729,6 +732,7 @@ void AuthorizationEndpointController::authorize(
                   userId,
                   requestedScopes,
                   [plugin,
+                   consentStore,
                    req,
                    clientId,
                    userId,
@@ -832,6 +836,74 @@ void AuthorizationEndpointController::authorize(
                           {
                               std::string consentCsrf =
                                 ::fulla::drogon::utils::generateSecureToken();
+                              location +=
+                                "&consent_csrf=" + ::drogon::utils::urlEncodeComponent(consentCsrf);
+                              if (consentStore)
+                              {
+                                  auto sharedCb = std::make_shared<
+                                    std::function<void(const ::drogon::HttpResponsePtr &)>>(
+                                    std::move(callback)
+                                  );
+                                  const std::string sid = req->session()->sessionId();
+                                  auto emitRedirect = [sharedCb, location]() {
+                                      (*sharedCb)(
+                                        ::drogon::HttpResponse::newRedirectionResponse(location)
+                                      );
+                                  };
+                                  auto respondStoreUnavailable = [sharedCb]() {
+                                      auto resp = ::drogon::HttpResponse::newHttpResponse();
+                                      resp->setStatusCode(::drogon::k500InternalServerError);
+                                      resp->setBody("Consent challenge storage unavailable");
+                                      (*sharedCb)(resp);
+                                  };
+                                  consentStore->mintCsrf(
+                                    sid,
+                                    consentCsrf,
+                                    ::fulla::drogon::utils::ConsentCsrfSlots::kTtlSeconds,
+                                    ::fulla::drogon::utils::ConsentCsrfSlots::kMaxSlots,
+                                    [consentStore,
+                                     sid,
+                                     state,
+                                     orgId,
+                                     emitRedirect,
+                                     respondStoreUnavailable](
+                                      fulla::common::ports::ConsentChallengeStatus status
+                                    ) {
+                                        if (status !=
+                                            fulla::common::ports::ConsentChallengeStatus::Ok)
+                                        {
+                                            respondStoreUnavailable();
+                                            return;
+                                        }
+                                        if (orgId.has_value() && !state.empty())
+                                        {
+                                            consentStore->mintOrgContext(
+                                              sid,
+                                              state,
+                                              *orgId,
+                                              ::fulla::drogon::utils::OrgContextSlots::kTtlSeconds,
+                                              ::fulla::drogon::utils::OrgContextSlots::kMaxSlots,
+                                              [emitRedirect, respondStoreUnavailable](
+                                                fulla::common::ports::ConsentChallengeStatus
+                                                  orgStatus
+                                              ) {
+                                                  if (orgStatus !=
+                                                      fulla::common::ports::ConsentChallengeStatus::
+                                                        Ok)
+                                                  {
+                                                      respondStoreUnavailable();
+                                                      return;
+                                                  }
+                                                  emitRedirect();
+                                              }
+                                            );
+                                            return;
+                                        }
+                                        emitRedirect();
+                                    }
+                                  );
+                                  return;
+                              }
                               ::fulla::drogon::utils::ConsentCsrfSlots::mint(
                                 req->session(),
                                 consentCsrf,
@@ -839,8 +911,6 @@ void AuthorizationEndpointController::authorize(
                                   ::trantor::Date::now().secondsSinceEpoch()
                                 )
                               );
-                              location +=
-                                "&consent_csrf=" + ::drogon::utils::urlEncodeComponent(consentCsrf);
                           }
                           // v1.4.0 M1 (design §2.1 item 4): the org binding
                           // selected for THIS request crosses the portal

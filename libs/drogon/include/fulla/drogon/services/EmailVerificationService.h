@@ -17,6 +17,11 @@
 #include <memory>
 #include <string>
 
+namespace fulla::common::ports
+{
+class IFailureRateLimiter;
+}
+
 namespace fulla::drogon::services
 {
 
@@ -45,6 +50,9 @@ class EmailVerificationService
     // generic response for every outcome (anti-enumeration).
     static void requestVerificationByEmail(
       const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
+
+    static void setFailureRateLimiter(
+      std::shared_ptr<fulla::common::ports::IFailureRateLimiter> limiter);
 
     // ---- registration hook (fire-and-forget) ----
     // Resolves the freshly registered account by email and delivers the

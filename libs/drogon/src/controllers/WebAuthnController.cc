@@ -14,6 +14,7 @@
 // Task 24 slice 5 (fulla-sdk-refactor): identity-layer services this
 // controller now optionally consumes.
 #include <fulla/identity/IUserRepository.h>
+#include <fulla/identity/IWebAuthnChallengeStore.h>
 #include <fulla/identity/WebAuthnService.h>
 #include <fulla/storage/postgres/models/WebauthnCredentials.h>
 
@@ -220,25 +221,18 @@ void WebAuthnController::registerBegin(
               return;
           }
 
-          auto challenge = webAuthnService_->issueRegistrationChallenge(subject);
-          if (!challenge)
-          {
-              respondError(
-                req, sharedCb, "INTERNAL_ERROR", "registerBegin: challenge generation failed"
-              );
-              return;
-          }
-
-          webAuthnService_->listCredentials(
-            user->id,
-            [sharedCb, req, user, challenge = std::move(*challenge)](
-              std::vector<fulla::identity::WebAuthnCredentialSummary> creds) {
+          auto emitRegistrationOptions =
+            [this, sharedCb, req, user](const std::string &challengeValue) {
+                webAuthnService_->listCredentials(
+                  user->id,
+                  [sharedCb, req, user, challengeValue](
+                    std::vector<fulla::identity::WebAuthnCredentialSummary> creds) {
                 // Spec correction (#142): user.id is the base64url of the
                 // RP-scoped user handle BYTES. Registration uses the decimal
                 // internal id's bytes (authenticateFinish validates echoes
                 // against exactly this).
                 Json::Value options;
-                options["challenge"] = challenge;
+                options["challenge"] = challengeValue;
                 Json::Value rp;
                 rp["id"] = getRpId();
                 rp["name"] = getRpName();
@@ -282,6 +276,50 @@ void WebAuthnController::registerBegin(
                 (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(response));
             }
           );
+          };
+
+          if (challengeStore_)
+          {
+              auto challenge = webAuthnService_->generateChallengeValue();
+              if (!challenge)
+              {
+                  respondError(
+                    req, sharedCb, "INTERNAL_ERROR", "registerBegin: challenge generation failed"
+                  );
+                  return;
+              }
+              challengeStore_->store(
+                "reg:" + subject,
+                *challenge,
+                webAuthnService_->challengeTtlSeconds(),
+                [sharedCb, req, challenge = *challenge, emitRegistrationOptions](
+                  fulla::identity::ChallengeStoreStatus status
+                ) {
+                    if (status != fulla::identity::ChallengeStoreStatus::Ok)
+                    {
+                        respondError(
+                          req,
+                          sharedCb,
+                          "INTERNAL_ERROR",
+                          "registerBegin: challenge store unavailable"
+                        );
+                        return;
+                    }
+                    emitRegistrationOptions(challenge);
+                }
+              );
+              return;
+          }
+
+          auto challenge = webAuthnService_->issueRegistrationChallenge(subject);
+          if (!challenge)
+          {
+              respondError(
+                req, sharedCb, "INTERNAL_ERROR", "registerBegin: challenge generation failed"
+              );
+              return;
+          }
+          emitRegistrationOptions(*challenge);
       }
     );
 }
@@ -370,11 +408,7 @@ void WebAuthnController::registerFinish(
               respondError(req, sharedCb, "AUTH_INVALID_CREDENTIALS", "registerFinish: unknown user");
               return;
           }
-          webAuthnService_->finishRegistrationVerified(
-            user->id,
-            subject,
-            presentedChallenge,
-            input,
+          auto onFinished =
             [sharedCb, req, subject, input](const std::string &errorCode) {
                 if (!errorCode.empty())
                 {
@@ -396,7 +430,46 @@ void WebAuthnController::registerFinish(
                 auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
                 resp->setStatusCode(::drogon::k201Created);
                 (*sharedCb)(resp);
-            }
+            };
+
+          if (challengeStore_)
+          {
+              challengeStore_->consume(
+                "reg:" + subject,
+                presentedChallenge,
+                [this, sharedCb, req, userId = user->id, presentedChallenge, input, onFinished](
+                  fulla::identity::ChallengeStoreStatus status
+                ) {
+                    if (status == fulla::identity::ChallengeStoreStatus::Unavailable)
+                    {
+                        respondError(
+                          req,
+                          sharedCb,
+                          "INTERNAL_ERROR",
+                          "registerFinish: challenge store unavailable"
+                        );
+                        return;
+                    }
+                    if (status != fulla::identity::ChallengeStoreStatus::Ok)
+                    {
+                        respondError(
+                          req,
+                          sharedCb,
+                          "WEBAUTHN_CHALLENGE_MISMATCH",
+                          "registerFinish: challenge mismatch or expired"
+                        );
+                        return;
+                    }
+                    webAuthnService_->verifyRegistrationWithConsumedChallenge(
+                      userId, presentedChallenge, input, onFinished
+                    );
+                }
+              );
+              return;
+          }
+
+          webAuthnService_->finishRegistrationVerified(
+            user->id, subject, presentedChallenge, input, onFinished
           );
       }
     );
@@ -427,6 +500,52 @@ void WebAuthnController::authenticateBegin(
         return;
     }
 
+    auto emitAuthOptions = [sharedCb](const std::string &challenge) {
+        Json::Value options;
+        options["challenge"] = challenge;
+        options["rpId"] = getRpId();
+        options["timeout"] = 60000;
+        // BEGIN/FINISH POLICY ALIGNMENT (#142): finish enforces UV=1.
+        options["userVerification"] = "required";
+        options["allowCredentials"] = Json::Value(Json::arrayValue);
+        Json::Value response;
+        response["options"] = options;
+        (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(response));
+    };
+
+    if (challengeStore_)
+    {
+        auto challenge = webAuthnService_->generateChallengeValue();
+        if (!challenge)
+        {
+            respondError(
+              req, sharedCb, "INTERNAL_ERROR", "authenticateBegin: challenge generation failed"
+            );
+            return;
+        }
+        challengeStore_->store(
+          "auth:" + req->session()->sessionId(),
+          *challenge,
+          webAuthnService_->challengeTtlSeconds(),
+          [sharedCb, req, challenge = *challenge, emitAuthOptions](
+            fulla::identity::ChallengeStoreStatus status
+          ) {
+              if (status != fulla::identity::ChallengeStoreStatus::Ok)
+              {
+                  respondError(
+                    req,
+                    sharedCb,
+                    "INTERNAL_ERROR",
+                    "authenticateBegin: challenge store unavailable"
+                  );
+                  return;
+              }
+              emitAuthOptions(challenge);
+          }
+        );
+        return;
+    }
+
     // #142: single challenge generation — issueAuthenticationChallenge
     // mints the value used AND the session-carried TTL form (the earlier
     // double mint discarded one CSPRNG draw; PR-review m-3).
@@ -437,19 +556,7 @@ void WebAuthnController::authenticateBegin(
         return;
     }
     req->session()->insert("webauthn_auth_challenge", sessionChallenge->sessionValue);
-
-    {
-        Json::Value options;
-        options["challenge"] = sessionChallenge->challenge;
-        options["rpId"] = getRpId();
-        options["timeout"] = 60000;
-        // BEGIN/FINISH POLICY ALIGNMENT (#142): finish enforces UV=1.
-        options["userVerification"] = "required";
-        options["allowCredentials"] = Json::Value(Json::arrayValue);
-        Json::Value response;
-        response["options"] = options;
-        (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(response));
-    }
+    emitAuthOptions(sessionChallenge->challenge);
 }
 
 void WebAuthnController::authenticateFinish(
@@ -502,11 +609,6 @@ void WebAuthnController::authenticateFinish(
         return;
     }
 
-    // Session challenge: unconditional consumption FIRST (erased whether
-    // or not anything downstream matches — no validity oracle).
-    std::string sessionValue = req->session()->get<std::string>("webauthn_auth_challenge");
-    req->session()->erase("webauthn_auth_challenge");
-
     std::string presentedChallenge;
     {
         try
@@ -523,6 +625,126 @@ void WebAuthnController::authenticateFinish(
         }
     }
 
+    auto runAuthFinish = [
+      this,
+      sharedCb,
+      req,
+      input,
+      sessionStore = sessionStore_,
+      sessionTtl = sessionTtlSeconds_
+    ](const std::string &challenge) {
+        webAuthnService_->finishAuthenticationVerified(
+          challenge,
+          input,
+          [sharedCb, req, input, sessionStore, sessionTtl](
+            std::optional<fulla::identity::WebAuthnAuthResult> result) {
+              if (!result)
+              {
+                  respondError(
+                    req, sharedCb, "AUTH_INVALID_CREDENTIALS", "authenticateFinish: failed"
+                  );
+                  return;
+              }
+
+              // Establish the browser session, mirroring SessionController::login
+              // (#55 backchannel-logout attribution needs `sub`; F-021/F-022 need
+              // auth_time/amr). amr values are RFC 8176 registry entries:
+              // "hwk" (proof-of-possession of a hardware-protected key) plus
+              // "user" (user verification — enforced by the assertion policy);
+              // the server cannot distinguish PIN vs biometrics, so no "pin".
+              // erase-first everywhere: Session::insert never overwrites, so a
+              // re-login on a live session must not inherit the previous
+              // account's userId/sub or a stale amr (PR #157 review MAJOR 1).
+              req->session()->erase("userId");
+              req->session()->insert("userId", std::to_string(result->userId));
+              req->session()->erase("sub");
+              req->session()->insert("sub", result->publicSub);
+              auto nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
+                               std::chrono::system_clock::now().time_since_epoch()
+              )
+                               .count();
+              req->session()->erase("auth_time");
+              req->session()->insert("auth_time", static_cast<int64_t>(nowSecs));
+              req->session()->erase("amr");
+              req->session()->insert("amr", std::string("hwk user"));
+              req->session()->erase("mfa_pending");
+              req->session()->erase("must_change_password");
+              // Fresh authentication -> rotate the session identifier (fixation
+              // defense, same as SessionController::login).
+              req->session()->changeSessionIdToClient();
+              ::fulla::drogon::utils::recordAuthenticatedSession(
+                sessionStore,
+                sessionTtl,
+                req,
+                result->userId,
+                result->publicSub,
+                "hwk user",
+                static_cast<int64_t>(nowSecs));
+
+              // Audit/respond with the server-normalized credential id (the
+              // stored canonical form), not the client-submitted encoding
+              // (PR review Info: consistency + no client-controlled audit text).
+              const std::string &auditCredId =
+                result->credentialId.empty() ? input.rawId : result->credentialId;
+              ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
+                ::fulla::common::observability::audit_events::kWebauthnAuthenticated,
+                "success",
+                req,
+                result->publicSub,
+                "credential",
+                auditCredId
+              );
+              Json::Value json;
+              json["authenticated"] = true;
+              json["user_id"] = result->publicSub;
+              json["sign_count"] = result->signCount;
+              (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+          }
+        );
+    };
+
+    if (challengeStore_)
+    {
+        if (presentedChallenge.empty())
+        {
+            respondError(req, sharedCb, "AUTH_INVALID_CREDENTIALS", "authenticateFinish: failed");
+            return;
+        }
+        challengeStore_->consume(
+          "auth:" + req->session()->sessionId(),
+          presentedChallenge,
+          [sharedCb, req, presentedChallenge, runAuthFinish](
+            fulla::identity::ChallengeStoreStatus status
+          ) {
+              if (status == fulla::identity::ChallengeStoreStatus::Unavailable)
+              {
+                  respondError(
+                    req,
+                    sharedCb,
+                    "INTERNAL_ERROR",
+                    "authenticateFinish: challenge store unavailable"
+                  );
+                  return;
+              }
+              if (status != fulla::identity::ChallengeStoreStatus::Ok)
+              {
+                  respondError(
+                    req, sharedCb, "AUTH_INVALID_CREDENTIALS", "authenticateFinish: failed"
+                  );
+                  return;
+              }
+              runAuthFinish(presentedChallenge);
+          }
+        );
+        return;
+    }
+
+    // Session challenge: unconditional consumption FIRST (erased whether
+    // or not anything downstream matches — no validity oracle).
+    std::string sessionValue = req->session()->get<std::string>("webauthn_auth_challenge");
+    req->session()->erase("webauthn_auth_challenge");
+
     const bool challengeOk =
       !sessionValue.empty() && !presentedChallenge.empty() &&
       webAuthnService_->verifyAuthenticationChallenge(sessionValue, presentedChallenge);
@@ -533,75 +755,7 @@ void WebAuthnController::authenticateFinish(
         return;
     }
 
-    auto sessionStore = sessionStore_;
-    const int64_t sessionTtl = sessionTtlSeconds_;
-    webAuthnService_->finishAuthenticationVerified(
-      presentedChallenge,
-      input,
-      [sharedCb, req, input, sessionStore, sessionTtl](
-        std::optional<fulla::identity::WebAuthnAuthResult> result) {
-          if (!result)
-          {
-              respondError(req, sharedCb, "AUTH_INVALID_CREDENTIALS", "authenticateFinish: failed");
-              return;
-          }
-
-          // Establish the browser session, mirroring SessionController::login
-          // (#55 backchannel-logout attribution needs `sub`; F-021/F-022 need
-          // auth_time/amr). amr values are RFC 8176 registry entries:
-          // "hwk" (proof-of-possession of a hardware-protected key) plus
-          // "user" (user verification — enforced by the assertion policy);
-          // the server cannot distinguish PIN vs biometrics, so no "pin".
-          // erase-first everywhere: Session::insert never overwrites, so a
-          // re-login on a live session must not inherit the previous
-          // account's userId/sub or a stale amr (PR #157 review MAJOR 1).
-          req->session()->erase("userId");
-          req->session()->insert("userId", std::to_string(result->userId));
-          req->session()->erase("sub");
-          req->session()->insert("sub", result->publicSub);
-          auto nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
-                           std::chrono::system_clock::now().time_since_epoch()
-          )
-                           .count();
-          req->session()->erase("auth_time");
-          req->session()->insert("auth_time", static_cast<int64_t>(nowSecs));
-          req->session()->erase("amr");
-          req->session()->insert("amr", std::string("hwk user"));
-          req->session()->erase("mfa_pending");
-          req->session()->erase("must_change_password");
-          // Fresh authentication -> rotate the session identifier (fixation
-          // defense, same as SessionController::login).
-          req->session()->changeSessionIdToClient();
-          ::fulla::drogon::utils::recordAuthenticatedSession(
-            sessionStore,
-            sessionTtl,
-            req,
-            result->userId,
-            result->publicSub,
-            "hwk user",
-            static_cast<int64_t>(nowSecs));
-
-          // Audit/respond with the server-normalized credential id (the
-          // stored canonical form), not the client-submitted encoding
-          // (PR review Info: consistency + no client-controlled audit text).
-          const std::string &auditCredId =
-            result->credentialId.empty() ? input.rawId : result->credentialId;
-          ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
-            ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
-            ::fulla::common::observability::audit_events::kWebauthnAuthenticated,
-            "success",
-            req,
-            result->publicSub,
-            "credential",
-            auditCredId
-          );
-          Json::Value json;
-          json["authenticated"] = true;
-          json["user_id"] = result->publicSub;
-          json["sign_count"] = result->signCount;
-          (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
-      }
-    );
+    runAuthFinish(presentedChallenge);
 }
 
 void WebAuthnController::listCredentials(

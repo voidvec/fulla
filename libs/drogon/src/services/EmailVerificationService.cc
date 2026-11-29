@@ -1,5 +1,6 @@
 #include <fulla/drogon/services/EmailVerificationService.h>
 
+#include <fulla/common/ports/IFailureRateLimiter.h>
 #include <fulla/common/utils/EmailNormalizer.h>
 #include <fulla/common/utils/RateLimiter.h>
 #include <fulla/storage/postgres/models/EmailVerificationTokens.h>
@@ -16,12 +17,41 @@
 #include "../UserReadCache.h"
 
 #include <chrono>
+#include <mutex>
 
 namespace fulla::drogon::services
 {
 
 namespace
 {
+std::mutex &limiterMutex()
+{
+    static std::mutex m;
+    return m;
+}
+
+std::shared_ptr<fulla::common::ports::IFailureRateLimiter> &sharedLimiter()
+{
+    static std::shared_ptr<fulla::common::ports::IFailureRateLimiter> instance;
+    return instance;
+}
+
+std::shared_ptr<fulla::common::ports::IFailureRateLimiter> getFailureRateLimiter()
+{
+    std::lock_guard<std::mutex> lock(limiterMutex());
+    return sharedLimiter();
+}
+
+::drogon::HttpResponsePtr makeTooManyRequestsResponse(std::chrono::seconds retry)
+{
+    Json::Value body;
+    body["message"] = "Too many requests; please retry later";
+    auto resp = ::drogon::HttpResponse::newHttpJsonResponse(body);
+    resp->setStatusCode(::drogon::k429TooManyRequests);
+    resp->addHeader("Retry-After", std::to_string(retry.count()));
+    resp->addHeader("Cache-Control", "no-store");
+    return resp;
+}
 // Emit an Application error via the unified ErrorResponder entry point.
 // Verbatim from the pre-B5 EmailVerificationController -- behavior unchanged.
 void respondError(
@@ -356,83 +386,107 @@ void EmailVerificationService::requestVerificationByEmail(
     // endpoint is capped at the shared auth.rate_limit budget (30/min by
     // default; prod Hodor adds a tighter per-ip sub_limit on top).
     const std::string rlKey = req->getPeerAddr().toIp() + "|verify-resend:" + email;
+    auto proceedAfterRateLimit = [req, sharedCb, email]() {
+        if (!verificationStorageAvailable())
+        {
+            // Memory mode: no persistence, so no token can be stored or
+            // verified. Answer the generic response (nothing is sent).
+            Json::Value json;
+            json["message"] =
+              "If the email exists and is unverified, a verification link has been sent";
+            auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
+            (*sharedCb)(resp);
+            return;
+        }
+
+        auto db = getDbOrRespond(req, sharedCb);
+        if (!db)
+            return;
+
+        const std::string normalized = fulla::common::utils::normalizeEmail(email);
+
+        // Anti-enumeration: one identical generic response for "no such user",
+        // "already verified", and "sent" -- the caller learns nothing about
+        // which emails exist.
+        auto respondGeneric = [sharedCb]() {
+            Json::Value json;
+            json["message"] =
+              "If the email exists and is unverified, a verification link has been sent";
+            auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
+            (*sharedCb)(resp);
+        };
+
+        try
+        {
+            Mapper<Users> mapper(db);
+            mapper.findOne(
+              Criteria(Users::Cols::_email, CompareOperator::EQ, normalized),
+              [respondGeneric, req](const Users &user) {
+                  if (user.getValueOfEmailVerified())
+                  {
+                      respondGeneric();
+                      return;
+                  }
+                  std::string stored = user.getValueOfEmail();
+                  if (stored.empty())
+                  {
+                      respondGeneric();
+                      return;
+                  }
+                  sendVerificationEmail(
+                    user.getValueOfId(), stored, EmailTemplateService::resolveLocale(req)
+                  );
+                  respondGeneric();
+              },
+              [respondGeneric](const DrogonDbException &e) {
+                  // Lookup miss (unknown email) or DB failure -- both answer the
+                  // generic response; failures are logged server-side only.
+                  LOG_ERROR << "resend-by-email: user lookup failed: " << e.base().what();
+                  respondGeneric();
+              }
+            );
+        }
+        catch (const std::exception &e)
+        {
+            LOG_ERROR << "resend-by-email: Mapper construction failed: " << e.what();
+            respondGeneric();
+        }
+    };
+
+    if (auto limiter = getFailureRateLimiter())
+    {
+        limiter->checkThrottled(
+          rlKey,
+          [sharedCb, rlKey, limiter, proceedAfterRateLimit](std::chrono::seconds retry) {
+              if (retry.count() > 0)
+              {
+                  (*sharedCb)(makeTooManyRequestsResponse(retry));
+                  return;
+              }
+              limiter->recordFailure(rlKey, [proceedAfterRateLimit]() {
+                  proceedAfterRateLimit();
+              });
+          }
+        );
+        return;
+    }
+
     auto retry = fulla::common::utils::RateLimiter::instance().checkThrottled(rlKey);
     if (retry.count() > 0)
     {
-        Json::Value body;
-        body["message"] = "Too many requests; please retry later";
-        auto resp = ::drogon::HttpResponse::newHttpJsonResponse(body);
-        resp->setStatusCode(::drogon::k429TooManyRequests);
-        resp->addHeader("Retry-After", std::to_string(retry.count()));
-        resp->addHeader("Cache-Control", "no-store");
-        (*sharedCb)(resp);
+        (*sharedCb)(makeTooManyRequestsResponse(retry));
         return;
     }
     fulla::common::utils::RateLimiter::instance().recordFailure(rlKey);
+    proceedAfterRateLimit();
+}
 
-    if (!verificationStorageAvailable())
-    {
-        // Memory mode: no persistence, so no token can be stored or
-        // verified. Answer the generic response (nothing is sent).
-        Json::Value json;
-        json["message"] =
-          "If the email exists and is unverified, a verification link has been sent";
-        auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
-        (*sharedCb)(resp);
-        return;
-    }
-
-    auto db = getDbOrRespond(req, sharedCb);
-    if (!db)
-        return;
-
-    const std::string normalized = fulla::common::utils::normalizeEmail(email);
-
-    // Anti-enumeration: one identical generic response for "no such user",
-    // "already verified", and "sent" -- the caller learns nothing about
-    // which emails exist.
-    auto respondGeneric = [sharedCb]() {
-        Json::Value json;
-        json["message"] =
-          "If the email exists and is unverified, a verification link has been sent";
-        auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
-        (*sharedCb)(resp);
-    };
-
-    try
-    {
-        Mapper<Users> mapper(db);
-        mapper.findOne(
-          Criteria(Users::Cols::_email, CompareOperator::EQ, normalized),
-          [respondGeneric, req](const Users &user) {
-              if (user.getValueOfEmailVerified())
-              {
-                  respondGeneric();
-                  return;
-              }
-              std::string stored = user.getValueOfEmail();
-              if (stored.empty())
-              {
-                  respondGeneric();
-                  return;
-              }
-              sendVerificationEmail(
-                user.getValueOfId(), stored, EmailTemplateService::resolveLocale(req));
-              respondGeneric();
-          },
-          [respondGeneric](const DrogonDbException &e) {
-              // Lookup miss (unknown email) or DB failure -- both answer the
-              // generic response; failures are logged server-side only.
-              LOG_ERROR << "resend-by-email: user lookup failed: " << e.base().what();
-              respondGeneric();
-          }
-        );
-    }
-    catch (const std::exception &e)
-    {
-        LOG_ERROR << "resend-by-email: Mapper construction failed: " << e.what();
-        respondGeneric();
-    }
+void EmailVerificationService::setFailureRateLimiter(
+  std::shared_ptr<fulla::common::ports::IFailureRateLimiter> limiter
+)
+{
+    std::lock_guard<std::mutex> lock(limiterMutex());
+    sharedLimiter() = std::move(limiter);
 }
 
 }  // namespace fulla::drogon::services

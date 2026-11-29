@@ -14,6 +14,13 @@
 #include <drogon/HttpController.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 
+#include <memory>
+
+namespace fulla::common::ports
+{
+class IConsentChallengeStore;
+}
+
 namespace fulla::drogon::controllers
 {
 
@@ -26,6 +33,13 @@ class ConsentContextController
     void setPlugin(::OAuth2Plugin *plugin)
     {
         plugin_ = plugin;
+    }
+
+    void setConsentChallengeStore(
+      std::shared_ptr<fulla::common::ports::IConsentChallengeStore> store
+    )
+    {
+        consentChallengeStore_ = std::move(store);
     }
 
     METHOD_LIST_BEGIN
@@ -43,6 +57,7 @@ class ConsentContextController
     static void initApiDocsImpl();
 
     ::OAuth2Plugin *plugin_ = nullptr;
+    std::shared_ptr<fulla::common::ports::IConsentChallengeStore> consentChallengeStore_;
 
     ::OAuth2Plugin *resolvePlugin() const;
 };

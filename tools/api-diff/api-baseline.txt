@@ -560,6 +560,53 @@ virtual int64_t nowSeconds() const = 0;
 virtual int64_t nowMilliseconds() const = 0;
 };
 }
+=== libs/common/include/fulla/common/ports/IConsentChallengeStore.h
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+namespace fulla::common::ports
+{
+enum class ConsentChallengeStatus
+{
+Ok,
+NotFound,
+Unavailable
+};
+class IConsentChallengeStore
+{
+public:
+virtual ~IConsentChallengeStore() = default;
+using StatusCallback = std::function<void(ConsentChallengeStatus status)>;
+using OrgContextCallback =
+std::function<void(ConsentChallengeStatus status, std::optional<int32_t> orgId)>;
+virtual void mintCsrf(const std::string &sessionId,
+const std::string &nonce,
+int64_t ttlSeconds,
+std::size_t maxSlots,
+StatusCallback &&cb) = 0;
+virtual void peekCsrf(const std::string &sessionId,
+const std::string &nonce,
+StatusCallback &&cb) = 0;
+virtual void consumeCsrf(const std::string &sessionId,
+const std::string &nonce,
+StatusCallback &&cb) = 0;
+virtual void mintOrgContext(const std::string &sessionId,
+const std::string &state,
+int32_t orgId,
+int64_t ttlSeconds,
+std::size_t maxSlots,
+StatusCallback &&cb) = 0;
+virtual void peekOrgContext(const std::string &sessionId,
+const std::string &state,
+OrgContextCallback &&cb) = 0;
+virtual void consumeOrgContext(const std::string &sessionId,
+const std::string &state,
+OrgContextCallback &&cb) = 0;
+};
+}
 === libs/common/include/fulla/common/ports/ICryptoProvider.h
 #pragma once
 #include <cstddef>
@@ -612,6 +659,24 @@ const std::string &subject,
 const std::string &body,
 SentCallback &&callback
 ) = 0;
+};
+}
+=== libs/common/include/fulla/common/ports/IFailureRateLimiter.h
+#pragma once
+#include <chrono>
+#include <functional>
+#include <string>
+namespace fulla::common::ports
+{
+class IFailureRateLimiter
+{
+public:
+virtual ~IFailureRateLimiter() = default;
+using CheckCallback = std::function<void(std::chrono::seconds retryAfter)>;
+using DoneCallback = std::function<void()>;
+virtual void checkThrottled(const std::string &key, CheckCallback &&cb) = 0;
+virtual void recordFailure(const std::string &key, DoneCallback &&cb) = 0;
+virtual void recordSuccess(const std::string &key, DoneCallback &&cb) = 0;
 };
 }
 === libs/common/include/fulla/common/ports/ILogger.h
@@ -850,6 +915,112 @@ namespace fulla::common::utils
 {
 inline std::string normalizeEmail(const std::string &input)
 ;
+}
+=== libs/common/include/fulla/common/utils/MemoryConsentChallengeStore.h
+#pragma once
+#include <fulla/common/ports/IClock.h>
+#include <fulla/common/ports/IConsentChallengeStore.h>
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <vector>
+namespace fulla::common::utils
+{
+class MemoryConsentChallengeStore : public fulla::common::ports::IConsentChallengeStore
+{
+public:
+explicit MemoryConsentChallengeStore(
+std::shared_ptr<fulla::common::ports::IClock> clock = nullptr
+);
+void mintCsrf(const std::string &sessionId,
+const std::string &nonce,
+int64_t ttlSeconds,
+std::size_t maxSlots,
+StatusCallback &&cb) override;
+void peekCsrf(const std::string &sessionId,
+const std::string &nonce,
+StatusCallback &&cb) override;
+void consumeCsrf(const std::string &sessionId,
+const std::string &nonce,
+StatusCallback &&cb) override;
+void mintOrgContext(const std::string &sessionId,
+const std::string &state,
+int32_t orgId,
+int64_t ttlSeconds,
+std::size_t maxSlots,
+StatusCallback &&cb) override;
+void peekOrgContext(const std::string &sessionId,
+const std::string &state,
+OrgContextCallback &&cb) override;
+void consumeOrgContext(const std::string &sessionId,
+const std::string &state,
+OrgContextCallback &&cb) override;
+private:
+struct CsrfSlot
+{
+std::string nonce;
+int64_t expiresAt = 0;
+};
+struct OrgSlot
+{
+std::string state;
+int32_t orgId = 0;
+int64_t expiresAt = 0;
+};
+int64_t nowSeconds() const;
+std::shared_ptr<fulla::common::ports::IClock> clock_;
+mutable std::mutex mutex_;
+std::unordered_map<std::string, std::vector<CsrfSlot>> csrfSlots_;
+std::unordered_map<std::string, std::vector<OrgSlot>> orgSlots_;
+};
+}
+=== libs/common/include/fulla/common/utils/MemoryFailureRateLimiter.h
+#pragma once
+#include <fulla/common/ports/IClock.h>
+#include <fulla/common/ports/IFailureRateLimiter.h>
+#include <fulla/common/utils/RateLimiter.h>
+#include <chrono>
+#include <cstdint>
+#include <deque>
+#include <limits>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+namespace fulla::common::utils
+{
+class MemoryFailureRateLimiter : public fulla::common::ports::IFailureRateLimiter
+{
+public:
+MemoryFailureRateLimiter(
+RateLimiterConfig config = RateLimiterConfig::defaults(),
+std::shared_ptr<fulla::common::ports::IClock> clock = nullptr
+)
+: config_(config), clock_(std::move(clock))
+;
+void checkThrottled(const std::string &key, CheckCallback &&cb) override
+;
+void recordFailure(const std::string &key, DoneCallback &&cb) override
+;
+void recordSuccess(const std::string &key, DoneCallback &&cb) override
+;
+void reset()
+;
+private:
+int64_t currentMs() const
+;
+void purgeOldLocked(std::deque<int64_t> &bucket, int64_t nowMs) const
+;
+void sweepLocked(int64_t nowMs)
+;
+RateLimiterConfig config_;
+std::shared_ptr<fulla::common::ports::IClock> clock_;
+mutable std::mutex mutex_;
+std::unordered_map<std::string, std::deque<int64_t>> buckets_;
+};
 }
 === libs/common/include/fulla/common/utils/RateLimiter.h
 #pragma once
@@ -1169,6 +1340,90 @@ public:
 std::string generate() override;
 };
 }
+=== libs/drogon/include/fulla/drogon/adapters/RedisConsentChallengeStore.h
+#pragma once
+#include <fulla/common/ports/IClock.h>
+#include <fulla/common/ports/IConsentChallengeStore.h>
+#include <drogon/nosql/RedisClient.h>
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <string>
+namespace fulla::drogon::adapters
+{
+class RedisConsentChallengeStore : public fulla::common::ports::IConsentChallengeStore,
+public std::enable_shared_from_this<RedisConsentChallengeStore>
+{
+public:
+RedisConsentChallengeStore(::drogon::nosql::RedisClientPtr redis,
+std::shared_ptr<fulla::common::ports::IClock> clock = nullptr,
+double timeoutSeconds = 5.0);
+void mintCsrf(const std::string &sessionId,
+const std::string &nonce,
+int64_t ttlSeconds,
+std::size_t maxSlots,
+StatusCallback &&cb) override;
+void peekCsrf(const std::string &sessionId,
+const std::string &nonce,
+StatusCallback &&cb) override;
+void consumeCsrf(const std::string &sessionId,
+const std::string &nonce,
+StatusCallback &&cb) override;
+void mintOrgContext(const std::string &sessionId,
+const std::string &state,
+int32_t orgId,
+int64_t ttlSeconds,
+std::size_t maxSlots,
+StatusCallback &&cb) override;
+void peekOrgContext(const std::string &sessionId,
+const std::string &state,
+OrgContextCallback &&cb) override;
+void consumeOrgContext(const std::string &sessionId,
+const std::string &state,
+OrgContextCallback &&cb) override;
+private:
+int64_t nowSeconds() const;
+::drogon::nosql::RedisClientPtr redis_;
+std::shared_ptr<fulla::common::ports::IClock> clock_;
+double timeoutSeconds_;
+std::atomic<uint64_t> seq_{0};
+};
+}
+=== libs/drogon/include/fulla/drogon/adapters/RedisFailureRateLimiter.h
+#pragma once
+#include <fulla/common/ports/IClock.h>
+#include <fulla/common/ports/IFailureRateLimiter.h>
+#include <fulla/common/utils/RateLimiter.h>
+#include <drogon/nosql/RedisClient.h>
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <string>
+namespace fulla::drogon::adapters
+{
+class RedisFailureRateLimiter : public fulla::common::ports::IFailureRateLimiter,
+public std::enable_shared_from_this<RedisFailureRateLimiter>
+{
+public:
+RedisFailureRateLimiter(
+::drogon::nosql::RedisClientPtr redis,
+fulla::common::utils::RateLimiterConfig config =
+fulla::common::utils::RateLimiterConfig::defaults(),
+std::shared_ptr<fulla::common::ports::IClock> clock = nullptr,
+double timeoutSeconds = 2.0
+);
+void checkThrottled(const std::string &key, CheckCallback &&cb) override;
+void recordFailure(const std::string &key, DoneCallback &&cb) override;
+void recordSuccess(const std::string &key, DoneCallback &&cb) override;
+private:
+int64_t nowMs() const;
+::drogon::nosql::RedisClientPtr redis_;
+fulla::common::utils::RateLimiterConfig config_;
+std::shared_ptr<fulla::common::ports::IClock> clock_;
+double timeoutSeconds_;
+std::atomic<uint64_t> seq_{0};
+};
+}
 === libs/drogon/include/fulla/drogon/adapters/RedisSessionStore.h
 #pragma once
 #include <fulla/common/ports/IClock.h>
@@ -1256,6 +1511,32 @@ private:
 };
 }
 #endif
+=== libs/drogon/include/fulla/drogon/adapters/RedisWebAuthnChallengeStore.h
+#pragma once
+#include <fulla/identity/IWebAuthnChallengeStore.h>
+#include <drogon/nosql/RedisClient.h>
+#include <memory>
+#include <string>
+namespace fulla::drogon::adapters
+{
+class RedisWebAuthnChallengeStore : public fulla::identity::IWebAuthnChallengeStore,
+public std::enable_shared_from_this<RedisWebAuthnChallengeStore>
+{
+public:
+RedisWebAuthnChallengeStore(::drogon::nosql::RedisClientPtr redis,
+double timeoutSeconds = 5.0);
+void store(const std::string &key,
+const std::string &challenge,
+int64_t ttlSeconds,
+Callback &&cb) override;
+void consume(const std::string &key,
+const std::string &presentedChallenge,
+Callback &&cb) override;
+private:
+::drogon::nosql::RedisClientPtr redis_;
+double timeoutSeconds_;
+};
+}
 === libs/drogon/include/fulla/drogon/adapters/StorageClaimMappingsProvider.h
 #pragma once
 #include <fulla/common/ports/IClaimMappingsProvider.h>
@@ -1940,6 +2221,10 @@ namespace fulla::identity
 {
 class ISessionStore;
 }
+namespace fulla::common::ports
+{
+class IConsentChallengeStore;
+}
 namespace fulla::drogon::controllers
 {
 class AuthorizationEndpointController
@@ -1950,6 +2235,10 @@ static void initApiDocs();
 void setPlugin(::OAuth2Plugin *plugin)
 ;
 void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store)
+;
+void setConsentChallengeStore(
+std::shared_ptr<fulla::common::ports::IConsentChallengeStore> store
+)
 ;
 METHOD_LIST_BEGIN
 ADD_METHOD_TO(AuthorizationEndpointController::authorize, "/oauth2/authorize", ::drogon::Get);
@@ -1962,6 +2251,7 @@ private:
 static void initApiDocsImpl();
 ::OAuth2Plugin *plugin_ = nullptr;
 std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
+std::shared_ptr<fulla::common::ports::IConsentChallengeStore> consentChallengeStore_;
 ::OAuth2Plugin *resolvePlugin() const;
 };
 }
@@ -2117,6 +2407,11 @@ std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 #pragma once
 #include <drogon/HttpController.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
+#include <memory>
+namespace fulla::common::ports
+{
+class IConsentChallengeStore;
+}
 namespace fulla::drogon::controllers
 {
 class ConsentContextController
@@ -2125,6 +2420,10 @@ class ConsentContextController
 public:
 static void initApiDocs();
 void setPlugin(::OAuth2Plugin *plugin)
+;
+void setConsentChallengeStore(
+std::shared_ptr<fulla::common::ports::IConsentChallengeStore> store
+)
 ;
 METHOD_LIST_BEGIN
 ADD_METHOD_TO(
@@ -2138,6 +2437,7 @@ std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 private:
 static void initApiDocsImpl();
 ::OAuth2Plugin *plugin_ = nullptr;
+std::shared_ptr<fulla::common::ports::IConsentChallengeStore> consentChallengeStore_;
 ::OAuth2Plugin *resolvePlugin() const;
 };
 }
@@ -2743,6 +3043,10 @@ static void initApiDocsImpl();
 #include <cstdint>
 #include <memory>
 class OAuth2Plugin;
+namespace fulla::common::ports
+{
+class IConsentChallengeStore;
+}
 namespace fulla::identity
 {
 class AuthService;
@@ -2762,6 +3066,10 @@ void setSessionManager(fulla::identity::SessionManager *sessionManager)
 ;
 void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store,
 int64_t ttlSeconds = 3600)
+;
+void setConsentChallengeStore(
+std::shared_ptr<fulla::common::ports::IConsentChallengeStore> store
+)
 ;
 METHOD_LIST_BEGIN
 ADD_METHOD_TO(SessionController::showLoginPage, "/login", ::drogon::Get);
@@ -2817,6 +3125,7 @@ fulla::identity::AuthService *identityAuthService_ = nullptr;
 fulla::identity::SessionManager *sessionManager_ = nullptr;
 std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
 int64_t sessionTtlSeconds_ = 3600;
+std::shared_ptr<fulla::common::ports::IConsentChallengeStore> consentChallengeStore_;
 };
 }
 === libs/drogon/include/fulla/drogon/controllers/SocialTokenIssuer.h
@@ -2912,7 +3221,12 @@ static void initApiDocsImpl();
 #pragma once
 #include <drogon/HttpController.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
+#include <memory>
 #include <string>
+namespace fulla::common::ports
+{
+class IFailureRateLimiter;
+}
 namespace fulla::drogon::controllers
 {
 struct ClientCredentials
@@ -2926,6 +3240,8 @@ class TokenEndpointController : public ::drogon::HttpController<TokenEndpointCon
 public:
 static void initApiDocs();
 void setPlugin(::OAuth2Plugin *plugin)
+;
+void setFailureRateLimiter(std::shared_ptr<fulla::common::ports::IFailureRateLimiter> limiter)
 ;
 METHOD_LIST_BEGIN
 ADD_METHOD_TO(TokenEndpointController::token, "/oauth2/token", ::drogon::Post);
@@ -2979,7 +3295,14 @@ const std::string &clientId
 );
 static void recordRateLimitSuccess(const ::drogon::HttpRequestPtr &req, const std::string &clientId);
 static void recordRateLimitFailure(const ::drogon::HttpRequestPtr &req, const std::string &clientId);
+void withRateLimitGate(
+const ::drogon::HttpRequestPtr &req,
+const std::string &clientId,
+std::function<void(const ::drogon::HttpResponsePtr &)> callback,
+std::function<void(std::function<void(const ::drogon::HttpResponsePtr &)>)> proceed
+);
 ::OAuth2Plugin *plugin_ = nullptr;
+std::shared_ptr<fulla::common::ports::IFailureRateLimiter> failureRateLimiter_;
 ::OAuth2Plugin *resolvePlugin() const;
 };
 }
@@ -3450,6 +3773,7 @@ namespace fulla::identity
 class ISessionStore;
 class WebAuthnService;
 class IUserRepository;
+class IWebAuthnChallengeStore;
 }
 namespace fulla::drogon::controllers
 {
@@ -3462,6 +3786,8 @@ void setUserRepository(fulla::identity::IUserRepository *userRepo)
 ;
 void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store,
 int64_t ttlSeconds = 3600)
+;
+void setChallengeStore(std::shared_ptr<fulla::identity::IWebAuthnChallengeStore> store)
 ;
 METHOD_LIST_BEGIN
 ADD_METHOD_TO(
@@ -3529,6 +3855,7 @@ fulla::identity::WebAuthnService *webAuthnService_ = nullptr;
 fulla::identity::IUserRepository *userRepo_ = nullptr;
 std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
 int64_t sessionTtlSeconds_ = 3600;
+std::shared_ptr<fulla::identity::IWebAuthnChallengeStore> challengeStore_;
 };
 }
 === libs/drogon/include/fulla/drogon/controllers/WebhookAdminController.h
@@ -4440,6 +4767,10 @@ static std::vector<std::string> allowedLinkDomains();
 #include <functional>
 #include <memory>
 #include <string>
+namespace fulla::common::ports
+{
+class IFailureRateLimiter;
+}
 namespace fulla::drogon::services
 {
 class EmailVerificationService
@@ -4451,6 +4782,8 @@ static void resendVerification(const ::drogon::HttpRequestPtr &req, ResponseCall
 static void verifyToken(const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
 static void requestVerificationByEmail(
 const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
+static void setFailureRateLimiter(
+std::shared_ptr<fulla::common::ports::IFailureRateLimiter> limiter);
 static void notifyNewRegistration(const std::string &email);
 private:
 static void sendVerificationEmail(int internalUserId, const std::string &email);
@@ -5752,6 +6085,33 @@ std::function<void(std::optional<Json::Value>)> &&callback
 ) = 0;
 };
 }
+=== libs/identity/include/fulla/identity/IWebAuthnChallengeStore.h
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <string>
+namespace fulla::identity
+{
+enum class ChallengeStoreStatus
+{
+Ok,
+InvalidOrExpired,
+Unavailable
+};
+class IWebAuthnChallengeStore
+{
+public:
+virtual ~IWebAuthnChallengeStore() = default;
+using Callback = std::function<void(ChallengeStoreStatus status)>;
+virtual void store(const std::string &key,
+const std::string &challenge,
+int64_t ttlSeconds,
+Callback &&cb) = 0;
+virtual void consume(const std::string &key,
+const std::string &presentedChallenge,
+Callback &&cb) = 0;
+};
+}
 === libs/identity/include/fulla/identity/IWebAuthnRepository.h
 #pragma once
 #include <cstdint>
@@ -5919,6 +6279,42 @@ std::shared_ptr<fulla::common::ports::IClock> clock_;
 mutable std::mutex mutex_;
 std::unordered_map<std::string, SessionRecord> sessions_;
 std::unordered_map<std::string, std::unordered_set<std::string>> userIndex_;
+};
+}
+=== libs/identity/include/fulla/identity/MemoryWebAuthnChallengeStore.h
+#pragma once
+#include <fulla/common/ports/IClock.h>
+#include <fulla/identity/IWebAuthnChallengeStore.h>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+namespace fulla::identity
+{
+class MemoryWebAuthnChallengeStore : public IWebAuthnChallengeStore
+{
+public:
+explicit MemoryWebAuthnChallengeStore(
+std::shared_ptr<fulla::common::ports::IClock> clock = nullptr
+);
+void store(const std::string &key,
+const std::string &challenge,
+int64_t ttlSeconds,
+Callback &&cb) override;
+void consume(const std::string &key,
+const std::string &presentedChallenge,
+Callback &&cb) override;
+private:
+struct Entry
+{
+std::string challenge;
+int64_t expiresAt = 0;
+};
+int64_t nowSeconds() const;
+std::shared_ptr<fulla::common::ports::IClock> clock_;
+mutable std::mutex mutex_;
+std::unordered_map<std::string, Entry> entries_;
 };
 }
 === libs/identity/include/fulla/identity/MfaService.h
@@ -6499,6 +6895,9 @@ void setRpOrigins(std::vector<std::string> origins)
 ;
 void setChallengeTtlSeconds(int64_t seconds)
 ;
+int64_t challengeTtlSeconds() const
+;
+std::optional<std::string> generateChallengeValue() const;
 void setCloneDetectorNotifier(std::function<void(int32_t userId, const std::string &credentialId)> notifier)
 ;
 std::optional<std::string> issueRegistrationChallenge(const std::string &subject);
@@ -6521,6 +6920,12 @@ std::string name;
 void finishRegistrationVerified(
 int32_t userId,
 const std::string &subject,
+const std::string &presentedChallenge,
+const RegistrationInput &input,
+std::function<void(const std::string &errorCode)> &&callback
+);
+void verifyRegistrationWithConsumedChallenge(
+int32_t userId,
 const std::string &presentedChallenge,
 const RegistrationInput &input,
 std::function<void(const std::string &errorCode)> &&callback

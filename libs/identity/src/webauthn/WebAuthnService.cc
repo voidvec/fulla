@@ -152,6 +152,15 @@ void WebAuthnService::listCredentials(
 // #142: challenge stores + verified finish flows
 // ---------------------------------------------------------------------------
 
+std::optional<std::string> WebAuthnService::generateChallengeValue() const
+{
+    if (!crypto_)
+    {
+        return std::nullopt;
+    }
+    return generateChallenge(*crypto_);
+}
+
 std::optional<std::string> WebAuthnService::issueRegistrationChallenge(const std::string &subject)
 {
     if (!crypto_ || subject.empty())
@@ -255,6 +264,21 @@ void WebAuthnService::finishRegistrationVerified(
     if (!consumeRegistrationChallenge(subject, presentedChallenge))
     {
         callback("WEBAUTHN_CHALLENGE_MISMATCH");
+        return;
+    }
+    verifyRegistrationWithConsumedChallenge(userId, presentedChallenge, input, std::move(callback));
+}
+
+void WebAuthnService::verifyRegistrationWithConsumedChallenge(
+  int32_t userId,
+  const std::string &presentedChallenge,
+  const RegistrationInput &input,
+  std::function<void(const std::string &errorCode)> &&callback
+)
+{
+    if (!repo_ || !crypto_)
+    {
+        callback("INTERNAL_ERROR");
         return;
     }
 

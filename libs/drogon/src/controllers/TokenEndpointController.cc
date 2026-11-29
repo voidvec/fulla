@@ -13,6 +13,7 @@
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/utils/ScopeChecker.h>
 #include <fulla/oauth2/model/Client.h>
+#include <fulla/common/ports/IFailureRateLimiter.h>
 #include <fulla/common/utils/RateLimiter.h>
 #include <drogon/drogon.h>
 #include <drogon/utils/Utilities.h>
@@ -380,6 +381,89 @@ void TokenEndpointController::recordRateLimitFailure(
     fulla::common::utils::RateLimiter::instance().recordFailure(rateLimitKey(req, clientId));
 }
 
+void TokenEndpointController::withRateLimitGate(
+  const ::drogon::HttpRequestPtr &req,
+  const std::string &clientId,
+  std::function<void(const ::drogon::HttpResponsePtr &)> callback,
+  std::function<void(std::function<void(const ::drogon::HttpResponsePtr &)>)> proceed
+)
+{
+    auto limiter = failureRateLimiter_;
+    if (!limiter)
+    {
+        if (auto rlResp = checkRateLimited(req, clientId))
+        {
+            callback(rlResp);
+            return;
+        }
+        std::function<void(const ::drogon::HttpResponsePtr &)> rateAwareCallback =
+          [req, clientId, originalCallback = std::move(callback)](
+            const ::drogon::HttpResponsePtr &resp
+          ) mutable {
+              if (resp)
+              {
+                  auto code = resp->getStatusCode();
+                  if (code >= ::drogon::k200OK && code < ::drogon::k300MultipleChoices)
+                      recordRateLimitSuccess(req, clientId);
+                  else
+                      recordRateLimitFailure(req, clientId);
+              }
+              originalCallback(resp);
+          };
+        proceed(std::move(rateAwareCallback));
+        return;
+    }
+
+    const std::string rlKey = rateLimitKey(req, clientId);
+    auto sharedOriginal =
+      std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
+    auto sharedProceed = std::make_shared<
+      std::function<void(std::function<void(const ::drogon::HttpResponsePtr &)>)>>(
+      std::move(proceed)
+    );
+
+    limiter->checkThrottled(
+      rlKey,
+      [rlKey, limiter, sharedOriginal, sharedProceed](std::chrono::seconds retry) {
+          if (retry.count() > 0)
+          {
+              Json::Value body;
+              body["error"] = "invalid_request";
+              body["error_description"] = "Too many failed attempts; please retry later";
+              auto resp = ::drogon::HttpResponse::newHttpJsonResponse(body);
+              resp->setStatusCode(::drogon::k429TooManyRequests);
+              resp->addHeader("Retry-After", std::to_string(retry.count()));
+              applyNoStoreHeaders(resp);
+              (*sharedOriginal)(resp);
+              return;
+          }
+
+          std::function<void(const ::drogon::HttpResponsePtr &)> rateAwareCallback =
+            [rlKey, limiter, sharedOriginal](const ::drogon::HttpResponsePtr &resp) {
+                if (!resp)
+                {
+                    (*sharedOriginal)(resp);
+                    return;
+                }
+                const auto code = resp->getStatusCode();
+                if (code >= ::drogon::k200OK && code < ::drogon::k300MultipleChoices)
+                {
+                    limiter->recordSuccess(rlKey, [sharedOriginal, resp]() {
+                        (*sharedOriginal)(resp);
+                    });
+                }
+                else
+                {
+                    limiter->recordFailure(rlKey, [sharedOriginal, resp]() {
+                        (*sharedOriginal)(resp);
+                    });
+                }
+            };
+          (*sharedProceed)(std::move(rateAwareCallback));
+      }
+    );
+}
+
 ClientCredentials TokenEndpointController::extractClientCredentials(
   const ::drogon::HttpRequestPtr &req
 )
@@ -486,31 +570,15 @@ void TokenEndpointController::introspect(
     // F-018: rate-limit gate (per (ip, client_id)). Consulted after the
     // client-credentials extraction so the bucket is accurate. A 429
     // short-circuits here; the throttled attempt itself is not counted.
-    if (auto rlResp = checkRateLimited(req, clientId))
-    {
-        callback(rlResp);
-        return;
-    }
-
     // F-018: wrap the callback so the final response status drives success /
     // failure accounting (2xx clears the bucket; 4xx/5xx records a failure).
-    // Wrapped in std::function so all downstream captures keep seeing a
-    // std::function (matches the original `callback` type the grant branches
-    // already expect, and lets the existing nested-lambda patterns compile
-    // unchanged).
-    std::function<void(const ::drogon::HttpResponsePtr &)> rateAwareCallback =
-      [req, clientId, originalCallback = std::move(callback)](
-        const ::drogon::HttpResponsePtr &resp) mutable {
-          if (resp)
-          {
-              auto code = resp->getStatusCode();
-              if (code >= ::drogon::k200OK && code < ::drogon::k300MultipleChoices)
-                  recordRateLimitSuccess(req, clientId);
-              else
-                  recordRateLimitFailure(req, clientId);
-          }
-          originalCallback(resp);
-      };
+    withRateLimitGate(
+      req,
+      clientId,
+      std::move(callback),
+      [this, req, credentials, clientId, clientSecret, authScheme](
+        std::function<void(const ::drogon::HttpResponsePtr &)> rateAwareCallback
+      ) {
 
     // Get OAuth2 plugin
     auto plugin = resolvePlugin();
@@ -733,6 +801,8 @@ void TokenEndpointController::introspect(
       );  // close validateClient call
       }  // close getClient callback
     );  // close getClient call
+      }
+    );
 }
 
 void TokenEndpointController::revoke(
@@ -765,28 +835,15 @@ void TokenEndpointController::revoke(
 
     // F-018: rate-limit gate (per (ip, client_id)). Consulted after the
     // client-credentials extraction so the bucket is accurate.
-    if (auto rlResp = checkRateLimited(req, clientId))
-    {
-        callback(rlResp);
-        return;
-    }
-
     // F-018: wrap the callback so the final response status drives success /
     // failure accounting (2xx clears the bucket; 4xx/5xx records a failure).
-    // Wrapped in std::function (see introspect for the same rationale).
-    std::function<void(const ::drogon::HttpResponsePtr &)> rateAwareCallback =
-      [req, clientId, originalCallback = std::move(callback)](
-        const ::drogon::HttpResponsePtr &resp) mutable {
-          if (resp)
-          {
-              auto code = resp->getStatusCode();
-              if (code >= ::drogon::k200OK && code < ::drogon::k300MultipleChoices)
-                  recordRateLimitSuccess(req, clientId);
-              else
-                  recordRateLimitFailure(req, clientId);
-          }
-          originalCallback(resp);
-      };
+    withRateLimitGate(
+      req,
+      clientId,
+      std::move(callback),
+      [this, req, credentials, clientId, clientSecret, authScheme](
+        std::function<void(const ::drogon::HttpResponsePtr &)> rateAwareCallback
+      ) {
 
     // Get OAuth2 plugin
     auto plugin = resolvePlugin();
@@ -942,6 +999,8 @@ void TokenEndpointController::revoke(
       );  // close validateClient call
       }  // close getClient callback
     );  // close getClient call
+      }
+    );
 }
 
 void TokenEndpointController::token(
@@ -1048,36 +1107,20 @@ void TokenEndpointController::token(
     // no grant work is done, so neither success nor failure is recorded for
     // the throttled attempt itself (the bucket stays over threshold from the
     // prior failures that put it there).
-    if (auto rlResp = checkRateLimited(req, clientId))
-    {
-        callback(rlResp);
-        return;
-    }
-    // F-018: wrap the callback so the FINAL response status determines
-    // success vs failure accounting. A 2xx response clears the (ip,
-    // client_id) failure bucket; any 4xx/5xx response records a failure.
-    // This is the single chokepoint -- every grant branch (authorization_
-    // code, refresh, client_credentials, device_code) funnels its response
-    // through `sharedCb`, so the accounting is uniform without per-branch
-    // instrumentation. The validation-gate early-returns above are NOT
-    // rate-counted (they fire before this wrap) -- structurally malformed
-    // requests are not auth failures and counting them would let a single
-    // buggy client throttle legitimate users on a shared IP.
-    auto rlReq = req;
-    auto rlClientId = clientId;
-    auto rateAwareCallback =
-      [rlReq, rlClientId, originalCallback = std::move(callback)](
-        const ::drogon::HttpResponsePtr &resp) mutable {
-          if (resp)
-          {
-              auto code = resp->getStatusCode();
-              if (code >= ::drogon::k200OK && code < ::drogon::k300MultipleChoices)
-                  recordRateLimitSuccess(rlReq, rlClientId);
-              else
-                  recordRateLimitFailure(rlReq, rlClientId);
-          }
-          originalCallback(resp);
-      };
+    withRateLimitGate(
+      req,
+      clientId,
+      std::move(callback),
+      [plugin,
+       req,
+       clientId,
+       clientSecret,
+       grantType,
+       code,
+       redirectUri,
+       refreshToken,
+       codeVerifier,
+       authHeader](std::function<void(const ::drogon::HttpResponsePtr &)> rateAwareCallback) {
     auto dispatchCb = std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
       std::move(rateAwareCallback)
     );
@@ -2016,6 +2059,8 @@ void TokenEndpointController::token(
           // proceed with the grant dispatch.
           if (*dispatchGrant)
               (*dispatchGrant)();
+      }
+    );
       }
     );
 }

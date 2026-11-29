@@ -13,6 +13,11 @@
 // HealthController.h's identical comment for the rationale.
 class OAuth2Plugin;
 
+namespace fulla::common::ports
+{
+class IConsentChallengeStore;
+}
+
 // Task 24 slice 4 (fulla-sdk-refactor): forward-declared for the same
 // reason as OAuth2Plugin above -- these are held as non-owning raw
 // pointers (not shared_ptr), so a forward declaration is sufficient here
@@ -64,6 +69,13 @@ class SessionController : public ::drogon::HttpController<SessionController, fal
     {
         sessionStore_ = std::move(store);
         sessionTtlSeconds_ = ttlSeconds > 0 ? ttlSeconds : 3600;
+    }
+
+    void setConsentChallengeStore(
+      std::shared_ptr<fulla::common::ports::IConsentChallengeStore> store
+    )
+    {
+        consentChallengeStore_ = std::move(store);
     }
 
     METHOD_LIST_BEGIN
@@ -133,6 +145,7 @@ class SessionController : public ::drogon::HttpController<SessionController, fal
     fulla::identity::SessionManager *sessionManager_ = nullptr;
     std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
     int64_t sessionTtlSeconds_ = 3600;
+    std::shared_ptr<fulla::common::ports::IConsentChallengeStore> consentChallengeStore_;
 };
 
 }  // namespace fulla::drogon::controllers

@@ -4,6 +4,7 @@
 
 #include <mutex>
 #include <fulla/common/observability/AuditActions.h>
+#include <fulla/common/ports/IConsentChallengeStore.h>
 #include <fulla/drogon/controllers/SessionController.h>
 #include <fulla/drogon/authz/OrgContextGate.h>
 #include <fulla/drogon/utils/ConsentCsrfSlots.h>
@@ -1438,24 +1439,22 @@ void SessionController::consent(
     // deliberately NOT the client-chosen `state`, which is attacker-known).
     // One-shot per nonce: consumed here so replays fail; TTL 10 minutes.
     // #144: the nonce lives in a bounded multi-slot list
-    // (ConsentCsrfSlots) so concurrent authorize flows on one session no
-    // longer overwrite each other; the helper holds the process-wide mutex
-    // across its full read-modify-write (cross-instance deployments share
-    // session storage only with sticky routing — same limitation as the
-    // rest of the in-memory session surface).
-    {
-        const int64_t now = static_cast<int64_t>(
-          ::trantor::Date::now().secondsSinceEpoch()
-        );
-        if (!::fulla::drogon::utils::ConsentCsrfSlots::consume(req->session(), consentCsrf, now))
-        {
-            respondError(
-              req, *cb, "VALIDATION_INVALID_INPUT",
-              "consent: missing, expired, or mismatched consent_csrf"
-            );
-            return;
-        }
-    }
+    auto consentStore = consentChallengeStore_;
+    auto afterCsrfGate3 =
+      [this,
+       req,
+       cb,
+       consentStore,
+       clientId,
+       userId,
+       action,
+       scope,
+       redirectUri,
+       state,
+       codeChallenge,
+       codeChallengeMethod,
+       nonce,
+       jsonMode]() mutable {
 
     // F-022 (OIDC Core §3.1.3.7): read auth_time/amr from the session so the
     // consent-issued code carries them to the id_token. Consent always
@@ -1570,6 +1569,7 @@ void SessionController::consent(
       scope,
       [req,
        plugin,
+       consentStore,
        clientId,
        userId,
        scope,
@@ -1619,6 +1619,7 @@ void SessionController::consent(
           plugin->getInternalUserId(
             userId,
             [plugin,
+             consentStore,
              clientId,
              userId,
              scope,
@@ -1640,7 +1641,7 @@ void SessionController::consent(
               return;
           }
 
-          auto proceedConsent =
+          auto proceedWithOrgStashed =
             [plugin,
              clientId,
              userId,
@@ -1655,22 +1656,7 @@ void SessionController::consent(
              sessAmr,
              jsonMode,
              cb,
-             internalUserId]() mutable {
-
-          // v1.4.0 M1 (design §2.1 item 4): the org binding selected at
-          // authorize time is stashed server-side keyed by `state` (the
-          // consent URL never carries it). Consume it one-shot and re-run
-          // the OrgContextGate (fresh membership + §2.5 MFA policy) before
-          // recording consents and issuing. An expired/evicted/absent
-          // stash degrades to a no-org-context issuance -- never a
-          // wrong-org one. The issuance body keeps its original
-          // indentation so the wrap stays diff-reviewable.
-          const std::optional<int32_t> orgStashed =
-            ::fulla::drogon::utils::OrgContextSlots::consume(
-              req->session(),
-              state,
-              static_cast<int64_t>(::trantor::Date::now().secondsSinceEpoch())
-            );
+             internalUserId](std::optional<int32_t> orgStashed) mutable {
           auto sharedCb = cb;
           // The code-minting tail shared by every save path (personal,
           // org, empty-scope). F-020: code + state are urlEncoded on the
@@ -1989,7 +1975,38 @@ void SessionController::consent(
                 );
             }
           );
-      };
+          };  // proceedWithOrgStashed
+
+          auto proceedConsent =
+            [consentStore,
+             req,
+             state,
+             proceedWithOrgStashed = std::move(proceedWithOrgStashed)]() mutable {
+                if (consentStore && req->session() && !state.empty())
+                {
+                    consentStore->consumeOrgContext(
+                      req->session()->sessionId(),
+                      state,
+                      [proceedWithOrgStashed = std::move(proceedWithOrgStashed)](
+                        fulla::common::ports::ConsentChallengeStatus status,
+                        std::optional<int32_t> orgId
+                      ) mutable {
+                          proceedWithOrgStashed(
+                            status == fulla::common::ports::ConsentChallengeStatus::Ok
+                              ? orgId
+                              : std::nullopt
+                          );
+                      }
+                    );
+                    return;
+                }
+
+                proceedWithOrgStashed(::fulla::drogon::utils::OrgContextSlots::consume(
+                  req->session(),
+                  state,
+                  static_cast<int64_t>(::trantor::Date::now().secondsSinceEpoch())
+                ));
+            };
 
       if (scope.empty())
       {
@@ -2046,6 +2063,59 @@ void SessionController::consent(
       }
           );
         });
+      };  // afterCsrfGate3
+
+    if (consentStore)
+    {
+        if (!req->session())
+        {
+            respondError(
+              req, *cb, "AUTH_SESSION_REQUIRED",
+              "consent: an authenticated session is required"
+            );
+            return;
+        }
+        consentStore->consumeCsrf(
+          req->session()->sessionId(),
+          consentCsrf,
+          [req, cb, afterCsrfGate3 = std::move(afterCsrfGate3)](
+            fulla::common::ports::ConsentChallengeStatus status
+          ) mutable {
+              if (status == fulla::common::ports::ConsentChallengeStatus::Unavailable)
+              {
+                  respondError(
+                    req, *cb, "INTERNAL_ERROR", "consent: challenge storage unavailable"
+                  );
+                  return;
+              }
+              if (status != fulla::common::ports::ConsentChallengeStatus::Ok)
+              {
+                  respondError(
+                    req, *cb, "VALIDATION_INVALID_INPUT",
+                    "consent: missing, expired, or mismatched consent_csrf"
+                  );
+                  return;
+              }
+              afterCsrfGate3();
+          }
+        );
+        return;
+    }
+
+    {
+        const int64_t now = static_cast<int64_t>(
+          ::trantor::Date::now().secondsSinceEpoch()
+        );
+        if (!::fulla::drogon::utils::ConsentCsrfSlots::consume(req->session(), consentCsrf, now))
+        {
+            respondError(
+              req, *cb, "VALIDATION_INVALID_INPUT",
+              "consent: missing, expired, or mismatched consent_csrf"
+            );
+            return;
+        }
+    }
+    afterCsrfGate3();
 }
 
 // #145: forced first-login password change. Unlike PUT /api/me/password
