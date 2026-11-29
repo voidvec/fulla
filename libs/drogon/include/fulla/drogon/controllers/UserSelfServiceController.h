@@ -7,15 +7,18 @@
 
 #include <drogon/HttpController.h>
 
+#include <memory>
+
+namespace fulla::identity
+{
+class ISessionStore;
 #ifdef WITH_SOCIAL
 // B2 social link/unlink: the injected orchestration service backing the
 // /api/me/social/links* routes (raw-pointer setter = the same
 // DrClassMap-singleton mock seam Google/WeChat/GitHubController use).
-namespace fulla::identity
-{
 class SocialLinkService;
-}
 #endif  // WITH_SOCIAL
+}  // namespace fulla::identity
 
 namespace fulla::drogon::controllers
 {
@@ -71,6 +74,25 @@ class UserSelfServiceController : public ::drogon::HttpController<UserSelfServic
     ADD_METHOD_TO(
       UserSelfServiceController::deleteAccount,
       "/api/me",
+      ::drogon::Delete,
+      "fulla::drogon::filters::OAuth2AuthFilter"
+    );
+    // P2-3a: self-service browser SSO session governance.
+    ADD_METHOD_TO(
+      UserSelfServiceController::listSessions,
+      "/api/me/sessions",
+      ::drogon::Get,
+      "fulla::drogon::filters::OAuth2AuthFilter"
+    );
+    ADD_METHOD_TO(
+      UserSelfServiceController::revokeSession,
+      "/api/me/sessions/{sessionId}",
+      ::drogon::Delete,
+      "fulla::drogon::filters::OAuth2AuthFilter"
+    );
+    ADD_METHOD_TO(
+      UserSelfServiceController::revokeAllSessions,
+      "/api/me/sessions",
       ::drogon::Delete,
       "fulla::drogon::filters::OAuth2AuthFilter"
     );
@@ -145,6 +167,24 @@ class UserSelfServiceController : public ::drogon::HttpController<UserSelfServic
       const ::drogon::HttpRequestPtr &req,
       std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
     );
+    void listSessions(
+      const ::drogon::HttpRequestPtr &req,
+      std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+    );
+    void revokeSession(
+      const ::drogon::HttpRequestPtr &req,
+      std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+      const std::string &sessionId
+    );
+    void revokeAllSessions(
+      const ::drogon::HttpRequestPtr &req,
+      std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+    );
+
+    void setSessionStore(std::shared_ptr<::fulla::identity::ISessionStore> store)
+    {
+        sessionStore_ = std::move(store);
+    }
 #ifdef WITH_SOCIAL
     void listSocialLinks(
       const ::drogon::HttpRequestPtr &req,
@@ -181,6 +221,7 @@ class UserSelfServiceController : public ::drogon::HttpController<UserSelfServic
 
   private:
     static void initApiDocsImpl();
+    std::shared_ptr<::fulla::identity::ISessionStore> sessionStore_;
 #ifdef WITH_SOCIAL
     ::fulla::identity::SocialLinkService *socialLinkService_ = nullptr;
 #endif  // WITH_SOCIAL

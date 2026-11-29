@@ -788,6 +788,18 @@ type PasswordChangeRequiredResponse struct {
 	PasswordChangeRequired bool    `json:"password_change_required"`
 }
 
+// RevokeAllSessionsResponse defines model for RevokeAllSessionsResponse.
+type RevokeAllSessionsResponse struct {
+	RevokedCount int    `json:"revoked_count"`
+	Status       string `json:"status"`
+}
+
+// RevokeSessionResponse defines model for RevokeSessionResponse.
+type RevokeSessionResponse struct {
+	SessionId string `json:"session_id"`
+	Status    string `json:"status"`
+}
+
 // SocialLinkEntry One social provider identity linked to the current user.
 type SocialLinkEntry struct {
 	// LinkedAt Mapping row creation timestamp.
@@ -967,6 +979,26 @@ type UserInfoResponse struct {
 
 	// Username Legacy key (deprecated, removed in v1.6.0) — use preferred_username (profile scope).
 	Username *string `json:"username,omitempty"`
+}
+
+// UserSession defines model for UserSession.
+type UserSession struct {
+	Amr        string `json:"amr"`
+	AuthTime   int64  `json:"auth_time"`
+	CreatedAt  int64  `json:"created_at"`
+	ExpiresAt  int64  `json:"expires_at"`
+	IpAddress  string `json:"ip_address"`
+	IsCurrent  bool   `json:"is_current"`
+	LastSeenAt int64  `json:"last_seen_at"`
+	SessionId  string `json:"session_id"`
+	UserAgent  string `json:"user_agent"`
+}
+
+// UserSessionListResponse defines model for UserSessionListResponse.
+type UserSessionListResponse struct {
+	Sessions []UserSession `json:"sessions"`
+	Status   string        `json:"status"`
+	Total    int           `json:"total"`
 }
 
 // WebAuthnAssertionCredential Browser PublicKeyCredential for navigator.credentials.get() (#142). All binary fields are base64url without padding.
@@ -1445,6 +1477,12 @@ type PatchApiMeProfileJSONBody struct {
 
 // PutApiMeProfileCustomAttributesJSONBody defines parameters for PutApiMeProfileCustomAttributes.
 type PutApiMeProfileCustomAttributesJSONBody = map[string]interface{}
+
+// DeleteApiMeSessionsParams defines parameters for DeleteApiMeSessions.
+type DeleteApiMeSessionsParams struct {
+	// ExcludeCurrent When true or 1, keep the caller's current browser session
+	ExcludeCurrent *bool `form:"exclude_current,omitempty" json:"exclude_current,omitempty"`
+}
 
 // DeleteApiMeSocialLinksProviderParamsProvider defines parameters for DeleteApiMeSocialLinksProvider.
 type DeleteApiMeSocialLinksProviderParamsProvider string
@@ -3473,6 +3511,27 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /api/me/profile/custom-attributes (the `PutApiMeProfileCustomAttributes` operationId).
 	PutApiMeProfileCustomAttributes(ctx context.Context, body PutApiMeProfileCustomAttributesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteApiMeSessions Revoke All Sessions
+	//
+	// Terminate all browser SSO sessions for the current user, optionally keeping the current session.
+	//
+	// Corresponds with DELETE /api/me/sessions (the `DeleteApiMeSessions` operationId).
+	DeleteApiMeSessions(ctx context.Context, params *DeleteApiMeSessionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetApiMeSessions List Active Sessions
+	//
+	// List active browser SSO sessions for the current user.
+	//
+	// Corresponds with GET /api/me/sessions (the `GetApiMeSessions` operationId).
+	GetApiMeSessions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteApiMeSessionsSessionId Revoke Session
+	//
+	// Terminate a specific browser SSO session owned by the current user.
+	//
+	// Corresponds with DELETE /api/me/sessions/{sessionId} (the `DeleteApiMeSessionsSessionId` operationId).
+	DeleteApiMeSessionsSessionId(ctx context.Context, sessionId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetApiMeSocialLinks List Linked Social Accounts
 	//
@@ -7003,6 +7062,57 @@ func (c *Client) PutApiMeProfileCustomAttributesWithBody(ctx context.Context, co
 // Corresponds with PUT /api/me/profile/custom-attributes (the `PutApiMeProfileCustomAttributes` operationId).
 func (c *Client) PutApiMeProfileCustomAttributes(ctx context.Context, body PutApiMeProfileCustomAttributesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPutApiMeProfileCustomAttributesRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteApiMeSessions Revoke All Sessions
+//
+// Terminate all browser SSO sessions for the current user, optionally keeping the current session.
+//
+// Corresponds with DELETE /api/me/sessions (the `DeleteApiMeSessions` operationId).
+func (c *Client) DeleteApiMeSessions(ctx context.Context, params *DeleteApiMeSessionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteApiMeSessionsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetApiMeSessions List Active Sessions
+//
+// List active browser SSO sessions for the current user.
+//
+// Corresponds with GET /api/me/sessions (the `GetApiMeSessions` operationId).
+func (c *Client) GetApiMeSessions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetApiMeSessionsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteApiMeSessionsSessionId Revoke Session
+//
+// Terminate a specific browser SSO session owned by the current user.
+//
+// Corresponds with DELETE /api/me/sessions/{sessionId} (the `DeleteApiMeSessionsSessionId` operationId).
+func (c *Client) DeleteApiMeSessionsSessionId(ctx context.Context, sessionId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteApiMeSessionsSessionIdRequest(c.Server, sessionId)
 	if err != nil {
 		return nil, err
 	}
@@ -12544,6 +12654,121 @@ func NewPutApiMeProfileCustomAttributesRequestWithBody(server string, contentTyp
 	return req, nil
 }
 
+// NewDeleteApiMeSessionsRequest constructs an http.Request for the DeleteApiMeSessions method
+func NewDeleteApiMeSessionsRequest(server string, params *DeleteApiMeSessionsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/me/sessions")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.ExcludeCurrent != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "exclude_current", *params.ExcludeCurrent, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetApiMeSessionsRequest constructs an http.Request for the GetApiMeSessions method
+func NewGetApiMeSessionsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/me/sessions")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteApiMeSessionsSessionIdRequest constructs an http.Request for the DeleteApiMeSessionsSessionId method
+func NewDeleteApiMeSessionsSessionIdRequest(server string, sessionId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "sessionId", sessionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/me/sessions/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetApiMeSocialLinksRequest constructs an http.Request for the GetApiMeSocialLinks method
 func NewGetApiMeSocialLinksRequest(server string) (*http.Request, error) {
 	var err error
@@ -15890,6 +16115,33 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /api/me/profile/custom-attributes (the `PutApiMeProfileCustomAttributes` operationId).
 	PutApiMeProfileCustomAttributesWithResponse(ctx context.Context, body PutApiMeProfileCustomAttributesJSONRequestBody, reqEditors ...RequestEditorFn) (*PutApiMeProfileCustomAttributesResponse, error)
+
+	// DeleteApiMeSessionsWithResponse Revoke All Sessions
+	//
+	// Terminate all browser SSO sessions for the current user, optionally keeping the current session.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/me/sessions (the `DeleteApiMeSessions` operationId).
+	DeleteApiMeSessionsWithResponse(ctx context.Context, params *DeleteApiMeSessionsParams, reqEditors ...RequestEditorFn) (*DeleteApiMeSessionsResponse, error)
+
+	// GetApiMeSessionsWithResponse List Active Sessions
+	//
+	// List active browser SSO sessions for the current user.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/me/sessions (the `GetApiMeSessions` operationId).
+	GetApiMeSessionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiMeSessionsResponse, error)
+
+	// DeleteApiMeSessionsSessionIdWithResponse Revoke Session
+	//
+	// Terminate a specific browser SSO session owned by the current user.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/me/sessions/{sessionId} (the `DeleteApiMeSessionsSessionId` operationId).
+	DeleteApiMeSessionsSessionIdWithResponse(ctx context.Context, sessionId string, reqEditors ...RequestEditorFn) (*DeleteApiMeSessionsSessionIdResponse, error)
 
 	// GetApiMeSocialLinksWithResponse List Linked Social Accounts
 	//
@@ -21926,6 +22178,185 @@ func (r PutApiMeProfileCustomAttributesResponse) ContentType() string {
 	return ""
 }
 
+type DeleteApiMeSessionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RevokeAllSessionsResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ErrorEnvelope
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *ErrorEnvelope
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteApiMeSessionsResponse) GetJSON200() *RevokeAllSessionsResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteApiMeSessionsResponse) GetJSON401() *ErrorEnvelope {
+	return r.JSON401
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r DeleteApiMeSessionsResponse) GetJSON500() *ErrorEnvelope {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteApiMeSessionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteApiMeSessionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteApiMeSessionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteApiMeSessionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetApiMeSessionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UserSessionListResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ErrorEnvelope
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *ErrorEnvelope
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetApiMeSessionsResponse) GetJSON200() *UserSessionListResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetApiMeSessionsResponse) GetJSON401() *ErrorEnvelope {
+	return r.JSON401
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetApiMeSessionsResponse) GetJSON500() *ErrorEnvelope {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetApiMeSessionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetApiMeSessionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetApiMeSessionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetApiMeSessionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteApiMeSessionsSessionIdResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RevokeSessionResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ErrorEnvelope
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ErrorEnvelope
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ErrorEnvelope
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *ErrorEnvelope
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteApiMeSessionsSessionIdResponse) GetJSON200() *RevokeSessionResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r DeleteApiMeSessionsSessionIdResponse) GetJSON400() *ErrorEnvelope {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r DeleteApiMeSessionsSessionIdResponse) GetJSON401() *ErrorEnvelope {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r DeleteApiMeSessionsSessionIdResponse) GetJSON404() *ErrorEnvelope {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r DeleteApiMeSessionsSessionIdResponse) GetJSON500() *ErrorEnvelope {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteApiMeSessionsSessionIdResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteApiMeSessionsSessionIdResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteApiMeSessionsSessionIdResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteApiMeSessionsSessionIdResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetApiMeSocialLinksResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -26302,6 +26733,51 @@ func (c *ClientWithResponses) PutApiMeProfileCustomAttributesWithResponse(ctx co
 		return nil, err
 	}
 	return ParsePutApiMeProfileCustomAttributesResponse(rsp)
+}
+
+// DeleteApiMeSessionsWithResponse Revoke All Sessions
+//
+// Terminate all browser SSO sessions for the current user, optionally keeping the current session.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/me/sessions (the `DeleteApiMeSessions` operationId).
+func (c *ClientWithResponses) DeleteApiMeSessionsWithResponse(ctx context.Context, params *DeleteApiMeSessionsParams, reqEditors ...RequestEditorFn) (*DeleteApiMeSessionsResponse, error) {
+	rsp, err := c.DeleteApiMeSessions(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteApiMeSessionsResponse(rsp)
+}
+
+// GetApiMeSessionsWithResponse List Active Sessions
+//
+// List active browser SSO sessions for the current user.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/me/sessions (the `GetApiMeSessions` operationId).
+func (c *ClientWithResponses) GetApiMeSessionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiMeSessionsResponse, error) {
+	rsp, err := c.GetApiMeSessions(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetApiMeSessionsResponse(rsp)
+}
+
+// DeleteApiMeSessionsSessionIdWithResponse Revoke Session
+//
+// Terminate a specific browser SSO session owned by the current user.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/me/sessions/{sessionId} (the `DeleteApiMeSessionsSessionId` operationId).
+func (c *ClientWithResponses) DeleteApiMeSessionsSessionIdWithResponse(ctx context.Context, sessionId string, reqEditors ...RequestEditorFn) (*DeleteApiMeSessionsSessionIdResponse, error) {
+	rsp, err := c.DeleteApiMeSessionsSessionId(ctx, sessionId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteApiMeSessionsSessionIdResponse(rsp)
 }
 
 // GetApiMeSocialLinksWithResponse List Linked Social Accounts
@@ -30792,6 +31268,140 @@ func ParsePutApiMeProfileCustomAttributesResponse(rsp *http.Response) (*PutApiMe
 	response := &PutApiMeProfileCustomAttributesResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseDeleteApiMeSessionsResponse parses an HTTP response from a DeleteApiMeSessionsWithResponse call
+func ParseDeleteApiMeSessionsResponse(rsp *http.Response) (*DeleteApiMeSessionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteApiMeSessionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RevokeAllSessionsResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetApiMeSessionsResponse parses an HTTP response from a GetApiMeSessionsWithResponse call
+func ParseGetApiMeSessionsResponse(rsp *http.Response) (*GetApiMeSessionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetApiMeSessionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UserSessionListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteApiMeSessionsSessionIdResponse parses an HTTP response from a DeleteApiMeSessionsSessionIdWithResponse call
+func ParseDeleteApiMeSessionsSessionIdResponse(rsp *http.Response) (*DeleteApiMeSessionsSessionIdResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteApiMeSessionsSessionIdResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RevokeSessionResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest ErrorEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
 	}
 
 	return response, nil

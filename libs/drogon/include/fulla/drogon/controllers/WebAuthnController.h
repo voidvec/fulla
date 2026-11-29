@@ -7,10 +7,14 @@
 
 #include <drogon/HttpController.h>
 
+#include <cstdint>
+#include <memory>
+
 // Task 24 slice 5 (fulla-sdk-refactor): see SessionController.h's
 // identical forward-declaration comment.
 namespace fulla::identity
 {
+class ISessionStore;
 class WebAuthnService;
 class IUserRepository;
 }  // namespace fulla::identity
@@ -45,6 +49,13 @@ class WebAuthnController : public ::drogon::HttpController<WebAuthnController, f
     void setUserRepository(fulla::identity::IUserRepository *userRepo)
     {
         userRepo_ = userRepo;
+    }
+
+    void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store,
+                         int64_t ttlSeconds = 3600)
+    {
+        sessionStore_ = std::move(store);
+        sessionTtlSeconds_ = ttlSeconds > 0 ? ttlSeconds : 3600;
     }
 
     METHOD_LIST_BEGIN
@@ -118,6 +129,8 @@ class WebAuthnController : public ::drogon::HttpController<WebAuthnController, f
   private:
     fulla::identity::WebAuthnService *webAuthnService_ = nullptr;
     fulla::identity::IUserRepository *userRepo_ = nullptr;
+    std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
+    int64_t sessionTtlSeconds_ = 3600;
 };
 
 }  // namespace fulla::drogon::controllers

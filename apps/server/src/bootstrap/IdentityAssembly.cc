@@ -11,6 +11,7 @@
 #include <fulla/drogon/controllers/GoogleController.h>
 #include <fulla/drogon/controllers/WeChatController.h>
 #endif  // WITH_SOCIAL
+#include <fulla/drogon/controllers/AuthorizationEndpointController.h>
 #include <fulla/drogon/controllers/MfaController.h>
 #include <fulla/drogon/controllers/SessionController.h>
 #include <fulla/drogon/controllers/UserSelfServiceController.h>
@@ -20,13 +21,16 @@
 #endif  // WITH_WEBAUTHN
 #include <fulla/identity/AuthService.h>
 #include <fulla/identity/IMfaRepository.h>
+#include <fulla/identity/ISessionStore.h>
 #include <fulla/identity/IWebAuthnRepository.h>
+#include <fulla/identity/MemorySessionStore.h>
 #include <fulla/identity/MfaService.h>
 #include <fulla/identity/SessionManager.h>
 #include <fulla/identity/SocialAuthService.h>
 #include <fulla/identity/SocialLinkService.h>
 #include <fulla/identity/WebAuthnService.h>
 #include <fulla/identity/WebhookDeliveryService.h>
+#include <fulla/drogon/adapters/RedisSessionStore.h>
 #include <fulla/drogon/adapters/RedisSocialLinkStateStore.h>
 #include <fulla/drogon/adapters/RedisSocialLoginStateStore.h>
 #include <fulla/drogon/services/SocialLoginGuard.h>
@@ -54,6 +58,7 @@
 #include <fulla/drogon/adapters/OpenSslUuidGenerator.h>
 #include <fulla/drogon/adapters/SystemClock.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
+#include <fulla/drogon/utils/SessionStoreHelper.h>
 
 #include <memory>
 #ifdef _WIN32
@@ -114,6 +119,7 @@ struct IdentityState
     std::shared_ptr<fulla::drogon::adapters::DrogonOAuthHttpClient> oauthHttpClient;
     std::shared_ptr<fulla::drogon::adapters::BackchannelLogoutNotifier> notifier;
     std::shared_ptr<fulla::identity::SessionManager> sessionManager;
+    std::shared_ptr<fulla::identity::ISessionStore> sessionStore;
     std::shared_ptr<fulla::identity::MfaService> mfaService;
     std::shared_ptr<fulla::identity::WebhookDeliveryService> webhookService;
     trantor::TimerId webhookRefreshTimerId = 0;
@@ -143,6 +149,113 @@ IdentityState &identityState()
 
 void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
 {
+    auto &state = identityState();
+
+    // P2-3a: wire ISessionStore BEFORE the memory-storage early return so
+    // session governance (/api/me/sessions*) and external Redis session
+    // storage work in both memory and postgres modes.
+    {
+        auto sessionClock = std::make_shared<fulla::drogon::adapters::SystemClock>();
+        int64_t sessionTtl = 3600;
+        if (runtimeConfig.isMember("app") && runtimeConfig["app"].isObject() &&
+            runtimeConfig["app"].isMember("session_timeout"))
+        {
+            const int64_t configured = runtimeConfig["app"]["session_timeout"].asInt64();
+            if (configured > 0)
+            {
+                sessionTtl = configured;
+            }
+        }
+        const auto &cfg = ::drogon::app().getCustomConfig();
+        std::string storeBackend = "memory";
+        if (cfg.isMember("session") && cfg["session"].isObject() && cfg["session"].isMember("store"))
+        {
+            storeBackend = cfg["session"]["store"].asString();
+        }
+        if (const char *envBackend =
+              fulla::common::config::ConfigManager::getEnv("FULLA_SESSION_STORE");
+            envBackend && *envBackend != '\0')
+        {
+            storeBackend = envBackend;
+        }
+        if (storeBackend == "redis")
+        {
+            ::drogon::nosql::RedisClientPtr sessionRedis;
+            if (runtimeConfig.isMember("redis_clients") && runtimeConfig["redis_clients"].isArray())
+            {
+                for (const auto &client : runtimeConfig["redis_clients"])
+                {
+                    if (client.get("name", "default").asString() == "default")
+                    {
+                        sessionRedis = ::drogon::app().getRedisClient("default");
+                        break;
+                    }
+                }
+            }
+            if (sessionRedis)
+            {
+                state.sessionStore =
+                  std::make_shared<fulla::drogon::adapters::RedisSessionStore>(
+                    sessionRedis, sessionClock);
+                LOG_INFO << "IdentityAssembly: ISessionStore wired with Redis backend (ttl="
+                         << sessionTtl << "s)";
+            }
+            else
+            {
+                LOG_WARN << "IdentityAssembly: session.store=redis requested but no Redis client "
+                            "configured; falling back to MemorySessionStore";
+                state.sessionStore =
+                  std::make_shared<fulla::identity::MemorySessionStore>(sessionClock);
+            }
+        }
+        else
+        {
+            state.sessionStore =
+              std::make_shared<fulla::identity::MemorySessionStore>(sessionClock);
+            LOG_INFO << "IdentityAssembly: ISessionStore wired with Memory backend (ttl="
+                     << sessionTtl << "s)";
+        }
+
+        if (auto ctrl =
+              drogon::DrClassMap::getSingleInstance<fulla::drogon::controllers::SessionController>())
+        {
+            ctrl->setSessionStore(state.sessionStore, sessionTtl);
+        }
+        if (auto ctrl =
+              drogon::DrClassMap::getSingleInstance<fulla::drogon::controllers::MfaController>())
+        {
+            ctrl->setSessionStore(state.sessionStore, sessionTtl);
+        }
+#ifdef WITH_WEBAUTHN
+        if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+              fulla::drogon::controllers::WebAuthnController>())
+        {
+            ctrl->setSessionStore(state.sessionStore, sessionTtl);
+        }
+#endif  // WITH_WEBAUTHN
+        if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+              fulla::drogon::controllers::AuthorizationEndpointController>())
+        {
+            ctrl->setSessionStore(state.sessionStore);
+        }
+        if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+              fulla::drogon::controllers::UserSelfServiceController>())
+        {
+            ctrl->setSessionStore(state.sessionStore);
+        }
+
+        static bool sessionFlushAdviceRegistered = false;
+        if (!sessionFlushAdviceRegistered)
+        {
+            sessionFlushAdviceRegistered = true;
+            ::drogon::app().registerPreSendingAdvice(
+              [](const ::drogon::HttpRequestPtr &req, const ::drogon::HttpResponsePtr &resp) {
+                  ::fulla::drogon::utils::flushPendingSessionStoreWrite(req, resp);
+              }
+            );
+        }
+    }
+
     // Memory-only config (e.g. config.ci.json: "storage_type":"memory",
     // "db_clients":[]) has NO default DbClient. Drogon's
     // DbClientManager::getDbClient() hits a hard `assert(dbClientsMap_.find(
@@ -216,7 +329,6 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
     // Owned via IdentityState for explicit teardown in shutdownIdentityServices()
     // -- controllers hold non-owning raw pointers to these services during
     // server execution, and wireIdentityServices() runs once at startup.
-    auto &state = identityState();
     state.authService =
       std::make_shared<fulla::identity::AuthService>(userRepo, crypto, clock);
     // #103: auth.allow_legacy_hash — legacy unsalted-SHA256 verification
@@ -957,12 +1069,14 @@ void shutdownIdentityServices()
     {
         ctrl->setIdentityAuthService(nullptr);
         ctrl->setSessionManager(nullptr);
+        ctrl->setSessionStore(nullptr);
     }
     if (auto ctrl =
           drogon::DrClassMap::getSingleInstance<fulla::drogon::controllers::MfaController>())
     {
         ctrl->setMfaService(nullptr);
         ctrl->setUserRepository(nullptr);
+        ctrl->setSessionStore(nullptr);
     }
 #ifdef WITH_WEBAUTHN
     if (auto ctrl =
@@ -970,8 +1084,19 @@ void shutdownIdentityServices()
     {
         ctrl->setWebAuthnService(nullptr);
         ctrl->setUserRepository(nullptr);
+        ctrl->setSessionStore(nullptr);
     }
 #endif  // WITH_WEBAUTHN
+    if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::AuthorizationEndpointController>())
+    {
+        ctrl->setSessionStore(nullptr);
+    }
+    if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::UserSelfServiceController>())
+    {
+        ctrl->setSessionStore(nullptr);
+    }
 #ifdef WITH_SOCIAL
     if (auto ctrl =
           drogon::DrClassMap::getSingleInstance<fulla::drogon::controllers::GoogleController>())
@@ -1032,6 +1157,7 @@ void shutdownIdentityServices()
 #endif  // WITH_WEBAUTHN
     state.mfaService.reset();
     state.webhookService.reset();
+    state.sessionStore.reset();
     state.sessionManager.reset();
     state.notifier.reset();
     state.oauthHttpClient.reset();

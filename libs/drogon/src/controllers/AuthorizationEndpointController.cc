@@ -10,6 +10,7 @@
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/utils/ConsentCsrfSlots.h>
 #include <fulla/drogon/utils/PortalUrl.h>
+#include <fulla/identity/ISessionStore.h>
 #include <drogon/drogon.h>
 #include <drogon/utils/Utilities.h>
 #include <algorithm>
@@ -294,7 +295,8 @@ void AuthorizationEndpointController::authorize(
     // CONFIDENTIAL client right here.
     plugin->validateClientForAuthorize(
       clientId,
-      [plugin,
+      [this,
+       plugin,
        clientId,
        redirectUri,
        scope,
@@ -333,7 +335,8 @@ void AuthorizationEndpointController::authorize(
           plugin->validateRedirectUri(
             clientId,
             redirectUri,
-            [plugin,
+            [this,
+             plugin,
              clientId,
              redirectUri,
              scope,
@@ -450,32 +453,38 @@ void AuthorizationEndpointController::authorize(
                 // (validateClientScopes -> validateUserRolesForScopes ->
                 // checkUserConsentAndProceed). The engine returns a single
                 // ScopeValidationSummary the controller maps to a response.
-                std::string userId;
-                // P0-1 (#255): codes mint the OIDC subject (UUID public_sub,
-                // session "sub" — #55 has written it at login since long
-                // before v1.4.0); the numeric session userId stays for
-                // internal uses only (role lookups, the org-gate stoi below).
-                std::string publicSub;
-                bool mfaPendingSession = false;
-                bool mustChangePasswordSession = false;
-                if (req->session())
-                {
-                    userId = req->session()->get<std::string>("userId");
-                    if (req->session()->find("sub"))
-                        publicSub = req->session()->get<std::string>("sub");
-                    // #144: a session paused at the MFA challenge (password
-                    // verified, second factor outstanding) is NOT a usable
-                    // authenticated session for authorize — treating it as
-                    // logged in would mint codes with amr="pwd" for an
-                    // MFA-required account. #145: same for sessions flagged
-                    // must_change_password (no codes until the password is
-                    // changed).
-                    if (req->session()->find("mfa_pending"))
-                        mfaPendingSession = req->session()->get<bool>("mfa_pending");
-                    if (req->session()->find("must_change_password"))
-                        mustChangePasswordSession =
-                          req->session()->get<bool>("must_change_password");
-                }
+                auto sharedCb =
+                  std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
+                    std::move(callback)
+                  );
+                auto runWithSession = std::make_shared<std::function<void(
+                  std::string, std::string, bool, bool, std::optional<int64_t>, std::optional<std::string>)>>(
+                  [plugin,
+                   req,
+                   clientId,
+                   redirectUri,
+                   state,
+                   scope,
+                   responseType,
+                   codeChallenge,
+                   codeChallengeMethod,
+                   nonce,
+                   promptNone,
+                   promptLogin,
+                   promptConsent,
+                   maxAgeSeconds,
+                   requestedScopes,
+                   sharedCb](
+                    std::string userId,
+                    std::string publicSub,
+                    bool mfaPendingSession,
+                    bool mustChangePasswordSession,
+                    std::optional<int64_t> storeAuthTime,
+                    std::optional<std::string> storeAmr
+                  ) mutable {
+                    auto callback = [sharedCb](const ::drogon::HttpResponsePtr &resp) {
+                        (*sharedCb)(resp);
+                    };
 
                 if (userId.empty() || publicSub.empty() || mfaPendingSession || mustChangePasswordSession)
                 {
@@ -555,7 +564,13 @@ void AuthorizationEndpointController::authorize(
                 // prompt=login by dropping the silent path entirely.
                 int64_t sessAuthTime = 0;
                 std::string sessAmr;
-                if (req->session())
+                if (storeAuthTime.has_value())
+                {
+                    sessAuthTime = *storeAuthTime;
+                    if (storeAmr.has_value())
+                        sessAmr = *storeAmr;
+                }
+                else if (req->session())
                 {
                     if (req->session()->find("auth_time"))
                         sessAuthTime = req->session()->get<int64_t>("auth_time");
@@ -988,6 +1003,72 @@ void AuthorizationEndpointController::authorize(
                         }
                       );
                   }
+                });
+
+                auto dispatchLocalSession = [req, runWithSession]() {
+                    std::string localUserId;
+                    std::string localPublicSub;
+                    bool localMfaPending = false;
+                    bool localMustChangePwd = false;
+                    if (req->session())
+                    {
+                        localUserId = req->session()->get<std::string>("userId");
+                        if (req->session()->find("sub"))
+                            localPublicSub = req->session()->get<std::string>("sub");
+                        if (req->session()->find("mfa_pending"))
+                            localMfaPending = req->session()->get<bool>("mfa_pending");
+                        if (req->session()->find("must_change_password"))
+                            localMustChangePwd = req->session()->get<bool>("must_change_password");
+                    }
+                    (*runWithSession)(
+                      std::move(localUserId),
+                      std::move(localPublicSub),
+                      localMfaPending,
+                      localMustChangePwd,
+                      std::nullopt,
+                      std::nullopt
+                    );
+                };
+
+                if (sessionStore_ && req->session() && !req->session()->sessionId().empty())
+                {
+                    const std::string sid = req->session()->sessionId();
+                    sessionStore_->get(
+                      sid,
+                      [req, runWithSession, dispatchLocalSession](
+                        fulla::identity::SessionStoreStatus status,
+                        std::optional<fulla::identity::SessionRecord> record
+                      ) {
+                          if (status == fulla::identity::SessionStoreStatus::Ok && record)
+                          {
+                              (*runWithSession)(
+                                record->userId,
+                                record->publicSub,
+                                record->mfaPending,
+                                record->mustChangePassword,
+                                record->authTime,
+                                record->amr
+                              );
+                              return;
+                          }
+                          if (status == fulla::identity::SessionStoreStatus::NotFound &&
+                              req->session() && req->session()->find("tracked_in_store") &&
+                              req->session()->get<bool>("tracked_in_store"))
+                          {
+                              req->session()->clear();
+                              (*runWithSession)(
+                                "", "", false, false, std::nullopt, std::nullopt
+                              );
+                              return;
+                          }
+                          dispatchLocalSession();
+                      }
+                    );
+                }
+                else
+                {
+                    dispatchLocalSession();
+                }
               }
           );
       }

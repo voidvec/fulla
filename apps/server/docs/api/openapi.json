@@ -3276,6 +3276,75 @@
         ]
       }
     },
+    "/api/me/sessions" : 
+    {
+      "delete" : 
+      {
+        "description" : "P2-3a: terminate all browser SSO sessions for the current user (optional exclude_current=true query flag keeps the caller's current session).",
+        "operationId" : "delete_api_me_sessions",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Revoke All Sessions",
+        "tags" : 
+        [
+          "User Profile"
+        ],
+        "x-required-scopes" : 
+        [
+          "profile"
+        ]
+      },
+      "get" : 
+      {
+        "description" : "P2-3a: list active browser SSO sessions for the current user.",
+        "operationId" : "get_api_me_sessions",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "List Active Sessions",
+        "tags" : 
+        [
+          "User Profile"
+        ],
+        "x-required-scopes" : 
+        [
+          "profile"
+        ]
+      }
+    },
+    "/api/me/sessions/{sessionId}" : 
+    {
+      "delete" : 
+      {
+        "description" : "P2-3a: terminate a specific browser SSO session owned by the current user.",
+        "operationId" : "delete_api_me_sessions_{sessionId}",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Revoke Session",
+        "tags" : 
+        [
+          "User Profile"
+        ],
+        "x-required-scopes" : 
+        [
+          "profile"
+        ]
+      }
+    },
     "/api/me/social/links" : 
     {
       "get" : 
