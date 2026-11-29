@@ -176,7 +176,16 @@
                         "allowed_scopes": [
                             "openid",
                             "profile",
-                            "admin"
+                            "admin",
+                            "users:read",
+                            "users:write",
+                            "clients:read",
+                            "clients:write",
+                            "tokens:read",
+                            "tokens:write",
+                            "roles:read",
+                            "roles:write",
+                            "audit:read"
                         ]
                     }
                 },

@@ -121,6 +121,25 @@ std::optional<std::pair<std::string, std::string>> loginForClient(
         return std::nullopt;
     return std::make_pair(access, granted);
 }
+
+// Effective granted scope read back via introspection (backend-svc Basic):
+// the token response omits `scope` when it equals the request, so the
+// introspection result is the authoritative view.
+std::string introspectGrantedScope(const std::string &accessToken)
+{
+    const std::string svcCred = "backend-svc:test-secret";
+    const std::string svcBasic =
+      "Basic " + ::drogon::utils::base64Encode(
+                   reinterpret_cast<const unsigned char *>(svcCred.data()), svcCred.size());
+    auto resp = fulla::test::http::sendPostFormWithAuth(
+      "/oauth2/introspect", "token=" + accessToken, svcBasic);
+    if (resp == nullptr || resp->getStatusCode() != ::drogon::k200OK)
+        return "";
+    Json::Value body;
+    if (!parseJsonBody(resp, body))
+        return "";
+    return body.get("scope", "").asString();
+}
 }  // namespace
 
 DROGON_TEST(Integration_P1_Rbac_HelpdeskRedLine_AllThreeGates)
@@ -263,6 +282,73 @@ DROGON_TEST(Integration_P1_Rbac_HelpdeskRedLine_AllThreeGates)
         auto resp2 = sendGet("/api/admin/clients", hdToken);
         REQUIRE(resp2 != nullptr);
         CHECK(statusIs(resp2, ::drogon::k403Forbidden));
+    }
+
+    // 6. The SAME helpdesk account through the SHIPPED fulla-admin-console
+    //    client (#375): its allowlist now carries the twelve login scopes,
+    //    so delegated sign-in needs no dedicated client. Entitlements, not
+    //    the allowlist, decide the issued set — exactly openid/profile plus
+    //    users:read survive.
+    const std::string kFullConsoleScope =
+      "openid profile admin users:read users:write clients:read clients:write "
+      "tokens:read tokens:write roles:read roles:write audit:read";
+    {
+        auto shipped =
+          loginForClient(hdUser, hdPass, "fulla-admin-console", kFullConsoleScope);
+        REQUIRE(shipped.has_value());
+        const std::string shippedGranted = introspectGrantedScope(shipped->first);
+        REQUIRE(!shippedGranted.empty());
+        CHECK(shippedGranted.find("openid") != std::string::npos);
+        CHECK(shippedGranted.find("profile") != std::string::npos);
+        CHECK(shippedGranted.find("users:read") != std::string::npos);
+        CHECK(shippedGranted.find("admin") == std::string::npos);
+        CHECK(shippedGranted.find("users:write") == std::string::npos);
+        CHECK(shippedGranted.find("audit:read") == std::string::npos);
+        // Same red line through the shipped client's token: the users family
+        // is readable via the specific permissions rule, everything else is
+        // catch-all-denied.
+        auto shippedUsers = sendGet("/api/admin/users?per_page=1", shipped->first);
+        REQUIRE(shippedUsers != nullptr);
+        CHECK(statusIs(shippedUsers, ::drogon::k200OK));
+        auto shippedRoles = sendGet("/api/admin/roles", shipped->first);
+        REQUIRE(shippedRoles != nullptr);
+        CHECK(statusIs(shippedRoles, ::drogon::k403Forbidden));
+    }
+
+    // 7. Unprivileged account via the shipped client: no admin-class scope
+    //    survives the entitlement intersection — the widened allowlist does
+    //    not widen what a plain user can hold.
+    {
+        const std::string plainUser = "qa_plain_" + suffix;
+        const std::string plainPass = "qa-plain-Zx9-" + suffix;
+        REQUIRE(createVerifiedUser(plainUser, plainPass));
+        auto plain = loginForClient(plainUser, plainPass, "fulla-admin-console",
+                                    "openid profile admin users:read");
+        REQUIRE(plain.has_value());
+        const std::string plainGranted = introspectGrantedScope(plain->first);
+        REQUIRE(!plainGranted.empty());
+        CHECK(plainGranted.find("openid") != std::string::npos);
+        CHECK(plainGranted.find("profile") != std::string::npos);
+        CHECK(plainGranted.find("admin") == std::string::npos);
+        CHECK(plainGranted.find("users:read") == std::string::npos);
+    }
+
+    // 8. Admin role through the shipped client: the widened allowlist must
+    //    not degrade the admin's own sign-in — the full permission set (the
+    //    V043 seed) entitles all twelve scopes, and the admin family gate
+    //    still admits the token.
+    {
+        auto adminShipped =
+          loginForClient("admin", "admin", "fulla-admin-console", kFullConsoleScope);
+        REQUIRE(adminShipped.has_value());
+        const std::string adminGranted = introspectGrantedScope(adminShipped->first);
+        REQUIRE(!adminGranted.empty());
+        CHECK(adminGranted.find("admin") != std::string::npos);
+        CHECK(adminGranted.find("users:read") != std::string::npos);
+        CHECK(adminGranted.find("audit:read") != std::string::npos);
+        auto adminRoles = sendGet("/api/admin/roles", adminShipped->first);
+        REQUIRE(adminRoles != nullptr);
+        CHECK(statusIs(adminRoles, ::drogon::k200OK));
     }
 }
 
