@@ -65,6 +65,32 @@ DROGON_TEST(Unit_P0_ConfigManager_Legacy_ValidatePortRange)
     CHECK(errMsg.find("port") != std::string::npos);
 }
 
+// #382: Drogon 1.9.13's CacheMap skips its loop-quit guard registration when
+// session_timeout == 0 (the noWheels_ branch), so ~CacheMap() dereferences an
+// already-destroyed trantor::EventLoop during static teardown; sessions would
+// also never expire. validate() must reject this combination at startup.
+DROGON_TEST(Unit_P0_ConfigManager_Legacy_ValidateSessionTimeoutZeroRejected)
+{
+    Json::Value config;
+    config["db_clients"] = Json::Value(Json::arrayValue);
+    config["redis_clients"] = Json::Value(Json::arrayValue);
+    config["app"]["enable_session"] = true;
+    config["app"]["session_timeout"] = 0;
+
+    std::string errMsg;
+    CHECK(fulla::common::config::ConfigManager::validate(config, errMsg) == false);
+    CHECK(errMsg.find("session_timeout") != std::string::npos);
+
+    // A positive timeout satisfies the guard.
+    config["app"]["session_timeout"] = 3600;
+    CHECK(fulla::common::config::ConfigManager::validate(config, errMsg) == true);
+
+    // With sessions disabled the timeout value is irrelevant.
+    config["app"]["enable_session"] = false;
+    config["app"]["session_timeout"] = 0;
+    CHECK(fulla::common::config::ConfigManager::validate(config, errMsg) == true);
+}
+
 // ============================================================================
 // Database-Dependent Tests (Skipped in memory storage mode)
 // ============================================================================

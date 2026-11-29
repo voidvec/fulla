@@ -410,6 +410,30 @@ bool ConfigManager::validate(const Json::Value &config, std::string &errorMessag
         }
     }
 
+    // #382: Drogon 1.9.13 registers no loop-quit guard for its session
+    // CacheMap when session_timeout == 0 (the noWheels_ branch), so
+    // ~CacheMap() calls loop_->invalidateTimer() on an already-destroyed
+    // trantor::EventLoop during static teardown (UB on shutdown). A zero
+    // timeout also means sessions never expire. Reject the combination.
+    if (config.isMember("app") && config["app"].isObject())
+    {
+        // NOTE: read the member explicitly (not Value::get) -- the get()
+        // overloads return Json::Value here and its truthiness is "non-null",
+        // which would treat an explicit `false` as enabled.
+        const Json::Value &appConfig = config["app"];
+        const bool sessionsEnabled =
+          appConfig.isMember("enable_session") && appConfig["enable_session"].asBool();
+        const Json::Int64 sessionTimeout =
+          appConfig.isMember("session_timeout") ? appConfig["session_timeout"].asInt64() : 0;
+        if (sessionsEnabled && sessionTimeout <= 0)
+        {
+            errorMessage =
+              "app.session_timeout must be > 0 when app.enable_session is true "
+              "(0 triggers a Drogon 1.9.13 shutdown crash and never expires sessions)";
+            return false;
+        }
+    }
+
     // Production-mode validation
     const char *env = getEnvValue("FULLA_ENV");
     bool isProd = (env && std::string(env) == "production");
