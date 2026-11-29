@@ -90,6 +90,8 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ### Changed
 
+- `app.session_timeout` must now be positive when `app.enable_session` is true; configuration validation rejects `0` at startup with an explicit error. Drogon 1.9.13 never registers its event-loop-quit guard for a zero-timeout session `CacheMap`, so static teardown could call `invalidateTimer()` on an already-destroyed `trantor::EventLoop` (undefined behavior — ASan aborts on shutdown), and such sessions never expired. `config.dev.json` now uses `3600` like every other shipped configuration (#382).
+
 - Centralize all 61 existing audit action values without changing stored events; keep JSON field names independent of the event registry. A new static-check guard (`tools/arch-guard/audit_event_guard.py`, with selftest) fails CI when a declared constant is missing from `kAllEvents` or an audit emitter passes an action string literal.
 
 - Share private HTTP response and metrics presentation for authorization-code and
