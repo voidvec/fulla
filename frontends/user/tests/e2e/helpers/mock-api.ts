@@ -42,6 +42,31 @@ export const MOCK_SOCIAL_LINKS = [
   { provider: 'github', subject: '4242', linked_at: '2026-08-01T00:00:00Z' },
 ]
 
+export const MOCK_SESSIONS = [
+  {
+    session_id: 'sid-current-e2e',
+    ip_address: '127.0.0.1',
+    user_agent: 'Mozilla/5.0 Chrome/130 (Current Browser)',
+    amr: 'pwd mfa',
+    auth_time: 1700000000,
+    created_at: 1700000000,
+    last_seen_at: 1700000500,
+    expires_at: 1700003600,
+    is_current: true,
+  },
+  {
+    session_id: 'sid-other-e2e',
+    ip_address: '10.0.0.42',
+    user_agent: 'Mozilla/5.0 Firefox/131 (Office Laptop)',
+    amr: 'pwd',
+    auth_time: 1699999000,
+    created_at: 1699999000,
+    last_seen_at: 1700000100,
+    expires_at: 1700002600,
+    is_current: false,
+  },
+]
+
 // Fake-token fixtures for route fulfillment. Values are GENERATED rather
 // than written as literals: the security scanner rightly treats
 // `<key>_token: '<literal>'` in source as a leaked-credential pattern, and
@@ -256,6 +281,55 @@ export async function setupMocks(page: Page) {
     } else {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ provider: 'github', subject: '4242', message: 'Social account linked successfully' }) })
     }
+  })
+
+  // Active browser sessions governance (P2-3b)
+  let activeSessions = MOCK_SESSIONS.map((s) => ({ ...s }))
+  await page.route('**/api/me/sessions**', async (route) => {
+    const reqUrl = new URL(route.request().url())
+    const method = route.request().method()
+    const path = reqUrl.pathname
+    if (method === 'GET' && path === '/api/me/sessions') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'success', total: activeSessions.length, sessions: activeSessions }),
+      })
+      return
+    }
+    if (method === 'DELETE' && path === '/api/me/sessions') {
+      const excludeParam = reqUrl.searchParams.get('exclude_current')
+      const excludeCurrent = excludeParam === 'true' || excludeParam === '1'
+      const before = activeSessions.length
+      activeSessions = excludeCurrent ? activeSessions.filter((s) => s.is_current) : []
+      const revokedCount = before - activeSessions.length
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'success', revoked_count: revokedCount }),
+      })
+      return
+    }
+    if (method === 'DELETE' && path.startsWith('/api/me/sessions/')) {
+      const targetId = decodeURIComponent(path.slice('/api/me/sessions/'.length))
+      const idx = activeSessions.findIndex((s) => s.session_id === targetId)
+      if (idx < 0) {
+        await route.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: JSON.stringify({ error: { code: 'VALIDATION_RESOURCE_NOT_FOUND', message: 'session not found' } }),
+        })
+        return
+      }
+      activeSessions.splice(idx, 1)
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'success', session_id: targetId }),
+      })
+      return
+    }
+    await route.continue()
   })
 
   // The SPA submits consent via XHR with json=true and

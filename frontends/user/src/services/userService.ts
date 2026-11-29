@@ -1,5 +1,5 @@
 import http from './http'
-import type { User, UserProfile, AuthorizedApp, SocialLink } from '../types'
+import type { User, UserProfile, AuthorizedApp, SocialLink, UserSession } from '../types'
 
 export const userService = {
   async getUserInfo(): Promise<User> {
@@ -78,5 +78,24 @@ export const userService = {
 
   async unlinkSocialAccount(provider: string): Promise<void> {
     await http.delete(`/api/me/social/links/${encodeURIComponent(provider)}`)
+  },
+
+  async getSessions(): Promise<UserSession[]> {
+    const resp = await http.get('/api/me/sessions', { withCredentials: true })
+    return resp.data?.sessions || []
+  },
+
+  async revokeSession(sessionId: string): Promise<void> {
+    await http.delete(`/api/me/sessions/${encodeURIComponent(sessionId)}`, {
+      withCredentials: true,
+    })
+  },
+
+  async revokeAllSessions(excludeCurrent = false): Promise<{ revoked_count: number }> {
+    const path = excludeCurrent
+      ? '/api/me/sessions?exclude_current=true'
+      : '/api/me/sessions'
+    const resp = await http.delete(path, { withCredentials: true })
+    return { revoked_count: resp.data?.revoked_count ?? 0 }
   },
 }
