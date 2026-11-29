@@ -17,6 +17,7 @@
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/drogon/observability/openapi/OpenApiGenerator.h>
 #include <fulla/drogon/error/ErrorResponder.h>
+#include <fulla/identity/ISessionStore.h>
 #include <drogon/drogon.h>
 #include <trantor/utils/Date.h>
 #include <chrono>
@@ -117,6 +118,16 @@ void UserSelfServiceController::initApiDocsImpl()
     openapi::OpenApiGenerator::addEndpoint(selfServiceEp(
       "/api/me/authorized-apps/{clientId}", "DELETE", "Revoke App Authorization",
       "Revoke the current user's authorization for a specific OAuth2 client."));
+    openapi::OpenApiGenerator::addEndpoint(selfServiceEp(
+      "/api/me/sessions", "GET", "List Active Sessions",
+      "P2-3a: list active browser SSO sessions for the current user."));
+    openapi::OpenApiGenerator::addEndpoint(selfServiceEp(
+      "/api/me/sessions/{sessionId}", "DELETE", "Revoke Session",
+      "P2-3a: terminate a specific browser SSO session owned by the current user."));
+    openapi::OpenApiGenerator::addEndpoint(selfServiceEp(
+      "/api/me/sessions", "DELETE", "Revoke All Sessions",
+      "P2-3a: terminate all browser SSO sessions for the current user (optional "
+      "exclude_current=true query flag keeps the caller's current session)."));
 #ifdef WITH_SOCIAL
     openapi::OpenApiGenerator::addEndpoint(selfServiceEp(
       "/api/me/social/links", "GET", "List Linked Social Accounts",
@@ -1883,6 +1894,151 @@ void UserSelfServiceController::putCustomAttributes(
         respondError(req, sharedCb, "DB_QUERY_ERROR",
                      "update custom attributes: Mapper construction failed");
     }
+}
+
+void UserSelfServiceController::listSessions(
+  const ::drogon::HttpRequestPtr &req,
+  std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+)
+{
+    auto sharedCb =
+      std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
+    if (!sessionStore_)
+    {
+        respondError(req, sharedCb, "INTERNAL_ERROR", "session store unavailable");
+        return;
+    }
+
+    const std::string publicSub = req->getAttributes()->get<std::string>("userId");
+    const std::string currentSid = req->session() ? req->session()->sessionId() : std::string();
+
+    sessionStore_->listByUser(
+      publicSub,
+      [req, sharedCb, currentSid](
+        fulla::identity::SessionStoreStatus status,
+        std::vector<fulla::identity::SessionRecord> records
+      ) {
+          if (status != fulla::identity::SessionStoreStatus::Ok)
+          {
+              respondError(req, sharedCb, "INTERNAL_ERROR", "failed to list user sessions");
+              return;
+          }
+          Json::Value json(Json::objectValue);
+          json["status"] = "success";
+          json["total"] = static_cast<Json::UInt64>(records.size());
+          Json::Value sessionsArr(Json::arrayValue);
+          for (const auto &rec : records)
+          {
+              Json::Value item(Json::objectValue);
+              item["session_id"] = rec.sessionId;
+              item["ip_address"] = rec.ipAddress;
+              item["user_agent"] = rec.userAgent;
+              item["amr"] = rec.amr;
+              item["auth_time"] = static_cast<Json::Int64>(rec.authTime);
+              item["created_at"] = static_cast<Json::Int64>(rec.createdAt);
+              item["last_seen_at"] = static_cast<Json::Int64>(rec.lastSeenAt);
+              item["expires_at"] = static_cast<Json::Int64>(rec.expiresAt);
+              item["is_current"] = (!currentSid.empty() && rec.sessionId == currentSid);
+              sessionsArr.append(item);
+          }
+          json["sessions"] = sessionsArr;
+          (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+      }
+    );
+}
+
+void UserSelfServiceController::revokeSession(
+  const ::drogon::HttpRequestPtr &req,
+  std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+  const std::string &sessionId
+)
+{
+    auto sharedCb =
+      std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
+    if (!sessionStore_)
+    {
+        respondError(req, sharedCb, "INTERNAL_ERROR", "session store unavailable");
+        return;
+    }
+    if (sessionId.empty() || sessionId.size() > 128)
+    {
+        respondError(req, sharedCb, "VALIDATION_FORMAT_ERROR", "invalid sessionId");
+        return;
+    }
+    for (unsigned char c : sessionId)
+    {
+        if (c <= 0x20 || c >= 0x7F)
+        {
+            respondError(req, sharedCb, "VALIDATION_FORMAT_ERROR", "invalid sessionId");
+            return;
+        }
+    }
+
+    const std::string publicSub = req->getAttributes()->get<std::string>("userId");
+    sessionStore_->revokeForUser(
+      publicSub,
+      sessionId,
+      [req, sharedCb, sessionId](fulla::identity::SessionStoreStatus status) {
+          if (status == fulla::identity::SessionStoreStatus::NotFound)
+          {
+              respondError(req, sharedCb, "VALIDATION_RESOURCE_NOT_FOUND", "session not found");
+              return;
+          }
+          if (status != fulla::identity::SessionStoreStatus::Ok)
+          {
+              respondError(req, sharedCb, "INTERNAL_ERROR", "failed to revoke session");
+              return;
+          }
+          if (req->session() && req->session()->sessionId() == sessionId)
+          {
+              req->session()->clear();
+          }
+          Json::Value json(Json::objectValue);
+          json["status"] = "success";
+          json["session_id"] = sessionId;
+          (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+      }
+    );
+}
+
+void UserSelfServiceController::revokeAllSessions(
+  const ::drogon::HttpRequestPtr &req,
+  std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+)
+{
+    auto sharedCb =
+      std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
+    if (!sessionStore_)
+    {
+        respondError(req, sharedCb, "INTERNAL_ERROR", "session store unavailable");
+        return;
+    }
+
+    const std::string publicSub = req->getAttributes()->get<std::string>("userId");
+    const std::string excludeParam = req->getParameter("exclude_current");
+    const bool excludeCurrent = (excludeParam == "true" || excludeParam == "1");
+    const std::string currentSid = req->session() ? req->session()->sessionId() : std::string();
+    const std::string exceptSid = excludeCurrent ? currentSid : std::string();
+
+    sessionStore_->revokeAllForUser(
+      publicSub,
+      exceptSid,
+      [req, sharedCb, excludeCurrent](fulla::identity::SessionStoreStatus status, size_t revokedCount) {
+          if (status != fulla::identity::SessionStoreStatus::Ok)
+          {
+              respondError(req, sharedCb, "INTERNAL_ERROR", "failed to revoke sessions");
+              return;
+          }
+          if (!excludeCurrent && req->session())
+          {
+              req->session()->clear();
+          }
+          Json::Value json(Json::objectValue);
+          json["status"] = "success";
+          json["revoked_count"] = static_cast<Json::UInt64>(revokedCount);
+          (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+      }
+    );
 }
 
 }  // namespace fulla::drogon::controllers

@@ -1169,6 +1169,47 @@ public:
 std::string generate() override;
 };
 }
+=== libs/drogon/include/fulla/drogon/adapters/RedisSessionStore.h
+#pragma once
+#include <fulla/common/ports/IClock.h>
+#include <fulla/identity/ISessionStore.h>
+#include <drogon/nosql/RedisClient.h>
+#include <memory>
+#include <optional>
+#include <string>
+namespace fulla::drogon::adapters
+{
+class RedisSessionStore : public fulla::identity::ISessionStore,
+public std::enable_shared_from_this<RedisSessionStore>
+{
+public:
+RedisSessionStore(::drogon::nosql::RedisClientPtr redis,
+std::shared_ptr<fulla::common::ports::IClock> clock,
+double timeoutSeconds = 5.0);
+static std::string encodeRecord(const fulla::identity::SessionRecord &record);
+static std::optional<fulla::identity::SessionRecord> decodeRecord(const std::string &raw);
+void put(const fulla::identity::SessionRecord &record,
+int64_t ttlSeconds,
+StatusCallback &&cb) override;
+void get(const std::string &sessionId, FindCallback &&cb) override;
+void touch(const std::string &sessionId,
+int64_t lastSeenAt,
+int64_t newExpiresAt,
+StatusCallback &&cb) override;
+void listByUser(const std::string &publicSub, ListCallback &&cb) override;
+void revoke(const std::string &sessionId, StatusCallback &&cb) override;
+void revokeForUser(const std::string &publicSub,
+const std::string &sessionId,
+StatusCallback &&cb) override;
+void revokeAllForUser(const std::string &publicSub,
+const std::string &exceptSessionId,
+RevokeCountCallback &&cb) override;
+private:
+::drogon::nosql::RedisClientPtr redis_;
+std::shared_ptr<fulla::common::ports::IClock> clock_;
+double timeoutSeconds_;
+};
+}
 === libs/drogon/include/fulla/drogon/adapters/RedisSocialLinkStateStore.h
 #pragma once
 #ifdef WITH_SOCIAL
@@ -1894,6 +1935,11 @@ AuthProvidersController()
 #pragma once
 #include <drogon/HttpController.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
+#include <memory>
+namespace fulla::identity
+{
+class ISessionStore;
+}
 namespace fulla::drogon::controllers
 {
 class AuthorizationEndpointController
@@ -1902,6 +1948,8 @@ class AuthorizationEndpointController
 public:
 static void initApiDocs();
 void setPlugin(::OAuth2Plugin *plugin)
+;
+void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store)
 ;
 METHOD_LIST_BEGIN
 ADD_METHOD_TO(AuthorizationEndpointController::authorize, "/oauth2/authorize", ::drogon::Get);
@@ -1913,6 +1961,7 @@ std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 private:
 static void initApiDocsImpl();
 ::OAuth2Plugin *plugin_ = nullptr;
+std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
 ::OAuth2Plugin *resolvePlugin() const;
 };
 }
@@ -2424,9 +2473,12 @@ OAuth2Plugin *resolvePlugin() const;
 === libs/drogon/include/fulla/drogon/controllers/MfaController.h
 #pragma once
 #include <drogon/HttpController.h>
+#include <cstdint>
+#include <memory>
 class OAuth2Plugin;
 namespace fulla::identity
 {
+class ISessionStore;
 class MfaService;
 class IUserRepository;
 }
@@ -2440,6 +2492,9 @@ void setPlugin(OAuth2Plugin *plugin)
 void setMfaService(fulla::identity::MfaService *mfaService)
 ;
 void setUserRepository(fulla::identity::IUserRepository *userRepo)
+;
+void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store,
+int64_t ttlSeconds = 3600)
 ;
 METHOD_LIST_BEGIN
 ADD_METHOD_TO(
@@ -2483,6 +2538,8 @@ OAuth2Plugin *plugin_ = nullptr;
 OAuth2Plugin *resolvePlugin() const;
 fulla::identity::MfaService *mfaService_ = nullptr;
 fulla::identity::IUserRepository *userRepo_ = nullptr;
+std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
+int64_t sessionTtlSeconds_ = 3600;
 };
 }
 === libs/drogon/include/fulla/drogon/controllers/PasswordResetController.h
@@ -2683,10 +2740,13 @@ static void initApiDocsImpl();
 === libs/drogon/include/fulla/drogon/controllers/SessionController.h
 #pragma once
 #include <drogon/HttpController.h>
+#include <cstdint>
+#include <memory>
 class OAuth2Plugin;
 namespace fulla::identity
 {
 class AuthService;
+class ISessionStore;
 class SessionManager;
 }
 namespace fulla::drogon::controllers
@@ -2699,6 +2759,9 @@ void setPlugin(OAuth2Plugin *plugin)
 void setIdentityAuthService(fulla::identity::AuthService *authService)
 ;
 void setSessionManager(fulla::identity::SessionManager *sessionManager)
+;
+void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store,
+int64_t ttlSeconds = 3600)
 ;
 METHOD_LIST_BEGIN
 ADD_METHOD_TO(SessionController::showLoginPage, "/login", ::drogon::Get);
@@ -2752,6 +2815,8 @@ OAuth2Plugin *plugin_ = nullptr;
 OAuth2Plugin *resolvePlugin() const;
 fulla::identity::AuthService *identityAuthService_ = nullptr;
 fulla::identity::SessionManager *sessionManager_ = nullptr;
+std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
+int64_t sessionTtlSeconds_ = 3600;
 };
 }
 === libs/drogon/include/fulla/drogon/controllers/SocialTokenIssuer.h
@@ -3147,12 +3212,14 @@ static void initApiDocsImpl();
 === libs/drogon/include/fulla/drogon/controllers/UserSelfServiceController.h
 #pragma once
 #include <drogon/HttpController.h>
-#ifdef WITH_SOCIAL
+#include <memory>
 namespace fulla::identity
 {
+class ISessionStore;
+#ifdef WITH_SOCIAL
 class SocialLinkService;
-}
 #endif
+}
 namespace fulla::drogon::controllers
 {
 class UserSelfServiceController : public ::drogon::HttpController<UserSelfServiceController, false>
@@ -3204,6 +3271,24 @@ UserSelfServiceController::revokeAuthorizedApp,
 ADD_METHOD_TO(
 UserSelfServiceController::deleteAccount,
 "/api/me",
+::drogon::Delete,
+"fulla::drogon::filters::OAuth2AuthFilter"
+);
+ADD_METHOD_TO(
+UserSelfServiceController::listSessions,
+"/api/me/sessions",
+::drogon::Get,
+"fulla::drogon::filters::OAuth2AuthFilter"
+);
+ADD_METHOD_TO(
+UserSelfServiceController::revokeSession,
+"/api/me/sessions/{sessionId}",
+::drogon::Delete,
+"fulla::drogon::filters::OAuth2AuthFilter"
+);
+ADD_METHOD_TO(
+UserSelfServiceController::revokeAllSessions,
+"/api/me/sessions",
 ::drogon::Delete,
 "fulla::drogon::filters::OAuth2AuthFilter"
 );
@@ -3267,6 +3352,21 @@ void deleteAccount(
 const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
+void listSessions(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+);
+void revokeSession(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &sessionId
+);
+void revokeAllSessions(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+);
+void setSessionStore(std::shared_ptr<::fulla::identity::ISessionStore> store)
+;
 #ifdef WITH_SOCIAL
 void listSocialLinks(
 const ::drogon::HttpRequestPtr &req,
@@ -3293,6 +3393,7 @@ void setSocialLinkService(::fulla::identity::SocialLinkService *service)
 static void initApiDocs();
 private:
 static void initApiDocsImpl();
+std::shared_ptr<::fulla::identity::ISessionStore> sessionStore_;
 #ifdef WITH_SOCIAL
 ::fulla::identity::SocialLinkService *socialLinkService_ = nullptr;
 #endif
@@ -3342,8 +3443,11 @@ fulla::identity::WeChatAuthService *weChatAuthService_ = nullptr;
 === libs/drogon/include/fulla/drogon/controllers/WebAuthnController.h
 #pragma once
 #include <drogon/HttpController.h>
+#include <cstdint>
+#include <memory>
 namespace fulla::identity
 {
+class ISessionStore;
 class WebAuthnService;
 class IUserRepository;
 }
@@ -3355,6 +3459,9 @@ public:
 void setWebAuthnService(fulla::identity::WebAuthnService *webAuthnService)
 ;
 void setUserRepository(fulla::identity::IUserRepository *userRepo)
+;
+void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store,
+int64_t ttlSeconds = 3600)
 ;
 METHOD_LIST_BEGIN
 ADD_METHOD_TO(
@@ -3420,6 +3527,8 @@ const std::string &credentialId
 private:
 fulla::identity::WebAuthnService *webAuthnService_ = nullptr;
 fulla::identity::IUserRepository *userRepo_ = nullptr;
+std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
+int64_t sessionTtlSeconds_ = 3600;
 };
 }
 === libs/drogon/include/fulla/drogon/controllers/WebhookAdminController.h
@@ -4883,6 +4992,49 @@ inline bool hasScope(std::string_view tokenScopes, std::string_view requiredScop
 inline bool hasAllScopes(std::string_view tokenScopes, std::string_view requiredScopes)
 ;
 }
+=== libs/drogon/include/fulla/drogon/utils/SessionStoreHelper.h
+#pragma once
+#include <fulla/identity/ISessionStore.h>
+#include <drogon/HttpRequest.h>
+#include <drogon/HttpResponse.h>
+#include <drogon/Session.h>
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+namespace fulla::drogon::utils
+{
+struct PendingSessionStoreWrite
+{
+std::shared_ptr<fulla::identity::ISessionStore> store;
+fulla::identity::SessionRecord record;
+int64_t ttlSeconds = 3600;
+std::string previousSessionId;
+};
+inline std::string extractSessionClientIp(const ::drogon::HttpRequestPtr &req)
+;
+inline std::string extractSessionUserAgent(const ::drogon::HttpRequestPtr &req)
+;
+inline void recordAuthenticatedSession(
+const std::shared_ptr<fulla::identity::ISessionStore> &store,
+int64_t ttlSeconds,
+const ::drogon::HttpRequestPtr &req,
+int32_t internalUserId,
+const std::string &publicSub,
+const std::string &amr,
+int64_t authTime,
+bool mfaPending = false,
+bool mustChangePassword = false)
+;
+inline void flushPendingSessionStoreWrite(
+const ::drogon::HttpRequestPtr &req,
+const ::drogon::HttpResponsePtr &resp)
+;
+inline void revokeRequestSession(
+const std::shared_ptr<fulla::identity::ISessionStore> &store,
+const ::drogon::HttpRequestPtr &req)
+;
+}
 === libs/drogon/include/fulla/drogon/utils/SubjectGenerator.h
 #pragma once
 #include <drogon/drogon.h>
@@ -5271,6 +5423,64 @@ virtual ~IRoleRepository() = default;
 using RolesCallback = std::function<void(std::vector<std::string>)>;
 virtual void getRoles(int32_t internalUserId, RolesCallback &&cb) = 0;
 virtual void getRoles(const std::string &subject, RolesCallback &&cb) = 0;
+};
+}
+=== libs/identity/include/fulla/identity/ISessionStore.h
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+namespace fulla::identity
+{
+enum class SessionStoreStatus
+{
+Ok,
+NotFound,
+Unavailable
+};
+struct SessionRecord
+{
+std::string sessionId;
+std::string userId;
+std::string publicSub;
+std::string amr;
+int64_t authTime = 0;
+int64_t createdAt = 0;
+int64_t lastSeenAt = 0;
+int64_t expiresAt = 0;
+std::string ipAddress;
+std::string userAgent;
+bool mfaPending = false;
+bool mustChangePassword = false;
+};
+class ISessionStore
+{
+public:
+virtual ~ISessionStore() = default;
+using StatusCallback = std::function<void(SessionStoreStatus status)>;
+using FindCallback =
+std::function<void(SessionStoreStatus status, std::optional<SessionRecord> record)>;
+using ListCallback =
+std::function<void(SessionStoreStatus status, std::vector<SessionRecord> records)>;
+using RevokeCountCallback =
+std::function<void(SessionStoreStatus status, size_t revokedCount)>;
+virtual void put(const SessionRecord &record, int64_t ttlSeconds, StatusCallback &&cb) = 0;
+virtual void get(const std::string &sessionId, FindCallback &&cb) = 0;
+virtual void touch(const std::string &sessionId,
+int64_t lastSeenAt,
+int64_t newExpiresAt,
+StatusCallback &&cb) = 0;
+virtual void listByUser(const std::string &publicSub, ListCallback &&cb) = 0;
+virtual void revoke(const std::string &sessionId, StatusCallback &&cb) = 0;
+virtual void revokeForUser(const std::string &publicSub,
+const std::string &sessionId,
+StatusCallback &&cb) = 0;
+virtual void revokeAllForUser(const std::string &publicSub,
+const std::string &exceptSessionId,
+RevokeCountCallback &&cb) = 0;
 };
 }
 === libs/identity/include/fulla/identity/ISocialAccountRepository.h
@@ -5671,6 +5881,44 @@ int32_t limit,
 int64_t staleDeliveringSeconds,
 DeliveryListCallback &&cb) = 0;
 virtual void purgeOldDeliveries(int64_t cutoffEpoch, PurgeCallback &&cb) = 0;
+};
+}
+=== libs/identity/include/fulla/identity/MemorySessionStore.h
+#pragma once
+#include <fulla/common/ports/IClock.h>
+#include <fulla/identity/ISessionStore.h>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+namespace fulla::identity
+{
+class MemorySessionStore : public ISessionStore
+{
+public:
+explicit MemorySessionStore(std::shared_ptr<fulla::common::ports::IClock> clock);
+void put(const SessionRecord &record, int64_t ttlSeconds, StatusCallback &&cb) override;
+void get(const std::string &sessionId, FindCallback &&cb) override;
+void touch(const std::string &sessionId,
+int64_t lastSeenAt,
+int64_t newExpiresAt,
+StatusCallback &&cb) override;
+void listByUser(const std::string &publicSub, ListCallback &&cb) override;
+void revoke(const std::string &sessionId, StatusCallback &&cb) override;
+void revokeForUser(const std::string &publicSub,
+const std::string &sessionId,
+StatusCallback &&cb) override;
+void revokeAllForUser(const std::string &publicSub,
+const std::string &exceptSessionId,
+RevokeCountCallback &&cb) override;
+private:
+static bool isExpired(const SessionRecord &record, int64_t nowSeconds);
+void eraseUnlocked(const std::string &sessionId);
+std::shared_ptr<fulla::common::ports::IClock> clock_;
+mutable std::mutex mutex_;
+std::unordered_map<std::string, SessionRecord> sessions_;
+std::unordered_map<std::string, std::unordered_set<std::string>> userIndex_;
 };
 }
 === libs/identity/include/fulla/identity/MfaService.h

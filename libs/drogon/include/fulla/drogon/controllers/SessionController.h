@@ -6,6 +6,9 @@
 
 #include <drogon/HttpController.h>
 
+#include <cstdint>
+#include <memory>
+
 // M3 Task 23 (fulla-sdk-refactor, evaluation H4): see
 // HealthController.h's identical comment for the rationale.
 class OAuth2Plugin;
@@ -23,6 +26,7 @@ class OAuth2Plugin;
 namespace fulla::identity
 {
 class AuthService;
+class ISessionStore;
 class SessionManager;
 }  // namespace fulla::identity
 
@@ -53,6 +57,13 @@ class SessionController : public ::drogon::HttpController<SessionController, fal
     void setSessionManager(fulla::identity::SessionManager *sessionManager)
     {
         sessionManager_ = sessionManager;
+    }
+
+    void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store,
+                         int64_t ttlSeconds = 3600)
+    {
+        sessionStore_ = std::move(store);
+        sessionTtlSeconds_ = ttlSeconds > 0 ? ttlSeconds : 3600;
     }
 
     METHOD_LIST_BEGIN
@@ -120,6 +131,8 @@ class SessionController : public ::drogon::HttpController<SessionController, fal
     // comment above.
     fulla::identity::AuthService *identityAuthService_ = nullptr;
     fulla::identity::SessionManager *sessionManager_ = nullptr;
+    std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
+    int64_t sessionTtlSeconds_ = 3600;
 };
 
 }  // namespace fulla::drogon::controllers

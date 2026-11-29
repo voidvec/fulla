@@ -3,6 +3,7 @@
 #include <fulla/identity/TotpUtils.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/utils/MfaBackupCodes.h>
+#include <fulla/drogon/utils/SessionStoreHelper.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/drogon/adapters/DrogonAuditSink.h>
 #include <fulla/drogon/observability/openapi/OpenApiGenerator.h>
@@ -825,7 +826,9 @@ void MfaController::verifyLogin(
     // response (-1 = the second factor was TOTP; >=0 = a backup code was
     // consumed and this many remain — 0 forces a TOTP re-bind in the UI).
     auto backupRemaining = std::make_shared<int>(-1);
-    auto elevateSessionAfterMfa = [req, mfaAuthTime, mfaAmr]() {
+    auto sessionStore = sessionStore_;
+    const int64_t sessionTtl = sessionTtlSeconds_;
+    auto elevateSessionAfterMfa = [req, mfaAuthTime, mfaAmr, sessionStore, sessionTtl]() {
         if (req->session())
         {
             // Session::insert does NOT overwrite an existing key (std::map
@@ -845,6 +848,27 @@ void MfaController::verifyLogin(
             // previous flow's challenge.
             req->session()->erase("mfa_code_challenge");
             req->session()->erase("mfa_code_challenge_method");
+
+            std::string sessUserId;
+            std::string sessSub;
+            if (req->session()->find("userId"))
+                sessUserId = req->session()->get<std::string>("userId");
+            if (req->session()->find("sub"))
+                sessSub = req->session()->get<std::string>("sub");
+            int32_t internalId = 0;
+            try
+            {
+                if (!sessUserId.empty())
+                    internalId = std::stoi(sessUserId);
+            }
+            catch (...)
+            {
+            }
+            if (internalId > 0 && !sessSub.empty())
+            {
+                ::fulla::drogon::utils::recordAuthenticatedSession(
+                  sessionStore, sessionTtl, req, internalId, sessSub, mfaAmr, mfaAuthTime);
+            }
         }
     };
     auto onTotpVerified = [sharedCb, req, plugin, clientId, redirectUri, scope, nonce, mfaToken, mfaAuthTime, mfaAmr, backupRemaining, codeVerifier, elevateSessionAfterMfa](

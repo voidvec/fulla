@@ -66,6 +66,7 @@ set(IDENTITY_SOURCES
     $<$<BOOL:${WITH_SOCIAL}>:src/social/SocialLinkService.cc>
     $<$<BOOL:${WITH_SOCIAL}>:src/social/SocialLoginStateService.cc>
     # Session
+    src/session/MemorySessionStore.cc
     src/session/SessionManager.cc
     # Webhooks
     src/webhook/WebhookDeliveryService.cc
@@ -79,6 +80,8 @@ set(IDENTITY_HEADERS
     include/fulla/identity/ISubjectMappingRepository.h
     include/fulla/identity/IMfaRepository.h
     include/fulla/identity/IWebhookRepository.h
+    include/fulla/identity/ISessionStore.h
+    include/fulla/identity/MemorySessionStore.h
     include/fulla/identity/RoleProvider.h
     include/fulla/identity/SubjectResolver.h
     include/fulla/identity/UserInfoProvider.h

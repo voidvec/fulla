@@ -1,6 +1,7 @@
 #include <fulla/drogon/controllers/WebAuthnController.h>
 #include <fulla/common/observability/AuditActions.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
+#include <fulla/drogon/utils/SessionStoreHelper.h>
 #include <fulla/drogon/adapters/DrogonAuditSink.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/drogon/observability/openapi/OpenApiGenerator.h>
@@ -532,10 +533,13 @@ void WebAuthnController::authenticateFinish(
         return;
     }
 
+    auto sessionStore = sessionStore_;
+    const int64_t sessionTtl = sessionTtlSeconds_;
     webAuthnService_->finishAuthenticationVerified(
       presentedChallenge,
       input,
-      [sharedCb, req, input](std::optional<fulla::identity::WebAuthnAuthResult> result) {
+      [sharedCb, req, input, sessionStore, sessionTtl](
+        std::optional<fulla::identity::WebAuthnAuthResult> result) {
           if (!result)
           {
               respondError(req, sharedCb, "AUTH_INVALID_CREDENTIALS", "authenticateFinish: failed");
@@ -568,6 +572,14 @@ void WebAuthnController::authenticateFinish(
           // Fresh authentication -> rotate the session identifier (fixation
           // defense, same as SessionController::login).
           req->session()->changeSessionIdToClient();
+          ::fulla::drogon::utils::recordAuthenticatedSession(
+            sessionStore,
+            sessionTtl,
+            req,
+            result->userId,
+            result->publicSub,
+            "hwk user",
+            static_cast<int64_t>(nowSecs));
 
           // Audit/respond with the server-normalized credential id (the
           // stored canonical form), not the client-submitted encoding

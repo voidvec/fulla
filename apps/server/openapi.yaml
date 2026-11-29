@@ -789,6 +789,76 @@ components:
       - id
       - secret
       type: object
+    UserSession:
+      type: object
+      required:
+      - session_id
+      - ip_address
+      - user_agent
+      - amr
+      - auth_time
+      - created_at
+      - last_seen_at
+      - expires_at
+      - is_current
+      properties:
+        session_id:
+          type: string
+        ip_address:
+          type: string
+        user_agent:
+          type: string
+        amr:
+          type: string
+        auth_time:
+          type: integer
+          format: int64
+        created_at:
+          type: integer
+          format: int64
+        last_seen_at:
+          type: integer
+          format: int64
+        expires_at:
+          type: integer
+          format: int64
+        is_current:
+          type: boolean
+    UserSessionListResponse:
+      type: object
+      required:
+      - status
+      - total
+      - sessions
+      properties:
+        status:
+          type: string
+        total:
+          type: integer
+        sessions:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserSession'
+    RevokeSessionResponse:
+      type: object
+      required:
+      - status
+      - session_id
+      properties:
+        status:
+          type: string
+        session_id:
+          type: string
+    RevokeAllSessionsResponse:
+      type: object
+      required:
+      - status
+      - revoked_count
+      properties:
+        status:
+          type: string
+        revoked_count:
+          type: integer
     DeviceAuthorizationResponse:
       description: 'RFC 8628 device authorization response. The verification URIs
         point at the admin console device-approval page by default (admin_console.url
@@ -3716,6 +3786,116 @@ paths:
       security:
       - bearerAuth: []
       summary: Revoke App Authorization
+      tags:
+      - User Profile
+  /api/me/sessions:
+    get:
+      description: List active browser SSO sessions for the current user.
+      operationId: get_api_me_sessions
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSessionListResponse'
+          description: Active sessions for the authenticated user
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: Unauthorized
+        '500':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: Session store unavailable
+      security:
+      - bearerAuth: []
+      summary: List Active Sessions
+      tags:
+      - User Profile
+    delete:
+      description: Terminate all browser SSO sessions for the current user, optionally
+        keeping the current session.
+      operationId: delete_api_me_sessions
+      parameters:
+      - description: When true or 1, keep the caller's current browser session
+        in: query
+        name: exclude_current
+        required: false
+        schema:
+          type: boolean
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokeAllSessionsResponse'
+          description: Sessions revoked successfully
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: Unauthorized
+        '500':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: Session store unavailable
+      security:
+      - bearerAuth: []
+      summary: Revoke All Sessions
+      tags:
+      - User Profile
+  /api/me/sessions/{sessionId}:
+    delete:
+      description: Terminate a specific browser SSO session owned by the current user.
+      operationId: delete_api_me_sessions_{sessionId}
+      parameters:
+      - description: Session ID
+        in: path
+        name: sessionId
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RevokeSessionResponse'
+          description: Session revoked successfully
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: Invalid sessionId
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: Unauthorized
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: Session not found
+        '500':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: Session store unavailable
+      security:
+      - bearerAuth: []
+      summary: Revoke Session
       tags:
       - User Profile
   /api/me/applications:

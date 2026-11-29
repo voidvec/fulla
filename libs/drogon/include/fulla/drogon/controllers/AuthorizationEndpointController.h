@@ -8,6 +8,13 @@
 #include <drogon/HttpController.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 
+#include <memory>
+
+namespace fulla::identity
+{
+class ISessionStore;
+}
+
 namespace fulla::drogon::controllers
 {
 
@@ -20,6 +27,11 @@ class AuthorizationEndpointController
     void setPlugin(::OAuth2Plugin *plugin)
     {
         plugin_ = plugin;
+    }
+
+    void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store)
+    {
+        sessionStore_ = std::move(store);
     }
 
     METHOD_LIST_BEGIN
@@ -35,6 +47,7 @@ class AuthorizationEndpointController
     static void initApiDocsImpl();
 
     ::OAuth2Plugin *plugin_ = nullptr;
+    std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
 
     ::OAuth2Plugin *resolvePlugin() const;
 };

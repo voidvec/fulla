@@ -10,6 +10,7 @@
 #include <fulla/drogon/utils/OrgContextSlots.h>
 #include <fulla/drogon/utils/PasswordHasher.h>
 #include <fulla/drogon/utils/PortalUrl.h>
+#include <fulla/drogon/utils/SessionStoreHelper.h>
 #include <fulla/storage/postgres/ClientOwnersRepository.h>
 #include <fulla/storage/postgres/OrgConsentRepository.h>
 #include <fulla/storage/postgres/models/Users.h>
@@ -730,6 +731,11 @@ void SessionController::login(
                        ) mutable {
         if (success)
         {
+            if (req->session())
+            {
+                ::fulla::drogon::utils::revokeRequestSession(sessionStore_, req);
+                req->session()->erase("tracked_in_store");
+            }
             detail::setPasswordLoginSubject(*req->session(), internalId, publicSub);
             auto nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
                              std::chrono::system_clock::now().time_since_epoch()
@@ -918,7 +924,8 @@ void SessionController::login(
               clientId,
               redirectUri,
               scope,
-              [req,
+              [this,
+               req,
                plugin,
                clientId,
                publicSub,
@@ -1001,6 +1008,15 @@ void SessionController::login(
                       if (req->session()->find("amr"))
                           sessAmr = req->session()->get<std::string>("amr");
                   }
+                  ::fulla::drogon::utils::recordAuthenticatedSession(
+                    sessionStore_,
+                    sessionTtlSeconds_,
+                    req,
+                    internalId,
+                    publicSub,
+                    sessAmr.empty() ? std::string("pwd") : sessAmr,
+                    sessAuthTime
+                  );
 
                   // v1.4.0 M1 (design §2.1 item 5): when the authorize
                   // request carried an org_id hint through the login round
@@ -2231,6 +2247,7 @@ void SessionController::changePasswordForced(
                                         // on this browser (fixation defense;
                                         // the old id stays valid 10s for
                                         // in-flight requests only).
+                                        req->session()->erase("tracked_in_store");
                                         detail::clearForcedPasswordChangeSessionAndRotate(
                                           *req->session()
                                         );
@@ -2354,7 +2371,10 @@ void SessionController::logout(
     // token (API-style), so the session may be absent (e.g. M2M callers); the
     // guard keeps that path a no-op rather than a crash.
     if (req->session())
+    {
+        ::fulla::drogon::utils::revokeRequestSession(sessionStore_, req);
         req->session()->clear();
+    }
 
     // Revoke the access token, then notify relying parties via the injected
     // SessionManager (whose notifier POSTs a signed logout_token to each RP
@@ -2596,7 +2616,7 @@ void SessionController::endSession(
         auto candidates = std::make_shared<std::vector<std::string>>(std::move(audCandidates));
         auto tryCandidate = std::make_shared<std::function<void(size_t)>>();
         *tryCandidate =
-          [req, postLogoutRedirectUri, state, finish, subject, plugin, candidates, tryCandidate](
+          [this, req, postLogoutRedirectUri, state, finish, subject, plugin, candidates, tryCandidate](
             size_t index) mutable {
               if (index >= candidates->size())
               {
@@ -2615,14 +2635,17 @@ void SessionController::endSession(
               plugin->validatePostLogoutRedirectUri(
                 (*candidates)[index],
                 postLogoutRedirectUri,
-                [req, postLogoutRedirectUri, state, finish, subject, index, candidates,
+                [this, req, postLogoutRedirectUri, state, finish, subject, index, candidates,
                  tryCandidate](bool valid) mutable {
                     if (valid)
                     {
                         // Terminate the server-side session (F-027/F-028) and
                         // notify the user's other RPs (#55).
                         if (req->session())
+                        {
+                            ::fulla::drogon::utils::revokeRequestSession(sessionStore_, req);
                             req->session()->clear();
+                        }
                         std::string location = postLogoutRedirectUri;
                         if (!state.empty())
                             location += (location.find('?') == std::string::npos ? "?" : "&") +
@@ -2646,7 +2669,10 @@ void SessionController::endSession(
 
     // No post_logout_redirect_uri: terminate the session and return a 200 body.
     if (req->session())
+    {
+        ::fulla::drogon::utils::revokeRequestSession(sessionStore_, req);
         req->session()->clear();
+    }
 
     Json::Value json;
     json["message"] = "Logged out successfully";

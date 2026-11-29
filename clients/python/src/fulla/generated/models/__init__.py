@@ -240,6 +240,8 @@ from .put_api_admin_users_user_id_disable_body import PutApiAdminUsersUserIdDisa
 from .put_api_admin_users_user_id_roles_body import PutApiAdminUsersUserIdRolesBody
 from .put_api_me_password_body import PutApiMePasswordBody
 from .put_api_me_profile_custom_attributes_body import PutApiMeProfileCustomAttributesBody
+from .revoke_all_sessions_response import RevokeAllSessionsResponse
+from .revoke_session_response import RevokeSessionResponse
 from .social_link_entry import SocialLinkEntry
 from .social_link_entry_provider import SocialLinkEntryProvider
 from .social_link_result import SocialLinkResult
@@ -256,6 +258,8 @@ from .upstream_provider import UpstreamProvider
 from .upstream_provider_create import UpstreamProviderCreate
 from .user_info_response import UserInfoResponse
 from .user_info_response_org_ctx import UserInfoResponseOrgCtx
+from .user_session import UserSession
+from .user_session_list_response import UserSessionListResponse
 from .web_authn_assertion_credential import WebAuthnAssertionCredential
 from .web_authn_assertion_credential_response import WebAuthnAssertionCredentialResponse
 from .web_authn_registration_credential import WebAuthnRegistrationCredential
@@ -440,6 +444,8 @@ __all__ = (
     "PutApiAdminUsersUserIdRolesBody",
     "PutApiMePasswordBody",
     "PutApiMeProfileCustomAttributesBody",
+    "RevokeAllSessionsResponse",
+    "RevokeSessionResponse",
     "SocialLinkEntry",
     "SocialLinkEntryProvider",
     "SocialLinkResult",
@@ -456,6 +462,8 @@ __all__ = (
     "UpstreamProviderCreate",
     "UserInfoResponse",
     "UserInfoResponseOrgCtx",
+    "UserSession",
+    "UserSessionListResponse",
     "WebAuthnAssertionCredential",
     "WebAuthnAssertionCredentialResponse",
     "WebAuthnRegistrationCredential",

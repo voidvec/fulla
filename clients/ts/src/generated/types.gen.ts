@@ -491,6 +491,34 @@ export type WebhookSecretRotateResponse = {
     secret: string;
 };
 
+export type UserSession = {
+    session_id: string;
+    ip_address: string;
+    user_agent: string;
+    amr: string;
+    auth_time: number;
+    created_at: number;
+    last_seen_at: number;
+    expires_at: number;
+    is_current: boolean;
+};
+
+export type UserSessionListResponse = {
+    status: string;
+    total: number;
+    sessions: Array<UserSession>;
+};
+
+export type RevokeSessionResponse = {
+    status: string;
+    session_id: string;
+};
+
+export type RevokeAllSessionsResponse = {
+    status: string;
+    revoked_count: number;
+};
+
 /**
  * RFC 8628 device authorization response. The verification URIs point at the admin console device-approval page by default (admin_console.url config + /admin/devices, #146); override with custom_config.device_authorization.verification_uri.
  */
@@ -3181,6 +3209,111 @@ export type DeleteApiMeAuthorizedAppsClientIdResponses = {
      */
     200: unknown;
 };
+
+export type DeleteApiMeSessionsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * When true or 1, keep the caller's current browser session
+         */
+        exclude_current?: boolean;
+    };
+    url: '/api/me/sessions';
+};
+
+export type DeleteApiMeSessionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorEnvelope;
+    /**
+     * Session store unavailable
+     */
+    500: ErrorEnvelope;
+};
+
+export type DeleteApiMeSessionsError = DeleteApiMeSessionsErrors[keyof DeleteApiMeSessionsErrors];
+
+export type DeleteApiMeSessionsResponses = {
+    /**
+     * Sessions revoked successfully
+     */
+    200: RevokeAllSessionsResponse;
+};
+
+export type DeleteApiMeSessionsResponse = DeleteApiMeSessionsResponses[keyof DeleteApiMeSessionsResponses];
+
+export type GetApiMeSessionsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/me/sessions';
+};
+
+export type GetApiMeSessionsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorEnvelope;
+    /**
+     * Session store unavailable
+     */
+    500: ErrorEnvelope;
+};
+
+export type GetApiMeSessionsError = GetApiMeSessionsErrors[keyof GetApiMeSessionsErrors];
+
+export type GetApiMeSessionsResponses = {
+    /**
+     * Active sessions for the authenticated user
+     */
+    200: UserSessionListResponse;
+};
+
+export type GetApiMeSessionsResponse = GetApiMeSessionsResponses[keyof GetApiMeSessionsResponses];
+
+export type DeleteApiMeSessionsSessionIdData = {
+    body?: never;
+    path: {
+        /**
+         * Session ID
+         */
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/me/sessions/{sessionId}';
+};
+
+export type DeleteApiMeSessionsSessionIdErrors = {
+    /**
+     * Invalid sessionId
+     */
+    400: ErrorEnvelope;
+    /**
+     * Unauthorized
+     */
+    401: ErrorEnvelope;
+    /**
+     * Session not found
+     */
+    404: ErrorEnvelope;
+    /**
+     * Session store unavailable
+     */
+    500: ErrorEnvelope;
+};
+
+export type DeleteApiMeSessionsSessionIdError = DeleteApiMeSessionsSessionIdErrors[keyof DeleteApiMeSessionsSessionIdErrors];
+
+export type DeleteApiMeSessionsSessionIdResponses = {
+    /**
+     * Session revoked successfully
+     */
+    200: RevokeSessionResponse;
+};
+
+export type DeleteApiMeSessionsSessionIdResponse = DeleteApiMeSessionsSessionIdResponses[keyof DeleteApiMeSessionsSessionIdResponses];
 
 export type GetApiMeApplicationsData = {
     body?: never;
