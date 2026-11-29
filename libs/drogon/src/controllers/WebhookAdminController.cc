@@ -121,7 +121,18 @@ bool parseWebhookId(const std::string &raw, int32_t &outId)
     }
 }
 
-std::string parseBody(const ::drogon::HttpRequestPtr &req, Record &out, std::string &detail)
+struct ParsedWebhookPatch
+{
+    std::string endpointUrl;
+    std::optional<std::vector<std::string>> events;
+    std::optional<std::string> description;
+    std::optional<bool> enabled;
+};
+
+std::string parseBody(const ::drogon::HttpRequestPtr &req,
+                      const Service &service,
+                      ParsedWebhookPatch &out,
+                      std::string &detail)
 {
     auto json = req->getJsonObject();
     if (!json || !json->isObject())
@@ -131,13 +142,12 @@ std::string parseBody(const ::drogon::HttpRequestPtr &req, Record &out, std::str
     }
 
     out.endpointUrl = json->get("endpoint_url", "").asString();
-    if (!Service::validateEndpointUrl(out.endpointUrl, detail))
+    if (!service.validateEndpointForRegistration(out.endpointUrl, detail))
     {
         return out.endpointUrl.empty() ? "VALIDATION_MISSING_REQUIRED_FIELD"
                                        : "VALIDATION_FORMAT_ERROR";
     }
 
-    std::vector<std::string> rawEvents;
     if (json->isMember("events") && !(*json)["events"].isNull())
     {
         const Json::Value &evNode = (*json)["events"];
@@ -146,6 +156,7 @@ std::string parseBody(const ::drogon::HttpRequestPtr &req, Record &out, std::str
             detail = "events must be an array of audit event names";
             return "VALIDATION_FORMAT_ERROR";
         }
+        std::vector<std::string> rawEvents;
         rawEvents.reserve(evNode.size());
         for (const auto &item : evNode)
         {
@@ -162,8 +173,8 @@ std::string parseBody(const ::drogon::HttpRequestPtr &req, Record &out, std::str
             detail = "unknown audit event in events filter: " + invalidEvent;
             return "VALIDATION_FORMAT_ERROR";
         }
+        out.events = Service::normalizeEvents(rawEvents);
     }
-    out.events = Service::normalizeEvents(rawEvents);
 
     if (json->isMember("description") && !(*json)["description"].isNull())
     {
@@ -172,15 +183,25 @@ std::string parseBody(const ::drogon::HttpRequestPtr &req, Record &out, std::str
             detail = "description must be a string";
             return "VALIDATION_FORMAT_ERROR";
         }
-        out.description = (*json)["description"].asString();
-        if (out.description.size() > kMaxDescriptionLen)
+        std::string desc = (*json)["description"].asString();
+        if (desc.size() > kMaxDescriptionLen)
         {
             detail = "description exceeds maximum length of 256 characters";
             return "VALIDATION_FORMAT_ERROR";
         }
+        out.description = std::move(desc);
     }
 
-    out.enabled = json->get("enabled", true).asBool();
+    if (json->isMember("enabled") && !(*json)["enabled"].isNull())
+    {
+        if (!(*json)["enabled"].isBool())
+        {
+            detail = "enabled must be a boolean";
+            return "VALIDATION_FORMAT_ERROR";
+        }
+        out.enabled = (*json)["enabled"].asBool();
+    }
+
     return "";
 }
 
@@ -204,28 +225,28 @@ void WebhookAdminController::initApiDocsImpl()
 {
     const char *desc =
       "P2-2b webhook subscriptions for audit events. Endpoint URLs require "
-      "https://; event filters validate against audit_events::kAllEvents "
-      "(empty array subscribes to all events). HMAC-SHA256 secrets are "
-      "server-generated and returned in plaintext only on create and "
-      "rotate-secret.";
+      "https:// (non-private targets unless explicitly enabled); event filters "
+      "validate against audit_events::kAllEvents (empty array subscribes to "
+      "all events). HMAC-SHA256 secrets are server-generated and returned in "
+      "plaintext only on create and rotate-secret.";
     openapi::OpenApiGenerator::addEndpoint(
       webhookEp("/api/admin/webhooks", "GET", "List Webhook Subscriptions",
-                desc, {"roles:read"}));
+                desc, {"webhooks:read"}));
     openapi::OpenApiGenerator::addEndpoint(
       webhookEp("/api/admin/webhooks/{webhookId}", "GET", "Get Webhook Subscription",
-                desc, {"roles:read"}));
+                desc, {"webhooks:read"}));
     openapi::OpenApiGenerator::addEndpoint(
       webhookEp("/api/admin/webhooks", "POST", "Create Webhook Subscription",
-                desc, {"roles:write"}));
+                desc, {"webhooks:write"}));
     openapi::OpenApiGenerator::addEndpoint(
       webhookEp("/api/admin/webhooks/{webhookId}", "PUT", "Update Webhook Subscription",
-                desc, {"roles:write"}));
+                desc, {"webhooks:write"}));
     openapi::OpenApiGenerator::addEndpoint(
       webhookEp("/api/admin/webhooks/{webhookId}/rotate-secret", "POST",
-                "Rotate Webhook Secret", desc, {"roles:write"}));
+                "Rotate Webhook Secret", desc, {"webhooks:write"}));
     openapi::OpenApiGenerator::addEndpoint(
       webhookEp("/api/admin/webhooks/{webhookId}", "DELETE", "Delete Webhook Subscription",
-                desc, {"roles:write"}));
+                desc, {"webhooks:write"}));
 }
 
 void WebhookAdminController::list(
@@ -239,7 +260,12 @@ void WebhookAdminController::list(
                      "webhook service unavailable (postgres storage required)");
         return;
     }
-    service_->repository()->listAll([sharedCb](std::vector<Record> records) {
+    service_->repository()->listAll([req, sharedCb](bool ok, std::vector<Record> records) {
+        if (!ok)
+        {
+            respondError(req, sharedCb, "DB_QUERY_ERROR", "list webhook subscriptions failed");
+            return;
+        }
         Json::Value json(Json::objectValue);
         json["status"] = "success";
         Json::Value arr(Json::arrayValue);
@@ -274,7 +300,12 @@ void WebhookAdminController::getOne(
     }
     service_->repository()->findById(
       id,
-      [req, sharedCb](std::optional<Record> record) {
+      [req, sharedCb](bool ok, std::optional<Record> record) {
+          if (!ok)
+          {
+              respondError(req, sharedCb, "DB_QUERY_ERROR", "fetch webhook subscription failed");
+              return;
+          }
           if (!record)
           {
               respondError(req, sharedCb, "VALIDATION_RESOURCE_NOT_FOUND",
@@ -296,13 +327,18 @@ void WebhookAdminController::create(
                      "webhook service unavailable (postgres storage required)");
         return;
     }
-    Record record;
+    ParsedWebhookPatch patch;
     std::string detail;
-    if (const auto code = parseBody(req, record, detail); !code.empty())
+    if (const auto code = parseBody(req, *service_, patch, detail); !code.empty())
     {
         respondError(req, sharedCb, code, detail);
         return;
     }
+    Record record;
+    record.endpointUrl = std::move(patch.endpointUrl);
+    record.events = patch.events.value_or(std::vector<std::string>{});
+    record.description = patch.description.value_or("");
+    record.enabled = patch.enabled.value_or(true);
     record.secret = Service::generateSecret(*service_->crypto());
     if (record.secret.empty())
     {
@@ -348,28 +384,60 @@ void WebhookAdminController::update(
                      "webhookId must be a positive integer");
         return;
     }
-    Record record;
+    ParsedWebhookPatch patch;
     std::string detail;
-    if (const auto code = parseBody(req, record, detail); !code.empty())
+    if (const auto code = parseBody(req, *service_, patch, detail); !code.empty())
     {
         respondError(req, sharedCb, code, detail);
         return;
     }
 
     auto service = service_;
-    service->repository()->updateSubscription(
+    // Safe partial PUT: resolve existing row so omitted events/enabled/description
+    // never silently reset to wildcard [] or re-enable a disabled subscription.
+    service->repository()->findById(
       id,
-      record,
-      [req, sharedCb, service](bool ok, const std::string &error, std::optional<Record> updated) {
-          if (!ok || !updated)
+      [req, sharedCb, service, id, patch = std::move(patch)](
+        bool findOk, std::optional<Record> existing) mutable {
+          if (!findOk)
           {
-              respondError(req, sharedCb, mutationCode(error),
-                           "update webhook subscription: " + error);
+              respondError(req, sharedCb, "DB_QUERY_ERROR", "update webhook subscription failed");
               return;
           }
-          service->refreshSubscriptions([sharedCb, updated = *updated]() {
-              respondJson(sharedCb, toPublicJson(updated), ::drogon::k200OK);
-          });
+          if (!existing)
+          {
+              respondError(req, sharedCb, "VALIDATION_RESOURCE_NOT_FOUND",
+                           "webhook subscription not found");
+              return;
+          }
+          Record merged = *existing;
+          merged.endpointUrl = std::move(patch.endpointUrl);
+          if (patch.events.has_value())
+          {
+              merged.events = std::move(*patch.events);
+          }
+          if (patch.description.has_value())
+          {
+              merged.description = std::move(*patch.description);
+          }
+          if (patch.enabled.has_value())
+          {
+              merged.enabled = *patch.enabled;
+          }
+          service->repository()->updateSubscription(
+            id,
+            merged,
+            [req, sharedCb, service](bool ok, const std::string &error, std::optional<Record> updated) {
+                if (!ok || !updated)
+                {
+                    respondError(req, sharedCb, mutationCode(error),
+                                 "update webhook subscription: " + error);
+                    return;
+                }
+                service->refreshSubscriptions([sharedCb, updated = *updated]() {
+                    respondJson(sharedCb, toPublicJson(updated), ::drogon::k200OK);
+                });
+            });
       });
 }
 

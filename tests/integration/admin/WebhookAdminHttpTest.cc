@@ -41,7 +41,7 @@ DROGON_TEST(Integration_P2_Webhooks_AdminCrudAndValidation)
     // Validation: reject non-https endpoint_url.
     {
         Json::Value badUrl;
-        badUrl["endpoint_url"] = "http://hooks.example.invalid/events";
+        badUrl["endpoint_url"] = "http://93.184.216.34/events";
         auto resp = fulla::test::http::sendPostJson("/api/admin/webhooks", badUrl, *token);
         REQUIRE(resp != nullptr);
         CHECK(resp->getStatusCode() == drogon::k400BadRequest);
@@ -50,7 +50,7 @@ DROGON_TEST(Integration_P2_Webhooks_AdminCrudAndValidation)
     // Validation: reject unknown audit event names.
     {
         Json::Value badEvent;
-        badEvent["endpoint_url"] = "https://hooks.example.invalid/events";
+        badEvent["endpoint_url"] = "https://93.184.216.34/events";
         badEvent["events"].append("login_success");
         badEvent["events"].append("not_a_real_audit_event");
         auto resp = fulla::test::http::sendPostJson("/api/admin/webhooks", badEvent, *token);
@@ -63,7 +63,7 @@ DROGON_TEST(Integration_P2_Webhooks_AdminCrudAndValidation)
     int32_t subId = 0;
     {
         Json::Value createBody;
-        createBody["endpoint_url"] = "https://hooks.example.invalid/audit";
+        createBody["endpoint_url"] = "https://93.184.216.34/audit";
         createBody["events"].append("login_success");
         createBody["events"].append("user_create");
         createBody["description"] = "QA webhook";
@@ -78,7 +78,7 @@ DROGON_TEST(Integration_P2_Webhooks_AdminCrudAndValidation)
         REQUIRE(subId > 0);
         createdIds.push_back(subId);
 
-        CHECK((*json)["endpoint_url"].asString() == "https://hooks.example.invalid/audit");
+        CHECK((*json)["endpoint_url"].asString() == "https://93.184.216.34/audit");
         CHECK((*json)["secret_set"].asBool());
         CHECK((*json)["enabled"].asBool());
         CHECK((*json)["description"].asString() == "QA webhook");
@@ -93,7 +93,7 @@ DROGON_TEST(Integration_P2_Webhooks_AdminCrudAndValidation)
     // Create wildcard subscription (empty events array = subscribe to all).
     {
         Json::Value wildcardBody;
-        wildcardBody["endpoint_url"] = "https://hooks.example.invalid/all";
+        wildcardBody["endpoint_url"] = "https://93.184.216.34/all";
         wildcardBody["events"] = Json::Value(Json::arrayValue);
         auto resp = fulla::test::http::sendPostJson("/api/admin/webhooks", wildcardBody, *token);
         REQUIRE(resp != nullptr);
@@ -141,7 +141,7 @@ DROGON_TEST(Integration_P2_Webhooks_AdminCrudAndValidation)
     // Update endpoint, events, description, enabled.
     {
         Json::Value updateBody;
-        updateBody["endpoint_url"] = "https://hooks.example.invalid/v2";
+        updateBody["endpoint_url"] = "https://93.184.216.34/v2";
         updateBody["events"].append("SOCIAL_LOGIN_TOKEN_ISSUED");
         updateBody["description"] = "Updated QA webhook";
         updateBody["enabled"] = false;
@@ -153,12 +153,47 @@ DROGON_TEST(Integration_P2_Webhooks_AdminCrudAndValidation)
         CHECK(resp->getBody().find(initialSecret) == std::string::npos);
         auto json = resp->getJsonObject();
         REQUIRE(json != nullptr);
-        CHECK((*json)["endpoint_url"].asString() == "https://hooks.example.invalid/v2");
+        CHECK((*json)["endpoint_url"].asString() == "https://93.184.216.34/v2");
         CHECK(!(*json)["enabled"].asBool());
         CHECK((*json)["description"].asString() == "Updated QA webhook");
         REQUIRE((*json)["events"].isArray());
         REQUIRE((*json)["events"].size() == 1u);
         CHECK((*json)["events"][0].asString() == "SOCIAL_LOGIN_TOKEN_ISSUED");
+    }
+
+    // Safe PUT semantics: omitting events/description/enabled preserves stored values
+    // (does not silently widen back to [] wildcard or flip enabled back to true).
+    {
+        Json::Value partialUpdate;
+        partialUpdate["endpoint_url"] = "https://93.184.216.34/v3";
+
+        auto resp = fulla::test::http::sendPutJson(
+          "/api/admin/webhooks/" + std::to_string(subId), partialUpdate, *token);
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k200OK);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["endpoint_url"].asString() == "https://93.184.216.34/v3");
+        CHECK(!(*json)["enabled"].asBool());
+        CHECK((*json)["description"].asString() == "Updated QA webhook");
+        REQUIRE((*json)["events"].isArray());
+        REQUIRE((*json)["events"].size() == 1u);
+        CHECK((*json)["events"][0].asString() == "SOCIAL_LOGIN_TOKEN_ISSUED");
+    }
+
+    // SSRF guard: literal loopback and metadata IPs are rejected with 400 by default.
+    {
+        Json::Value ssrfLoopback;
+        ssrfLoopback["endpoint_url"] = "https://127.0.0.1:8443/hook";
+        auto resp1 = fulla::test::http::sendPostJson("/api/admin/webhooks", ssrfLoopback, *token);
+        REQUIRE(resp1 != nullptr);
+        CHECK(resp1->getStatusCode() == drogon::k400BadRequest);
+
+        Json::Value ssrfMeta;
+        ssrfMeta["endpoint_url"] = "https://169.254.169.254/latest/meta-data";
+        auto resp2 = fulla::test::http::sendPostJson("/api/admin/webhooks", ssrfMeta, *token);
+        REQUIRE(resp2 != nullptr);
+        CHECK(resp2->getStatusCode() == drogon::k400BadRequest);
     }
 
     // Rotate secret: new plaintext secret returned once, never echoed on GET.

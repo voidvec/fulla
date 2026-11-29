@@ -46,7 +46,8 @@ inline const std::unordered_set<std::string> &defaultPermissionsForRole(const st
     static const std::unordered_set<std::string> kEmpty;
     static const std::unordered_set<std::string> kAdmin = {
       "users:read", "users:write", "clients:read", "clients:write", "tokens:read",
-      "tokens:write", "roles:read", "roles:write", "audit:read", "admin"};
+      "tokens:write", "roles:read", "roles:write", "audit:read", "webhooks:read",
+      "webhooks:write", "admin"};
     if (role == "admin")
         return kAdmin;
     return kEmpty;
@@ -57,8 +58,9 @@ inline const std::unordered_set<std::string> &defaultPermissionsForRole(const st
 inline const std::unordered_set<std::string> &defaultAdminClassScopes()
 {
     static const std::unordered_set<std::string> kScopes = {
-      "admin",       "users:read",  "users:write",  "clients:read", "clients:write",
-      "tokens:read", "tokens:write", "roles:read",  "roles:write",  "audit:read"};
+      "admin",         "users:read",     "users:write",  "clients:read",
+      "clients:write", "tokens:read",    "tokens:write", "roles:read",
+      "roles:write",   "audit:read",     "webhooks:read", "webhooks:write"};
     return kScopes;
 }
 

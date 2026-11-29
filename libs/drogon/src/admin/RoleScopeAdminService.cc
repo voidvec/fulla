@@ -1224,10 +1224,10 @@ void RoleScopeAdminService::deleteScope(
           Oauth2Scopes::Cols::_name,
           CompareOperator::NotIn,
           std::vector<std::string>{
-            "openid",      "profile",       "email",        "admin",
-            "users:read",  "users:write",   "clients:read", "clients:write",
-            "tokens:read", "tokens:write",  "roles:read",   "roles:write",
-            "audit:read"}
+            "openid",      "profile",        "email",        "admin",
+            "users:read",  "users:write",    "clients:read", "clients:write",
+            "tokens:read", "tokens:write",   "roles:read",   "roles:write",
+            "audit:read",  "webhooks:read",  "webhooks:write"}
         ),
       [cb, req](const size_t affected) {
           if (affected == 0)

@@ -467,15 +467,15 @@ export type WebhookSubscriptionCreated = {
 };
 
 /**
- * P2-2b: create/update body for webhook subscriptions.
+ * P2-2b: create/update body for webhook subscriptions. On PUT updates, omitted optional fields (events, description, enabled) preserve existing stored values; pass events: [] explicitly to subscribe to all events.
  */
 export type WebhookSubscriptionCreate = {
     /**
-     * Must start with https://.
+     * Must start with https:// (non-private targets unless custom_config.webhooks.allow_private_targets is enabled).
      */
     endpoint_url: string;
     /**
-     * Optional event filter from audit_events::kAllEvents; omit or [] for all events.
+     * Optional event filter from audit_events::kAllEvents; on POST omitted or [] subscribes to all events; on PUT omitted preserves the current filter.
      */
     events?: Array<string>;
     description?: string;
@@ -957,6 +957,17 @@ export type GetApiAdminWebhooksData = {
     url: '/api/admin/webhooks';
 };
 
+export type GetApiAdminWebhooksErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires webhooks:read or admin scope + admin role)
+     */
+    403: unknown;
+};
+
 export type GetApiAdminWebhooksResponses = {
     /**
      * Webhook subscription list
@@ -982,6 +993,14 @@ export type PostApiAdminWebhooksErrors = {
      * VALIDATION_MISSING_REQUIRED_FIELD / VALIDATION_FORMAT_ERROR
      */
     400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires webhooks:write or admin scope + admin role)
+     */
+    403: unknown;
 };
 
 export type PostApiAdminWebhooksResponses = {
@@ -1007,6 +1026,14 @@ export type DeleteApiAdminWebhooksWebhookIdErrors = {
      * VALIDATION_FORMAT_ERROR
      */
     400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires webhooks:write or admin scope + admin role)
+     */
+    403: unknown;
     /**
      * VALIDATION_RESOURCE_NOT_FOUND
      */
@@ -1034,6 +1061,14 @@ export type GetApiAdminWebhooksWebhookIdErrors = {
      * VALIDATION_FORMAT_ERROR
      */
     400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires webhooks:read or admin scope + admin role)
+     */
+    403: unknown;
     /**
      * VALIDATION_RESOURCE_NOT_FOUND
      */
@@ -1063,6 +1098,14 @@ export type PutApiAdminWebhooksWebhookIdErrors = {
      * VALIDATION_MISSING_REQUIRED_FIELD / VALIDATION_FORMAT_ERROR
      */
     400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires webhooks:write or admin scope + admin role)
+     */
+    403: unknown;
     /**
      * VALIDATION_RESOURCE_NOT_FOUND
      */
@@ -1097,6 +1140,14 @@ export type PostApiAdminWebhooksWebhookIdRotateSecretErrors = {
      * VALIDATION_FORMAT_ERROR
      */
     400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden (requires webhooks:write or admin scope + admin role)
+     */
+    403: unknown;
     /**
      * VALIDATION_RESOURCE_NOT_FOUND
      */

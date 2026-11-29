@@ -38,9 +38,12 @@ class AuditLogger
     static void log(const fulla::common::observability::AuditEvent &event);
 
     /**
-     * @brief Register an optional listener invoked after an audit event is
-     * persisted (or recorded in memory mode? Note: Postgres-only webhook dispatch
-     * wires this in IdentityAssembly and clears it on shutdown).
+     * @brief Register an optional listener invoked asynchronously after an
+     * audit event is persisted to `audit_logs` in Postgres.
+     *
+     * Never fires in memory storage mode (`AuditLogger::log` returns early
+     * when no DbClient / non-Postgres storage is active). Callers pass
+     * `nullptr` on teardown to clear the hook.
      */
     static void setRecordedListener(AuditRecordedListener listener);
 };

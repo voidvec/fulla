@@ -13,13 +13,16 @@ T = TypeVar("T", bound="WebhookSubscriptionCreate")
 
 @_attrs_define
 class WebhookSubscriptionCreate:
-    """P2-2b: create/update body for webhook subscriptions.
+    """P2-2b: create/update body for webhook subscriptions. On PUT updates, omitted optional fields (events, description,
+    enabled) preserve existing stored values; pass events: [] explicitly to subscribe to all events.
 
-    Attributes:
-        endpoint_url (str): Must start with https://.
-        events (list[str] | Unset): Optional event filter from audit_events::kAllEvents; omit or [] for all events.
-        description (str | Unset):
-        enabled (bool | Unset):
+        Attributes:
+            endpoint_url (str): Must start with https:// (non-private targets unless
+                custom_config.webhooks.allow_private_targets is enabled).
+            events (list[str] | Unset): Optional event filter from audit_events::kAllEvents; on POST omitted or []
+                subscribes to all events; on PUT omitted preserves the current filter.
+            description (str | Unset):
+            enabled (bool | Unset):
     """
 
     endpoint_url: str

@@ -1,9 +1,9 @@
 #pragma once
 
 // P2-2b: admin CRUD over webhook subscriptions (`webhook_subscriptions`).
-// Scope conventions mirror UpstreamProviderAdminController (roles:read /
-// roles:write, impliedBy admin); every mutation refreshes the
-// WebhookDeliveryService's in-memory enabled subscription snapshot.
+// Scope conventions use dedicated webhooks:read / webhooks:write scopes
+// (impliedBy admin), keeping audit exfiltration separate from roles:write.
+// Every mutation refreshes WebhookDeliveryService's enabled snapshot.
 // Signing secrets are generated server-side and returned in plaintext ONLY
 // on create and rotate-secret responses.
 

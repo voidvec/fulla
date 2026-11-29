@@ -26,6 +26,8 @@ struct WebhookSubscriptionRecord
     std::string secret;
     // Empty vector = subscribe to all events in audit_events::kAllEvents.
     std::vector<std::string> events;
+    // Fail-closed marker when stored DB events JSON failed lossless parsing.
+    bool eventsCorrupted = false;
     std::string description;
     bool enabled = true;
     std::string createdAt;
@@ -52,15 +54,16 @@ class IWebhookRepository
   public:
     virtual ~IWebhookRepository() = default;
 
-    using ListCallback = std::function<void(std::vector<WebhookSubscriptionRecord> records)>;
-    using FindCallback = std::function<void(std::optional<WebhookSubscriptionRecord> record)>;
+    using ListCallback = std::function<void(bool ok, std::vector<WebhookSubscriptionRecord> records)>;
+    using FindCallback = std::function<void(bool ok, std::optional<WebhookSubscriptionRecord> record)>;
     // ok=false + error carries a stable token ("not_found", "db_error", etc.).
     using MutationCallback = std::function<
       void(bool ok, const std::string &error, std::optional<WebhookSubscriptionRecord> record)>;
 
-    using DeliveryListCallback = std::function<void(std::vector<WebhookDeliveryRecord> records)>;
+    using DeliveryListCallback = std::function<void(bool ok, std::vector<WebhookDeliveryRecord> records)>;
     using DeliveryMutationCallback = std::function<
       void(bool ok, const std::string &error, std::optional<WebhookDeliveryRecord> record)>;
+    using PurgeCallback = std::function<void(bool ok, const std::string &error, int64_t deletedCount)>;
 
     virtual void listAll(ListCallback &&cb) = 0;
     virtual void listEnabled(ListCallback &&cb) = 0;
@@ -78,6 +81,13 @@ class IWebhookRepository
     virtual void updateDelivery(const WebhookDeliveryRecord &delivery,
                                 DeliveryMutationCallback &&cb) = 0;
     virtual void listDueDeliveries(int64_t nowEpoch, int32_t limit, DeliveryListCallback &&cb) = 0;
+    // Atomically claims due ('pending') and stale ('delivering') deliveries for this worker.
+    virtual void claimDueDeliveries(int64_t nowEpoch,
+                                    int32_t limit,
+                                    int64_t staleDeliveringSeconds,
+                                    DeliveryListCallback &&cb) = 0;
+    // Documented batch retention cleanup for terminal deliveries older than cutoffEpoch.
+    virtual void purgeOldDeliveries(int64_t cutoffEpoch, PurgeCallback &&cb) = 0;
 };
 
 }  // namespace fulla::identity

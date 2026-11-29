@@ -1024,15 +1024,15 @@ type WebhookSubscription struct {
 	UpdatedAt *string  `json:"updated_at,omitempty"`
 }
 
-// WebhookSubscriptionCreate P2-2b: create/update body for webhook subscriptions.
+// WebhookSubscriptionCreate P2-2b: create/update body for webhook subscriptions. On PUT updates, omitted optional fields (events, description, enabled) preserve existing stored values; pass events: [] explicitly to subscribe to all events.
 type WebhookSubscriptionCreate struct {
 	Description *string `json:"description,omitempty"`
 	Enabled     *bool   `json:"enabled,omitempty"`
 
-	// EndpointUrl Must start with https://.
+	// EndpointUrl Must start with https:// (non-private targets unless custom_config.webhooks.allow_private_targets is enabled).
 	EndpointUrl string `json:"endpoint_url"`
 
-	// Events Optional event filter from audit_events::kAllEvents; omit or [] for all events.
+	// Events Optional event filter from audit_events::kAllEvents; on POST omitted or [] subscribes to all events; on PUT omitted preserves the current filter.
 	Events *[]string `json:"events,omitempty"`
 }
 
@@ -2843,14 +2843,14 @@ type ClientInterface interface {
 
 	// GetApiAdminWebhooks List Webhook Subscriptions
 	//
-	// P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed).
+	// P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed). Requires `webhooks:read` or `admin`.
 	//
 	// Corresponds with GET /api/admin/webhooks (the `GetApiAdminWebhooks` operationId).
 	GetApiAdminWebhooks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostApiAdminWebhooksWithBody Create Webhook Subscription
 	//
-	// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+	// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response. Requires `webhooks:write` or `admin`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -2859,7 +2859,7 @@ type ClientInterface interface {
 
 	// PostApiAdminWebhooks Create Webhook Subscription
 	//
-	// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+	// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response. Requires `webhooks:write` or `admin`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2868,21 +2868,21 @@ type ClientInterface interface {
 
 	// DeleteApiAdminWebhooksWebhookId Delete Webhook Subscription
 	//
-	// P2-2b: delete a webhook subscription and its delivery records.
+	// P2-2b: delete a webhook subscription and cascade-delete its delivery records. Requires `webhooks:write` or `admin`.
 	//
 	// Corresponds with DELETE /api/admin/webhooks/{webhookId} (the `DeleteApiAdminWebhooksWebhookId` operationId).
 	DeleteApiAdminWebhooksWebhookId(ctx context.Context, webhookId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetApiAdminWebhooksWebhookId Get Webhook Subscription
 	//
-	// P2-2b: fetch a single webhook subscription (plaintext secret never echoed).
+	// P2-2b: fetch a single webhook subscription (plaintext secret never echoed). Requires `webhooks:read` or `admin`.
 	//
 	// Corresponds with GET /api/admin/webhooks/{webhookId} (the `GetApiAdminWebhooksWebhookId` operationId).
 	GetApiAdminWebhooksWebhookId(ctx context.Context, webhookId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PutApiAdminWebhooksWebhookIdWithBody Update Webhook Subscription
 	//
-	// P2-2b: update endpoint_url, events filter, description, and enabled state.
+	// P2-2b: update endpoint_url and optionally events filter, description, and enabled state. Omitted optional fields preserve existing values. Requires `webhooks:write` or `admin`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -2891,7 +2891,7 @@ type ClientInterface interface {
 
 	// PutApiAdminWebhooksWebhookId Update Webhook Subscription
 	//
-	// P2-2b: update endpoint_url, events filter, description, and enabled state.
+	// P2-2b: update endpoint_url and optionally events filter, description, and enabled state. Omitted optional fields preserve existing values. Requires `webhooks:write` or `admin`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2900,7 +2900,7 @@ type ClientInterface interface {
 
 	// PostApiAdminWebhooksWebhookIdRotateSecretWithBody Rotate Webhook Secret
 	//
-	// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+	// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once. Requires `webhooks:write` or `admin`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -2909,7 +2909,7 @@ type ClientInterface interface {
 
 	// PostApiAdminWebhooksWebhookIdRotateSecret Rotate Webhook Secret
 	//
-	// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+	// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once. Requires `webhooks:write` or `admin`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5632,7 +5632,7 @@ func (c *Client) PutApiAdminUsersUserIdRoles(ctx context.Context, userId int, bo
 
 // GetApiAdminWebhooks List Webhook Subscriptions
 //
-// P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed).
+// P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed). Requires `webhooks:read` or `admin`.
 //
 // Corresponds with GET /api/admin/webhooks (the `GetApiAdminWebhooks` operationId).
 func (c *Client) GetApiAdminWebhooks(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -5649,7 +5649,7 @@ func (c *Client) GetApiAdminWebhooks(ctx context.Context, reqEditors ...RequestE
 
 // PostApiAdminWebhooksWithBody Create Webhook Subscription
 //
-// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response. Requires `webhooks:write` or `admin`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -5668,7 +5668,7 @@ func (c *Client) PostApiAdminWebhooksWithBody(ctx context.Context, contentType s
 
 // PostApiAdminWebhooks Create Webhook Subscription
 //
-// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response. Requires `webhooks:write` or `admin`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -5687,7 +5687,7 @@ func (c *Client) PostApiAdminWebhooks(ctx context.Context, body PostApiAdminWebh
 
 // DeleteApiAdminWebhooksWebhookId Delete Webhook Subscription
 //
-// P2-2b: delete a webhook subscription and its delivery records.
+// P2-2b: delete a webhook subscription and cascade-delete its delivery records. Requires `webhooks:write` or `admin`.
 //
 // Corresponds with DELETE /api/admin/webhooks/{webhookId} (the `DeleteApiAdminWebhooksWebhookId` operationId).
 func (c *Client) DeleteApiAdminWebhooksWebhookId(ctx context.Context, webhookId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -5704,7 +5704,7 @@ func (c *Client) DeleteApiAdminWebhooksWebhookId(ctx context.Context, webhookId 
 
 // GetApiAdminWebhooksWebhookId Get Webhook Subscription
 //
-// P2-2b: fetch a single webhook subscription (plaintext secret never echoed).
+// P2-2b: fetch a single webhook subscription (plaintext secret never echoed). Requires `webhooks:read` or `admin`.
 //
 // Corresponds with GET /api/admin/webhooks/{webhookId} (the `GetApiAdminWebhooksWebhookId` operationId).
 func (c *Client) GetApiAdminWebhooksWebhookId(ctx context.Context, webhookId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -5721,7 +5721,7 @@ func (c *Client) GetApiAdminWebhooksWebhookId(ctx context.Context, webhookId str
 
 // PutApiAdminWebhooksWebhookIdWithBody Update Webhook Subscription
 //
-// P2-2b: update endpoint_url, events filter, description, and enabled state.
+// P2-2b: update endpoint_url and optionally events filter, description, and enabled state. Omitted optional fields preserve existing values. Requires `webhooks:write` or `admin`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -5740,7 +5740,7 @@ func (c *Client) PutApiAdminWebhooksWebhookIdWithBody(ctx context.Context, webho
 
 // PutApiAdminWebhooksWebhookId Update Webhook Subscription
 //
-// P2-2b: update endpoint_url, events filter, description, and enabled state.
+// P2-2b: update endpoint_url and optionally events filter, description, and enabled state. Omitted optional fields preserve existing values. Requires `webhooks:write` or `admin`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -5759,7 +5759,7 @@ func (c *Client) PutApiAdminWebhooksWebhookId(ctx context.Context, webhookId str
 
 // PostApiAdminWebhooksWebhookIdRotateSecretWithBody Rotate Webhook Secret
 //
-// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once. Requires `webhooks:write` or `admin`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -5778,7 +5778,7 @@ func (c *Client) PostApiAdminWebhooksWebhookIdRotateSecretWithBody(ctx context.C
 
 // PostApiAdminWebhooksWebhookIdRotateSecret Rotate Webhook Secret
 //
-// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once. Requires `webhooks:write` or `admin`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -15218,7 +15218,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetApiAdminWebhooksWithResponse List Webhook Subscriptions
 	//
-	// P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed).
+	// P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed). Requires `webhooks:read` or `admin`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -15227,7 +15227,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostApiAdminWebhooksWithBodyWithResponse Create Webhook Subscription
 	//
-	// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+	// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response. Requires `webhooks:write` or `admin`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15236,7 +15236,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostApiAdminWebhooksWithResponse Create Webhook Subscription
 	//
-	// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+	// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response. Requires `webhooks:write` or `admin`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15245,7 +15245,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteApiAdminWebhooksWebhookIdWithResponse Delete Webhook Subscription
 	//
-	// P2-2b: delete a webhook subscription and its delivery records.
+	// P2-2b: delete a webhook subscription and cascade-delete its delivery records. Requires `webhooks:write` or `admin`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -15254,7 +15254,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetApiAdminWebhooksWebhookIdWithResponse Get Webhook Subscription
 	//
-	// P2-2b: fetch a single webhook subscription (plaintext secret never echoed).
+	// P2-2b: fetch a single webhook subscription (plaintext secret never echoed). Requires `webhooks:read` or `admin`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -15263,7 +15263,7 @@ type ClientWithResponsesInterface interface {
 
 	// PutApiAdminWebhooksWebhookIdWithBodyWithResponse Update Webhook Subscription
 	//
-	// P2-2b: update endpoint_url, events filter, description, and enabled state.
+	// P2-2b: update endpoint_url and optionally events filter, description, and enabled state. Omitted optional fields preserve existing values. Requires `webhooks:write` or `admin`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15272,7 +15272,7 @@ type ClientWithResponsesInterface interface {
 
 	// PutApiAdminWebhooksWebhookIdWithResponse Update Webhook Subscription
 	//
-	// P2-2b: update endpoint_url, events filter, description, and enabled state.
+	// P2-2b: update endpoint_url and optionally events filter, description, and enabled state. Omitted optional fields preserve existing values. Requires `webhooks:write` or `admin`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15281,7 +15281,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostApiAdminWebhooksWebhookIdRotateSecretWithBodyWithResponse Rotate Webhook Secret
 	//
-	// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+	// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once. Requires `webhooks:write` or `admin`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15290,7 +15290,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostApiAdminWebhooksWebhookIdRotateSecretWithResponse Rotate Webhook Secret
 	//
-	// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+	// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once. Requires `webhooks:write` or `admin`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -25181,7 +25181,7 @@ func (c *ClientWithResponses) PutApiAdminUsersUserIdRolesWithResponse(ctx contex
 
 // GetApiAdminWebhooksWithResponse List Webhook Subscriptions
 //
-// P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed).
+// P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed). Requires `webhooks:read` or `admin`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -25196,7 +25196,7 @@ func (c *ClientWithResponses) GetApiAdminWebhooksWithResponse(ctx context.Contex
 
 // PostApiAdminWebhooksWithBodyWithResponse Create Webhook Subscription
 //
-// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response. Requires `webhooks:write` or `admin`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -25211,7 +25211,7 @@ func (c *ClientWithResponses) PostApiAdminWebhooksWithBodyWithResponse(ctx conte
 
 // PostApiAdminWebhooksWithResponse Create Webhook Subscription
 //
-// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.
+// P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response. Requires `webhooks:write` or `admin`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -25226,7 +25226,7 @@ func (c *ClientWithResponses) PostApiAdminWebhooksWithResponse(ctx context.Conte
 
 // DeleteApiAdminWebhooksWebhookIdWithResponse Delete Webhook Subscription
 //
-// P2-2b: delete a webhook subscription and its delivery records.
+// P2-2b: delete a webhook subscription and cascade-delete its delivery records. Requires `webhooks:write` or `admin`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -25241,7 +25241,7 @@ func (c *ClientWithResponses) DeleteApiAdminWebhooksWebhookIdWithResponse(ctx co
 
 // GetApiAdminWebhooksWebhookIdWithResponse Get Webhook Subscription
 //
-// P2-2b: fetch a single webhook subscription (plaintext secret never echoed).
+// P2-2b: fetch a single webhook subscription (plaintext secret never echoed). Requires `webhooks:read` or `admin`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -25256,7 +25256,7 @@ func (c *ClientWithResponses) GetApiAdminWebhooksWebhookIdWithResponse(ctx conte
 
 // PutApiAdminWebhooksWebhookIdWithBodyWithResponse Update Webhook Subscription
 //
-// P2-2b: update endpoint_url, events filter, description, and enabled state.
+// P2-2b: update endpoint_url and optionally events filter, description, and enabled state. Omitted optional fields preserve existing values. Requires `webhooks:write` or `admin`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -25271,7 +25271,7 @@ func (c *ClientWithResponses) PutApiAdminWebhooksWebhookIdWithBodyWithResponse(c
 
 // PutApiAdminWebhooksWebhookIdWithResponse Update Webhook Subscription
 //
-// P2-2b: update endpoint_url, events filter, description, and enabled state.
+// P2-2b: update endpoint_url and optionally events filter, description, and enabled state. Omitted optional fields preserve existing values. Requires `webhooks:write` or `admin`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -25286,7 +25286,7 @@ func (c *ClientWithResponses) PutApiAdminWebhooksWebhookIdWithResponse(ctx conte
 
 // PostApiAdminWebhooksWebhookIdRotateSecretWithBodyWithResponse Rotate Webhook Secret
 //
-// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once. Requires `webhooks:write` or `admin`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -25301,7 +25301,7 @@ func (c *ClientWithResponses) PostApiAdminWebhooksWebhookIdRotateSecretWithBodyW
 
 // PostApiAdminWebhooksWebhookIdRotateSecretWithResponse Rotate Webhook Secret
 //
-// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.
+// P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once. Requires `webhooks:write` or `admin`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -28702,6 +28702,12 @@ func ParseGetApiAdminWebhooksResponse(rsp *http.Response) (*GetApiAdminWebhooksR
 		}
 		response.JSON200 = &dest
 
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
 	}
 
 	return response, nil
@@ -28729,6 +28735,12 @@ func ParsePostApiAdminWebhooksResponse(rsp *http.Response) (*PostApiAdminWebhook
 		response.JSON201 = &dest
 
 	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
 		break // No content-type
 
 	}
@@ -28776,6 +28788,12 @@ func ParseGetApiAdminWebhooksWebhookIdResponse(rsp *http.Response) (*GetApiAdmin
 	case rsp.StatusCode == 400:
 		break // No content-type
 
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
 	case rsp.StatusCode == 404:
 		break // No content-type
 
@@ -28808,6 +28826,12 @@ func ParsePutApiAdminWebhooksWebhookIdResponse(rsp *http.Response) (*PutApiAdmin
 	case rsp.StatusCode == 400:
 		break // No content-type
 
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
 	case rsp.StatusCode == 404:
 		break // No content-type
 
@@ -28838,6 +28862,12 @@ func ParsePostApiAdminWebhooksWebhookIdRotateSecretResponse(rsp *http.Response) 
 		response.JSON200 = &dest
 
 	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
 		break // No content-type
 
 	case rsp.StatusCode == 404:

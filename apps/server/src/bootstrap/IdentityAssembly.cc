@@ -56,12 +56,57 @@
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 
 #include <memory>
+#ifdef _WIN32
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <sys/socket.h>
+#endif
 
 namespace bootstrap
 {
 
 namespace
 {
+
+bool resolveHostIps(const std::string &host, std::vector<std::string> &ips)
+{
+    ips.clear();
+    if (host.empty())
+    {
+        return false;
+    }
+    struct addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo *res = nullptr;
+    if (::getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0 || !res)
+    {
+        return false;
+    }
+    for (struct addrinfo *p = res; p != nullptr; p = p->ai_next)
+    {
+        char buf[INET6_ADDRSTRLEN]{};
+        const char *converted = nullptr;
+        if (p->ai_family == AF_INET)
+        {
+            const auto *sa = reinterpret_cast<const struct sockaddr_in *>(p->ai_addr);
+            converted = ::inet_ntop(AF_INET, &sa->sin_addr, buf, sizeof(buf));
+        }
+        else if (p->ai_family == AF_INET6)
+        {
+            const auto *sa6 = reinterpret_cast<const struct sockaddr_in6 *>(p->ai_addr);
+            converted = ::inet_ntop(AF_INET6, &sa6->sin6_addr, buf, sizeof(buf));
+        }
+        if (converted)
+        {
+            ips.emplace_back(converted);
+        }
+    }
+    ::freeaddrinfo(res);
+    return !ips.empty();
+}
 
 struct IdentityState
 {
@@ -73,6 +118,7 @@ struct IdentityState
     std::shared_ptr<fulla::identity::WebhookDeliveryService> webhookService;
     trantor::TimerId webhookRefreshTimerId = 0;
     trantor::TimerId webhookRetryTimerId = 0;
+    trantor::TimerId webhookRetentionTimerId = 0;
 #ifdef WITH_WEBAUTHN
     std::shared_ptr<fulla::identity::WebAuthnService> webAuthnService;
 #endif  // WITH_WEBAUTHN
@@ -696,10 +742,31 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
 
     // P2-2b: Webhook subscription management and asynchronous audit-event delivery.
     {
+        bool allowPrivateWebhookTargets = false;
+        int32_t deliveryRetentionDays = 30;
+        if (customConfig.isMember("webhooks") && customConfig["webhooks"].isObject())
+        {
+            const auto &whCfg = customConfig["webhooks"];
+            if (whCfg.isMember("allow_private_targets") &&
+                whCfg["allow_private_targets"].isBool())
+            {
+                allowPrivateWebhookTargets = whCfg["allow_private_targets"].asBool();
+            }
+            if (whCfg.isMember("delivery_retention_days") &&
+                whCfg["delivery_retention_days"].isInt())
+            {
+                deliveryRetentionDays = whCfg["delivery_retention_days"].asInt();
+                if (deliveryRetentionDays < 0)
+                {
+                    deliveryRetentionDays = 0;
+                }
+            }
+        }
+
         auto webhookRepo =
           std::make_shared<fulla::storage::postgres::PostgresWebhookRepository>(dbClient);
         auto uuidGen = std::make_shared<fulla::drogon::adapters::OpenSslUuidGenerator>();
-        auto webhookPostJson = [](
+        auto webhookPostJson = [allowPrivateWebhookTargets](
           const std::string &url,
           const std::string &body,
           const std::vector<std::pair<std::string, std::string>> &headers,
@@ -709,6 +776,34 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
                 std::move(cb));
             try
             {
+                std::string urlDetail;
+                if (!fulla::identity::WebhookDeliveryService::validateEndpointUrl(
+                      url, urlDetail, allowPrivateWebhookTargets))
+                {
+                    (*sharedCb)(false, 0, "blocked target URL: " + urlDetail);
+                    return;
+                }
+                if (!allowPrivateWebhookTargets)
+                {
+                    std::string targetHost;
+                    std::vector<std::string> resolvedIps;
+                    if (!fulla::identity::WebhookDeliveryService::extractHostFromHttpsUrl(
+                          url, targetHost) ||
+                        !resolveHostIps(targetHost, resolvedIps) || resolvedIps.empty())
+                    {
+                        (*sharedCb)(false, 0, "blocked target URL: DNS resolution failed");
+                        return;
+                    }
+                    for (const auto &ip : resolvedIps)
+                    {
+                        if (fulla::identity::WebhookDeliveryService::isPrivateOrReservedIp(ip))
+                        {
+                            (*sharedCb)(false, 0,
+                                        "blocked target URL: private or reserved target address");
+                            return;
+                        }
+                    }
+                }
                 const auto schemeEnd = url.find("://");
                 if (schemeEnd == std::string::npos)
                 {
@@ -764,7 +859,11 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
           clock,
           std::move(webhookPostJson),
           [uuidGen]() { return uuidGen->generate(); },
-          [](const std::string &msg) { LOG_WARN << msg; });
+          [](const std::string &msg) { LOG_WARN << msg; },
+          allowPrivateWebhookTargets,
+          [](const std::string &host, std::vector<std::string> &ips) {
+              return resolveHostIps(host, ips);
+          });
 
         drogon::DrClassMap::getSingleInstance<fulla::drogon::controllers::WebhookAdminController>()
           ->setService(state.webhookService);
@@ -790,6 +889,14 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
                 if (auto svc = weakWebhook.lock())
                     svc->processDueRetries();
             });
+            if (deliveryRetentionDays > 0)
+            {
+                state.webhookRetentionTimerId =
+                  loop->runEvery(3600.0, [weakWebhook, deliveryRetentionDays]() {
+                      if (auto svc = weakWebhook.lock())
+                          svc->purgeExpiredDeliveries(deliveryRetentionDays);
+                  });
+            }
         }
     }
 
@@ -819,6 +926,14 @@ void shutdownIdentityServices()
             loop->invalidateTimer(state.webhookRetryTimerId);
         }
         state.webhookRetryTimerId = 0;
+    }
+    if (state.webhookRetentionTimerId != 0)
+    {
+        if (auto *loop = ::drogon::app().getLoop(); loop && loop->isRunning())
+        {
+            loop->invalidateTimer(state.webhookRetentionTimerId);
+        }
+        state.webhookRetentionTimerId = 0;
     }
     if (auto ctrl = drogon::DrClassMap::getSingleInstance<
           fulla::drogon::controllers::WebhookAdminController>())

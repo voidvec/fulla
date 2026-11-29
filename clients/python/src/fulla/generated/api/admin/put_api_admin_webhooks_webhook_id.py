@@ -45,6 +45,14 @@ def _parse_response(
         response_400 = cast(Any, None)
         return response_400
 
+    if response.status_code == 401:
+        response_401 = cast(Any, None)
+        return response_401
+
+    if response.status_code == 403:
+        response_403 = cast(Any, None)
+        return response_403
+
     if response.status_code == 404:
         response_404 = cast(Any, None)
         return response_404
@@ -74,11 +82,14 @@ def sync_detailed(
 ) -> Response[Any | WebhookSubscription]:
     """Update Webhook Subscription
 
-     P2-2b: update endpoint_url, events filter, description, and enabled state.
+     P2-2b: update endpoint_url and optionally events filter, description, and enabled state. Omitted
+    optional fields preserve existing values. Requires `webhooks:write` or `admin`.
 
     Args:
         webhook_id (str):
-        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions.
+        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions. On
+            PUT updates, omitted optional fields (events, description, enabled) preserve existing
+            stored values; pass events: [] explicitly to subscribe to all events.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -108,11 +119,14 @@ def sync(
 ) -> Any | WebhookSubscription | None:
     """Update Webhook Subscription
 
-     P2-2b: update endpoint_url, events filter, description, and enabled state.
+     P2-2b: update endpoint_url and optionally events filter, description, and enabled state. Omitted
+    optional fields preserve existing values. Requires `webhooks:write` or `admin`.
 
     Args:
         webhook_id (str):
-        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions.
+        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions. On
+            PUT updates, omitted optional fields (events, description, enabled) preserve existing
+            stored values; pass events: [] explicitly to subscribe to all events.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -137,11 +151,14 @@ async def asyncio_detailed(
 ) -> Response[Any | WebhookSubscription]:
     """Update Webhook Subscription
 
-     P2-2b: update endpoint_url, events filter, description, and enabled state.
+     P2-2b: update endpoint_url and optionally events filter, description, and enabled state. Omitted
+    optional fields preserve existing values. Requires `webhooks:write` or `admin`.
 
     Args:
         webhook_id (str):
-        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions.
+        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions. On
+            PUT updates, omitted optional fields (events, description, enabled) preserve existing
+            stored values; pass events: [] explicitly to subscribe to all events.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -169,11 +186,14 @@ async def asyncio(
 ) -> Any | WebhookSubscription | None:
     """Update Webhook Subscription
 
-     P2-2b: update endpoint_url, events filter, description, and enabled state.
+     P2-2b: update endpoint_url and optionally events filter, description, and enabled state. Omitted
+    optional fields preserve existing values. Requires `webhooks:write` or `admin`.
 
     Args:
         webhook_id (str):
-        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions.
+        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions. On
+            PUT updates, omitted optional fields (events, description, enabled) preserve existing
+            stored values; pass events: [] explicitly to subscribe to all events.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

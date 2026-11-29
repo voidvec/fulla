@@ -28,12 +28,11 @@ using DeliveryRecord = fulla::identity::WebhookDeliveryRecord;
 using drogon_model::fulla_db::WebhookDeliveries;
 using drogon_model::fulla_db::WebhookSubscriptions;
 
-std::vector<std::string> parseEventsJson(const std::string &raw)
+std::optional<std::vector<std::string>> parseEventsJson(const std::string &raw)
 {
-    std::vector<std::string> out;
     if (raw.empty())
     {
-        return out;
+        return std::nullopt;
     }
     Json::CharReaderBuilder builder;
     Json::Value parsed;
@@ -41,15 +40,17 @@ std::vector<std::string> parseEventsJson(const std::string &raw)
     std::istringstream stream(raw);
     if (!Json::parseFromStream(builder, stream, &parsed, &errs) || !parsed.isArray())
     {
-        return out;
+        return std::nullopt;
     }
+    std::vector<std::string> out;
     out.reserve(parsed.size());
     for (const auto &item : parsed)
     {
-        if (item.isString())
+        if (!item.isString())
         {
-            out.push_back(item.asString());
+            return std::nullopt;
         }
+        out.push_back(item.asString());
     }
     return out;
 }
@@ -72,7 +73,18 @@ SubRecord toSubRecord(const WebhookSubscriptions &row)
     r.id = row.getValueOfId();
     r.endpointUrl = row.getValueOfEndpointUrl();
     r.secret = row.getValueOfSecret();
-    r.events = parseEventsJson(row.getValueOfEvents());
+    if (auto parsedEvents = parseEventsJson(row.getValueOfEvents()))
+    {
+        r.events = std::move(*parsedEvents);
+        r.eventsCorrupted = false;
+    }
+    else
+    {
+        LOG_ERROR << "WebhookRepository: corrupted events JSON on subscription id=" << r.id
+                  << "; treating subscription as disabled (fail-closed)";
+        r.events.clear();
+        r.eventsCorrupted = true;
+    }
     r.description = row.getValueOfDescription();
     r.enabled = row.getValueOfEnabled();
     if (row.getCreatedAt())
@@ -130,22 +142,22 @@ void PostgresWebhookRepository::listAll(ListCallback &&cb)
                 {
                     out.push_back(toSubRecord(row));
                 }
-                (*sharedCb)(std::move(out));
+                (*sharedCb)(true, std::move(out));
             },
             [sharedCb](const ::drogon::orm::DrogonDbException &e) {
                 LOG_ERROR << "WebhookRepository listAll failed: " << e.base().what();
-                (*sharedCb)({});
+                (*sharedCb)(false, {});
             });
     }
     catch (const std::exception &e)
     {
         LOG_ERROR << "WebhookRepository listAll mapper failed: " << e.what();
-        (*sharedCb)({});
+        (*sharedCb)(false, {});
     }
     catch (...)
     {
         LOG_ERROR << "WebhookRepository listAll mapper failed: unknown error";
-        (*sharedCb)({});
+        (*sharedCb)(false, {});
     }
 }
 
@@ -164,24 +176,29 @@ void PostgresWebhookRepository::listEnabled(ListCallback &&cb)
                 out.reserve(rows.size());
                 for (const auto &row : rows)
                 {
-                    out.push_back(toSubRecord(row));
+                    auto rec = toSubRecord(row);
+                    if (rec.eventsCorrupted)
+                    {
+                        continue;
+                    }
+                    out.push_back(std::move(rec));
                 }
-                (*sharedCb)(std::move(out));
+                (*sharedCb)(true, std::move(out));
             },
             [sharedCb](const ::drogon::orm::DrogonDbException &e) {
                 LOG_ERROR << "WebhookRepository listEnabled failed: " << e.base().what();
-                (*sharedCb)({});
+                (*sharedCb)(false, {});
             });
     }
     catch (const std::exception &e)
     {
         LOG_ERROR << "WebhookRepository listEnabled mapper failed: " << e.what();
-        (*sharedCb)({});
+        (*sharedCb)(false, {});
     }
     catch (...)
     {
         LOG_ERROR << "WebhookRepository listEnabled mapper failed: unknown error";
-        (*sharedCb)({});
+        (*sharedCb)(false, {});
     }
 }
 
@@ -197,25 +214,25 @@ void PostgresWebhookRepository::findById(int32_t id, FindCallback &&cb)
           [sharedCb](const std::vector<WebhookSubscriptions> &rows) {
               if (rows.empty())
               {
-                  (*sharedCb)(std::nullopt);
+                  (*sharedCb)(true, std::nullopt);
                   return;
               }
-              (*sharedCb)(toSubRecord(rows.front()));
+              (*sharedCb)(true, toSubRecord(rows.front()));
           },
           [sharedCb](const ::drogon::orm::DrogonDbException &e) {
               LOG_ERROR << "WebhookRepository findById failed: " << e.base().what();
-              (*sharedCb)(std::nullopt);
+              (*sharedCb)(false, std::nullopt);
           });
     }
     catch (const std::exception &e)
     {
         LOG_ERROR << "WebhookRepository findById mapper failed: " << e.what();
-        (*sharedCb)(std::nullopt);
+        (*sharedCb)(false, std::nullopt);
     }
     catch (...)
     {
         LOG_ERROR << "WebhookRepository findById mapper failed: unknown error";
-        (*sharedCb)(std::nullopt);
+        (*sharedCb)(false, std::nullopt);
     }
 }
 
@@ -484,91 +501,50 @@ void PostgresWebhookRepository::updateDelivery(const DeliveryRecord &delivery,
                                                DeliveryMutationCallback &&cb)
 {
     auto sharedCb = std::make_shared<DeliveryMutationCallback>(std::move(cb));
+    // Raw SQL exemption (.claude/rules/db-operations.md): conditional atomic
+    // UPDATE ... RETURNING replaces the former read-modify-write so concurrent
+    // ticks or already-terminal rows cannot be overwritten by a stale writer.
     try
     {
-        ::drogon::orm::Mapper<WebhookDeliveries> mapper(dbClient_);
-        auto self = shared_from_this();
-        mapper.findBy(
-          ::drogon::orm::Criteria(
-            WebhookDeliveries::Cols::_id, ::drogon::orm::CompareOperator::EQ, delivery.id),
-          [self, delivery, sharedCb](const std::vector<WebhookDeliveries> &rows) mutable {
-              if (rows.empty())
+        const int32_t httpStatusParam = delivery.lastHttpStatus.value_or(0);
+        const DeliveryRecord snapshot = delivery;
+        dbClient_->execSqlAsync(
+          "UPDATE webhook_deliveries "
+          "SET status = $1, "
+          "    attempt_count = $2, "
+          "    last_http_status = NULLIF($3::integer, 0), "
+          "    last_error = NULLIF($4::text, ''), "
+          "    next_attempt_at = to_timestamp(NULLIF($5::bigint, 0)::double precision), "
+          "    updated_at = NOW() "
+          "WHERE id = $6::bigint AND status IN ('pending', 'delivering') "
+          "RETURNING id",
+          [sharedCb, snapshot](const ::drogon::orm::Result &r) {
+              if (r.empty())
               {
                   (*sharedCb)(false, "not_found", std::nullopt);
                   return;
               }
-              WebhookDeliveries row = rows.front();
-              row.setStatus(delivery.status);
-              row.setAttemptCount(delivery.attemptCount);
-              if (delivery.lastHttpStatus.has_value())
-              {
-                  row.setLastHttpStatus(*delivery.lastHttpStatus);
-              }
-              else
-              {
-                  row.setLastHttpStatusToNull();
-              }
-              if (!delivery.lastError.empty())
-              {
-                  row.setLastError(delivery.lastError);
-              }
-              else
-              {
-                  row.setLastErrorToNull();
-              }
-              if (delivery.nextAttemptAtEpoch > 0)
-              {
-                  row.setNextAttemptAt(::trantor::Date(delivery.nextAttemptAtEpoch * 1000000LL));
-              }
-              else
-              {
-                  row.setNextAttemptAtToNull();
-              }
-              row.setUpdatedAt(::trantor::Date::now());
-              const DeliveryRecord updatedSnapshot = toDeliveryRecord(row);
-              try
-              {
-                  ::drogon::orm::Mapper<WebhookDeliveries> updateMapper(self->dbClient_);
-                  updateMapper.update(
-                    std::move(row),
-                    [sharedCb, updatedSnapshot](const size_t count) {
-                        if (count == 0)
-                        {
-                            (*sharedCb)(false, "not_found", std::nullopt);
-                            return;
-                        }
-                        (*sharedCb)(true, "", updatedSnapshot);
-                    },
-                    [sharedCb](const ::drogon::orm::DrogonDbException &e) {
-                        LOG_ERROR << "WebhookRepository updateDelivery failed: "
-                                  << e.base().what();
-                        (*sharedCb)(false, "db_error", std::nullopt);
-                    });
-              }
-              catch (const std::exception &e)
-              {
-                  LOG_ERROR << "WebhookRepository updateDelivery mapper failed: " << e.what();
-                  (*sharedCb)(false, "db_error", std::nullopt);
-              }
-              catch (...)
-              {
-                  LOG_ERROR << "WebhookRepository updateDelivery mapper failed: unknown error";
-                  (*sharedCb)(false, "db_error", std::nullopt);
-              }
+              (*sharedCb)(true, "", snapshot);
           },
           [sharedCb](const ::drogon::orm::DrogonDbException &e) {
-              LOG_ERROR << "WebhookRepository updateDelivery lookup failed: " << e.base().what();
+              LOG_ERROR << "WebhookRepository updateDelivery failed: " << e.base().what();
               (*sharedCb)(false, "db_error", std::nullopt);
-          });
+          },
+          delivery.status,
+          delivery.attemptCount,
+          httpStatusParam,
+          delivery.lastError,
+          delivery.nextAttemptAtEpoch,
+          delivery.id);
     }
     catch (const std::exception &e)
     {
-        LOG_ERROR << "WebhookRepository updateDelivery outer mapper failed: " << e.what();
+        LOG_ERROR << "WebhookRepository updateDelivery setup failed: " << e.what();
         (*sharedCb)(false, "db_error", std::nullopt);
     }
     catch (...)
     {
-        LOG_ERROR << "WebhookRepository updateDelivery outer mapper failed: unknown error";
+        LOG_ERROR << "WebhookRepository updateDelivery setup failed: unknown error";
         (*sharedCb)(false, "db_error", std::nullopt);
     }
 }
@@ -601,22 +577,141 @@ void PostgresWebhookRepository::listDueDeliveries(int64_t nowEpoch,
                 {
                     out.push_back(toDeliveryRecord(row));
                 }
-                (*sharedCb)(std::move(out));
+                (*sharedCb)(true, std::move(out));
             },
             [sharedCb](const ::drogon::orm::DrogonDbException &e) {
                 LOG_ERROR << "WebhookRepository listDueDeliveries failed: " << e.base().what();
-                (*sharedCb)({});
+                (*sharedCb)(false, {});
             });
     }
     catch (const std::exception &e)
     {
         LOG_ERROR << "WebhookRepository listDueDeliveries mapper failed: " << e.what();
-        (*sharedCb)({});
+        (*sharedCb)(false, {});
     }
     catch (...)
     {
         LOG_ERROR << "WebhookRepository listDueDeliveries mapper failed: unknown error";
-        (*sharedCb)({});
+        (*sharedCb)(false, {});
+    }
+}
+
+void PostgresWebhookRepository::claimDueDeliveries(int64_t nowEpoch,
+                                                   int32_t limit,
+                                                   int64_t staleDeliveringSeconds,
+                                                   DeliveryListCallback &&cb)
+{
+    auto sharedCb = std::make_shared<DeliveryListCallback>(std::move(cb));
+    // Raw SQL exemption (.claude/rules/db-operations.md): atomic UPDATE ...
+    // RETURNING with FOR UPDATE SKIP LOCKED prevents duplicate delivery across
+    // concurrent retry ticks or multiple server instances.
+    try
+    {
+        const int64_t safeLimit = limit > 0 ? static_cast<int64_t>(limit) : 50;
+        const int64_t staleWindow = staleDeliveringSeconds > 0 ? staleDeliveringSeconds : 300;
+        const int64_t staleCutoffEpoch = nowEpoch > staleWindow ? (nowEpoch - staleWindow) : 0;
+
+        dbClient_->execSqlAsync(
+          "UPDATE webhook_deliveries wd "
+          "SET status = 'delivering', "
+          "    updated_at = NOW() "
+          "FROM ( "
+          "    SELECT id "
+          "    FROM webhook_deliveries "
+          "    WHERE (status = 'pending' AND next_attempt_at IS NOT NULL "
+          "           AND next_attempt_at <= to_timestamp($1::bigint::double precision)) "
+          "       OR (status = 'delivering' AND updated_at <= to_timestamp($2::bigint::double precision)) "
+          "    ORDER BY next_attempt_at ASC NULLS LAST, id ASC "
+          "    LIMIT $3::bigint "
+          "    FOR UPDATE SKIP LOCKED "
+          ") claimed "
+          "WHERE wd.id = claimed.id "
+          "RETURNING wd.id, "
+          "          wd.subscription_id, "
+          "          wd.event_action, "
+          "          wd.event_id, "
+          "          wd.payload::text AS payload, "
+          "          wd.status, "
+          "          wd.attempt_count, "
+          "          wd.last_http_status, "
+          "          wd.last_error, "
+          "          COALESCE(EXTRACT(EPOCH FROM wd.next_attempt_at)::bigint, 0) AS next_attempt_epoch",
+          [sharedCb](const ::drogon::orm::Result &r) {
+              std::vector<DeliveryRecord> out;
+              out.reserve(r.size());
+              for (const auto &row : r)
+              {
+                  DeliveryRecord rec;
+                  rec.id = row["id"].as<int64_t>();
+                  rec.subscriptionId = row["subscription_id"].as<int32_t>();
+                  rec.eventAction = row["event_action"].as<std::string>();
+                  rec.eventId = row["event_id"].as<std::string>();
+                  rec.payloadJson = row["payload"].as<std::string>();
+                  rec.status = row["status"].as<std::string>();
+                  rec.attemptCount = row["attempt_count"].as<int32_t>();
+                  if (!row["last_http_status"].isNull())
+                  {
+                      rec.lastHttpStatus = row["last_http_status"].as<int32_t>();
+                  }
+                  if (!row["last_error"].isNull())
+                  {
+                      rec.lastError = row["last_error"].as<std::string>();
+                  }
+                  rec.nextAttemptAtEpoch = row["next_attempt_epoch"].as<int64_t>();
+                  out.push_back(std::move(rec));
+              }
+              (*sharedCb)(true, std::move(out));
+          },
+          [sharedCb](const ::drogon::orm::DrogonDbException &e) {
+              LOG_ERROR << "WebhookRepository claimDueDeliveries failed: " << e.base().what();
+              (*sharedCb)(false, {});
+          },
+          nowEpoch,
+          staleCutoffEpoch,
+          safeLimit);
+    }
+    catch (const std::exception &e)
+    {
+        LOG_ERROR << "WebhookRepository claimDueDeliveries setup failed: " << e.what();
+        (*sharedCb)(false, {});
+    }
+    catch (...)
+    {
+        LOG_ERROR << "WebhookRepository claimDueDeliveries setup failed: unknown error";
+        (*sharedCb)(false, {});
+    }
+}
+
+void PostgresWebhookRepository::purgeOldDeliveries(int64_t cutoffEpoch, PurgeCallback &&cb)
+{
+    auto sharedCb = std::make_shared<PurgeCallback>(std::move(cb));
+    // Raw SQL exemption (.claude/rules/db-operations.md): documented batch
+    // retention purge deleting terminal webhook_deliveries rows older than
+    // the configured retention cutoff.
+    try
+    {
+        dbClient_->execSqlAsync(
+          "DELETE FROM webhook_deliveries "
+          "WHERE status IN ('delivered', 'dead') "
+          "  AND updated_at < to_timestamp($1::bigint::double precision)",
+          [sharedCb](const ::drogon::orm::Result &r) {
+              (*sharedCb)(true, "", static_cast<int64_t>(r.affectedRows()));
+          },
+          [sharedCb](const ::drogon::orm::DrogonDbException &e) {
+              LOG_ERROR << "WebhookRepository purgeOldDeliveries failed: " << e.base().what();
+              (*sharedCb)(false, "db_error", 0);
+          },
+          cutoffEpoch);
+    }
+    catch (const std::exception &e)
+    {
+        LOG_ERROR << "WebhookRepository purgeOldDeliveries setup failed: " << e.what();
+        (*sharedCb)(false, "db_error", 0);
+    }
+    catch (...)
+    {
+        LOG_ERROR << "WebhookRepository purgeOldDeliveries setup failed: unknown error";
+        (*sharedCb)(false, "db_error", 0);
     }
 }
 

@@ -47,6 +47,7 @@ const sidebars = {
         'domains/social-login',
         'domains/rbac-guide',
         'domains/claims-mapping',
+        'domains/webhooks',
       ],
     },
     {

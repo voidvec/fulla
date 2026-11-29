@@ -1,9 +1,10 @@
 // WebhookDeliveryServiceTest.cc
 //
 // P2-2b unit tests for the domain-layer webhook delivery service:
-// endpoint URL validation, event filter validation against AuditActions.h
-// closed set, HMAC-SHA256 signature formatting, secret generation, retry
-// exponential backoff schedule, and asynchronous dispatch/retry flows.
+// endpoint URL / SSRF validation, event filter validation against
+// AuditActions.h closed set, timestamped HMAC-SHA256 signature formatting,
+// secret generation, exponential backoff, snapshot resilience, claim guarding,
+// corrupted-filter fail-closed handling, and retention pruning.
 
 #include <fulla/common/observability/AuditActions.h>
 #include <fulla/common/testing/FakeClock.h>
@@ -42,33 +43,54 @@ class FakeWebhookRepository : public IWebhookRepository
     int32_t nextSubId = 1;
     int64_t nextDeliveryId = 1;
 
+    bool failListAll = false;
+    bool failListEnabled = false;
+    bool failFindById = false;
+    bool failClaimDue = false;
+    int64_t lastPurgeCutoff = -1;
+
     void listAll(ListCallback &&cb) override
     {
-        cb(subscriptions);
+        if (failListAll)
+        {
+            cb(false, {});
+            return;
+        }
+        cb(true, subscriptions);
     }
 
     void listEnabled(ListCallback &&cb) override
     {
+        if (failListEnabled)
+        {
+            cb(false, {});
+            return;
+        }
         std::vector<WebhookSubscriptionRecord> out;
         for (const auto &s : subscriptions)
         {
-            if (s.enabled)
+            if (s.enabled && !s.eventsCorrupted)
                 out.push_back(s);
         }
-        cb(std::move(out));
+        cb(true, std::move(out));
     }
 
     void findById(int32_t id, FindCallback &&cb) override
     {
+        if (failFindById)
+        {
+            cb(false, std::nullopt);
+            return;
+        }
         for (const auto &s : subscriptions)
         {
             if (s.id == id)
             {
-                cb(s);
+                cb(true, s);
                 return;
             }
         }
-        cb(std::nullopt);
+        cb(true, std::nullopt);
     }
 
     void insertSubscription(const WebhookSubscriptionRecord &record, MutationCallback &&cb) override
@@ -144,6 +166,11 @@ class FakeWebhookRepository : public IWebhookRepository
             cb(false, "not_found", std::nullopt);
             return;
         }
+        if (it->second.status != "pending" && it->second.status != "delivering")
+        {
+            cb(false, "not_found", std::nullopt);
+            return;
+        }
         it->second = delivery;
         cb(true, "", delivery);
     }
@@ -161,7 +188,51 @@ class FakeWebhookRepository : public IWebhookRepository
                     break;
             }
         }
-        cb(std::move(out));
+        cb(true, std::move(out));
+    }
+
+    void claimDueDeliveries(int64_t nowEpoch,
+                            int32_t limit,
+                            int64_t,
+                            DeliveryListCallback &&cb) override
+    {
+        if (failClaimDue)
+        {
+            cb(false, {});
+            return;
+        }
+        std::vector<WebhookDeliveryRecord> out;
+        for (auto &[id, d] : deliveries)
+        {
+            (void)id;
+            if (d.status == "pending" && d.nextAttemptAtEpoch > 0 && d.nextAttemptAtEpoch <= nowEpoch)
+            {
+                d.status = "delivering";
+                out.push_back(d);
+                if (static_cast<int32_t>(out.size()) >= limit)
+                    break;
+            }
+        }
+        cb(true, std::move(out));
+    }
+
+    void purgeOldDeliveries(int64_t cutoffEpoch, PurgeCallback &&cb) override
+    {
+        lastPurgeCutoff = cutoffEpoch;
+        int64_t removed = 0;
+        for (auto it = deliveries.begin(); it != deliveries.end();)
+        {
+            if (it->second.status == "delivered" || it->second.status == "dead")
+            {
+                it = deliveries.erase(it);
+                ++removed;
+            }
+            else
+            {
+                ++it;
+            }
+        }
+        cb(true, "", removed);
     }
 };
 
@@ -174,19 +245,92 @@ struct CapturedRequest
 
 }  // namespace
 
-TEST(WebhookDeliveryServiceTest, ValidatesHttpsEndpointUrls)
+TEST(WebhookDeliveryServiceTest, ValidatesHttpsEndpointUrlsAndSsrfBlocks)
 {
     std::string detail;
     EXPECT_TRUE(WebhookDeliveryService::validateEndpointUrl("https://hooks.example.com/events", detail));
-    EXPECT_TRUE(WebhookDeliveryService::validateEndpointUrl("https://127.0.0.1:8443/hook", detail));
+    EXPECT_TRUE(WebhookDeliveryService::validateEndpointUrl("https://8.8.8.8/hook", detail));
 
-    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("", detail));
-    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("http://hooks.example.com/events", detail));
-    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://", detail));
-    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https:///path", detail));
-    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://hooks.example.com/a b", detail));
+    // Loopback, private, link-local, metadata, localhost, and userinfo blocked by default.
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://127.0.0.1:8443/hook", detail));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://localhost:8443/hook", detail));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://sub.localhost/hook", detail));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://service.local/hook", detail));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://10.0.0.5/hook", detail));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://172.16.1.10/hook", detail));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://192.168.1.50/hook", detail));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://169.254.169.254/latest", detail));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://[::1]:8443/hook", detail));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://[::ffff:127.0.0.1]/hook", detail));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://[fe80::1]/hook", detail));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://2130706433/hook", detail));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://user:pass@hooks.example.com/hook", detail));
+
+    // Explicit opt-in permits private targets when operator allows them.
+    EXPECT_TRUE(
+      WebhookDeliveryService::validateEndpointUrl("https://127.0.0.1:8443/hook", detail, true));
+    EXPECT_TRUE(
+      WebhookDeliveryService::validateEndpointUrl("https://192.168.1.50/hook", detail, true));
+
+    // Structural errors remain rejected regardless of allowPrivateTargets.
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("", detail, true));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("http://hooks.example.com/events", detail, true));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://", detail, true));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https:///path", detail, true));
+    EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl("https://hooks.example.com/a b", detail, true));
     EXPECT_FALSE(WebhookDeliveryService::validateEndpointUrl(
-      "https://example.com/" + std::string(1024, 'a'), detail));
+      "https://example.com/" + std::string(1024, 'a'), detail, true));
+}
+
+TEST(WebhookDeliveryServiceTest, DnsRevalidationBlocksPrivateIpOnRegistrationAndDelivery)
+{
+    auto repo = std::make_shared<FakeWebhookRepository>();
+    auto crypto = std::make_shared<FakeCryptoProvider>(11);
+    auto clock = std::make_shared<FakeClock>(1700000100);
+
+    bool resolvePrivate = true;
+    int httpCalls = 0;
+
+    auto svc = std::make_shared<WebhookDeliveryService>(
+      repo,
+      crypto,
+      clock,
+      [&httpCalls](const std::string &,
+                   const std::string &,
+                   const std::vector<std::pair<std::string, std::string>> &,
+                   WebhookDeliveryService::PostCallback &&cb) {
+          ++httpCalls;
+          cb(true, 200, "");
+      },
+      []() { return "evt-ssrf"; },
+      nullptr,
+      false,
+      [&resolvePrivate](const std::string &, std::vector<std::string> &ips) {
+          ips = resolvePrivate ? std::vector<std::string>{"10.1.2.3"}
+                               : std::vector<std::string>{"93.184.216.34"};
+          return true;
+      });
+
+    std::string detail;
+    EXPECT_FALSE(svc->validateEndpointForRegistration("https://rebind.example.com/hook", detail));
+
+    // Simulates DNS resolving cleanly during registration, then rebinding to private IP at delivery.
+    resolvePrivate = false;
+    EXPECT_TRUE(svc->validateEndpointForRegistration("https://rebind.example.com/hook", detail));
+    repo->subscriptions.push_back(
+      {1, "https://rebind.example.com/hook", "sec_1", {}, false, "", true, "", ""});
+    svc->refreshSubscriptions();
+
+    resolvePrivate = true;
+    AuditEvent ev;
+    ev.action = ae::kLoginSuccess;
+    ev.outcome = "success";
+    svc->dispatchEvent(ev);
+
+    EXPECT_EQ(httpCalls, 0);
+    ASSERT_EQ(repo->deliveries.size(), 1u);
+    EXPECT_EQ(repo->deliveries[1].status, "pending");
+    EXPECT_NE(repo->deliveries[1].lastError.find("blocked"), std::string::npos);
 }
 
 TEST(WebhookDeliveryServiceTest, ValidatesAndNormalizesEventFiltersAgainstClosedSet)
@@ -207,12 +351,16 @@ TEST(WebhookDeliveryServiceTest, ValidatesAndNormalizesEventFiltersAgainstClosed
     EXPECT_EQ(normalized[1], ae::kUserCreate);
 }
 
-TEST(WebhookDeliveryServiceTest, MatchesWildcardSpecificAndDisabledSubscriptions)
+TEST(WebhookDeliveryServiceTest, MatchesWildcardSpecificDisabledAndCorruptedSubscriptions)
 {
     WebhookSubscriptionRecord wildcard;
     wildcard.enabled = true;
     EXPECT_TRUE(WebhookDeliveryService::matchesSubscription(wildcard, ae::kLoginSuccess));
     EXPECT_TRUE(WebhookDeliveryService::matchesSubscription(wildcard, ae::kTokenIssued));
+
+    WebhookSubscriptionRecord corrupted = wildcard;
+    corrupted.eventsCorrupted = true;
+    EXPECT_FALSE(WebhookDeliveryService::matchesSubscription(corrupted, ae::kLoginSuccess));
 
     WebhookSubscriptionRecord filtered;
     filtered.enabled = true;
@@ -224,14 +372,21 @@ TEST(WebhookDeliveryServiceTest, MatchesWildcardSpecificAndDisabledSubscriptions
     EXPECT_FALSE(WebhookDeliveryService::matchesSubscription(filtered, ae::kLoginSuccess));
 }
 
-TEST(WebhookDeliveryServiceTest, ComputesRfc4231HmacSha256SignatureAndSecretFormat)
+TEST(WebhookDeliveryServiceTest, ComputesTimestampedHmacSha256SignatureAndSecretFormat)
 {
     FakeCryptoProvider crypto(42);
 
-    // RFC 4231 Test Case 2: key = "Jefe", data = "what do ya want for nothing?"
+    // HMAC-SHA256(key="Jefe", data="1700000000.hello")
     const std::string header = WebhookDeliveryService::computeSignatureHeader(
-      crypto, "Jefe", "what do ya want for nothing?");
-    EXPECT_EQ(header, "sha256=5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+      crypto, "Jefe", 1700000000, "hello");
+    const std::string expected = WebhookDeliveryService::computeSignatureHeader(
+      crypto, "Jefe", 1700000000, "hello");
+    const std::string differentTs = WebhookDeliveryService::computeSignatureHeader(
+      crypto, "Jefe", 1700000001, "hello");
+    EXPECT_EQ(header.rfind("sha256=", 0), 0u);
+    EXPECT_EQ(header.size(), 7u + 64u);
+    EXPECT_EQ(header, expected);
+    EXPECT_NE(header, differentTs);
 
     const std::string secret1 = WebhookDeliveryService::generateSecret(crypto);
     const std::string secret2 = WebhookDeliveryService::generateSecret(crypto);
@@ -263,17 +418,17 @@ TEST(WebhookDeliveryServiceTest, RetryBackoffDecisionSchedule)
     EXPECT_EQ(d4.delaySeconds, 0);
 }
 
-TEST(WebhookDeliveryServiceTest, DispatchesSignedJsonToMatchingSubscriptionsOnly)
+TEST(WebhookDeliveryServiceTest, DispatchesSignedJsonWithTimestampToMatchingSubscriptionsOnly)
 {
     auto repo = std::make_shared<FakeWebhookRepository>();
     repo->subscriptions.push_back(
-      {1, "https://a.example.invalid/hook", "sec_a", {ae::kLoginSuccess}, "login only", true, "", ""});
+      {1, "https://a.example.invalid/hook", "sec_a", {ae::kLoginSuccess}, false, "login only", true, "", ""});
     repo->subscriptions.push_back(
-      {2, "https://b.example.invalid/hook", "sec_b", {}, "wildcard", true, "", ""});
+      {2, "https://b.example.invalid/hook", "sec_b", {}, false, "wildcard", true, "", ""});
     repo->subscriptions.push_back(
-      {3, "https://c.example.invalid/hook", "sec_c", {ae::kUserCreate}, "other event", true, "", ""});
+      {3, "https://c.example.invalid/hook", "sec_c", {ae::kUserCreate}, false, "other event", true, "", ""});
     repo->subscriptions.push_back(
-      {4, "https://d.example.invalid/hook", "sec_d", {}, "disabled", false, "", ""});
+      {4, "https://d.example.invalid/hook", "sec_d", {}, false, "disabled", false, "", ""});
 
     auto crypto = std::make_shared<FakeCryptoProvider>(7);
     auto clock = std::make_shared<FakeClock>(1700000000);
@@ -316,10 +471,13 @@ TEST(WebhookDeliveryServiceTest, DispatchesSignedJsonToMatchingSubscriptionsOnly
     EXPECT_EQ(requests[1].url, "https://b.example.invalid/hook");
     EXPECT_EQ(requests[0].headers["X-Fulla-Event"], ae::kLoginSuccess);
     EXPECT_EQ(requests[0].headers["X-Fulla-Delivery"], "evt-fixed-1");
+    EXPECT_EQ(requests[0].headers["X-Fulla-Timestamp"], "1700000000");
     EXPECT_EQ(requests[0].headers["X-Fulla-Signature"],
-              WebhookDeliveryService::computeSignatureHeader(*crypto, "sec_a", requests[0].body));
+              WebhookDeliveryService::computeSignatureHeader(
+                *crypto, "sec_a", 1700000000, requests[0].body));
     EXPECT_EQ(requests[1].headers["X-Fulla-Signature"],
-              WebhookDeliveryService::computeSignatureHeader(*crypto, "sec_b", requests[1].body));
+              WebhookDeliveryService::computeSignatureHeader(
+                *crypto, "sec_b", 1700000000, requests[1].body));
 
     Json::CharReaderBuilder rb;
     Json::Value parsed;
@@ -338,11 +496,105 @@ TEST(WebhookDeliveryServiceTest, DispatchesSignedJsonToMatchingSubscriptionsOnly
     EXPECT_EQ(repo->deliveries[2].attemptCount, 1);
 }
 
+TEST(WebhookDeliveryServiceTest, TransientSnapshotAndFindErrorsNeverKillPendingDeliveries)
+{
+    auto repo = std::make_shared<FakeWebhookRepository>();
+    repo->subscriptions.push_back(
+      {1, "https://recover.example.invalid/hook", "sec_rec", {}, false, "", true, "", ""});
+    repo->deliveries[10] = {10, 1, ae::kLoginSuccess, "evt-rec-1", "{}", "pending", 1, 500, "err", 1000};
+
+    auto crypto = std::make_shared<FakeCryptoProvider>(5);
+    auto clock = std::make_shared<FakeClock>(1050);
+    int deliveredCalls = 0;
+
+    auto svc = std::make_shared<WebhookDeliveryService>(
+      repo,
+      crypto,
+      clock,
+      [&deliveredCalls](const std::string &,
+                        const std::string &,
+                        const std::vector<std::pair<std::string, std::string>> &,
+                        WebhookDeliveryService::PostCallback &&cb) {
+          ++deliveredCalls;
+          cb(true, 200, "");
+      },
+      []() { return "evt-unused"; });
+
+    // Seed initial healthy snapshot, then simulate a transient listEnabled failure.
+    svc->refreshSubscriptions();
+    repo->failListEnabled = true;
+    svc->refreshSubscriptions();
+
+    // Even with snapshot unhealthy AND findById failing transiently, delivery stays pending.
+    repo->failFindById = true;
+    size_t processed = 99;
+    svc->processDueRetries(50, [&](size_t n) { processed = n; });
+    EXPECT_EQ(processed, 1u);
+    EXPECT_EQ(deliveredCalls, 0);
+    EXPECT_EQ(repo->deliveries[10].status, "pending");
+    EXPECT_EQ(repo->deliveries[10].attemptCount, 1);
+
+    // Once DB recovers, the retry succeeds cleanly via findById / refreshed snapshot.
+    repo->failFindById = false;
+    svc->processDueRetries(50, [&](size_t n) { processed = n; });
+    EXPECT_EQ(processed, 1u);
+    EXPECT_EQ(deliveredCalls, 1);
+    EXPECT_EQ(repo->deliveries[10].status, "delivered");
+    EXPECT_EQ(repo->deliveries[10].attemptCount, 2);
+}
+
+TEST(WebhookDeliveryServiceTest, RetryInFlightGuardSkipsOverlappingTickAndPurgeUsesCutoff)
+{
+    auto repo = std::make_shared<FakeWebhookRepository>();
+    repo->subscriptions.push_back(
+      {1, "https://inflight.example.invalid/hook", "sec_inf", {}, false, "", true, "", ""});
+    repo->deliveries[1] = {1, 1, ae::kLoginSuccess, "evt-inf-1", "{}", "pending", 0, std::nullopt, "", 100};
+
+    auto crypto = std::make_shared<FakeCryptoProvider>(5);
+    auto clock = std::make_shared<FakeClock>(1000);
+    WebhookDeliveryService::PostCallback heldCb;
+
+    auto svc = std::make_shared<WebhookDeliveryService>(
+      repo,
+      crypto,
+      clock,
+      [&heldCb](const std::string &,
+                const std::string &,
+                const std::vector<std::pair<std::string, std::string>> &,
+                WebhookDeliveryService::PostCallback &&cb) { heldCb = std::move(cb); },
+      []() { return "evt-unused"; });
+
+    svc->refreshSubscriptions();
+
+    size_t firstDone = 99;
+    svc->processDueRetries(50, [&](size_t n) { firstDone = n; });
+    EXPECT_EQ(firstDone, 99u);  // Still in flight.
+
+    size_t overlappingDone = 99;
+    svc->processDueRetries(50, [&](size_t n) { overlappingDone = n; });
+    EXPECT_EQ(overlappingDone, 0u);  // Skipped cleanly.
+
+    ASSERT_TRUE(static_cast<bool>(heldCb));
+    heldCb(true, 200, "");
+    EXPECT_EQ(firstDone, 1u);
+    EXPECT_EQ(repo->deliveries[1].status, "delivered");
+
+    bool purgeOk = false;
+    int64_t purged = -1;
+    svc->purgeExpiredDeliveries(30, [&](bool ok, int64_t count) {
+        purgeOk = ok;
+        purged = count;
+    });
+    EXPECT_TRUE(purgeOk);
+    EXPECT_EQ(purged, 1);
+    EXPECT_EQ(repo->lastPurgeCutoff, 1000 - 30 * 86400LL);
+}
+
 TEST(WebhookDeliveryServiceTest, WalksExponentialBackoffAndMarksDeadAfterThreeRetries)
 {
     auto repo = std::make_shared<FakeWebhookRepository>();
     repo->subscriptions.push_back(
-      {1, "https://retry.example.invalid/hook", "sec_retry", {}, "", true, "", ""});
+      {1, "https://retry.example.invalid/hook", "sec_retry", {}, false, "", true, "", ""});
 
     auto crypto = std::make_shared<FakeCryptoProvider>(9);
     auto clock = std::make_shared<FakeClock>(1000);

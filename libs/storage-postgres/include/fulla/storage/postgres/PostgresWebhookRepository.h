@@ -48,6 +48,11 @@ class PostgresWebhookRepository
     void listDueDeliveries(int64_t nowEpoch,
                            int32_t limit,
                            DeliveryListCallback &&cb) override;
+    void claimDueDeliveries(int64_t nowEpoch,
+                            int32_t limit,
+                            int64_t staleDeliveringSeconds,
+                            DeliveryListCallback &&cb) override;
+    void purgeOldDeliveries(int64_t cutoffEpoch, PurgeCallback &&cb) override;
 
   private:
     ::drogon::orm::DbClientPtr dbClient_;

@@ -758,16 +758,16 @@ components:
       - enabled
       type: object
     WebhookSubscriptionCreate:
-      description: 'P2-2b: create/update body for webhook subscriptions.'
+      description: 'P2-2b: create/update body for webhook subscriptions. On PUT updates, omitted optional fields (events, description, enabled) preserve existing stored values; pass events: [] explicitly to subscribe to all events.'
       properties:
         endpoint_url:
           type: string
-          description: Must start with https://.
+          description: Must start with https:// (non-private targets unless custom_config.webhooks.allow_private_targets is enabled).
         events:
           type: array
           items:
             type: string
-          description: Optional event filter from audit_events::kAllEvents; omit or [] for all events.
+          description: Optional event filter from audit_events::kAllEvents; on POST omitted or [] subscribes to all events; on PUT omitted preserves the current filter.
         description:
           type: string
         enabled:
@@ -1324,7 +1324,7 @@ paths:
       - External Auth
   /api/admin/webhooks:
     get:
-      description: 'P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed).'
+      description: 'P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never echoed). Requires `webhooks:read` or `admin`.'
       operationId: get_api_admin_webhooks
       security:
       - bearerAuth: []
@@ -1344,12 +1344,16 @@ paths:
                     items:
                       $ref: '#/components/schemas/WebhookSubscription'
           description: Webhook subscription list
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (requires webhooks:read or admin scope + admin role)
       summary: List Webhook Subscriptions
       tags:
       - Admin
       - Webhooks
     post:
-      description: 'P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response.'
+      description: 'P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret and returns it once in the response. Requires `webhooks:write` or `admin`.'
       operationId: post_api_admin_webhooks
       security:
       - bearerAuth: []
@@ -1368,13 +1372,17 @@ paths:
           description: Created
         '400':
           description: VALIDATION_MISSING_REQUIRED_FIELD / VALIDATION_FORMAT_ERROR
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (requires webhooks:write or admin scope + admin role)
       summary: Create Webhook Subscription
       tags:
       - Admin
       - Webhooks
   /api/admin/webhooks/{webhookId}:
     get:
-      description: 'P2-2b: fetch a single webhook subscription (plaintext secret never echoed).'
+      description: 'P2-2b: fetch a single webhook subscription (plaintext secret never echoed). Requires `webhooks:read` or `admin`.'
       operationId: get_api_admin_webhooks__webhookId_
       security:
       - bearerAuth: []
@@ -1393,6 +1401,10 @@ paths:
           description: Webhook subscription
         '400':
           description: VALIDATION_FORMAT_ERROR
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (requires webhooks:read or admin scope + admin role)
         '404':
           description: VALIDATION_RESOURCE_NOT_FOUND
       summary: Get Webhook Subscription
@@ -1400,7 +1412,7 @@ paths:
       - Admin
       - Webhooks
     put:
-      description: 'P2-2b: update endpoint_url, events filter, description, and enabled state.'
+      description: 'P2-2b: update endpoint_url and optionally events filter, description, and enabled state. Omitted optional fields preserve existing values. Requires `webhooks:write` or `admin`.'
       operationId: put_api_admin_webhooks__webhookId_
       security:
       - bearerAuth: []
@@ -1425,6 +1437,10 @@ paths:
           description: Updated
         '400':
           description: VALIDATION_MISSING_REQUIRED_FIELD / VALIDATION_FORMAT_ERROR
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (requires webhooks:write or admin scope + admin role)
         '404':
           description: VALIDATION_RESOURCE_NOT_FOUND
       summary: Update Webhook Subscription
@@ -1432,7 +1448,7 @@ paths:
       - Admin
       - Webhooks
     delete:
-      description: 'P2-2b: delete a webhook subscription and its delivery records.'
+      description: 'P2-2b: delete a webhook subscription and cascade-delete its delivery records. Requires `webhooks:write` or `admin`.'
       operationId: delete_api_admin_webhooks__webhookId_
       security:
       - bearerAuth: []
@@ -1447,6 +1463,10 @@ paths:
           description: Deleted
         '400':
           description: VALIDATION_FORMAT_ERROR
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (requires webhooks:write or admin scope + admin role)
         '404':
           description: VALIDATION_RESOURCE_NOT_FOUND
       summary: Delete Webhook Subscription
@@ -1455,7 +1475,7 @@ paths:
       - Webhooks
   /api/admin/webhooks/{webhookId}/rotate-secret:
     post:
-      description: 'P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once.'
+      description: 'P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned once. Requires `webhooks:write` or `admin`.'
       operationId: post_api_admin_webhooks__webhookId__rotate_secret
       security:
       - bearerAuth: []
@@ -1481,6 +1501,10 @@ paths:
           description: Rotated
         '400':
           description: VALIDATION_FORMAT_ERROR
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden (requires webhooks:write or admin scope + admin role)
         '404':
           description: VALIDATION_RESOURCE_NOT_FOUND
       summary: Rotate Webhook Secret

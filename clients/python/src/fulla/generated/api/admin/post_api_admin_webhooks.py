@@ -41,6 +41,14 @@ def _parse_response(
         response_400 = cast(Any, None)
         return response_400
 
+    if response.status_code == 401:
+        response_401 = cast(Any, None)
+        return response_401
+
+    if response.status_code == 403:
+        response_403 = cast(Any, None)
+        return response_403
+
     if client.raise_on_unexpected_status:
         raise errors.UnexpectedStatus(response.status_code, response.content)
     else:
@@ -66,10 +74,12 @@ def sync_detailed(
     """Create Webhook Subscription
 
      P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret
-    and returns it once in the response.
+    and returns it once in the response. Requires `webhooks:write` or `admin`.
 
     Args:
-        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions.
+        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions. On
+            PUT updates, omitted optional fields (events, description, enabled) preserve existing
+            stored values; pass events: [] explicitly to subscribe to all events.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -98,10 +108,12 @@ def sync(
     """Create Webhook Subscription
 
      P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret
-    and returns it once in the response.
+    and returns it once in the response. Requires `webhooks:write` or `admin`.
 
     Args:
-        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions.
+        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions. On
+            PUT updates, omitted optional fields (events, description, enabled) preserve existing
+            stored values; pass events: [] explicitly to subscribe to all events.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -125,10 +137,12 @@ async def asyncio_detailed(
     """Create Webhook Subscription
 
      P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret
-    and returns it once in the response.
+    and returns it once in the response. Requires `webhooks:write` or `admin`.
 
     Args:
-        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions.
+        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions. On
+            PUT updates, omitted optional fields (events, description, enabled) preserve existing
+            stored values; pass events: [] explicitly to subscribe to all events.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -155,10 +169,12 @@ async def asyncio(
     """Create Webhook Subscription
 
      P2-2b: register a new HTTPS webhook subscription. Server generates the HMAC-SHA256 signing secret
-    and returns it once in the response.
+    and returns it once in the response. Requires `webhooks:write` or `admin`.
 
     Args:
-        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions.
+        body (WebhookSubscriptionCreate): P2-2b: create/update body for webhook subscriptions. On
+            PUT updates, omitted optional fields (events, description, enabled) preserve existing
+            stored values; pass events: [] explicitly to subscribe to all events.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

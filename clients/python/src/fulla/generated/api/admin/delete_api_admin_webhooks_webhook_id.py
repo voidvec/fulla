@@ -30,6 +30,12 @@ def _parse_response(*, client: AuthenticatedClient | Client, response: httpx.Res
     if response.status_code == 400:
         return None
 
+    if response.status_code == 401:
+        return None
+
+    if response.status_code == 403:
+        return None
+
     if response.status_code == 404:
         return None
 
@@ -55,7 +61,8 @@ def sync_detailed(
 ) -> Response[Any]:
     """Delete Webhook Subscription
 
-     P2-2b: delete a webhook subscription and its delivery records.
+     P2-2b: delete a webhook subscription and cascade-delete its delivery records. Requires
+    `webhooks:write` or `admin`.
 
     Args:
         webhook_id (str):
@@ -86,7 +93,8 @@ async def asyncio_detailed(
 ) -> Response[Any]:
     """Delete Webhook Subscription
 
-     P2-2b: delete a webhook subscription and its delivery records.
+     P2-2b: delete a webhook subscription and cascade-delete its delivery records. Requires
+    `webhooks:write` or `admin`.
 
     Args:
         webhook_id (str):

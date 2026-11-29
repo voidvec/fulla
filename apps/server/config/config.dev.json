@@ -191,7 +191,9 @@
                             "tokens:write",
                             "roles:read",
                             "roles:write",
-                            "audit:read"
+                            "audit:read",
+                            "webhooks:read",
+                            "webhooks:write"
                         ]
                     }
                 },

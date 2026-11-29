@@ -48,6 +48,14 @@ def _parse_response(
         response_400 = cast(Any, None)
         return response_400
 
+    if response.status_code == 401:
+        response_401 = cast(Any, None)
+        return response_401
+
+    if response.status_code == 403:
+        response_403 = cast(Any, None)
+        return response_403
+
     if response.status_code == 404:
         response_404 = cast(Any, None)
         return response_404
@@ -78,7 +86,7 @@ def sync_detailed(
     """Rotate Webhook Secret
 
      P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned
-    once.
+    once. Requires `webhooks:write` or `admin`.
 
     Args:
         webhook_id (str):
@@ -114,7 +122,7 @@ def sync(
     """Rotate Webhook Secret
 
      P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned
-    once.
+    once. Requires `webhooks:write` or `admin`.
 
     Args:
         webhook_id (str):
@@ -145,7 +153,7 @@ async def asyncio_detailed(
     """Rotate Webhook Secret
 
      P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned
-    once.
+    once. Requires `webhooks:write` or `admin`.
 
     Args:
         webhook_id (str):
@@ -179,7 +187,7 @@ async def asyncio(
     """Rotate Webhook Secret
 
      P2-2b: rotate the HMAC-SHA256 signing secret for a webhook subscription; new secret is returned
-    once.
+    once. Requires `webhooks:write` or `admin`.
 
     Args:
         webhook_id (str):

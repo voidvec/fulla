@@ -1,5 +1,5 @@
 from http import HTTPStatus
-from typing import Any
+from typing import Any, cast
 
 import httpx
 
@@ -21,11 +21,19 @@ def _get_kwargs() -> dict[str, Any]:
 
 def _parse_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> GetApiAdminWebhooksResponse200 | None:
+) -> Any | GetApiAdminWebhooksResponse200 | None:
     if response.status_code == 200:
         response_200 = GetApiAdminWebhooksResponse200.from_dict(response.json())
 
         return response_200
+
+    if response.status_code == 401:
+        response_401 = cast(Any, None)
+        return response_401
+
+    if response.status_code == 403:
+        response_403 = cast(Any, None)
+        return response_403
 
     if client.raise_on_unexpected_status:
         raise errors.UnexpectedStatus(response.status_code, response.content)
@@ -35,7 +43,7 @@ def _parse_response(
 
 def _build_response(
     *, client: AuthenticatedClient | Client, response: httpx.Response
-) -> Response[GetApiAdminWebhooksResponse200]:
+) -> Response[Any | GetApiAdminWebhooksResponse200]:
     return Response(
         status_code=HTTPStatus(response.status_code),
         content=response.content,
@@ -47,18 +55,18 @@ def _build_response(
 def sync_detailed(
     *,
     client: AuthenticatedClient,
-) -> Response[GetApiAdminWebhooksResponse200]:
+) -> Response[Any | GetApiAdminWebhooksResponse200]:
     """List Webhook Subscriptions
 
      P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never
-    echoed).
+    echoed). Requires `webhooks:read` or `admin`.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[GetApiAdminWebhooksResponse200]
+        Response[Any | GetApiAdminWebhooksResponse200]
     """
 
     kwargs = _get_kwargs()
@@ -73,18 +81,18 @@ def sync_detailed(
 def sync(
     *,
     client: AuthenticatedClient,
-) -> GetApiAdminWebhooksResponse200 | None:
+) -> Any | GetApiAdminWebhooksResponse200 | None:
     """List Webhook Subscriptions
 
      P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never
-    echoed).
+    echoed). Requires `webhooks:read` or `admin`.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        GetApiAdminWebhooksResponse200
+        Any | GetApiAdminWebhooksResponse200
     """
 
     return sync_detailed(
@@ -95,18 +103,18 @@ def sync(
 async def asyncio_detailed(
     *,
     client: AuthenticatedClient,
-) -> Response[GetApiAdminWebhooksResponse200]:
+) -> Response[Any | GetApiAdminWebhooksResponse200]:
     """List Webhook Subscriptions
 
      P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never
-    echoed).
+    echoed). Requires `webhooks:read` or `admin`.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        Response[GetApiAdminWebhooksResponse200]
+        Response[Any | GetApiAdminWebhooksResponse200]
     """
 
     kwargs = _get_kwargs()
@@ -119,18 +127,18 @@ async def asyncio_detailed(
 async def asyncio(
     *,
     client: AuthenticatedClient,
-) -> GetApiAdminWebhooksResponse200 | None:
+) -> Any | GetApiAdminWebhooksResponse200 | None:
     """List Webhook Subscriptions
 
      P2-2b: list all registered webhook subscriptions (secret_set bool only; plaintext secret is never
-    echoed).
+    echoed). Requires `webhooks:read` or `admin`.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
         httpx.TimeoutException: If the request takes longer than Client.timeout.
 
     Returns:
-        GetApiAdminWebhooksResponse200
+        Any | GetApiAdminWebhooksResponse200
     """
 
     return (

@@ -36,6 +36,14 @@ def _parse_response(
         response_400 = cast(Any, None)
         return response_400
 
+    if response.status_code == 401:
+        response_401 = cast(Any, None)
+        return response_401
+
+    if response.status_code == 403:
+        response_403 = cast(Any, None)
+        return response_403
+
     if response.status_code == 404:
         response_404 = cast(Any, None)
         return response_404
@@ -64,7 +72,8 @@ def sync_detailed(
 ) -> Response[Any | WebhookSubscription]:
     """Get Webhook Subscription
 
-     P2-2b: fetch a single webhook subscription (plaintext secret never echoed).
+     P2-2b: fetch a single webhook subscription (plaintext secret never echoed). Requires `webhooks:read`
+    or `admin`.
 
     Args:
         webhook_id (str):
@@ -95,7 +104,8 @@ def sync(
 ) -> Any | WebhookSubscription | None:
     """Get Webhook Subscription
 
-     P2-2b: fetch a single webhook subscription (plaintext secret never echoed).
+     P2-2b: fetch a single webhook subscription (plaintext secret never echoed). Requires `webhooks:read`
+    or `admin`.
 
     Args:
         webhook_id (str):
@@ -121,7 +131,8 @@ async def asyncio_detailed(
 ) -> Response[Any | WebhookSubscription]:
     """Get Webhook Subscription
 
-     P2-2b: fetch a single webhook subscription (plaintext secret never echoed).
+     P2-2b: fetch a single webhook subscription (plaintext secret never echoed). Requires `webhooks:read`
+    or `admin`.
 
     Args:
         webhook_id (str):
@@ -150,7 +161,8 @@ async def asyncio(
 ) -> Any | WebhookSubscription | None:
     """Get Webhook Subscription
 
-     P2-2b: fetch a single webhook subscription (plaintext secret never echoed).
+     P2-2b: fetch a single webhook subscription (plaintext secret never echoed). Requires `webhooks:read`
+    or `admin`.
 
     Args:
         webhook_id (str):

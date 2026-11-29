@@ -5621,6 +5621,7 @@ int32_t id = 0;
 std::string endpointUrl;
 std::string secret;
 std::vector<std::string> events;
+bool eventsCorrupted = false;
 std::string description;
 bool enabled = true;
 std::string createdAt;
@@ -5643,13 +5644,14 @@ class IWebhookRepository
 {
 public:
 virtual ~IWebhookRepository() = default;
-using ListCallback = std::function<void(std::vector<WebhookSubscriptionRecord> records)>;
-using FindCallback = std::function<void(std::optional<WebhookSubscriptionRecord> record)>;
+using ListCallback = std::function<void(bool ok, std::vector<WebhookSubscriptionRecord> records)>;
+using FindCallback = std::function<void(bool ok, std::optional<WebhookSubscriptionRecord> record)>;
 using MutationCallback = std::function<
 void(bool ok, const std::string &error, std::optional<WebhookSubscriptionRecord> record)>;
-using DeliveryListCallback = std::function<void(std::vector<WebhookDeliveryRecord> records)>;
+using DeliveryListCallback = std::function<void(bool ok, std::vector<WebhookDeliveryRecord> records)>;
 using DeliveryMutationCallback = std::function<
 void(bool ok, const std::string &error, std::optional<WebhookDeliveryRecord> record)>;
+using PurgeCallback = std::function<void(bool ok, const std::string &error, int64_t deletedCount)>;
 virtual void listAll(ListCallback &&cb) = 0;
 virtual void listEnabled(ListCallback &&cb) = 0;
 virtual void findById(int32_t id, FindCallback &&cb) = 0;
@@ -5664,6 +5666,11 @@ DeliveryMutationCallback &&cb) = 0;
 virtual void updateDelivery(const WebhookDeliveryRecord &delivery,
 DeliveryMutationCallback &&cb) = 0;
 virtual void listDueDeliveries(int64_t nowEpoch, int32_t limit, DeliveryListCallback &&cb) = 0;
+virtual void claimDueDeliveries(int64_t nowEpoch,
+int32_t limit,
+int64_t staleDeliveringSeconds,
+DeliveryListCallback &&cb) = 0;
+virtual void purgeOldDeliveries(int64_t cutoffEpoch, PurgeCallback &&cb) = 0;
 };
 }
 === libs/identity/include/fulla/identity/MfaService.h
@@ -6308,6 +6315,7 @@ std::unordered_map<std::string, ChallengeEntry> registrationChallenges_;
 #include <fulla/common/ports/ICryptoProvider.h>
 #include <fulla/identity/IWebhookRepository.h>
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -6322,6 +6330,7 @@ class WebhookDeliveryService : public std::enable_shared_from_this<WebhookDelive
 {
 public:
 static constexpr std::array<int64_t, 3> kRetryBackoffSeconds = {60, 300, 1800};
+static constexpr int64_t kStaleDeliveringSeconds = 300;
 using PostCallback =
 std::function<void(bool transportOk, int statusCode, std::string error)>;
 using HttpPostJson = std::function<void(
@@ -6329,6 +6338,8 @@ const std::string &url,
 const std::string &body,
 const std::vector<std::pair<std::string, std::string>> &headers,
 PostCallback &&cb)>;
+using HostResolver =
+std::function<bool(const std::string &host, std::vector<std::string> &resolvedIps)>;
 using IdGenerator = std::function<std::string()>;
 using LogCallback = std::function<void(const std::string &message)>;
 struct RetryDecision
@@ -6343,14 +6354,22 @@ std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto,
 std::shared_ptr<fulla::common::ports::IClock> clock,
 HttpPostJson httpPostJson,
 IdGenerator idGenerator = nullptr,
-LogCallback warnLogger = nullptr);
-static bool validateEndpointUrl(const std::string &url, std::string &detail);
+LogCallback warnLogger = nullptr,
+bool allowPrivateTargets = false,
+HostResolver hostResolver = nullptr);
+static bool extractHostFromHttpsUrl(const std::string &url, std::string &hostOut);
+static bool isPrivateOrReservedIp(std::string_view ipText);
+static bool validateEndpointUrl(const std::string &url,
+std::string &detail,
+bool allowPrivateTargets = false);
+bool validateEndpointForRegistration(const std::string &url, std::string &detail) const;
 static bool validateEvents(const std::vector<std::string> &events, std::string &invalidEvent);
 static std::vector<std::string> normalizeEvents(const std::vector<std::string> &events);
 static bool matchesSubscription(const WebhookSubscriptionRecord &sub,
 std::string_view eventAction);
 static std::string computeSignatureHeader(fulla::common::ports::ICryptoProvider &crypto,
 const std::string &secret,
+int64_t timestampEpoch,
 const std::string &rawBody);
 static std::string generateSecret(fulla::common::ports::ICryptoProvider &crypto);
 static RetryDecision decideRetry(int32_t failedAttempts);
@@ -6361,10 +6380,15 @@ std::shared_ptr<IWebhookRepository> repository() const
 ;
 std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto() const
 ;
+bool allowPrivateTargets() const
+;
 void refreshSubscriptions(std::function<void()> &&done = nullptr);
 void dispatchEvent(const fulla::common::observability::AuditEvent &event);
 void processDueRetries(int32_t batchLimit = 50,
 std::function<void(size_t processed)> &&done = nullptr);
+void purgeExpiredDeliveries(
+int32_t retentionDays,
+std::function<void(bool ok, int64_t deleted)> &&done = nullptr);
 private:
 void attemptDelivery(const WebhookSubscriptionRecord &sub,
 WebhookDeliveryRecord delivery,
@@ -6377,7 +6401,12 @@ std::shared_ptr<fulla::common::ports::IClock> clock_;
 HttpPostJson httpPostJson_;
 IdGenerator idGenerator_;
 LogCallback warnLogger_;
+bool allowPrivateTargets_ = false;
+HostResolver hostResolver_;
+std::atomic<bool> retryInFlight_{false};
 mutable std::mutex subscriptionsMutex_;
+bool subscriptionsLoaded_ = false;
+bool subscriptionsHealthy_ = false;
 std::vector<WebhookSubscriptionRecord> enabledSubscriptions_;
 };
 }
@@ -8526,6 +8555,11 @@ DeliveryMutationCallback &&cb) override;
 void listDueDeliveries(int64_t nowEpoch,
 int32_t limit,
 DeliveryListCallback &&cb) override;
+void claimDueDeliveries(int64_t nowEpoch,
+int32_t limit,
+int64_t staleDeliveringSeconds,
+DeliveryListCallback &&cb) override;
+void purgeOldDeliveries(int64_t cutoffEpoch, PurgeCallback &&cb) override;
 private:
 ::drogon::orm::DbClientPtr dbClient_;
 };
