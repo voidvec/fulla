@@ -108,6 +108,8 @@ void sendOAuthErrorRedirect(
         location += "&error_description=" + ::drogon::utils::urlEncodeComponent(description);
     if (!state.empty())
         location += "&state=" + ::drogon::utils::urlEncodeComponent(state);
+    if (auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>(); p && !p->getIssuer().empty())
+        location += "&iss=" + ::drogon::utils::urlEncodeComponent(p->getIssuer());
     if (jsonMode)
     {
         Json::Value ret;
@@ -1082,8 +1084,13 @@ void SessionController::login(
                                       "login: failed to generate authorization code: " + error);
                                     return;
                                 }
+                                auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
                                 (*sharedCb)(detail::buildAuthorizationCodeResponse(
-                                  redirectUri, code, state, req->getParameter("json") == "true"
+                                  redirectUri,
+                                  code,
+                                  state,
+                                  req->getParameter("json") == "true",
+                                  p ? p->getIssuer() : std::string{}
                                 ));
                             },
                             sessAuthTime, sessAmr, orgId);
@@ -1169,8 +1176,13 @@ void SessionController::login(
 
                                   // F-020 (RFC 6749 §4.1.2/§4.1.3):
                                   // urlEncode code and state.
+                                  auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
                                   (*sharedCb)(detail::buildAuthorizationCodeResponse(
-                                    redirectUri, code, state, req->getParameter("json") == "true"
+                                    redirectUri,
+                                    code,
+                                    state,
+                                    req->getParameter("json") == "true",
+                                    p ? p->getIssuer() : std::string{}
                                   ));
                               },
                               sessAuthTime,
@@ -1498,6 +1510,9 @@ void SessionController::consent(
                 "error=access_denied&error_description=User+denied+consent";
               if (!state.empty())
                   location += "&state=" + ::drogon::utils::urlEncodeComponent(state);
+              if (auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
+                  p && !p->getIssuer().empty())
+                  location += "&iss=" + ::drogon::utils::urlEncodeComponent(p->getIssuer());
               if (jsonMode)
               {
                   Json::Value ret;
@@ -1696,12 +1711,14 @@ void SessionController::consent(
                     }
 
                     // F-020 (RFC 6749 §4.1.2/§4.1.3): urlEncode code + state.
+                    auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
+                    const std::string iss = p ? p->getIssuer() : std::string{};
                     if (jsonMode)
                     {
                         // Same envelope as the /oauth2/login json=true path;
                         // the SPA performs the top-level navigation itself.
                         auto jsonResp = detail::buildAuthorizationCodeResponse(
-                          redirectUri, code, state, true
+                          redirectUri, code, state, true, iss
                         );
                         if (auto m =
                               ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
@@ -1714,7 +1731,7 @@ void SessionController::consent(
                         return;
                     }
                     auto resp = detail::buildAuthorizationCodeResponse(
-                      redirectUri, code, state, false
+                      redirectUri, code, state, false, iss
                     );
                     if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
                         m->incrementCounter(

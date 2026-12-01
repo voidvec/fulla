@@ -283,6 +283,8 @@ void DiscoveryController::metadata(
     // advertised.
     metadata["code_challenge_methods_supported"] = Json::Value(Json::arrayValue);
     metadata["code_challenge_methods_supported"].append("S256");
+    // RFC 9207 section 3: authorization responses carry the iss parameter.
+    metadata["authorization_response_iss_parameter_supported"] = true;
 
     // Client authentication methods
     metadata["token_endpoint_auth_methods_supported"] = Json::Value(Json::arrayValue);
@@ -369,6 +371,8 @@ void DiscoveryController::oidcDiscovery(
     // P0-5 (#259): S256-only — plain is no longer accepted at authorize and
     // is no longer advertised.
     discovery["code_challenge_methods_supported"].append("S256");
+    // RFC 9207 section 3: authorization responses carry the iss parameter.
+    discovery["authorization_response_iss_parameter_supported"] = true;
 
     // F-022 (OIDC Core §3.1.2.1 / §5.1): advertise prompt/max_age support and
     // the auth_time/acr/amr claims the id_token now carries.
