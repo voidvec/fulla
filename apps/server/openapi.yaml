@@ -6295,11 +6295,190 @@ paths:
                 status: success
           description: User registered successfully
         '400':
-          description: Invalid registration data
+          description: Invalid registration data; when invite-only registration is enabled (custom_config.registration.invite_only), a missing code answers VALIDATION_INVITE_CODE_REQUIRED and an unusable code (unknown / expired / revoked / exhausted / bound-email mismatch -- one code, anti-enumeration) answers VALIDATION_INVITE_CODE_INVALID
       summary: Register new user
       tags:
       - User
       - Registration
+  /api/register/info:
+    get:
+      description: >-
+        Public registration-mode discovery (P2-5c): tells the register form
+        whether this deployment gates sign-up behind invitation codes
+        (custom_config.registration.invite_only, default false). Anonymous;
+        reads configuration only.
+      operationId: get_api_register_info
+      responses:
+        '200':
+          content:
+            application/json:
+              example:
+                invite_only: false
+              schema:
+                properties:
+                  invite_only:
+                    type: boolean
+                type: object
+          description: Registration mode
+      summary: Registration mode
+      tags:
+      - User
+      - Registration
+  /api/admin/registration-invitations:
+    get:
+      description: >-
+        List the most recent registration invitations (P2-5c), newest first,
+        capped at 200. Never carries the raw code or its hash.
+      operationId: get_api_admin_registration_invitations
+      responses:
+        '200':
+          content:
+            application/json:
+              example:
+                invitations:
+                - email: invitee@example.com
+                  expires_at: '2026-12-03T12:00:00Z'
+                  id: 1
+                  max_uses: 1
+                  revoked: false
+                  used_count: 0
+                status: success
+                total: 1
+              schema:
+                properties:
+                  invitations:
+                    items:
+                      properties:
+                        created_at:
+                          type: string
+                        email:
+                          type: string
+                        expires_at:
+                          type: string
+                        id:
+                          type: integer
+                        max_uses:
+                          type: integer
+                        revoked:
+                          type: boolean
+                        used_at:
+                          type: string
+                        used_count:
+                          type: integer
+                      type: object
+                    type: array
+                  status:
+                    type: string
+                  total:
+                    type: integer
+                type: object
+          description: Invitation list
+        '401':
+          description: Unauthorized
+      security:
+      - bearerAuth: []
+      summary: List Registration Invitations
+      tags:
+      - Admin
+      - Users
+    post:
+      description: >-
+        Issue an invitation code for invite-only registration (P2-5c). The
+        raw code is returned ONCE in this response (only its SHA-256 hash is
+        stored) and must be delivered out-of-band. Audit:
+        registration_invitation_created.
+      operationId: post_api_admin_registration_invitations
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              properties:
+                email:
+                  description: 'Optional bound address: only a registration with exactly this address may redeem.'
+                  type: string
+                expires_in_hours:
+                  default: 48
+                  description: Validity window in hours (1-8760).
+                  type: integer
+                max_uses:
+                  default: 1
+                  description: How many registrations may redeem the code (1-1000).
+                  type: integer
+              type: object
+      responses:
+        '201':
+          content:
+            application/json:
+              example:
+                code: a1b2c3d4e5f60718293a4b5c6d7e8f90
+                expires_at: '2026-12-03T12:00:00Z'
+                id: 1
+                max_uses: 1
+                message: Invitation created; deliver the code out-of-band
+              schema:
+                properties:
+                  code:
+                    description: The raw invitation code (returned once).
+                    type: string
+                  email:
+                    type: string
+                  expires_at:
+                    type: string
+                  id:
+                    type: integer
+                  max_uses:
+                    type: integer
+                  message:
+                    type: string
+                required:
+                - code
+                - id
+                - max_uses
+                - expires_at
+                type: object
+          description: Invitation created
+        '400':
+          description: Invalid email / max_uses / expires_in_hours
+        '401':
+          description: Unauthorized
+        '404':
+          description: Registration invitations require a database (memory mode)
+      security:
+      - bearerAuth: []
+      summary: Create Registration Invitation
+      tags:
+      - Admin
+      - Users
+  /api/admin/registration-invitations/{invitationId}:
+    delete:
+      description: >-
+        Revoke an invitation code (P2-5c). Idempotent: revoking an
+        already-revoked invitation answers 200 but audits once. A revoked
+        code can no longer be redeemed.
+      operationId: delete_api_admin_registration_invitations__invitationId_
+      parameters:
+      - description: Invitation id
+        in: path
+        name: invitationId
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Invitation revoked (or already revoked)
+        '400':
+          description: Invalid invitation id
+        '401':
+          description: Unauthorized
+        '404':
+          description: Invitation not found
+      security:
+      - bearerAuth: []
+      summary: Revoke Registration Invitation
+      tags:
+      - Admin
+      - Users
   /api/verify-email:
     get:
       description: Verify an email address using a token.

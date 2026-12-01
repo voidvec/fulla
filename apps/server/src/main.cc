@@ -19,6 +19,7 @@
 #include <fulla/drogon/controllers/TokenEndpointController.h>
 #include <fulla/drogon/controllers/DiscoveryController.h>
 #include <fulla/drogon/controllers/UserAdminController.h>
+#include <fulla/drogon/controllers/RegistrationInvitationController.h>
 #include <fulla/drogon/controllers/ClientAdminController.h>
 #include <fulla/drogon/controllers/TokenAdminController.h>
 #include <fulla/drogon/controllers/RoleScopeAdminController.h>
@@ -392,6 +393,8 @@ int main(int argc, char *argv[])
     fulla::drogon::controllers::EmailTemplateAdminController::initApiDocs();
     fulla::drogon::controllers::AuditController::initApiDocs();
     fulla::drogon::controllers::WebhookAdminController::initApiDocs();
+    // P2-5c: invite-only registration console.
+    fulla::drogon::controllers::RegistrationInvitationController::initApiDocs();
     fulla::drogon::controllers::UserSelfServiceController::initApiDocs();
     fulla::drogon::controllers::AuthProvidersController::initApiDocs();
 #ifdef WITH_SOCIAL

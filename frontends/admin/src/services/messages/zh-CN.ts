@@ -50,6 +50,9 @@ export const zhCN: Record<string, string> = {
   VALIDATION_RATE_LIMITED: '请求过于频繁，请稍后重试',
   VALIDATION_REDIRECT_URI_NOT_REGISTERED: '登出重定向地址未注册',
   VALIDATION_CLIENT_REDIRECT_URI_NOT_REGISTERED: '回调地址未注册，请检查客户端 redirect_uri 配置',
+  // --- P2-5c: invite-only registration ---
+  VALIDATION_INVITE_CODE_REQUIRED: '此部署已启用邀请制注册，注册需要邀请码',
+  VALIDATION_INVITE_CODE_INVALID: '邀请码无效或无法使用',
   // --- P1-2 (#278): email-template admin codes (admin console only) ---
   EMAIL_TEMPLATE_NOT_FOUND: '邮件模板不存在',
   EMAIL_TEMPLATE_CONTENT_REJECTED: '模板含禁用标签或外链域名不在允许列表',

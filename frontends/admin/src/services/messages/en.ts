@@ -44,6 +44,9 @@ export const en: Record<string, string> = {
   VALIDATION_RATE_LIMITED: 'Too many requests. Please try again later',
   VALIDATION_REDIRECT_URI_NOT_REGISTERED: 'The logout redirect URI is not registered',
   VALIDATION_CLIENT_REDIRECT_URI_NOT_REGISTERED: 'The redirect URI is not registered for this client. Check the client\'s redirect_uri configuration',
+  // --- P2-5c: invite-only registration ---
+  VALIDATION_INVITE_CODE_REQUIRED: 'This deployment requires an invitation code to register',
+  VALIDATION_INVITE_CODE_INVALID: 'The invitation code is invalid or cannot be used',
   // --- P1-2 (#278): email-template admin codes (admin console only) ---
   EMAIL_TEMPLATE_NOT_FOUND: 'Email template not found',
   EMAIL_TEMPLATE_CONTENT_REJECTED: 'Template rejected: forbidden tag or outbound link outside email.allowed_link_domains',

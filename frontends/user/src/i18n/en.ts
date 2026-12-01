@@ -146,6 +146,9 @@ export default {
       usernamePatternError: 'Username may only contain letters, digits, and underscore (1–100 characters)',
       passwordHint:
         'Minimum 8 characters. A longer passphrase of 3–4 random words works well.',
+      inviteCode: 'Invitation code',
+      inviteCodeHint: 'This deployment is invite-only; ask an administrator for your code',
+      inviteCodeRequired: 'An invitation code is required to register',
       submit: 'Create Account',
       creating: 'Creating...',
       haveAccount: 'Already have an account?',

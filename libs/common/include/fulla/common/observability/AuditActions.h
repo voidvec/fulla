@@ -55,6 +55,11 @@ inline constexpr char kUserDelete[] = "user_delete";
 // P2-5b: one event per bulk import (details: mode, total, created, skipped,
 // failed); every created user also gets its own kUserCreate row.
 inline constexpr char kUserImportCompleted[] = "user_import_completed";
+// P2-5c: system-level invite-only registration. One event per admin action
+// (created / revoked) and one per redemption at /api/register.
+inline constexpr char kRegistrationInvitationCreated[] = "registration_invitation_created";
+inline constexpr char kRegistrationInvitationRevoked[] = "registration_invitation_revoked";
+inline constexpr char kRegistrationInvitationUsed[] = "registration_invitation_used";
 inline constexpr char kRolePermissionsUpdated[] = "role_permissions_updated";
 inline constexpr char kScopeUpdated[] = "scope_updated";
 inline constexpr char kClaimMappingCreated[] = "claim_mapping_created";
@@ -102,7 +107,7 @@ inline constexpr char kOrgSuccessorAutoEffected[] = "org_successor_auto_effected
 // by VALUE (uppercase SOCIAL_LOGIN_TOKEN_ISSUED sorts first); AuditActionsTest
 // and the arch-guard both enforce membership and ordering, so binary-search
 // validation stays available.
-inline constexpr std::array<std::string_view, 64> kAllEvents{
+inline constexpr std::array<std::string_view, 67> kAllEvents{
   kSocialLoginTokenIssued,
   kAccountDeleted,
   kAppAuthorizationRevoked,
@@ -150,6 +155,9 @@ inline constexpr std::array<std::string_view, 64> kAllEvents{
   kProfileUpdated,
   kRefreshSubjectNormalizationFailed,
   kRefreshTokenReuseDetected,
+  kRegistrationInvitationCreated,
+  kRegistrationInvitationRevoked,
+  kRegistrationInvitationUsed,
   kRolePermissionsUpdated,
   kScopeUpdated,
   kSocialAccountLinkFailed,
@@ -169,7 +177,7 @@ inline constexpr std::array<std::string_view, 64> kAllEvents{
   kWebauthnRegistered,
 };
 
-static_assert(kAllEvents.size() == 64, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 67, "register new audit events in kAllEvents");
 
 // True iff `name` is a registered event value. No production caller yet;
 // emitters should use the constants directly instead of validating strings.

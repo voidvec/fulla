@@ -603,3 +603,41 @@ names marked retired in place).
   limitation until P3 shared storage).
 - **Memory mode**: the compile-time default map (admin → full ten-set,
   user → none) mirrors the V043 seed.
+
+## 16. Invite-Only Registration (P2-5c)
+
+Fulla ships with OPEN registration (anyone may create an account). Deployments
+that want gated sign-up flip one key:
+
+```json
+"custom_config": {
+    "registration": {
+        "invite_only": true
+    }
+}
+```
+
+- `invite_only` — default `false`; the key absent also means open
+  registration (zero-migration default for existing deployments).
+  `GET /api/register/info` (public, anonymous) reports the effective mode so
+  the portal's register form can show the invitation-code field
+  (`{ "invite_only": false }` by default).
+- With the gate on, `POST /api/register` requires `invite_code`: a missing
+  code answers `VALIDATION_INVITE_CODE_REQUIRED`; every unusable code
+  (unknown / expired / revoked / uses exhausted / bound-address mismatch)
+  answers ONE code, `VALIDATION_INVITE_CODE_INVALID` — the refusal never
+  reveals which check failed (anti-enumeration, same discipline as the
+  login error).
+- Admin invitation console: `POST /api/admin/registration-invitations`
+  (`email` bound address optional, `max_uses` default 1 cap 1000,
+  `expires_in_hours` default 48 max 8760) returns the raw code EXACTLY ONCE
+  — only its SHA-256 hash is stored (the organization-invitation
+  hash-at-rest precedent; a database dump cannot be redeemed).
+  `GET /api/admin/registration-invitations` lists state; `DELETE
+  /api/admin/registration-invitations/{id}` revokes (idempotent). Requires
+  `users:write` / `admin`.
+- Atomicity: redemptions arbitrate through a conditional
+  `UPDATE ... RETURNING`, so N concurrent registrations for one single-use
+  code create exactly one account. A failed registration returns its use.
+- Audit: `registration_invitation_created` / `_used` / `_revoked`. The raw
+  code never appears in logs, the audit trail, or the list endpoint.

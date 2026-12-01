@@ -35,6 +35,10 @@ from .get_api_admin_organizations_slug_members_response_200 import GetApiAdminOr
 from .get_api_admin_organizations_slug_members_response_200_members_item import (
     GetApiAdminOrganizationsSlugMembersResponse200MembersItem,
 )
+from .get_api_admin_registration_invitations_response_200 import GetApiAdminRegistrationInvitationsResponse200
+from .get_api_admin_registration_invitations_response_200_invitations_item import (
+    GetApiAdminRegistrationInvitationsResponse200InvitationsItem,
+)
 from .get_api_admin_roles_response_200 import GetApiAdminRolesResponse200
 from .get_api_admin_roles_response_200_roles_item import GetApiAdminRolesResponse200RolesItem
 from .get_api_admin_roles_role_id_permissions_response_200 import GetApiAdminRolesRoleIdPermissionsResponse200
@@ -97,6 +101,7 @@ from .get_api_me_profile_custom_attributes_response_200 import GetApiMeProfileCu
 from .get_api_me_profile_custom_attributes_response_200_custom_attributes import (
     GetApiMeProfileCustomAttributesResponse200CustomAttributes,
 )
+from .get_api_register_info_response_200 import GetApiRegisterInfoResponse200
 from .get_oauth_2_authorize_context_response_200 import GetOauth2AuthorizeContextResponse200
 from .get_oauth_2_authorize_context_response_200_org_type_0 import GetOauth2AuthorizeContextResponse200OrgType0
 from .get_oauth_2_consent_context_response_200 import GetOauth2ConsentContextResponse200
@@ -143,6 +148,8 @@ from .post_api_admin_organizations_slug_transfer_ownership_body import (
 from .post_api_admin_organizations_slug_transfer_ownership_response_200 import (
     PostApiAdminOrganizationsSlugTransferOwnershipResponse200,
 )
+from .post_api_admin_registration_invitations_body import PostApiAdminRegistrationInvitationsBody
+from .post_api_admin_registration_invitations_response_201 import PostApiAdminRegistrationInvitationsResponse201
 from .post_api_admin_roles_body import PostApiAdminRolesBody
 from .post_api_admin_scopes_body import PostApiAdminScopesBody
 from .post_api_admin_tokens_revoke_by_client_body import PostApiAdminTokensRevokeByClientBody
@@ -299,6 +306,8 @@ __all__ = (
     "GetApiAdminOrganizationsResponse200",
     "GetApiAdminOrganizationsSlugMembersResponse200",
     "GetApiAdminOrganizationsSlugMembersResponse200MembersItem",
+    "GetApiAdminRegistrationInvitationsResponse200",
+    "GetApiAdminRegistrationInvitationsResponse200InvitationsItem",
     "GetApiAdminRolesResponse200",
     "GetApiAdminRolesResponse200RolesItem",
     "GetApiAdminRolesRoleIdPermissionsResponse200",
@@ -333,6 +342,7 @@ __all__ = (
     "GetApiMeOrganizationsSlugMembersResponse200MembersItemRole",
     "GetApiMeProfileCustomAttributesResponse200",
     "GetApiMeProfileCustomAttributesResponse200CustomAttributes",
+    "GetApiRegisterInfoResponse200",
     "GetOauth2AuthorizeContextResponse200",
     "GetOauth2AuthorizeContextResponse200OrgType0",
     "GetOauth2ConsentContextResponse200",
@@ -373,6 +383,8 @@ __all__ = (
     "PostApiAdminOrganizationsResponse200",
     "PostApiAdminOrganizationsSlugTransferOwnershipBody",
     "PostApiAdminOrganizationsSlugTransferOwnershipResponse200",
+    "PostApiAdminRegistrationInvitationsBody",
+    "PostApiAdminRegistrationInvitationsResponse201",
     "PostApiAdminRolesBody",
     "PostApiAdminScopesBody",
     "PostApiAdminTokensRevokeByClientBody",

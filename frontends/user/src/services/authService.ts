@@ -223,8 +223,25 @@ export const authService = {
     return `/oauth2/authorize?${params.toString()}`
   },
 
-  async register(username: string, password: string, email: string): Promise<void> {
-    await http.post('/api/register', new URLSearchParams({ username, password, email }))
+  async register(
+    username: string,
+    password: string,
+    email: string,
+    inviteCode?: string
+  ): Promise<void> {
+    const fields: Record<string, string> = { username, password, email }
+    // P2-5c: invite-only deployments require the code; open deployments never
+    // send the field (an unnecessary key would be silently ignored today and
+    // is a contract smell).
+    if (inviteCode) fields.invite_code = inviteCode
+    await http.post('/api/register', new URLSearchParams(fields))
+  },
+
+  /// P2-5c: public registration-mode discovery. Drives whether the register
+  /// form shows the invite-code field.
+  async registrationInfo(): Promise<{ invite_only: boolean }> {
+    const resp = await http.get<{ invite_only: boolean }>('/api/register/info')
+    return resp.data
   },
 
   // v1.4.0 provider tiers: public discovery (no auth) of the external login

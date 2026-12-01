@@ -974,6 +974,40 @@ test_53() {
 }
 run_test "Test 53: /api/admin/users/import - validation + partial + strict (P2-5b)" test_53
 
+
+# Test 54: invite-only registration (P2-5c) — flag off by default; admin
+# create/list/revoke console verified against the real gate.
+test_54() {
+    local ts
+    ts=$(date +%s)
+    # Public discovery: the default config has the gate off.
+    local info
+    info=$(curl -s "$BASE_URL/api/register/info")
+    echo "$info" | jq -e '.invite_only == false' >/dev/null || { echo "    expected invite_only=false"; return 1; }
+    # No-token access to the admin console -> 401.
+    local code
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/api/admin/registration-invitations")
+    assert_status "$code" "401" || return 1
+    # Create + verify the list never carries the raw code + revoke.
+    local payload r raw
+    payload=$(jq -n --arg e "inv54_$ts@test.example" '{email: $e, max_uses: 1}')
+    r=$(curl -s -X POST -H "$(auth_header)" -H "Content-Type: application/json"         -d "$payload" "$BASE_URL/api/admin/registration-invitations")
+    echo "$r" | jq -e '.code | length >= 16' >/dev/null || { echo "    no raw code in create response"; return 1; }
+    local inv_id
+    inv_id=$(echo "$r" | jq -r '.id')
+    r=$(curl -s -H "$(auth_header)" "$BASE_URL/api/admin/registration-invitations")
+    echo "$r" | jq -e --arg c "$(echo "$r" | head -c0)" '.invitations | length >= 1' >/dev/null || { echo "    list empty"; return 1; }
+    local list_text
+    list_text=$(curl -s -H "$(auth_header)" "$BASE_URL/api/admin/registration-invitations")
+    echo "$list_text" | grep -q '"code"' && { echo "    list leaked a code field"; return 1; }
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "$(auth_header)"         "$BASE_URL/api/admin/registration-invitations/$inv_id")
+    assert_status "$code" "200" || return 1
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "$(auth_header)"         "$BASE_URL/api/admin/registration-invitations/99999999")
+    assert_status "$code" "404" || return 1
+    echo "    discovery off / 401 unauth / create+code-once / list-no-code / revoke+404: ok"
+}
+run_test "Test 54: /api/admin/registration-invitations - console + discovery (P2-5c)" test_54
+
 # Post-test Cleanup
 echo "========================================"
 echo "Post-test Cleanup"

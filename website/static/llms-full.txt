@@ -2001,6 +2001,8 @@ Business endpoints (Application_Endpoint) return a uniform error envelope whose 
 | `CLAIM_MAPPING_FORBIDDEN_SCOPE` | 3025 | VALIDATION | 400 | 触发 scope 不允许 |
 | `CUSTOM_ATTRIBUTES_INVALID` | 3026 | VALIDATION | 400 | 自定义属性不合法 |
 | `VALIDATION_CLIENT_REDIRECT_URI_NOT_REGISTERED` | 3027 | VALIDATION | 400 | 回调地址未注册，请检查客户端 redirect_uri 配置 |
+| `VALIDATION_INVITE_CODE_REQUIRED` | 3028 | VALIDATION | 400 | 此部署已启用邀请制注册，需要邀请码 |
+| `VALIDATION_INVITE_CODE_INVALID` | 3029 | VALIDATION | 400 | 邀请码无效或无法使用 |
 | `AUTH_INVALID_CREDENTIALS` | 4001 | AUTHENTICATION | 401 | 用户名或密码错误 |
 | `AUTH_TOKEN_EXPIRED` | 4002 | AUTHENTICATION | 401 | 登录已过期 |
 | `AUTH_TOKEN_INVALID` | 4003 | AUTHENTICATION | 401 | 登录凭证无效 |
@@ -4865,6 +4867,44 @@ names marked retired in place).
   limitation until P3 shared storage).
 - **Memory mode**: the compile-time default map (admin → full ten-set,
   user → none) mirrors the V043 seed.
+
+## 16. Invite-Only Registration (P2-5c)
+
+Fulla ships with OPEN registration (anyone may create an account). Deployments
+that want gated sign-up flip one key:
+
+```json
+"custom_config": {
+    "registration": {
+        "invite_only": true
+    }
+}
+```
+
+- `invite_only` — default `false`; the key absent also means open
+  registration (zero-migration default for existing deployments).
+  `GET /api/register/info` (public, anonymous) reports the effective mode so
+  the portal's register form can show the invitation-code field
+  (`{ "invite_only": false }` by default).
+- With the gate on, `POST /api/register` requires `invite_code`: a missing
+  code answers `VALIDATION_INVITE_CODE_REQUIRED`; every unusable code
+  (unknown / expired / revoked / uses exhausted / bound-address mismatch)
+  answers ONE code, `VALIDATION_INVITE_CODE_INVALID` — the refusal never
+  reveals which check failed (anti-enumeration, same discipline as the
+  login error).
+- Admin invitation console: `POST /api/admin/registration-invitations`
+  (`email` bound address optional, `max_uses` default 1 cap 1000,
+  `expires_in_hours` default 48 max 8760) returns the raw code EXACTLY ONCE
+  — only its SHA-256 hash is stored (the organization-invitation
+  hash-at-rest precedent; a database dump cannot be redeemed).
+  `GET /api/admin/registration-invitations` lists state; `DELETE
+  /api/admin/registration-invitations/{id}` revokes (idempotent). Requires
+  `users:write` / `admin`.
+- Atomicity: redemptions arbitrate through a conditional
+  `UPDATE ... RETURNING`, so N concurrent registrations for one single-use
+  code create exactly one account. A failed registration returns its use.
+- Audit: `registration_invitation_created` / `_used` / `_revoked`. The raw
+  code never appears in logs, the audit trail, or the list endpoint.
 
 
 ---
