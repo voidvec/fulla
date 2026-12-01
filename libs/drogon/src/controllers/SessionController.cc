@@ -2019,7 +2019,7 @@ void SessionController::consent(
                     return;
                 }
                 respondError(
-                  req, *cb, "VALIDATION_INVALID_SCOPE", "consent: " + desc
+                  req, *cb, "VALIDATION_INVALID_INPUT", "consent: " + desc
                 );
                 return;
             }
