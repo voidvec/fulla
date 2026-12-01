@@ -172,7 +172,8 @@ void ClientRegistrationService::registerClient(
             std::string grantType = grants[i].asString();
             if (
               grantType != "authorization_code" && grantType != "refresh_token" &&
-              grantType != "client_credentials"
+              grantType != "client_credentials" &&
+              grantType != "urn:ietf:params:oauth:grant-type:device_code"
             )
             {
                 respondError(
@@ -180,7 +181,8 @@ void ClientRegistrationService::registerClient(
                   sharedCb,
                   "VALIDATION_FORMAT_ERROR",
                   "registerClient: unsupported grant_type: " + grantType +
-                    ". Allowed: authorization_code, refresh_token, client_credentials"
+                    ". Allowed: authorization_code, refresh_token, client_credentials, "
+                    "urn:ietf:params:oauth:grant-type:device_code"
                 );
                 return;
             }
