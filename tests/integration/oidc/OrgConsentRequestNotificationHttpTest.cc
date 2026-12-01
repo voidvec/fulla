@@ -597,24 +597,24 @@ DROGON_TEST(Integration_P2_OrgConsentRequest_Notification_RejectNotifiesRequeste
     CHECK(!contains(sent[2].bodyText, "{{"));
 
     // A rejected (org, client) pair may be filed again. The re-file is a NEW
-    // pending request, so the managers are notified again; approving it must
-    // NOT echo the earlier reason.
+    // pending request, so the managers are notified again (mails 4+5);
+    // approving it must NOT echo the earlier reason.
     auto refiled = fileRequest(s.member, s.slug, appId);
     REQUIRE(statusIs(refiled.resp, ::drogon::k200OK));
     REQUIRE(refiled.id > 0);
     CHECK(refiled.id != filed.id);
-    CHECK(fake->waitForCount(4).size() == 4);
+    CHECK(fake->waitForCount(5).size() == 5);
 
     auto approved = decide(s.admin, s.slug, refiled.id, "approve");
     REQUIRE(approved != nullptr);
     CHECK(statusIs(approved, ::drogon::k200OK));
 
-    sent = fake->waitForCount(5);
-    REQUIRE(sent.size() == 5);
-    CHECK(sent[4].to == s.member.email);
-    CHECK(contains(sent[4].bodyHtml, "<strong>approved</strong>"));
-    CHECK(!contains(sent[4].bodyHtml, "not an owner"));
-    CHECK(!contains(sent[4].bodyText, "Reason:"));
+    sent = fake->waitForCount(6);
+    REQUIRE(sent.size() == 6);
+    CHECK(sent[5].to == s.member.email);
+    CHECK(contains(sent[5].bodyHtml, "<strong>approved</strong>"));
+    CHECK(!contains(sent[5].bodyHtml, "not an owner"));
+    CHECK(!contains(sent[5].bodyText, "Reason:"));
 
     s.teardown();
 }
