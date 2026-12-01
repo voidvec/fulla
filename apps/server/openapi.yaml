@@ -789,6 +789,96 @@ components:
       - id
       - secret
       type: object
+    UserImportRequest:
+      description: 'P2-5b: CSV bulk user import request. The csv field carries an RFC 4180 document (header row + data rows; username required, email / password / must_change_password / roles optional). Caps: 2 MiB and 2000 data rows per request.'
+      properties:
+        csv:
+          type: string
+          description: The CSV document (UTF-8 with optional BOM; LF / CRLF / CR line endings).
+        mode:
+          type: string
+          enum:
+          - partial
+          - strict
+          default: partial
+          description: 'partial writes every importable row; strict refuses the whole import before any write when any row would be skipped or fail, and writes all rows in one transaction.'
+        default_roles:
+          type: array
+          items:
+            type: string
+          default: [user]
+          description: Roles applied to rows without a roles cell; every named role must exist.
+        email_verified:
+          type: boolean
+          default: false
+      required:
+      - csv
+      type: object
+    UserImportReport:
+      description: 'P2-5b: per-row outcome of a user bulk import. temp_password appears only for created rows that supplied no password cell (reported once, stored only as a PBKDF2 hash).'
+      properties:
+        status:
+          type: string
+        mode:
+          type: string
+          enum:
+          - partial
+          - strict
+        total:
+          type: integer
+        created:
+          type: integer
+        skipped:
+          type: integer
+        failed:
+          type: integer
+        duration_ms:
+          type: integer
+        message:
+          type: string
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              line:
+                type: integer
+                description: 1-based physical line of the row in the CSV document.
+              username:
+                type: string
+              status:
+                type: string
+                enum:
+                - created
+                - skipped
+                - failed
+              code:
+                type: string
+                description: Error_Catalog code for skipped / failed rows.
+              message:
+                type: string
+                description: Human-readable reason; never carries a password value.
+              user_id:
+                type: integer
+              temp_password:
+                type: string
+              roles_assigned:
+                type: array
+                items:
+                  type: string
+              roles_failed:
+                type: array
+                items:
+                  type: string
+      required:
+      - status
+      - mode
+      - total
+      - created
+      - skipped
+      - failed
+      - results
+      type: object
     UserSession:
       type: object
       required:
@@ -3203,6 +3293,44 @@ paths:
       security:
       - bearerAuth: []
       summary: Create User
+      tags:
+      - Admin
+      - Users
+  /api/admin/users/import:
+    post:
+      description: >-
+        Bulk-create users from a CSV document (P2-5b). Rows follow the same
+        rules as single create: username 1-100 chars of [A-Za-z0-9_], password
+        at least auth.min_password_length (when present), RFC 5321 email,
+        roles must exist. skipped = username or email already exists, so
+        re-running the same file never duplicates anybody. Rows without a
+        password get a generated temporary password (temp_password, reported
+        once) that must be changed at first sign-in. Caps: 2 MiB and 2000
+        data rows per request. Audit: user_create per created user plus one
+        user_import_completed summary (counts only, never an address).
+      operationId: post_api_admin_users_import
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserImportRequest'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserImportReport'
+          description: Import report with one outcome per row (created / skipped / failed).
+        '400':
+          description: VALIDATION_MISSING_REQUIRED_FIELD (csv member missing, empty document), VALIDATION_FORMAT_ERROR (malformed document, unreadable or invalid header), VALIDATION_INVALID_INPUT (over the size/row caps, unknown default_roles role, mode not partial/strict)
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+      security:
+      - bearerAuth: []
+      summary: Import Users
       tags:
       - Admin
       - Users

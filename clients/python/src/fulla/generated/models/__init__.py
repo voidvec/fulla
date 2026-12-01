@@ -256,6 +256,12 @@ from .token_request_grant_type import TokenRequestGrantType
 from .token_response import TokenResponse
 from .upstream_provider import UpstreamProvider
 from .upstream_provider_create import UpstreamProviderCreate
+from .user_import_report import UserImportReport
+from .user_import_report_mode import UserImportReportMode
+from .user_import_report_results_item import UserImportReportResultsItem
+from .user_import_report_results_item_status import UserImportReportResultsItemStatus
+from .user_import_request import UserImportRequest
+from .user_import_request_mode import UserImportRequestMode
 from .user_info_response import UserInfoResponse
 from .user_info_response_org_ctx import UserInfoResponseOrgCtx
 from .user_session import UserSession
@@ -460,6 +466,12 @@ __all__ = (
     "TokenResponse",
     "UpstreamProvider",
     "UpstreamProviderCreate",
+    "UserImportReport",
+    "UserImportReportMode",
+    "UserImportReportResultsItem",
+    "UserImportReportResultsItemStatus",
+    "UserImportRequest",
+    "UserImportRequestMode",
     "UserInfoResponse",
     "UserInfoResponseOrgCtx",
     "UserSession",

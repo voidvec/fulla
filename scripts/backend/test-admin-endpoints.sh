@@ -925,6 +925,55 @@ test_52() {
 }
 run_test "Test 52: /api/admin/organizations - lifecycle + tombstone (P1-4)" test_52
 
+# Test 53: user CSV import (P2-5b) — request validation, partial report +
+# idempotent re-run, strict refusal.
+test_53() {
+    local ts
+    ts=$(date +%s)
+    # Bad header -> 400 (a typo column must not silently import nobody).
+    local code
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$(auth_header)" \
+        -H "Content-Type: application/json" \
+        --data-raw '{"csv":"usernme\nalice\n"}' "$BASE_URL/api/admin/users/import")
+    assert_status "$code" "400" || return 1
+
+    local csv
+    csv=$'username,email,password,roles\nimp_a_'"$ts"$',imp_a_'"$ts"$'@test.com,Import-Secret-1!,user\nimp_b_'"$ts"$',,Import-Secret-2!,\n'
+    local payload
+    payload=$(jq -n --arg csv "$csv" '{csv: $csv, mode: "partial"}')
+    local r
+    r=$(curl -s -X POST -H "$(auth_header)" -H "Content-Type: application/json" \
+        -d "$payload" "$BASE_URL/api/admin/users/import")
+    assert_json_field "$r" "created" "2" || return 1
+    # Idempotent re-run: everything already exists -> skipped.
+    r=$(curl -s -X POST -H "$(auth_header)" -H "Content-Type: application/json" \
+        -d "$payload" "$BASE_URL/api/admin/users/import")
+    assert_json_field "$r" "created" "0" || return 1
+    assert_json_field "$r" "skipped" "2" || return 1
+
+    # Strict refusal: one bad row costs the whole document.
+    local badcsv
+    badcsv=$'username,password\nimp_a_'"$ts"$',Import-Secret-1!\nimp_c_'"$ts"$',short\n'
+    payload=$(jq -n --arg csv "$badcsv" '{csv: $csv, mode: "strict"}')
+    r=$(curl -s -X POST -H "$(auth_header)" -H "Content-Type: application/json" \
+        -d "$payload" "$BASE_URL/api/admin/users/import")
+    assert_json_field "$r" "created" "0" || return 1
+    assert_json_field "$r" "skipped" "1" || return 1
+    assert_json_field "$r" "failed" "1" || return 1
+    # Cleanup the imported users (parity with the .ps1 finally block).
+    for u in "imp_a_$ts" "imp_b_$ts"; do
+        local uid
+        uid=$(curl -s -H "$(auth_header)" "$BASE_URL/api/admin/users?q=$u" \
+            | jq -r --arg u "$u" '.users[] | select(.username==$u) | .id')
+        if [ -n "$uid" ] && [ "$uid" != "null" ]; then
+            curl -s -X DELETE -H "$(auth_header)" \
+                "$BASE_URL/api/admin/users/$uid" >/dev/null
+        fi
+    done
+    echo "    400 bad-header, partial created=2, re-run skipped=2, strict refuse: ok"
+}
+run_test "Test 53: /api/admin/users/import - validation + partial + strict (P2-5b)" test_53
+
 # Post-test Cleanup
 echo "========================================"
 echo "Post-test Cleanup"

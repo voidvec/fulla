@@ -98,6 +98,7 @@ POST /api/admin/tokens/revoke-by-client
 POST /api/admin/tokens/revoke-by-user
 POST /api/admin/upstream-providers
 POST /api/admin/users
+POST /api/admin/users/import
 POST /api/admin/users/{userId}/enable
 POST /api/admin/webhooks
 POST /api/admin/webhooks/{webhookId}/rotate-secret

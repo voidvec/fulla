@@ -491,6 +491,59 @@ export type WebhookSecretRotateResponse = {
     secret: string;
 };
 
+/**
+ * P2-5b: CSV bulk user import request. The csv field carries an RFC 4180 document (header row + data rows; username required, email / password / must_change_password / roles optional). Caps: 2 MiB and 2000 data rows per request.
+ */
+export type UserImportRequest = {
+    /**
+     * The CSV document (UTF-8 with optional BOM; LF / CRLF / CR line endings).
+     */
+    csv: string;
+    /**
+     * partial writes every importable row; strict refuses the whole import before any write when any row would be skipped or fail, and writes all rows in one transaction.
+     */
+    mode?: 'partial' | 'strict';
+    /**
+     * Roles applied to rows without a roles cell; every named role must exist.
+     */
+    default_roles?: Array<string>;
+    email_verified?: boolean;
+};
+
+/**
+ * P2-5b: per-row outcome of a user bulk import. temp_password appears only for created rows that supplied no password cell (reported once, stored only as a PBKDF2 hash).
+ */
+export type UserImportReport = {
+    status: string;
+    mode: 'partial' | 'strict';
+    total: number;
+    created: number;
+    skipped: number;
+    failed: number;
+    duration_ms?: number;
+    message?: string;
+    results: Array<{
+        /**
+         * 1-based physical line of the row in the CSV document.
+         */
+        line?: number;
+        username?: string;
+        status?: 'created' | 'skipped' | 'failed';
+        /**
+         * Error_Catalog code for skipped / failed rows.
+         */
+        code?: string;
+        /**
+         * Human-readable reason; never carries a password value.
+         */
+        message?: string;
+        user_id?: number;
+        temp_password?: string;
+        roles_assigned?: Array<string>;
+        roles_failed?: Array<string>;
+    }>;
+};
+
 export type UserSession = {
     session_id: string;
     ip_address: string;
@@ -2653,6 +2706,37 @@ export type PostApiAdminUsersResponses = {
      */
     201: unknown;
 };
+
+export type PostApiAdminUsersImportData = {
+    body: UserImportRequest;
+    path?: never;
+    query?: never;
+    url: '/api/admin/users/import';
+};
+
+export type PostApiAdminUsersImportErrors = {
+    /**
+     * VALIDATION_MISSING_REQUIRED_FIELD (csv member missing, empty document), VALIDATION_FORMAT_ERROR (malformed document, unreadable or invalid header), VALIDATION_INVALID_INPUT (over the size/row caps, unknown default_roles role, mode not partial/strict)
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+
+export type PostApiAdminUsersImportResponses = {
+    /**
+     * Import report with one outcome per row (created / skipped / failed).
+     */
+    200: UserImportReport;
+};
+
+export type PostApiAdminUsersImportResponse = PostApiAdminUsersImportResponses[keyof PostApiAdminUsersImportResponses];
 
 export type DeleteApiAdminUsersUserIdData = {
     body?: never;

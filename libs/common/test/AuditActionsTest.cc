@@ -85,6 +85,8 @@ TEST(AuditActionsTest, SpotPinsMatchTheStoredV1Trail)
     EXPECT_STREQ(
       ae::kOrgConsentRequestNotificationFailed, "org_consent_request_notification_failed"
     );
+    // P2-5b: the per-import summary event.
+    EXPECT_STREQ(ae::kUserImportCompleted, "user_import_completed");
     EXPECT_STREQ(ae::kTokenIssued, "token_issued");
     EXPECT_STREQ(ae::kTokenRefreshed, "token_refreshed");
     EXPECT_STREQ(ae::kRefreshTokenReuseDetected, "refresh_token_reuse_detected");
