@@ -944,6 +944,17 @@ void MfaController::verifyLogin(
                               req->session()->get<std::string>("mfa_code_challenge_method");
                     }
 
+                    if (!sessCodeChallenge.empty() && sessCodeChallengeMethod != "S256")
+                    {
+                        respondError(
+                          req,
+                          sharedCb,
+                          "VALIDATION_FORMAT_ERROR",
+                          "verifyLogin: code_challenge_method must be 'S256'"
+                        );
+                        return;
+                    }
+
                     plugin->generateAuthorizationCode(
                       clientId,
                       publicSub,
