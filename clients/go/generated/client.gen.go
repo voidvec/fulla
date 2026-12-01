@@ -191,6 +191,63 @@ func (e TokenRequestGrantType) Valid() bool {
 	}
 }
 
+// Defines values for UserImportReportMode.
+const (
+	UserImportReportModePartial UserImportReportMode = "partial"
+	UserImportReportModeStrict  UserImportReportMode = "strict"
+)
+
+// Valid indicates whether the value is a known member of the UserImportReportMode enum.
+func (e UserImportReportMode) Valid() bool {
+	switch e {
+	case UserImportReportModePartial:
+		return true
+	case UserImportReportModeStrict:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserImportReportResultsStatus.
+const (
+	Created UserImportReportResultsStatus = "created"
+	Failed  UserImportReportResultsStatus = "failed"
+	Skipped UserImportReportResultsStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the UserImportReportResultsStatus enum.
+func (e UserImportReportResultsStatus) Valid() bool {
+	switch e {
+	case Created:
+		return true
+	case Failed:
+		return true
+	case Skipped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserImportRequestMode.
+const (
+	UserImportRequestModePartial UserImportRequestMode = "partial"
+	UserImportRequestModeStrict  UserImportRequestMode = "strict"
+)
+
+// Valid indicates whether the value is a known member of the UserImportRequestMode enum.
+func (e UserImportRequestMode) Valid() bool {
+	switch e {
+	case UserImportRequestModePartial:
+		return true
+	case UserImportRequestModeStrict:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PostApiAdminClaimMappingsJSONBodyIncludeIn.
 const (
 	Both     PostApiAdminClaimMappingsJSONBodyIncludeIn = "both"
@@ -948,6 +1005,56 @@ type UpstreamProviderCreate struct {
 	ProviderKey string  `json:"provider_key"`
 	Scopes      *string `json:"scopes,omitempty"`
 }
+
+// UserImportReport P2-5b: per-row outcome of a user bulk import. temp_password appears only for created rows that supplied no password cell (reported once, stored only as a PBKDF2 hash).
+type UserImportReport struct {
+	Created    int                  `json:"created"`
+	DurationMs *int                 `json:"duration_ms,omitempty"`
+	Failed     int                  `json:"failed"`
+	Message    *string              `json:"message,omitempty"`
+	Mode       UserImportReportMode `json:"mode"`
+	Results    []struct {
+		// Code Error_Catalog code for skipped / failed rows.
+		Code *string `json:"code,omitempty"`
+
+		// Line 1-based physical line of the row in the CSV document.
+		Line *int `json:"line,omitempty"`
+
+		// Message Human-readable reason; never carries a password value.
+		Message       *string                        `json:"message,omitempty"`
+		RolesAssigned *[]string                      `json:"roles_assigned,omitempty"`
+		RolesFailed   *[]string                      `json:"roles_failed,omitempty"`
+		Status        *UserImportReportResultsStatus `json:"status,omitempty"`
+		TempPassword  *string                        `json:"temp_password,omitempty"`
+		UserId        *int                           `json:"user_id,omitempty"`
+		Username      *string                        `json:"username,omitempty"`
+	} `json:"results"`
+	Skipped int    `json:"skipped"`
+	Status  string `json:"status"`
+	Total   int    `json:"total"`
+}
+
+// UserImportReportMode defines model for UserImportReport.Mode.
+type UserImportReportMode string
+
+// UserImportReportResultsStatus defines model for UserImportReport.Results.Status.
+type UserImportReportResultsStatus string
+
+// UserImportRequest P2-5b: CSV bulk user import request. The csv field carries an RFC 4180 document (header row + data rows; username required, email / password / must_change_password / roles optional). Caps: 2 MiB and 2000 data rows per request.
+type UserImportRequest struct {
+	// Csv The CSV document (UTF-8 with optional BOM; LF / CRLF / CR line endings).
+	Csv string `json:"csv"`
+
+	// DefaultRoles Roles applied to rows without a roles cell; every named role must exist.
+	DefaultRoles  *[]string `json:"default_roles,omitempty"`
+	EmailVerified *bool     `json:"email_verified,omitempty"`
+
+	// Mode partial writes every importable row; strict refuses the whole import before any write when any row would be skipped or fail, and writes all rows in one transaction.
+	Mode *UserImportRequestMode `json:"mode,omitempty"`
+}
+
+// UserImportRequestMode partial writes every importable row; strict refuses the whole import before any write when any row would be skipped or fail, and writes all rows in one transaction.
+type UserImportRequestMode string
 
 // UserInfoResponse OIDC Core §5.3 userinfo claims, scope-gated per §5.4 (P0-2): profile claims (name/preferred_username/picture) require the profile scope; email/email_verified require the email scope; sub is unconditional. email_verified present iff email present; roles present iff non-empty. org_ctx present iff the token was issued in org context, carries the org scope, and the user is still a member (v1.4.0; membership is re-checked in real time).
 type UserInfoResponse struct {
@@ -1807,6 +1914,9 @@ type PutApiAdminUpstreamProvidersProviderKeyJSONRequestBody = UpstreamProviderCr
 
 // PostApiAdminUsersJSONRequestBody defines body for PostApiAdminUsers for application/json ContentType.
 type PostApiAdminUsersJSONRequestBody PostApiAdminUsersJSONBody
+
+// PostApiAdminUsersImportJSONRequestBody defines body for PostApiAdminUsersImport for application/json ContentType.
+type PostApiAdminUsersImportJSONRequestBody = UserImportRequest
 
 // PutApiAdminUsersUserIdJSONRequestBody defines body for PutApiAdminUsersUserId for application/json ContentType.
 type PutApiAdminUsersUserIdJSONRequestBody PutApiAdminUsersUserIdJSONBody
@@ -2785,6 +2895,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/admin/users (the `PostApiAdminUsers` operationId).
 	PostApiAdminUsers(ctx context.Context, body PostApiAdminUsersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostApiAdminUsersImportWithBody Import Users
+	//
+	// Bulk-create users from a CSV document (P2-5b). Rows follow the same rules as single create: username 1-100 chars of [A-Za-z0-9_], password at least auth.min_password_length (when present), RFC 5321 email, roles must exist. skipped = username or email already exists, so re-running the same file never duplicates anybody. Rows without a password get a generated temporary password (temp_password, reported once) that must be changed at first sign-in. Caps: 2 MiB and 2000 data rows per request. Audit: user_create per created user plus one user_import_completed summary (counts only, never an address).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/admin/users/import (the `PostApiAdminUsersImport` operationId).
+	PostApiAdminUsersImportWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostApiAdminUsersImport Import Users
+	//
+	// Bulk-create users from a CSV document (P2-5b). Rows follow the same rules as single create: username 1-100 chars of [A-Za-z0-9_], password at least auth.min_password_length (when present), RFC 5321 email, roles must exist. skipped = username or email already exists, so re-running the same file never duplicates anybody. Rows without a password get a generated temporary password (temp_password, reported once) that must be changed at first sign-in. Caps: 2 MiB and 2000 data rows per request. Audit: user_create per created user plus one user_import_completed summary (counts only, never an address).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/admin/users/import (the `PostApiAdminUsersImport` operationId).
+	PostApiAdminUsersImport(ctx context.Context, body PostApiAdminUsersImportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteApiAdminUsersUserId Delete User
 	//
@@ -5476,6 +5604,44 @@ func (c *Client) PostApiAdminUsersWithBody(ctx context.Context, contentType stri
 // Corresponds with POST /api/admin/users (the `PostApiAdminUsers` operationId).
 func (c *Client) PostApiAdminUsers(ctx context.Context, body PostApiAdminUsersJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostApiAdminUsersRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostApiAdminUsersImportWithBody Import Users
+//
+// Bulk-create users from a CSV document (P2-5b). Rows follow the same rules as single create: username 1-100 chars of [A-Za-z0-9_], password at least auth.min_password_length (when present), RFC 5321 email, roles must exist. skipped = username or email already exists, so re-running the same file never duplicates anybody. Rows without a password get a generated temporary password (temp_password, reported once) that must be changed at first sign-in. Caps: 2 MiB and 2000 data rows per request. Audit: user_create per created user plus one user_import_completed summary (counts only, never an address).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/admin/users/import (the `PostApiAdminUsersImport` operationId).
+func (c *Client) PostApiAdminUsersImportWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostApiAdminUsersImportRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostApiAdminUsersImport Import Users
+//
+// Bulk-create users from a CSV document (P2-5b). Rows follow the same rules as single create: username 1-100 chars of [A-Za-z0-9_], password at least auth.min_password_length (when present), RFC 5321 email, roles must exist. skipped = username or email already exists, so re-running the same file never duplicates anybody. Rows without a password get a generated temporary password (temp_password, reported once) that must be changed at first sign-in. Caps: 2 MiB and 2000 data rows per request. Audit: user_create per created user plus one user_import_completed summary (counts only, never an address).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/admin/users/import (the `PostApiAdminUsersImport` operationId).
+func (c *Client) PostApiAdminUsersImport(ctx context.Context, body PostApiAdminUsersImportJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostApiAdminUsersImportRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10529,6 +10695,46 @@ func NewPostApiAdminUsersRequestWithBody(server string, contentType string, body
 	return req, nil
 }
 
+// NewPostApiAdminUsersImportRequest calls the generic PostApiAdminUsersImport builder with application/json body
+func NewPostApiAdminUsersImportRequest(server string, body PostApiAdminUsersImportJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostApiAdminUsersImportRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPostApiAdminUsersImportRequestWithBody constructs an http.Request for the PostApiAdminUsersImport method, with any body, and a specified content type
+func NewPostApiAdminUsersImportRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/users/import")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewDeleteApiAdminUsersUserIdRequest constructs an http.Request for the DeleteApiAdminUsersUserId method
 func NewDeleteApiAdminUsersUserIdRequest(server string, userId int) (*http.Request, error) {
 	var err error
@@ -15342,6 +15548,24 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/admin/users (the `PostApiAdminUsers` operationId).
 	PostApiAdminUsersWithResponse(ctx context.Context, body PostApiAdminUsersJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiAdminUsersResponse, error)
 
+	// PostApiAdminUsersImportWithBodyWithResponse Import Users
+	//
+	// Bulk-create users from a CSV document (P2-5b). Rows follow the same rules as single create: username 1-100 chars of [A-Za-z0-9_], password at least auth.min_password_length (when present), RFC 5321 email, roles must exist. skipped = username or email already exists, so re-running the same file never duplicates anybody. Rows without a password get a generated temporary password (temp_password, reported once) that must be changed at first sign-in. Caps: 2 MiB and 2000 data rows per request. Audit: user_create per created user plus one user_import_completed summary (counts only, never an address).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/users/import (the `PostApiAdminUsersImport` operationId).
+	PostApiAdminUsersImportWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostApiAdminUsersImportResponse, error)
+
+	// PostApiAdminUsersImportWithResponse Import Users
+	//
+	// Bulk-create users from a CSV document (P2-5b). Rows follow the same rules as single create: username 1-100 chars of [A-Za-z0-9_], password at least auth.min_password_length (when present), RFC 5321 email, roles must exist. skipped = username or email already exists, so re-running the same file never duplicates anybody. Rows without a password get a generated temporary password (temp_password, reported once) that must be changed at first sign-in. Caps: 2 MiB and 2000 data rows per request. Audit: user_create per created user plus one user_import_completed summary (counts only, never an address).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/users/import (the `PostApiAdminUsersImport` operationId).
+	PostApiAdminUsersImportWithResponse(ctx context.Context, body PostApiAdminUsersImportJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiAdminUsersImportResponse, error)
+
 	// DeleteApiAdminUsersUserIdWithResponse Delete User
 	//
 	// Soft-delete a user account (sets deleted_at). The user is excluded from all queries and can no longer log in. Outstanding access and refresh tokens are revoked (matched on both the public subject and the internal id) before the response is sent; the 200 body reports tokens_revoked (false + warning on revocation failure).
@@ -18976,6 +19200,47 @@ func (r PostApiAdminUsersResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostApiAdminUsersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostApiAdminUsersImportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UserImportReport
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostApiAdminUsersImportResponse) GetJSON200() *UserImportReport {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r PostApiAdminUsersImportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostApiAdminUsersImportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostApiAdminUsersImportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostApiAdminUsersImportResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -25445,6 +25710,36 @@ func (c *ClientWithResponses) PostApiAdminUsersWithResponse(ctx context.Context,
 	return ParsePostApiAdminUsersResponse(rsp)
 }
 
+// PostApiAdminUsersImportWithBodyWithResponse Import Users
+//
+// Bulk-create users from a CSV document (P2-5b). Rows follow the same rules as single create: username 1-100 chars of [A-Za-z0-9_], password at least auth.min_password_length (when present), RFC 5321 email, roles must exist. skipped = username or email already exists, so re-running the same file never duplicates anybody. Rows without a password get a generated temporary password (temp_password, reported once) that must be changed at first sign-in. Caps: 2 MiB and 2000 data rows per request. Audit: user_create per created user plus one user_import_completed summary (counts only, never an address).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/users/import (the `PostApiAdminUsersImport` operationId).
+func (c *ClientWithResponses) PostApiAdminUsersImportWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostApiAdminUsersImportResponse, error) {
+	rsp, err := c.PostApiAdminUsersImportWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostApiAdminUsersImportResponse(rsp)
+}
+
+// PostApiAdminUsersImportWithResponse Import Users
+//
+// Bulk-create users from a CSV document (P2-5b). Rows follow the same rules as single create: username 1-100 chars of [A-Za-z0-9_], password at least auth.min_password_length (when present), RFC 5321 email, roles must exist. skipped = username or email already exists, so re-running the same file never duplicates anybody. Rows without a password get a generated temporary password (temp_password, reported once) that must be changed at first sign-in. Caps: 2 MiB and 2000 data rows per request. Audit: user_create per created user plus one user_import_completed summary (counts only, never an address).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/users/import (the `PostApiAdminUsersImport` operationId).
+func (c *ClientWithResponses) PostApiAdminUsersImportWithResponse(ctx context.Context, body PostApiAdminUsersImportJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiAdminUsersImportResponse, error) {
+	rsp, err := c.PostApiAdminUsersImport(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostApiAdminUsersImportResponse(rsp)
+}
+
 // DeleteApiAdminUsersUserIdWithResponse Delete User
 //
 // Soft-delete a user account (sets deleted_at). The user is excluded from all queries and can no longer log in. Outstanding access and refresh tokens are revoked (matched on both the public subject and the internal id) before the response is sent; the 200 body reports tokens_revoked (false + warning on revocation failure).
@@ -28990,6 +29285,41 @@ func ParsePostApiAdminUsersResponse(rsp *http.Response) (*PostApiAdminUsersRespo
 	response := &PostApiAdminUsersResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParsePostApiAdminUsersImportResponse parses an HTTP response from a PostApiAdminUsersImportWithResponse call
+func ParsePostApiAdminUsersImportResponse(rsp *http.Response) (*PostApiAdminUsersImportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostApiAdminUsersImportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UserImportReport
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
 	}
 
 	return response, nil

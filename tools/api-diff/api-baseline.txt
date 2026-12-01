@@ -393,6 +393,7 @@ inline constexpr char kAppAuthorizationRevoked[] = "app_authorization_revoked";
 inline constexpr char kUserCreate[] = "user_create";
 inline constexpr char kUserUpdate[] = "user_update";
 inline constexpr char kUserDelete[] = "user_delete";
+inline constexpr char kUserImportCompleted[] = "user_import_completed";
 inline constexpr char kRolePermissionsUpdated[] = "role_permissions_updated";
 inline constexpr char kScopeUpdated[] = "scope_updated";
 inline constexpr char kClaimMappingCreated[] = "claim_mapping_created";
@@ -429,7 +430,7 @@ inline constexpr char kOrgSuccessorNominated[] = "org_successor_nominated";
 inline constexpr char kOrgSuccessorAccepted[] = "org_successor_accepted";
 inline constexpr char kOrgSuccessorNominationWithdrawn[] = "org_successor_nomination_withdrawn";
 inline constexpr char kOrgSuccessorAutoEffected[] = "org_successor_auto_effected";
-inline constexpr std::array<std::string_view, 63> kAllEvents{
+inline constexpr std::array<std::string_view, 64> kAllEvents{
 kSocialLoginTokenIssued,
 kAccountDeleted,
 kAppAuthorizationRevoked,
@@ -488,13 +489,14 @@ kTokenRefreshed,
 kTokenRevoked,
 kUserCreate,
 kUserDelete,
+kUserImportCompleted,
 kUserUpdate,
 kWebauthnAuthenticated,
 kWebauthnCloneDetected,
 kWebauthnCredentialDeleted,
 kWebauthnRegistered,
 };
-static_assert(kAllEvents.size() == 63, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 64, "register new audit events in kAllEvents");
 inline constexpr bool isKnownEvent(std::string_view name)
 ;
 }
@@ -2027,6 +2029,24 @@ std::function<void(bool)> &&onDone,
 std::function<void()> &&onError
 );
 }
+=== libs/drogon/include/fulla/drogon/admin/UserImportService.h
+#pragma once
+#include <drogon/HttpRequest.h>
+#include <drogon/HttpResponse.h>
+#include <drogon/orm/DbClient.h>
+#include <functional>
+#include <memory>
+#include <string>
+namespace fulla::drogon::admin
+{
+class UserImportService
+{
+public:
+using ResponseCallback =
+std::shared_ptr<std::function<void(const ::drogon::HttpResponsePtr &)>>;
+static void importUsers(const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
+};
+}
 === libs/drogon/include/fulla/drogon/authz/InsufficientScopeResponder.h
 #pragma once
 #include <fulla/drogon/authz/ScopeResolver.h>
@@ -3532,6 +3552,12 @@ UserAdminController::createUser,
 "fulla::drogon::filters::AuthorizationFilter"
 );
 ADD_METHOD_TO(
+UserAdminController::importUsers,
+"/api/admin/users/import",
+::drogon::Post,
+"fulla::drogon::filters::AuthorizationFilter"
+);
+ADD_METHOD_TO(
 UserAdminController::getUser,
 "/api/admin/users/{userId}",
 ::drogon::Get,
@@ -3579,6 +3605,10 @@ const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
 void createUser(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+);
+void importUsers(
 const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
@@ -6906,6 +6936,68 @@ fulla::common::ports::ICryptoProvider &crypto,
 int count = 10
 );
 }
+}
+=== libs/identity/include/fulla/identity/UserImportCsv.h
+#pragma once
+#include <cstddef>
+#include <string>
+#include <vector>
+namespace fulla::identity::user_import
+{
+enum class Fatal
+{
+None,
+TooLarge,
+TooManyRows,
+Empty,
+BadHeader
+};
+struct Limits
+{
+std::size_t maxBytes = 2 * 1024 * 1024;
+std::size_t maxRows = 2000;
+std::size_t maxFieldLength = 256;
+std::size_t passwordMinLength = 8;
+std::size_t passwordMaxLength = 200;
+std::size_t maxRolesPerRow = 16;
+};
+struct Row
+{
+std::size_t line = 0;
+std::string username;
+std::string email;
+std::string password;
+bool mustChangePassword = false;
+std::vector<std::string> roles;
+};
+inline constexpr char kCodeMissingField[] = "VALIDATION_MISSING_REQUIRED_FIELD";
+inline constexpr char kCodeInvalidInput[] = "VALIDATION_INVALID_INPUT";
+inline constexpr char kCodeFormatError[] = "VALIDATION_FORMAT_ERROR";
+inline constexpr char kCodePasswordTooShort[] = "VALIDATION_PASSWORD_TOO_SHORT";
+inline constexpr char kCodeConflict[] = "VALIDATION_RESOURCE_CONFLICT";
+struct Issue
+{
+std::size_t line = 0;
+std::string field;
+std::string code;
+std::string message;
+std::string username;
+};
+struct Parsed
+{
+Fatal fatal = Fatal::None;
+std::string fatalMessage;
+std::vector<Row> rows;
+std::vector<Issue> issues;
+};
+inline constexpr char kColUsername[] = "username";
+inline constexpr char kColEmail[] = "email";
+inline constexpr char kColPassword[] = "password";
+inline constexpr char kColMustChangePassword[] = "must_change_password";
+inline constexpr char kColRoles[] = "roles";
+Parsed parse(const std::string &csv, const Limits &limits);
+std::vector<std::string> splitRoles(const std::string &cell);
+bool isValidUsername(const std::string &username);
 }
 === libs/identity/include/fulla/identity/UserInfoProvider.h
 #pragma once

@@ -27,6 +27,14 @@ class UserAdminController : public ::drogon::HttpController<UserAdminController,
       ::drogon::Post,
       "fulla::drogon::filters::AuthorizationFilter"
     );
+    // P2-5b: bulk import. A 3rd-segment literal, so it never matches
+    // /api/admin/users/{userId}/... (that family has no POST on "import").
+    ADD_METHOD_TO(
+      UserAdminController::importUsers,
+      "/api/admin/users/import",
+      ::drogon::Post,
+      "fulla::drogon::filters::AuthorizationFilter"
+    );
     ADD_METHOD_TO(
       UserAdminController::getUser,
       "/api/admin/users/{userId}",
@@ -77,6 +85,14 @@ class UserAdminController : public ::drogon::HttpController<UserAdminController,
     );
 
     void createUser(
+      const ::drogon::HttpRequestPtr &req,
+      std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+    );
+
+    /// POST /api/admin/users/import -- CSV bulk import (P2-5b). Body:
+    /// { csv, mode?: "partial"|"strict", default_roles?: [..], email_verified?: bool }.
+    /// Answers the import report; see UserImportService for the contract.
+    void importUsers(
       const ::drogon::HttpRequestPtr &req,
       std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
     );

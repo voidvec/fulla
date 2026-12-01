@@ -201,6 +201,7 @@ const std::string &expectedFingerprint()
       "POST /api/admin/tokens/revoke-by-user\n"
       "POST /api/admin/upstream-providers\n"
       "POST /api/admin/users\n"
+      "POST /api/admin/users/import\n"
       "POST /api/admin/users/{userId}/enable\n"
       "POST /api/admin/webhooks\n"
       "POST /api/admin/webhooks/{webhookId}/rotate-secret\n"

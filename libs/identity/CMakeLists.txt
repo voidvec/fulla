@@ -54,6 +54,8 @@ endif()
 # implementations.
 set(IDENTITY_SOURCES
     src/AuthService.cc
+    # Admin bulk import (pure CSV parsing + row validation)
+    src/UserImportCsv.cc
     # MFA
     src/mfa/MfaService.cc
     src/mfa/TotpUtils.cc
@@ -76,6 +78,7 @@ set(IDENTITY_SOURCES
 # Headers
 set(IDENTITY_HEADERS
     include/fulla/identity/AuthService.h
+    include/fulla/identity/UserImportCsv.h
     include/fulla/identity/IUserRepository.h
     include/fulla/identity/IRoleRepository.h
     include/fulla/identity/ISubjectMappingRepository.h

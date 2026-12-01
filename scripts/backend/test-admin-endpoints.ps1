@@ -997,6 +997,49 @@ Test-Endpoint "Test 52: /api/admin/organizations - lifecycle + tombstone (P1-4)"
     Write-Host "    create/patch-400/patch/members/delete-404/tombstone-409: ok"
 }
 
+# P2-5b: user CSV import — request validation, partial report + idempotent
+# re-run, strict refusal.
+Test-Endpoint "Test 53: /api/admin/users/import - validation + partial + strict (P2-5b)" {
+    $h = Get-AuthHeaders
+    $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    try {
+        # Bad header -> 400 (a typo column must not silently import nobody).
+        try {
+            Invoke-RestMethod -Uri "$BaseUrl/api/admin/users/import" -Method Post -Headers $h `
+                -Body (@{ csv = "usernme`nalice" } | ConvertTo-Json) -ErrorAction Stop | Out-Null
+            throw "bad header should be rejected"
+        } catch {
+            if ($_.Exception.Response.StatusCode -ne "BadRequest") { throw "header: expected 400, got: $($_.Exception.Response.StatusCode)" }
+        }
+        $csv = "username,email,password,roles`nimp_a_$ts,imp_a_$ts@test.com,Import-Secret-1!,user`nimp_b_$ts,,Import-Secret-2!,`n"
+        $payload = @{ csv = $csv; mode = "partial" } | ConvertTo-Json
+        $r = Invoke-RestMethod -Uri "$BaseUrl/api/admin/users/import" -Method Post -Headers $h -Body $payload
+        if ($r.created -ne 2) { throw "created=$($r.created), expected 2" }
+        # Idempotent re-run: everything already exists -> skipped.
+        $r2 = Invoke-RestMethod -Uri "$BaseUrl/api/admin/users/import" -Method Post -Headers $h -Body $payload
+        if ($r2.created -ne 0) { throw "re-run created=$($r2.created)" }
+        if ($r2.skipped -ne 2) { throw "re-run skipped=$($r2.skipped), expected 2" }
+        # Strict refusal: one bad row costs the whole document.
+        $bad = @{ csv = "username,password`nimp_a_$ts,Import-Secret-1!`nimp_c_$ts,short"; mode = "strict" } | ConvertTo-Json
+        $r3 = Invoke-RestMethod -Uri "$BaseUrl/api/admin/users/import" -Method Post -Headers $h -Body $bad
+        if ($r3.created -ne 0) { throw "strict created=$($r3.created)" }
+        if ($r3.skipped -ne 1) { throw "strict skipped=$($r3.skipped), expected 1" }
+        if ($r3.failed -ne 1) { throw "strict failed=$($r3.failed), expected 1" }
+        Write-Host "    400 bad-header, partial created=2, re-run skipped=2, strict refuse: ok"
+    } finally {
+        foreach ($u in @("imp_a_$ts", "imp_b_$ts")) {
+            try {
+                $q = Invoke-RestMethod -Uri "$BaseUrl/api/admin/users?q=$u" -Method Get -Headers $h
+                foreach ($item in $q.users) {
+                    if ($item.username -eq $u) {
+                        Invoke-RestMethod -Uri "$BaseUrl/api/admin/users/$($item.id)" -Method Delete -Headers $h | Out-Null
+                    }
+                }
+            } catch {}
+        }
+    }
+}
+
 # ========================================
 # Post-test Cleanup
 # ========================================

@@ -1,5 +1,6 @@
 #include <fulla/drogon/controllers/UserAdminController.h>
 #include <fulla/drogon/admin/UserAdminService.h>
+#include <fulla/drogon/admin/UserImportService.h>
 #include <fulla/drogon/observability/openapi/OpenApiGenerator.h>
 
 #include <memory>
@@ -61,6 +62,21 @@ void UserAdminController::initApiDocsImpl()
               "via the organization APIs).",
               {"users:write"}));
     openapi::OpenApiGenerator::addEndpoint(
+      adminEp("/api/admin/users/import", "POST", "Import Users",
+              "Bulk-create users from a CSV document (P2-5b). Body: csv (string, required; "
+              "RFC 4180 with a header row -- username required, email / password / "
+              "must_change_password / roles optional), mode (partial | strict, default "
+              "partial), default_roles (default [user]), email_verified (default false). "
+              "Caps: 2 MiB and 2000 data rows per request. 200 carries the per-row report "
+              "(created | skipped | failed; skipped = username or email already exists, so "
+              "a re-run never duplicates; rows without a password get a generated "
+              "temp_password reported once). strict refuses the whole import before any "
+              "write when any row would be skipped or fail, and writes in one transaction. "
+              "400 for a request-level problem (unreadable JSON, missing csv, over the "
+              "caps, bad header). Audit: user_create per created user and one "
+              "user_import_completed summary.",
+              {"users:write"}));
+    openapi::OpenApiGenerator::addEndpoint(
       adminEp("/api/admin/users/{userId}", "GET", "Get User Detail",
               "Get detailed information about a specific user including roles and account status.",
               {"users:read"}));
@@ -113,6 +129,16 @@ void UserAdminController::createUser(
     auto sharedCb =
       std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
     UserService::createUser(req, sharedCb);
+}
+
+void UserAdminController::importUsers(
+  const ::drogon::HttpRequestPtr &req,
+  std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+)
+{
+    auto sharedCb =
+      std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
+    ::fulla::drogon::admin::UserImportService::importUsers(req, sharedCb);
 }
 
 void UserAdminController::disableUser(
