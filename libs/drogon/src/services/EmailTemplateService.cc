@@ -7,6 +7,7 @@
 #include <drogon/drogon.h>
 #include <trantor/utils/Logger.h>
 
+#include <atomic>
 #include <cctype>
 
 namespace fulla::drogon::services
@@ -110,6 +111,96 @@ EmailTemplateService::RenderedEmail builtInInvitation(const std::string &locale)
           "Invitation token (valid for 72 hours, single use):\n  {{invite_token}}\n\n"
           "Sign in to the portal, open My Organizations, and paste the token under \"Accept "
           "an invitation\". If you did not expect this invitation you can ignore this email.";
+    }
+    return e;
+}
+
+// P2-5a (I18): compile-time copies of the V047 seeds. Approval-class mail:
+// the only interpolated values are the org display name, the application
+// id, the requester's display name, the decision word and the reject
+// reason -- no branding and no link variable (roadmap D8).
+
+EmailTemplateService::RenderedEmail builtInConsentRequestFiled(const std::string &locale)
+{
+    EmailTemplateService::RenderedEmail e;
+    if (locale == "zh-CN")
+    {
+        e.subject = "组织授权申请待审批";
+        e.bodyHtml =
+          "<p>组织 <strong>{{org_name}}</strong> 收到一条新的授权申请，等待管理员审批。</p>"
+          "<p>应用 ID：<code>{{client_id}}</code><br>申请人：{{requester_username}}</p>"
+          "<p>请登录门户，打开“我的组织”，在该组织下查看待处理的授权申请。如果您不是该组织的"
+          "所有者或管理员，请忽略本邮件。</p>";
+        e.bodyText =
+          "组织“{{org_name}}”收到一条新的授权申请，等待管理员审批。\n\n"
+          "应用 ID：{{client_id}}\n"
+          "申请人：{{requester_username}}\n\n"
+          "请登录门户，打开“我的组织”，在该组织下查看待处理的授权申请。如果您不是该组织的"
+          "所有者或管理员，请忽略本邮件。";
+    }
+    else
+    {
+        e.subject = "Organization Consent Request Pending Approval";
+        e.bodyHtml =
+          "<p>A new organization consent request is waiting for a manager decision.</p>"
+          "<p>Organization: <strong>{{org_name}}</strong><br>"
+          "Application ID: <code>{{client_id}}</code><br>"
+          "Requested by: {{requester_username}}</p>"
+          "<p>Sign in to the portal, open My Organizations, and review the pending consent "
+          "requests of this organization. If you are not an owner or admin of this "
+          "organization you can ignore this email.</p>";
+        e.bodyText =
+          "A new organization consent request is waiting for a manager decision.\n\n"
+          "Organization: \"{{org_name}}\"\n"
+          "Application ID: {{client_id}}\n"
+          "Requested by: {{requester_username}}\n\n"
+          "Sign in to the portal, open My Organizations, and review the pending consent "
+          "requests of this organization. If you are not an owner or admin of this "
+          "organization you can ignore this email.";
+    }
+    return e;
+}
+
+EmailTemplateService::RenderedEmail builtInConsentRequestDecided(const std::string &locale)
+{
+    EmailTemplateService::RenderedEmail e;
+    if (locale == "zh-CN")
+    {
+        e.subject = "您的组织授权申请已有审批结果";
+        e.bodyHtml =
+          "<p>您提交的组织授权申请已有审批结果。</p>"
+          "<p>组织：<strong>{{org_name}}</strong><br>"
+          "应用 ID：<code>{{client_id}}</code><br>"
+          "结果：<strong>{{decision}}</strong></p>"
+          "<p>{{reject_reason}}</p>"
+          "<p>无需进一步操作。如果这不是您提交的申请，请联系该组织的所有者或管理员。</p>";
+        e.bodyText =
+          "您提交的组织授权申请已有审批结果。\n\n"
+          "组织：“{{org_name}}”\n"
+          "应用 ID：{{client_id}}\n"
+          "结果：{{decision}}\n"
+          "{{reject_reason}}\n\n"
+          "无需进一步操作。如果这不是您提交的申请，请联系该组织的所有者或管理员。";
+    }
+    else
+    {
+        e.subject = "Your Organization Consent Request Was Decided";
+        e.bodyHtml =
+          "<p>Your organization consent request has been decided.</p>"
+          "<p>Organization: <strong>{{org_name}}</strong><br>"
+          "Application ID: <code>{{client_id}}</code><br>"
+          "Decision: <strong>{{decision}}</strong></p>"
+          "<p>{{reject_reason}}</p>"
+          "<p>No further action is needed. If you did not file this request, contact an owner "
+          "or admin of the organization.</p>";
+        e.bodyText =
+          "Your organization consent request has been decided.\n\n"
+          "Organization: \"{{org_name}}\"\n"
+          "Application ID: {{client_id}}\n"
+          "Decision: {{decision}}\n"
+          "{{reject_reason}}\n\n"
+          "No further action is needed. If you did not file this request, contact an owner "
+          "or admin of the organization.";
     }
     return e;
 }
@@ -410,22 +501,26 @@ std::string EmailTemplateService::resolveLocale(const ::drogon::HttpRequestPtr &
 // Rendering / sending
 // ---------------------------------------------------------------------------
 
-namespace
-{
-EmailTemplateService::RenderedEmail builtInDefault(
+EmailTemplateService::RenderedEmail EmailTemplateService::builtInTemplate(
   const std::string &key,
   const std::string &locale
 )
 {
-    if (key == EmailTemplateService::kKeyEmailVerification)
+    if (key == kKeyEmailVerification)
         return builtInVerification(locale);
-    if (key == EmailTemplateService::kKeyPasswordReset)
+    if (key == kKeyPasswordReset)
         return builtInReset(locale);
-    if (key == EmailTemplateService::kKeyOrgInvitation)
+    if (key == kKeyOrgInvitation)
         return builtInInvitation(locale);
+    if (key == kKeyOrgConsentRequestFiled)
+        return builtInConsentRequestFiled(locale);
+    if (key == kKeyOrgConsentRequestDecided)
+        return builtInConsentRequestDecided(locale);
     return {};
 }
 
+namespace
+{
 EmailTemplateService::RenderedEmail renderRow(
   const TemplateModel &row,
   const std::map<std::string, std::string> &vars
@@ -469,7 +564,7 @@ void EmailTemplateService::render(
     auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>();
     if (plugin && plugin->getStorageType() == "memory")
     {
-        (*finish)(renderBuiltIn(builtInDefault(key, locale), vars));
+        (*finish)(renderBuiltIn(EmailTemplateService::builtInTemplate(key, locale), vars));
         return;
     }
 
@@ -480,12 +575,12 @@ void EmailTemplateService::render(
     }
     catch (...)
     {
-        (*finish)(renderBuiltIn(builtInDefault(key, locale), vars));
+        (*finish)(renderBuiltIn(EmailTemplateService::builtInTemplate(key, locale), vars));
         return;
     }
     if (!db)
     {
-        (*finish)(renderBuiltIn(builtInDefault(key, locale), vars));
+        (*finish)(renderBuiltIn(EmailTemplateService::builtInTemplate(key, locale), vars));
         return;
     }
 
@@ -493,7 +588,9 @@ void EmailTemplateService::render(
     // step; shared_ptr copies keep every lambda's capture list alive and
     // each Mapper construction gets its own try/catch (db-operations.md).
     auto useBuiltIn = std::make_shared<std::function<void()>>(
-      [finish, key, locale, vars]() { (*finish)(renderBuiltIn(builtInDefault(key, locale), vars)); });
+      [finish, key, locale, vars]() {
+          (*finish)(renderBuiltIn(EmailTemplateService::builtInTemplate(key, locale), vars));
+      });
 
     auto withEnRow = std::make_shared<std::function<void(const TemplateModel &)>>(
       [finish, vars](const TemplateModel &row) { (*finish)(renderRow(row, vars)); });
@@ -568,10 +665,99 @@ void EmailTemplateService::send(
             email.subject,
             email.bodyText,
             email.bodyHtml,
-            [](bool ok) {
+              [](bool ok) {
                 if (!ok)
                     LOG_WARN << "EmailTemplateService: delivery failed";
-            });
+              });
+      });
+}
+
+void EmailTemplateService::broadcast(
+  const std::string &key,
+  const std::string &locale,
+  const std::vector<std::string> &tos,
+  const std::map<std::string, std::string> &vars,
+  DeliveryCallback &&done
+)
+{
+    // The one settle point: `done` runs at most once per broadcast, and an
+    // exception out of it is logged here instead of unwinding into the
+    // event loop or the detached SMTP worker thread.
+    auto report = std::make_shared<std::function<void(bool)>>(
+      [done = std::move(done)](bool allDelivered) {
+          try
+          {
+              if (done)
+                  done(allDelivered);
+          }
+          catch (const std::exception &e)
+          {
+              LOG_ERROR << "EmailTemplateService: delivery callback threw: " << e.what();
+          }
+          catch (...)
+          {
+              LOG_ERROR << "EmailTemplateService: delivery callback threw";
+          }
+      });
+
+    if (tos.empty())
+    {
+        (*report)(false);
+        return;
+    }
+
+    render(
+      key,
+      locale,
+      vars,
+      [key, tos, report](RenderedEmail email) {
+          try
+          {
+              if (email.subject.empty())
+              {
+                  LOG_WARN << "EmailTemplateService: refusing to broadcast template '" << key
+                           << "' with empty subject (unknown key?)";
+                  (*report)(false);
+                  return;
+              }
+              // One tally per dispatch; the LAST send to settle reports the
+              // outcome. Atomic because the SMTP transport answers from a
+              // detached thread, one per message.
+              auto pending = std::make_shared<std::atomic<std::size_t>>(tos.size());
+              auto failed = std::make_shared<std::atomic<std::size_t>>(0);
+              for (const auto &to : tos)
+              {
+                  auto settle = [pending, failed, report](bool ok) {
+                      if (!ok)
+                          failed->fetch_add(1);
+                      if (pending->fetch_sub(1) != 1)
+                          return;
+                      (*report)(failed->load() == 0);
+                  };
+                  try
+                  {
+                      ::fulla::drogon::utils::getEmailService().sendEmail(
+                        to, email.subject, email.bodyText, email.bodyHtml, settle);
+                  }
+                  catch (const std::exception &e)
+                  {
+                      LOG_ERROR << "EmailTemplateService: send dispatch threw: " << e.what();
+                      settle(false);
+                  }
+              }
+          }
+          catch (const std::exception &e)
+          {
+              // Reached only before the dispatch loop produced a settle
+              // point (allocation failure), so this is still the one report.
+              LOG_ERROR << "EmailTemplateService: broadcast failed: " << e.what();
+              (*report)(false);
+          }
+          catch (...)
+          {
+              LOG_ERROR << "EmailTemplateService: broadcast failed";
+              (*report)(false);
+          }
       });
 }
 

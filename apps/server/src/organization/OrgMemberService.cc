@@ -1782,6 +1782,261 @@ bool parseRequestId(const std::string &raw, int32_t &out)
         return false;
     }
 }
+
+// ---------------------------------------------------------------------------
+// P2-5a (I18): consent-request e-mail notifications. Filing notifies the
+// org's other managers; a decision notifies the requester. Both are
+// fire-and-forget side effects that start AFTER the HTTP response has been
+// queued -- no lookup, throttle or transport outcome can delay, fail or roll
+// back the filing / decision -- and every dispatch is audited exactly once.
+// ---------------------------------------------------------------------------
+
+// Mail-relay bounds (the invitation pending-cap concern, review M6): a filing
+// fans out to at most N managers, and one requester triggers at most N
+// "filed" notifications per org per window. A skipped notification loses
+// nothing: the request is still in the portal queue.
+constexpr std::size_t kConsentNoticeMaxRecipients = 20;
+constexpr std::size_t kConsentNoticeFiledBudgetPerWindow = 5;
+constexpr int64_t kConsentNoticeWindowSeconds = 3600;
+// reject_reason is unbounded TEXT; a mail body carries at most this much.
+constexpr std::size_t kConsentNoticeReasonMaxLength = 500;
+
+using ConsentRepository = ::fulla::storage::postgres::OrgConsentRequestRepository;
+
+struct ConsentNotice
+{
+    const char *templateKey;
+    std::string kind;  // audit detail: "filed" | "decided"
+    std::string targetId;
+    std::string orgId;
+    std::string locale;
+    std::map<std::string, std::string> vars;
+    std::vector<std::string> tos;
+};
+
+void auditConsentNotice(
+  const ::drogon::HttpRequestPtr &req,
+  const char *action,
+  const char *outcome,
+  const std::string &kind,
+  const std::string &targetId,
+  const std::string &orgId,
+  std::size_t recipients,
+  const std::string &reason = ""
+)
+{
+    auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>();
+    if (!plugin)
+        return;
+    // Counts only: no address or username reaches the audit trail.
+    Json::Value details;
+    details["kind"] = kind;
+    details["recipients"] = static_cast<Json::UInt64>(recipients);
+    if (!reason.empty())
+        details["reason"] = reason;
+    ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+      plugin->getAuditSink(), action, outcome, req, "", "organization", targetId, details, orgId
+    );
+}
+
+void failConsentNotice(
+  const ::drogon::HttpRequestPtr &req,
+  const std::string &kind,
+  const std::string &targetId,
+  const std::string &orgId,
+  std::size_t recipients,
+  const std::string &reason
+)
+{
+    LOG_WARN << "consent request notification failed: kind=" << kind << " org=" << orgId
+             << " recipients=" << recipients << " reason=" << reason;
+    auditConsentNotice(
+      req, ae::kOrgConsentRequestNotificationFailed, "failure", kind, targetId, orgId, recipients,
+      reason
+    );
+}
+
+void dispatchConsentNotice(const ::drogon::HttpRequestPtr &req, ConsentNotice notice)
+{
+    // The render + send chain is asynchronous: it keeps the whole notice
+    // (recipients included) alive through a shared holder.
+    auto kept = std::make_shared<ConsentNotice>(std::move(notice));
+    const std::size_t recipients = kept->tos.size();
+    ::fulla::drogon::services::EmailTemplateService::broadcast(
+      kept->templateKey,
+      kept->locale,
+      kept->tos,
+      kept->vars,
+      [req, kept, recipients](bool allDelivered) {
+          // The SMTP transport answers from a detached thread: marshal the
+          // audit write back onto the IO loop before touching the request.
+          ::drogon::app().getLoop()->queueInLoop([req, kept, recipients, allDelivered]() {
+              if (allDelivered)
+              {
+                  auditConsentNotice(
+                    req, ae::kOrgConsentRequestNotificationSent, "success", kept->kind,
+                    kept->targetId, kept->orgId, recipients
+                  );
+                  return;
+              }
+              failConsentNotice(
+                req, kept->kind, kept->targetId, kept->orgId, recipients, "delivery_failed");
+          });
+      });
+}
+
+std::string consentNoticeDecisionWord(bool rejected, const std::string &locale)
+{
+    if (locale == "zh-CN")
+        return rejected ? "已驳回" : "已通过";
+    return rejected ? "rejected" : "approved";
+}
+
+std::string consentNoticeRejectReason(
+  bool rejected,
+  const std::string &raw,
+  const std::string &locale
+)
+{
+    if (!rejected || raw.empty())
+        return "";
+    std::string out = (locale == "zh-CN") ? "驳回理由：" : "Reason: ";
+    out.append(raw, 0, kConsentNoticeReasonMaxLength);
+    return out;
+}
+
+void notifyConsentRequestFiled(
+  const ::drogon::HttpRequestPtr &req,
+  const std::shared_ptr<ConsentRepository> &repo,
+  const OrgModel &org,
+  const std::string &clientId,
+  const ResolvedUser &requester
+)
+{
+    const std::string orgId = std::to_string(org.getValueOfId());
+    const std::string targetId = org.getValueOfSlug() + ":" + clientId;
+    const int64_t since =
+      ::trantor::Date::now().secondsSinceEpoch() - kConsentNoticeWindowSeconds;
+    repo->countFiledSince(
+      org.getValueOfId(),
+      requester.id,
+      since,
+      [req, repo, org, clientId, requester, orgId, targetId](std::size_t recent) {
+          if (recent > kConsentNoticeFiledBudgetPerWindow)
+          {
+              failConsentNotice(
+                req, "filed", targetId, orgId, 0,
+                "requester_budget_exceeded:" + std::to_string(recent)
+              );
+              return;
+          }
+          repo->findManagerRecipients(
+            org.getValueOfId(),
+            requester.id,
+            kConsentNoticeMaxRecipients,
+            [req, org, clientId, requester, orgId, targetId](
+              bool dbOk, const std::vector<ConsentRepository::Recipient> &managers
+            ) {
+                if (!dbOk)
+                {
+                    failConsentNotice(req, "filed", targetId, orgId, 0, "recipient_lookup_failed");
+                    return;
+                }
+                if (managers.empty())
+                {
+                    LOG_INFO << "consent request notification: no other manager with an "
+                                "address in org "
+                             << orgId;
+                    return;
+                }
+                ConsentNotice notice;
+                notice.templateKey =
+                  ::fulla::drogon::services::EmailTemplateService::kKeyOrgConsentRequestFiled;
+                notice.kind = "filed";
+                notice.targetId = targetId;
+                notice.orgId = orgId;
+                notice.locale =
+                  ::fulla::drogon::services::EmailTemplateService::resolveLocale(req);
+                notice.vars = {
+                  {"org_name", org.getValueOfName()},
+                  {"client_id", clientId},
+                  // Username is optional (V020): fall back to the address.
+                  {"requester_username",
+                   requester.username.empty() ? requester.email : requester.username},
+                };
+                notice.tos.reserve(managers.size());
+                for (const auto &m : managers)
+                    notice.tos.push_back(m.email);
+                dispatchConsentNotice(req, std::move(notice));
+            });
+      });
+}
+
+void notifyConsentRequestDecided(
+  const ::drogon::HttpRequestPtr &req,
+  const DbClientPtr &db,
+  const OrgModel &org,
+  const std::string &clientId,
+  int32_t requestId,
+  bool rejected
+)
+{
+    const std::string orgId = std::to_string(org.getValueOfId());
+    const std::string targetId = org.getValueOfSlug() + ":" + clientId;
+    auto repo = std::make_shared<ConsentRepository>(db);
+    // The decision result carries no requester: re-read the decided row.
+    repo->findByIdEx(
+      requestId,
+      [req, repo, org, clientId, requestId, rejected, orgId, targetId](
+        bool dbOk, bool found, const RequestModel &row
+      ) {
+          if (!dbOk || !found)
+          {
+              failConsentNotice(
+                req, "decided", targetId, orgId, 0,
+                dbOk ? "request_row_missing:" + std::to_string(requestId)
+                     : "request_lookup_failed"
+              );
+              return;
+          }
+          repo->findRecipients(
+            {row.getValueOfRequestedBy()},
+            [req, org, clientId, rejected, orgId, targetId, row](
+              bool dbOk, const std::map<int32_t, ConsentRepository::Recipient> &contacts
+            ) {
+                if (!dbOk)
+                {
+                    failConsentNotice(req, "decided", targetId, orgId, 0, "recipient_lookup_failed");
+                    return;
+                }
+                auto it = contacts.begin();
+                if (it == contacts.end())
+                {
+                    LOG_INFO << "consent request notification: requester "
+                             << row.getValueOfRequestedBy() << " has no reachable address";
+                    return;
+                }
+                const std::string locale =
+                  ::fulla::drogon::services::EmailTemplateService::resolveLocale(req);
+                ConsentNotice notice;
+                notice.templateKey =
+                  ::fulla::drogon::services::EmailTemplateService::kKeyOrgConsentRequestDecided;
+                notice.kind = "decided";
+                notice.targetId = targetId;
+                notice.orgId = orgId;
+                notice.locale = locale;
+                notice.vars = {
+                  {"org_name", org.getValueOfName()},
+                  {"client_id", clientId},
+                  {"decision", consentNoticeDecisionWord(rejected, locale)},
+                  {"reject_reason",
+                   consentNoticeRejectReason(rejected, row.getValueOfRejectReason(), locale)},
+                };
+                notice.tos.push_back(it->second.email);
+                dispatchConsentNotice(req, std::move(notice));
+            });
+      });
+}
 }  // namespace
 
 void OrgMemberService::fileConsentRequest(
@@ -1923,6 +2178,10 @@ void OrgMemberService::fileConsentRequest(
                                                   json["message"] =
                                                     "Consent request filed; awaiting a manager decision";
                                                   (*cb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+                                                  // P2-5a (I18): manager notification,
+                                                  // fire-and-forget -- it starts only once
+                                                  // the response is queued.
+                                                  notifyConsentRequestFiled(req, repo, org, clientId, caller);
                                               }
                                             );
                                       }
@@ -2052,6 +2311,7 @@ void decideConsentRequest(
                         reason,
                         [req,
                          cb,
+                         db,
                          org](::fulla::storage::postgres::OrgConsentDecisionResult result) {
                             using Status = ::fulla::storage::postgres::OrgConsentDecisionStatus;
                             switch (result.status)
@@ -2131,6 +2391,12 @@ void decideConsentRequest(
                                     : "Consent request approved; organization consent rows written";
                             }
                             (*cb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+                            // P2-5a (I18): a real decision notifies the
+                            // requester; the idempotent already-approved
+                            // self-heal (unchanged) does not.
+                            if (!unchanged)
+                                notifyConsentRequestDecided(
+                                  req, db, org, result.clientId, result.requestId, rejected);
                         }
                       );
                   }

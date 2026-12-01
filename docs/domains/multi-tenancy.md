@@ -110,6 +110,21 @@ curl -X POST http://localhost:5555/api/admin/organizations \
   (`organization_consent_requests`); managers approve/reject from the
   portal, the requesting member can withdraw their own pending request, and
   an approved request becomes the org grant.
+- **Consent-request e-mail notifications (P2-5a)**: filing a request notifies
+  the organization's other owner/admin members; an approve or reject decision
+  notifies the requester. Both are fire-and-forget side effects that start
+  after the HTTP response: a refused or failed delivery never changes the
+  filing or the decision. The templates (`org_consent_request_filed`,
+  `org_consent_request_decided`; `en` and `zh-CN`) are editable through the
+  admin e-mail-template API and carry no organization branding and no link
+  (roadmap decision D8). Every dispatch writes one
+  `org_consent_request_notification_sent` or
+  `org_consent_request_notification_failed` audit event. To bound the mail
+  relay, a filing reaches at most 20 managers and one requester triggers at
+  most five "filed" notifications per organization per hour; a skipped
+  notification changes nothing else — the request is still in the portal
+  queue. Delivery needs SMTP to be configured; otherwise the Console
+  e-mail service logs the message.
 - **Owner succession (v1.4.0)**: an owner can nominate a successor
   (nominate → accept two-step confirmation), a soft-deleted owner's seat is
   auto-succeeded from a pending nomination, and the admin transfer-ownership

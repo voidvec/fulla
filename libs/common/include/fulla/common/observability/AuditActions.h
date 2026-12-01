@@ -84,6 +84,12 @@ inline constexpr char kOrgConsentRequestFiled[] = "org_consent_request_filed";
 inline constexpr char kOrgConsentRequestRejected[] = "org_consent_request_rejected";
 inline constexpr char kOrgConsentRequestApproved[] = "org_consent_request_approved";
 inline constexpr char kOrgConsentRequestWithdrawn[] = "org_consent_request_withdrawn";
+// P2-5a (I18): outcome of the consent-request e-mail notification (one event
+// per dispatch, never per recipient).
+inline constexpr char kOrgConsentRequestNotificationSent[] =
+  "org_consent_request_notification_sent";
+inline constexpr char kOrgConsentRequestNotificationFailed[] =
+  "org_consent_request_notification_failed";
 inline constexpr char kOrgSuccessorNominated[] = "org_successor_nominated";
 inline constexpr char kOrgSuccessorAccepted[] = "org_successor_accepted";
 inline constexpr char kOrgSuccessorNominationWithdrawn[] = "org_successor_nomination_withdrawn";
@@ -93,7 +99,7 @@ inline constexpr char kOrgSuccessorAutoEffected[] = "org_successor_auto_effected
 // by VALUE (uppercase SOCIAL_LOGIN_TOKEN_ISSUED sorts first); AuditActionsTest
 // and the arch-guard both enforce membership and ordering, so binary-search
 // validation stays available.
-inline constexpr std::array<std::string_view, 61> kAllEvents{
+inline constexpr std::array<std::string_view, 63> kAllEvents{
   kSocialLoginTokenIssued,
   kAccountDeleted,
   kAppAuthorizationRevoked,
@@ -118,6 +124,8 @@ inline constexpr std::array<std::string_view, 61> kAllEvents{
   kMfaVerified,
   kOrgConsentRequestApproved,
   kOrgConsentRequestFiled,
+  kOrgConsentRequestNotificationFailed,
+  kOrgConsentRequestNotificationSent,
   kOrgConsentRequestRejected,
   kOrgConsentRequestWithdrawn,
   kOrgConsentRevoked,
@@ -157,7 +165,7 @@ inline constexpr std::array<std::string_view, 61> kAllEvents{
   kWebauthnRegistered,
 };
 
-static_assert(kAllEvents.size() == 61, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 63, "register new audit events in kAllEvents");
 
 // True iff `name` is a registered event value. No production caller yet;
 // emitters should use the constants directly instead of validating strings.

@@ -965,4 +965,197 @@ void OrgConsentRequestRepository::findUsernames(
     }
 }
 
+// ---------------------------------------------------------------------------
+// P2-5a (I18): consent-request e-mail notification lookups. All Mapper +
+// Criteria; the two no-JOIN pairings are hop-chained inside the repository.
+// ---------------------------------------------------------------------------
+
+namespace
+{
+using Recipient = OrgConsentRequestRepository::Recipient;
+
+Recipient toRecipient(const Users &u)
+{
+    Recipient r;
+    r.userId = u.getValueOfId();
+    r.username = u.getValueOfUsername();
+    r.email = u.getValueOfEmail();
+    return r;
+}
+}  // namespace
+
+void OrgConsentRequestRepository::findRecipients(
+  const std::vector<int32_t> &userIds,
+  ContactsCallback &&cb
+)
+{
+    auto sharedCb = std::make_shared<ContactsCallback>(std::move(cb));
+
+    if (!dbClient_)
+    {
+        static const std::map<int32_t, Recipient> kNone{};
+        (*sharedCb)(false, kNone);
+        return;
+    }
+    if (userIds.empty())
+    {
+        static const std::map<int32_t, Recipient> kNone{};
+        (*sharedCb)(true, kNone);
+        return;
+    }
+
+    try
+    {
+        Mapper<Users> mapper(dbClient_);
+        mapper.findBy(
+          Criteria(Users::Cols::_id, CompareOperator::In, userIds) &&
+            Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull),
+          [sharedCb](const std::vector<Users> &rows) {
+              std::map<int32_t, Recipient> contacts;
+              for (const auto &u : rows)
+                  contacts[u.getValueOfId()] = toRecipient(u);
+              (*sharedCb)(true, contacts);
+          },
+          [sharedCb](const DrogonDbException &e) {
+              LOG_ERROR << "findRecipients failed: " << e.base().what();
+              static const std::map<int32_t, Recipient> kNone{};
+              (*sharedCb)(false, kNone);
+          }
+        );
+    }
+    catch (...)
+    {
+        LOG_ERROR << "findRecipients Mapper construction failed";
+        static const std::map<int32_t, Recipient> kNone{};
+        (*sharedCb)(false, kNone);
+    }
+}
+
+void OrgConsentRequestRepository::findManagerRecipients(
+  int32_t orgId,
+  int32_t excludeUserId,
+  std::size_t limit,
+  RecipientsCallback &&cb
+)
+{
+    auto sharedCb = std::make_shared<RecipientsCallback>(std::move(cb));
+
+    if (!dbClient_)
+    {
+        static const std::vector<Recipient> kNone{};
+        (*sharedCb)(false, kNone);
+        return;
+    }
+    if (limit == 0)
+    {
+        static const std::vector<Recipient> kNone{};
+        (*sharedCb)(true, kNone);
+        return;
+    }
+
+    // Hop 1 (capped, ordered membership rows) continues into hop 2 (the
+    // users' contacts); the self keep-alive covers both hops.
+    auto self = std::make_shared<OrgConsentRequestRepository>(dbClient_);
+    try
+    {
+        Mapper<OrganizationMembers> mapper(dbClient_);
+        mapper.orderBy(OrganizationMembers::Cols::_id, SortOrder::ASC)
+          .limit(limit)
+          .findBy(
+            Criteria(OrganizationMembers::Cols::_organization_id, CompareOperator::EQ, orgId) &&
+              Criteria(
+                OrganizationMembers::Cols::_role,
+                CompareOperator::In,
+                std::vector<std::string>{"owner", "admin"}
+              ) &&
+              Criteria(OrganizationMembers::Cols::_user_id, CompareOperator::NE, excludeUserId),
+            [self, sharedCb](const std::vector<OrganizationMembers> &members) {
+                // Membership order (the capped, deterministic order) is the
+                // notification order; the contact map is keyed by user id.
+                std::vector<int32_t> orderedIds;
+                orderedIds.reserve(members.size());
+                for (const auto &m : members)
+                    orderedIds.push_back(m.getValueOfUserId());
+                // Built BEFORE the call: the continuation owns its own copy
+                // of the ids (an init-capture move inside the argument list
+                // would race the const-reference binding of the first
+                // argument).
+                auto onContacts = [sharedCb, orderedIds](
+                    bool dbOk, const std::map<int32_t, Recipient> &contacts
+                  ) {
+                    std::vector<Recipient> out;
+                    if (!dbOk)
+                    {
+                        (*sharedCb)(false, out);
+                        return;
+                    }
+                    out.reserve(orderedIds.size());
+                    for (int32_t id : orderedIds)
+                    {
+                        auto it = contacts.find(id);
+                        if (it != contacts.end() && !it->second.email.empty())
+                            out.push_back(it->second);
+                    }
+                    (*sharedCb)(true, out);
+                };
+                self->findRecipients(orderedIds, std::move(onContacts));
+            },
+            [sharedCb](const DrogonDbException &e) {
+                LOG_ERROR << "findManagerRecipients members hop failed: " << e.base().what();
+                static const std::vector<Recipient> kNone{};
+                (*sharedCb)(false, kNone);
+            }
+          );
+    }
+    catch (...)
+    {
+        LOG_ERROR << "findManagerRecipients Mapper construction failed";
+        static const std::vector<Recipient> kNone{};
+        (*sharedCb)(false, kNone);
+    }
+}
+
+void OrgConsentRequestRepository::countFiledSince(
+  int32_t orgId,
+  int32_t requesterId,
+  int64_t sinceEpochSeconds,
+  CountCallback &&cb
+)
+{
+    auto sharedCb = std::make_shared<CountCallback>(std::move(cb));
+
+    if (!dbClient_)
+    {
+        (*sharedCb)(0);
+        return;
+    }
+
+    try
+    {
+        Mapper<OrganizationConsentRequests> mapper(dbClient_);
+        mapper.count(
+          Criteria(OrganizationConsentRequests::Cols::_organization_id,
+                   CompareOperator::EQ, orgId) &&
+            Criteria(OrganizationConsentRequests::Cols::_requested_by,
+                     CompareOperator::EQ, requesterId) &&
+            Criteria(
+              OrganizationConsentRequests::Cols::_requested_at,
+              CompareOperator::GE,
+              ::trantor::Date(sinceEpochSeconds * 1000000)
+            ),
+          [sharedCb](const std::size_t filed) { (*sharedCb)(filed); },
+          [sharedCb](const DrogonDbException &e) {
+              LOG_ERROR << "countFiledSince failed: " << e.base().what();
+              // Fail open: a lookup blip must not silence the notification.
+              (*sharedCb)(0);
+          }
+        );
+    }
+    catch (...)
+    {
+        LOG_ERROR << "countFiledSince Mapper construction failed";
+        (*sharedCb)(0);
+    }
+}
+
 }  // namespace fulla::storage::postgres
