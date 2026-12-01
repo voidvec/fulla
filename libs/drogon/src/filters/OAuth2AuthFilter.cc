@@ -39,8 +39,22 @@ void fulla::drogon::filters::OAuth2AuthFilter::doFilter(
             return;
         }
 
+        std::string token;
         auto authHeader = req->getHeader("Authorization");
-        if (authHeader.empty() || authHeader.substr(0, 7) != "Bearer ")
+        if (!authHeader.empty() && authHeader.rfind("Bearer ", 0) == 0)
+        {
+            token = authHeader.substr(7);
+        }
+        else if (
+          req->method() == Post && req->path() == "/oauth2/userinfo" &&
+          req->contentType() == CT_APPLICATION_X_FORM
+        )
+        {
+            // OIDC Core 5.3.1 + RFC 6750 2.2: allow form-encoded body
+            // access_token on POST /oauth2/userinfo (never URL query params).
+            token = req->getParameter("access_token");
+        }
+        if (token.empty())
         {
             LOG_WARN << "OAuth2AuthFilter: Missing or invalid Authorization header";
             auto error = fulla::common::error::Error::fromCode(
@@ -51,8 +65,6 @@ void fulla::drogon::filters::OAuth2AuthFilter::doFilter(
             fcb(resp);
             return;
         }
-
-        std::string token = authHeader.substr(7);
 
         // Async Token Validation
         plugin->validateAccessToken(

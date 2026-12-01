@@ -244,15 +244,7 @@ DROGON_TEST(
         return;
 
     auto repo = std::make_shared<fulla::storage::redis::RedisTokenRepository>("default");
-    const std::string rtToken = "contract-rt-noop-" + uniqueSuffix();
-    auto rt = makeRefreshToken(rtToken, "contract-at-for-rt-noop", "fulla-portal");
-
-    waitForVoid([&](auto cb) { repo->saveRefreshToken(rt, std::move(cb)); });
-
-    auto fetched = waitForValue<std::optional<OAuth2RefreshToken>>([&](auto cb) {
-        repo->getRefreshToken(rtToken, std::move(cb));
-    });
-    CHECK(!fetched.has_value());
+    runTokenRepository_RefreshTokenSaveGetRoundTripContract(TEST_CTX, repo, "fulla-portal");
 }
 
 // ===========================================================================
