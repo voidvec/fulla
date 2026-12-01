@@ -132,9 +132,20 @@ if(WITH_SOCIAL)
     target_compile_definitions(fulla-identity PUBLIC WITH_SOCIAL)
 endif()
 
+# Compiler compatibility (shared module) -- same convention as libs/common
+# and libs/oauth2: identity has no ORM-generated code either, but this call
+# is what gives the target /utf-8 on MSVC. Without it MSVC decodes the UTF-8
+# sources in the host code page: C4819 (an error under FULLA_WERROR) on a
+# zh-CN machine, and mojibake in any non-ASCII literal. fulla-identity was
+# the one target in the tree that did not apply it.
+if(NOT COMMAND oauth2_apply_compat)
+    list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake")
+    include(Compatibility)
+endif()
+oauth2_apply_compat(fulla-identity)
+
 # First-party warning level (shared module, same convention as the other
-# libs/*). Guarded for the standalone-configure path, mirroring the
-# oauth2_apply_compat guard before add_subdirectory(test) below.
+# libs/*). Guarded for the standalone-configure path.
 if(NOT COMMAND oauth2_apply_warnings)
     list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake")
     include(Warnings)
@@ -174,8 +185,4 @@ fulla_package(
 # Task 19: mirrors libs/common/test's and libs/oauth2/test's rationale
 # (design.md §6) -- gtest, not DROGON_TEST, since this Domain-layer
 # target must not depend on Drogon.
-if(NOT COMMAND oauth2_apply_compat)
-    list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake")
-    include(Compatibility)
-endif()
 add_subdirectory(test)
