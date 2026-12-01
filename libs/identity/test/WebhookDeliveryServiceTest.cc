@@ -659,3 +659,244 @@ TEST(WebhookDeliveryServiceTest, WalksExponentialBackoffAndMarksDeadAfterThreeRe
     EXPECT_EQ(repo->deliveries[1].attemptCount, 4);
     EXPECT_EQ(repo->deliveries[1].nextAttemptAtEpoch, 0);
 }
+
+TEST(WebhookDeliveryServiceTest, ClaimFailureReleasesInFlightAndRecovers)
+{
+    auto repo = std::make_shared<FakeWebhookRepository>();
+    repo->subscriptions.push_back(
+      {1, "https://retry.example.invalid/hook", "secret", {}, false, "", true, "", ""});
+    repo->deliveries[10] =
+      {10, 1, ae::kLoginSuccess, "evt-claim", "{}", "pending", 1, 500, "previous failure", 1000};
+    auto crypto = std::make_shared<FakeCryptoProvider>(5);
+    auto clock = std::make_shared<FakeClock>(1000);
+    int httpCalls = 0;
+    std::vector<std::string> warnings;
+    auto svc = std::make_shared<WebhookDeliveryService>(
+      repo, crypto, clock,
+      [&httpCalls](const std::string &, const std::string &,
+                   const std::vector<std::pair<std::string, std::string>> &,
+                   WebhookDeliveryService::PostCallback &&cb) {
+          ++httpCalls;
+          cb(true, 200, "");
+      },
+      nullptr, [&warnings](const std::string &message) { warnings.push_back(message); });
+    svc->refreshSubscriptions();
+
+    int completions = 0;
+    size_t processed = 99;
+    repo->failClaimDue = true;
+    svc->processDueRetries(50, [&](size_t n) {
+        ++completions;
+        processed = n;
+    });
+    EXPECT_EQ(completions, 1);
+    EXPECT_EQ(processed, 0u);
+    EXPECT_EQ(httpCalls, 0);
+    EXPECT_EQ(repo->deliveries.at(10).status, "pending");
+    EXPECT_EQ(repo->deliveries.at(10).attemptCount, 1);
+    ASSERT_EQ(warnings.size(), 1u);
+    EXPECT_NE(warnings.front().find("claimDueDeliveries failed"), std::string::npos);
+
+    // Recovery must use the same service, proving the in-flight guard was released.
+    repo->failClaimDue = false;
+    processed = 99;
+    svc->processDueRetries(50, [&](size_t n) {
+        ++completions;
+        processed = n;
+    });
+    EXPECT_EQ(completions, 2);
+    EXPECT_EQ(processed, 1u);
+    EXPECT_EQ(httpCalls, 1);
+    EXPECT_EQ(repo->deliveries.at(10).status, "delivered");
+    EXPECT_EQ(repo->deliveries.at(10).attemptCount, 2);
+    EXPECT_EQ(repo->deliveries.at(10).nextAttemptAtEpoch, 0);
+    EXPECT_TRUE(repo->deliveries.at(10).lastError.empty());
+}
+
+TEST(WebhookDeliveryServiceTest, UnavailableSubscriptionsBecomeTerminalWithoutHttp)
+{
+    for (const char *scenarioName : {"missing", "disabled", "corrupted", "filter-mismatch"})
+    {
+        const std::string scenario(scenarioName);
+        SCOPED_TRACE(scenario);
+        auto repo = std::make_shared<FakeWebhookRepository>();
+        if (scenario != "missing")
+        {
+            WebhookSubscriptionRecord sub{
+              1, "https://disabled.example.invalid/hook", "secret", {}, false, "", true, "", ""};
+            sub.enabled = scenario != "disabled";
+            sub.eventsCorrupted = scenario == "corrupted";
+            if (scenario == "filter-mismatch")
+                sub.events = {ae::kUserCreate};
+            repo->subscriptions.push_back(std::move(sub));
+        }
+        repo->deliveries[10] =
+          {10, 1, ae::kLoginSuccess, "evt-inactive", "{}", "pending", 1, 500, "old", 1000};
+        auto crypto = std::make_shared<FakeCryptoProvider>(5);
+        auto clock = std::make_shared<FakeClock>(1000);
+        int httpCalls = 0;
+        auto svc = std::make_shared<WebhookDeliveryService>(
+          repo, crypto, clock,
+          [&httpCalls](const std::string &, const std::string &,
+                       const std::vector<std::pair<std::string, std::string>> &,
+                       WebhookDeliveryService::PostCallback &&cb) {
+              ++httpCalls;
+              cb(true, 200, "");
+          });
+
+        // An unloaded snapshot forces an authoritative subscription lookup.
+        int completions = 0;
+        size_t processed = 99;
+        svc->processDueRetries(50, [&](size_t n) {
+            ++completions;
+            processed = n;
+        });
+        EXPECT_EQ(completions, 1);
+        EXPECT_EQ(processed, 1u);
+        EXPECT_EQ(httpCalls, 0);
+        const auto &record = repo->deliveries.at(10);
+        EXPECT_EQ(record.status, "dead");
+        EXPECT_EQ(record.nextAttemptAtEpoch, 0);
+        EXPECT_EQ(record.attemptCount, 1);
+        EXPECT_EQ(record.lastError, scenario == "corrupted"
+                                    ? "subscription events filter corrupted"
+                                    : "subscription disabled or deleted");
+    }
+}
+
+TEST(WebhookDeliveryServiceTest, InvalidTargetsAndDnsFailuresNeverReachTransport)
+{
+    for (const char *scenarioName : {"invalid-url", "dns-failure", "empty-addresses"})
+    {
+        const std::string scenario(scenarioName);
+        SCOPED_TRACE(scenario);
+        auto repo = std::make_shared<FakeWebhookRepository>();
+        repo->subscriptions.push_back(
+          {1, scenario == "invalid-url" ? "http://hooks.example.invalid/hook"
+                                         : "https://hooks.example.invalid/hook",
+           "secret", {}, false, "", true, "", ""});
+        auto crypto = std::make_shared<FakeCryptoProvider>(5);
+        auto clock = std::make_shared<FakeClock>(1000);
+        int httpCalls = 0;
+        int dnsCalls = 0;
+        auto svc = std::make_shared<WebhookDeliveryService>(
+          repo, crypto, clock,
+          [&httpCalls](const std::string &, const std::string &,
+                       const std::vector<std::pair<std::string, std::string>> &,
+                       WebhookDeliveryService::PostCallback &&cb) {
+              ++httpCalls;
+              cb(true, 200, "");
+          },
+          []() { return "evt-blocked"; }, nullptr, false,
+          [&scenario, &dnsCalls](const std::string &host, std::vector<std::string> &ips) {
+              ++dnsCalls;
+              EXPECT_EQ(host, "hooks.example.invalid");
+              ips.clear();
+              return scenario == "empty-addresses";
+          });
+        svc->refreshSubscriptions();
+        AuditEvent event;
+        event.action = ae::kLoginSuccess;
+        svc->dispatchEvent(event);
+
+        EXPECT_EQ(httpCalls, 0);
+        EXPECT_EQ(dnsCalls, scenario == "invalid-url" ? 0 : 1);
+        ASSERT_EQ(repo->deliveries.size(), 1u);
+        const auto &record = repo->deliveries.at(1);
+        EXPECT_EQ(record.status, "pending");
+        EXPECT_EQ(record.attemptCount, 1);
+        EXPECT_EQ(record.nextAttemptAtEpoch, 1060);
+        EXPECT_FALSE(record.lastHttpStatus.has_value());
+        if (scenario == "invalid-url")
+            EXPECT_EQ(record.lastError.find("blocked target URL: "), 0u);
+        else
+            EXPECT_EQ(record.lastError, "blocked target URL: DNS resolution failed");
+    }
+}
+
+TEST(WebhookDeliveryServiceTest, MissingTransportPersistsRetry)
+{
+    auto repo = std::make_shared<FakeWebhookRepository>();
+    repo->subscriptions.push_back(
+      {1, "https://hooks.example.invalid/hook", "secret", {}, false, "", true, "", ""});
+    auto crypto = std::make_shared<FakeCryptoProvider>(5);
+    auto clock = std::make_shared<FakeClock>(1000);
+    auto svc = std::make_shared<WebhookDeliveryService>(
+      repo, crypto, clock, WebhookDeliveryService::HttpPostJson{},
+      []() { return "evt-no-transport"; });
+    svc->refreshSubscriptions();
+    AuditEvent event;
+    event.action = ae::kLoginSuccess;
+    svc->dispatchEvent(event);
+
+    ASSERT_EQ(repo->deliveries.size(), 1u);
+    const auto &record = repo->deliveries.at(1);
+    EXPECT_EQ(record.status, "pending");
+    EXPECT_EQ(record.attemptCount, 1);
+    EXPECT_EQ(record.nextAttemptAtEpoch, 1060);
+    EXPECT_FALSE(record.lastHttpStatus.has_value());
+    EXPECT_EQ(record.lastError, "http transport not configured");
+}
+
+TEST(WebhookDeliveryServiceTest, FailedDeliveryPreservesStatusAndBoundsError)
+{
+    struct FailureCase
+    {
+        const char *name;
+        bool transportOk;
+        int status;
+        std::string error;
+        std::string expectedError;
+    };
+    const std::vector<FailureCase> cases = {
+      {"http-status", true, 503, "", "HTTP 503"},
+      {"transport-failure", false, 0, "", "transport error"},
+      {"bounded-error", false, 0, std::string(700, 'x'), std::string(512, 'x')},
+    };
+    for (const auto &failure : cases)
+    {
+        SCOPED_TRACE(failure.name);
+        auto repo = std::make_shared<FakeWebhookRepository>();
+        repo->subscriptions.push_back(
+          {1, "https://hooks.example.invalid/hook", "secret", {}, false, "", true, "", ""});
+        // A stale status must be cleared on transport failure, not just remain initially empty.
+        repo->deliveries[10] =
+          {10, 1, ae::kLoginSuccess, "evt-failure", "{}", "pending", 1, 418, "old", 1000};
+        auto crypto = std::make_shared<FakeCryptoProvider>(5);
+        auto clock = std::make_shared<FakeClock>(1000);
+        int httpCalls = 0;
+        auto svc = std::make_shared<WebhookDeliveryService>(
+          repo, crypto, clock,
+          [&failure, &httpCalls](const std::string &, const std::string &,
+                                 const std::vector<std::pair<std::string, std::string>> &,
+                                 WebhookDeliveryService::PostCallback &&cb) {
+              ++httpCalls;
+              cb(failure.transportOk, failure.status, failure.error);
+          });
+        svc->refreshSubscriptions();
+        int completions = 0;
+        size_t processed = 99;
+        svc->processDueRetries(50, [&](size_t n) {
+            ++completions;
+            processed = n;
+        });
+
+        EXPECT_EQ(completions, 1);
+        EXPECT_EQ(processed, 1u);
+        EXPECT_EQ(httpCalls, 1);
+        const auto &record = repo->deliveries.at(10);
+        EXPECT_EQ(record.status, "pending");
+        EXPECT_EQ(record.attemptCount, 2);
+        EXPECT_EQ(record.nextAttemptAtEpoch, 1300);
+        EXPECT_EQ(record.lastError, failure.expectedError);
+        if (failure.status > 0)
+        {
+            ASSERT_TRUE(record.lastHttpStatus.has_value());
+            EXPECT_EQ(*record.lastHttpStatus, failure.status);
+        }
+        else
+        {
+            EXPECT_FALSE(record.lastHttpStatus.has_value());
+        }
+    }
+}
