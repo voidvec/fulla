@@ -12,7 +12,8 @@ namespace fulla::drogon::controllers::detail
   const std::string &redirectUri,
   const std::string &code,
   const std::string &state,
-  bool jsonMode
+  bool jsonMode,
+  const std::string &issuer = ""
 );
 
 }  // namespace fulla::drogon::controllers::detail

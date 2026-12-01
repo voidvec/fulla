@@ -2,6 +2,7 @@
 #include <json/json.h>
 #include <sstream>
 #include <ctime>
+#include <atomic>
 #include <chrono>
 
 namespace fulla::storage::redis
@@ -163,18 +164,146 @@ void RedisTokenRepository::getAccessToken(const std::string &token, AccessTokenC
     );
 }
 
-// Verbatim preservation of RedisOAuth2Storage's no-op: Redis mode never
-// actually stored/retrieved refresh tokens.
-void RedisTokenRepository::saveRefreshToken(const OAuth2RefreshToken & /*token*/, VoidCallback &&cb)
+void RedisTokenRepository::saveRefreshToken(const OAuth2RefreshToken &token, VoidCallback &&cb)
 {
-    if (cb)
-        cb();
+    if (!redisClient_)
+    {
+        if (cb)
+            cb();
+        return;
+    }
+    Json::Value val;
+    val["access_token"] = token.accessToken;
+    val["client_id"] = token.clientId;
+    val["user_id"] = token.userId;
+    val["scope"] = token.scope;
+    val["expires_at"] = (Json::Int64)token.expiresAt;
+    val["revoked"] = token.revoked;
+    val["family_id"] = token.familyId;
+    if (token.orgId.has_value())
+    {
+        val["org_id"] = (Json::Int64)*token.orgId;
+    }
+
+    const std::string jsonStr = jsonToString(val);
+    const auto nowSec = static_cast<int64_t>(
+      std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()
+      )
+        .count()
+    );
+    const int64_t ttl = (token.expiresAt > nowSec) ? (token.expiresAt - nowSec) : 1;
+    const std::string key = "oauth2:refresh:" + token.token;
+    const std::string ttlStr = std::to_string(ttl);
+    auto sharedCb = std::make_shared<VoidCallback>(std::move(cb));
+
+    redisClient_->execCommandAsync(
+      [self = shared_from_this(), familyId = token.familyId, tokHash = token.token, ttlStr,
+       sharedCb](const RedisResult &) {
+          if (familyId.empty() || !self->redisClient_)
+          {
+              if (*sharedCb)
+                  (*sharedCb)();
+              return;
+          }
+          const std::string famKey = "oauth2:family:" + familyId;
+          self->redisClient_->execCommandAsync(
+            [self, famKey, ttlStr, sharedCb](const RedisResult &) {
+                self->redisClient_->execCommandAsync(
+                  [sharedCb](const RedisResult &) {
+                      if (*sharedCb)
+                          (*sharedCb)();
+                  },
+                  [sharedCb](const RedisException &) {
+                      if (*sharedCb)
+                          (*sharedCb)();
+                  },
+                  "EXPIRE %s %s",
+                  famKey.c_str(),
+                  ttlStr.c_str()
+                );
+            },
+            [sharedCb](const RedisException &e) {
+                LOG_WARN << "RedisTokenRepository: failed to index refresh family: " << e.what();
+                if (*sharedCb)
+                    (*sharedCb)();
+            },
+            "SADD %s %s",
+            famKey.c_str(),
+            tokHash.c_str()
+          );
+      },
+      [sharedCb](const RedisException &e) {
+          LOG_ERROR << "RedisTokenRepository: saveRefreshToken failed: " << e.what();
+          if (*sharedCb)
+              (*sharedCb)();
+      },
+      "SETEX %s %s %s",
+      key.c_str(),
+      ttlStr.c_str(),
+      jsonStr.c_str()
+    );
 }
 
-void RedisTokenRepository::getRefreshToken(const std::string & /*token*/, RefreshTokenCallback &&cb)
+void RedisTokenRepository::getRefreshToken(const std::string &token, RefreshTokenCallback &&cb)
 {
-    if (cb)
-        cb(std::nullopt);
+    if (!redisClient_)
+    {
+        if (cb)
+            cb(std::nullopt);
+        return;
+    }
+    const std::string key = "oauth2:refresh:" + token;
+    auto sharedCb = std::make_shared<RefreshTokenCallback>(std::move(cb));
+    redisClient_->execCommandAsync(
+      [sharedCb, tokenStr = token](const RedisResult &result) {
+          if (result.type() == RedisResultType::kNil)
+          {
+              if (*sharedCb)
+                  (*sharedCb)(std::nullopt);
+              return;
+          }
+          auto json = parseJson(result.asString());
+          if (json.isNull() || !json.isObject())
+          {
+              if (*sharedCb)
+                  (*sharedCb)(std::nullopt);
+              return;
+          }
+          OAuth2RefreshToken rt;
+          rt.token = tokenStr;
+          rt.accessToken = json["access_token"].asString();
+          rt.clientId = json["client_id"].asString();
+          rt.userId = json["user_id"].asString();
+          rt.scope = json["scope"].asString();
+          rt.expiresAt = json["expires_at"].asInt64();
+          rt.revoked = json["revoked"].asBool();
+          rt.familyId = json["family_id"].asString();
+          if (json.isMember("org_id"))
+              rt.orgId = json["org_id"].asInt();
+
+          const auto nowSec = static_cast<int64_t>(
+            std::chrono::duration_cast<std::chrono::seconds>(
+              std::chrono::system_clock::now().time_since_epoch()
+            )
+              .count()
+          );
+          if (rt.revoked || rt.expiresAt <= nowSec)
+          {
+              if (*sharedCb)
+                  (*sharedCb)(std::nullopt);
+              return;
+          }
+          if (*sharedCb)
+              (*sharedCb)(rt);
+      },
+      [sharedCb](const RedisException &) {
+          if (*sharedCb)
+              (*sharedCb)(std::nullopt);
+      },
+      "GET %s",
+      key.c_str()
+    );
 }
 
 void RedisTokenRepository::revokeRefreshToken(const std::string &token, VoidCallback &&cb)
@@ -186,19 +315,57 @@ void RedisTokenRepository::revokeRefreshToken(const std::string &token, VoidCall
         return;
     }
 
+    const std::string key = "oauth2:refresh:" + token;
+    auto sharedCb = std::make_shared<VoidCallback>(std::move(cb));
     redisClient_->execCommandAsync(
-      [cb](const RedisResult &) {
-          if (cb)
-              cb();
+      [self = shared_from_this(), key, sharedCb](const RedisResult &result) {
+          if (result.type() == RedisResultType::kNil || !self->redisClient_)
+          {
+              if (*sharedCb)
+                  (*sharedCb)();
+              return;
+          }
+          auto json = parseJson(result.asString());
+          if (json.isNull() || !json.isObject())
+          {
+              if (*sharedCb)
+                  (*sharedCb)();
+              return;
+          }
+          json["revoked"] = true;
+          const std::string updated = jsonToString(json);
+          const auto nowSec = static_cast<int64_t>(
+            std::chrono::duration_cast<std::chrono::seconds>(
+              std::chrono::system_clock::now().time_since_epoch()
+            )
+              .count()
+          );
+          const int64_t exp = json["expires_at"].asInt64();
+          const int64_t ttl = (exp > nowSec) ? (exp - nowSec) : 3600;
+          const std::string ttlStr = std::to_string(ttl);
+          self->redisClient_->execCommandAsync(
+            [sharedCb](const RedisResult &) {
+                if (*sharedCb)
+                    (*sharedCb)();
+            },
+            [sharedCb](const RedisException &e) {
+                LOG_ERROR << "Failed to persist revoked refresh token in Redis: " << e.what();
+                if (*sharedCb)
+                    (*sharedCb)();
+            },
+            "SETEX %s %s %s",
+            key.c_str(),
+            ttlStr.c_str(),
+            updated.c_str()
+          );
       },
-      [cb](const RedisException &e) {
+      [sharedCb](const RedisException &e) {
           LOG_ERROR << "Failed to revoke refresh token in Redis: " << e.what();
-          // Call callback even on failure to avoid blocking
-          if (cb)
-              cb();
+          if (*sharedCb)
+              (*sharedCb)();
       },
-      "HSET oauth2_refresh_tokens:%s revoked 1",
-      token.c_str()
+      "GET %s",
+      key.c_str()
     );
 }
 
@@ -207,33 +374,64 @@ void RedisTokenRepository::atomicRevokeRefreshToken(
   RefreshTokenCallback &&cb
 )
 {
-    // Redis doesn't have native CAS, but we can use HSETNX-like logic
-    // For simplicity, get then set (acceptable for Redis single-threaded model)
-    // NOTE (see supportsCas() == false rationale in the header): this is a
-    // genuinely non-atomic two-step even setting aside the fact that
-    // getRefreshToken() is currently a no-op below.
+    // Non-atomic GET-then-SETEX; supportsCas() remains false per header contract.
     getRefreshToken(
-      token, [self = shared_from_this(), this, token, cb = std::move(cb)](auto rt) mutable {
+      token, [self = shared_from_this(), token, cb = std::move(cb)](auto rt) mutable {
           if (!rt || rt->revoked)
           {
               cb(std::nullopt);
               return;
           }
           auto captured = *rt;
-          revokeRefreshToken(token, [cb = std::move(cb), captured]() { cb(captured); });
+          self->revokeRefreshToken(token, [cb = std::move(cb), captured]() { cb(captured); });
       }
     );
 }
 
 void RedisTokenRepository::revokeTokenFamily(const std::string &familyId, VoidCallback &&cb)
 {
-    // Redis doesn't support efficient family queries without secondary indexes
-    // For production Redis usage, maintain a SET of tokens per family
-    // For now, just log and callback (family tracking is primarily for Postgres)
-    LOG_WARN << "[SECURITY] Token family revocation requested for: " << familyId
-             << " (Redis: limited support)";
-    if (cb)
-        cb();
+    if (!redisClient_ || familyId.empty())
+    {
+        if (cb)
+            cb();
+        return;
+    }
+    const std::string famKey = "oauth2:family:" + familyId;
+    auto sharedCb = std::make_shared<VoidCallback>(std::move(cb));
+    redisClient_->execCommandAsync(
+      [self = shared_from_this(), familyId, sharedCb](const RedisResult &result) {
+          if (result.type() != RedisResultType::kArray)
+          {
+              if (*sharedCb)
+                  (*sharedCb)();
+              return;
+          }
+          auto members = result.asArray();
+          if (members.empty())
+          {
+              if (*sharedCb)
+                  (*sharedCb)();
+              return;
+          }
+          auto remaining = std::make_shared<std::atomic<size_t>>(members.size());
+          for (const auto &member : members)
+          {
+              const std::string rtHash = member.asString();
+              self->revokeRefreshToken(rtHash, [remaining, sharedCb]() {
+                  if (remaining->fetch_sub(1) == 1 && *sharedCb)
+                      (*sharedCb)();
+              });
+          }
+      },
+      [sharedCb, familyId](const RedisException &e) {
+          LOG_WARN << "RedisTokenRepository: revokeTokenFamily failed for " << familyId << ": "
+                   << e.what();
+          if (*sharedCb)
+              (*sharedCb)();
+      },
+      "SMEMBERS %s",
+      famKey.c_str()
+    );
 }
 
 // ========== P1: Token Introspection (RFC 7662) ==========
@@ -253,12 +451,30 @@ void RedisTokenRepository::introspectToken(
 
     std::string key = "oauth2:token:" + token;
     redisClient_->execCommandAsync(
-      [cb](const RedisResult &result) {
+      [self = shared_from_this(), rawToken = token, cb](const RedisResult &result) {
           if (result.type() == RedisResultType::kNil)
           {
-              TokenIntrospection introspection;
-              introspection.active = false;
-              cb(introspection);
+              // Fallback to refresh token key (RFC 7662 2.1).
+              self->getRefreshToken(
+                rawToken,
+                [cb](std::optional<OAuth2RefreshToken> rt) {
+                    TokenIntrospection introspection;
+                    if (!rt)
+                    {
+                        introspection.active = false;
+                        cb(introspection);
+                        return;
+                    }
+                    introspection.active = true;
+                    introspection.clientId = rt->clientId;
+                    introspection.tokenType = "Refresh";
+                    introspection.exp = rt->expiresAt;
+                    introspection.sub = rt->userId;
+                    introspection.scope = rt->scope;
+                    introspection.orgId = rt->orgId;
+                    cb(introspection);
+                }
+              );
               return;
           }
 

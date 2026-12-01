@@ -32,7 +32,8 @@ namespace
   const std::string &redirectUri,
   const std::string &error,
   const std::string &description,
-  const std::string &state
+  const std::string &state,
+  const std::string &issuer = ""
 )
 {
     // Each value belongs to the verified callback query, not a complete URI.
@@ -43,6 +44,8 @@ namespace
         location += "&error_description=" + ::drogon::utils::urlEncodeComponent(description);
     if (!state.empty())
         location += "&state=" + ::drogon::utils::urlEncodeComponent(state);
+    if (!issuer.empty())
+        location += "&iss=" + ::drogon::utils::urlEncodeComponent(issuer);
     return ::drogon::HttpResponse::newRedirectionResponse(location);
 }
 }  // namespace
@@ -387,7 +390,8 @@ void AuthorizationEndpointController::authorize(
                             redirectUri,
                             "invalid_request",
                             "code_challenge_method 'plain' is not allowed; use S256",
-                            state
+                            state,
+                            plugin->getIssuer()
                           )
                         );
                         return;
@@ -400,7 +404,8 @@ void AuthorizationEndpointController::authorize(
                             "invalid_request",
                             "code_challenge_method is required when code_challenge is "
                             "present (S256)",
-                            state
+                            state,
+                            plugin->getIssuer()
                           )
                         );
                         return;
@@ -412,7 +417,8 @@ void AuthorizationEndpointController::authorize(
                             redirectUri,
                             "invalid_request",
                             "code_challenge_method must be 'S256'",
-                            state
+                            state,
+                            plugin->getIssuer()
                           )
                         );
                         return;
@@ -431,7 +437,8 @@ void AuthorizationEndpointController::authorize(
                       redirectUri,
                       "invalid_request",
                       "code_challenge must be 43-128 characters of [A-Za-z0-9-._~]",
-                      state
+                      state,
+                      plugin->getIssuer()
                     ));
                     return;
                 }
@@ -499,7 +506,8 @@ void AuthorizationEndpointController::authorize(
                           redirectUri,
                           "login_required",
                           "prompt=none requested but no fully authenticated session",
-                          state
+                          state,
+                          plugin->getIssuer()
                         ));
                         return;
                     }
@@ -753,7 +761,7 @@ void AuthorizationEndpointController::authorize(
                           {
                               error = "access_denied";
                           }
-                          callback(buildAuthorizeErrorRedirect(redirectUri, error, desc, state));
+                          callback(buildAuthorizeErrorRedirect(redirectUri, error, desc, state, plugin->getIssuer()));
                           return;
                       }
 
@@ -773,7 +781,8 @@ void AuthorizationEndpointController::authorize(
                                 redirectUri,
                                 "consent_required",
                                 "prompt=none requested but user interaction (consent) is required",
-                                state
+                                state,
+                                plugin->getIssuer()
                               ));
                               return;
                           }
@@ -891,7 +900,8 @@ void AuthorizationEndpointController::authorize(
                               redirectUri,
                               "invalid_request",
                               "PKCE (code_challenge) is required",
-                              state
+                              state,
+                              plugin->getIssuer()
                             )
                           );
                           return;
@@ -908,9 +918,10 @@ void AuthorizationEndpointController::authorize(
                         codeChallenge,
                         codeChallengeMethod,
                         nonce,
-                        [redirectUri, state, callback = std::move(callback)](
+                        [plugin, redirectUri, state, callback = std::move(callback)](
                           bool success, std::string code, std::string error
                         ) mutable {
+                            const std::string issuer = plugin ? plugin->getIssuer() : "";
                             if (!success)
                             {
                                 LOG_ERROR << "Failed to generate authorization code: " << error;
@@ -921,20 +932,23 @@ void AuthorizationEndpointController::authorize(
                                     redirectUri,
                                     "server_error",
                                     "Failed to generate authorization code",
-                                    state
+                                    state,
+                                    issuer
                                   )
                                 );
                                 return;
                             }
 
-                            // F-020 (RFC 6749 §4.1.2/§4.1.3): urlEncode the
-                            // code and state so special chars survive the query.
+                            // F-020 (RFC 6749 §4.1.2/§4.1.3) + RFC 9207 section 2:
+                            // urlEncode code, state, and iss.
                             std::string location =
                               redirectUri +
                               ::fulla::drogon::utils::authorizeUrlQuerySeparator(redirectUri) +
                               "code=" + ::drogon::utils::urlEncodeComponent(code);
                             if (!state.empty())
                                 location += "&state=" + ::drogon::utils::urlEncodeComponent(state);
+                            if (!issuer.empty())
+                                location += "&iss=" + ::drogon::utils::urlEncodeComponent(issuer);
                             auto resp = ::drogon::HttpResponse::newRedirectionResponse(location);
                             if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
                                 m->incrementCounter(
