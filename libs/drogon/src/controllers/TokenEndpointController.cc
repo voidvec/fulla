@@ -598,7 +598,7 @@ void TokenEndpointController::introspect(
           // Introspect token
           plugin->introspectToken(
             token,
-            [clientId, callback = std::move(callback)](
+            [plugin, clientId, callback = std::move(callback)](
               std::optional<fulla::oauth2::model::TokenIntrospection> introspection
             ) mutable {
                 if (!introspection)
@@ -707,7 +707,7 @@ void TokenEndpointController::introspect(
                 // rides the same status channel and now also deactivates
                 // outstanding tokens at introspection time.
                 {
-                    auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
+                    auto *p = plugin;
                     if (p != nullptr && p->getStorageType() != "memory")
                     {
                         // P1-5 benchmark follow-up: the owner lookup rides
@@ -915,11 +915,11 @@ void TokenEndpointController::revoke(
                 // mandates 200 regardless.
                 plugin->revokeAccessToken(
                   token, clientId, [plugin, clientId, token, callback = std::move(callback)]() mutable {
-                      plugin->revokeRefreshToken(token, [clientId, token, callback = std::move(callback)]() mutable {
+                      plugin->revokeRefreshToken(token, [plugin, clientId, token, callback = std::move(callback)]() mutable {
                           const std::string tokenDigest =
                             "sha256:" + fulla::drogon::utils::hashToken(token).substr(0, 16);
                           ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
-                            ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
+                            plugin ? plugin->getAuditSink() : nullptr,
                             ::fulla::common::observability::audit_events::kTokenRevoked,
                             "success",
                             nullptr,
