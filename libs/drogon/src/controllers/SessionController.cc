@@ -612,7 +612,7 @@ void SessionController::showLoginPage(
     data["state"] = ::drogon::HttpViewData::htmlTranslate(state);
     data["response_type"] = ::drogon::HttpViewData::htmlTranslate(responseType);
     data["code_challenge"] = ::drogon::HttpViewData::htmlTranslate(codeChallenge);
-    data["code_challenge_method"] = ::drogon::HttpViewData::htmlTranslate(codeChallengeMethod.empty() ? "plain" : codeChallengeMethod);
+    data["code_challenge_method"] = ::drogon::HttpViewData::htmlTranslate(codeChallengeMethod);
     data["nonce"] = ::drogon::HttpViewData::htmlTranslate(nonce);
     data["frontend_register_url"] = ::drogon::HttpViewData::htmlTranslate(frontendRegisterUrl);
 
@@ -981,18 +981,32 @@ void SessionController::login(
                   // 7636 4.2 charset/length); an over-long value would
                   // otherwise overflow the VARCHAR(128) column and surface
                   // as a dead code at exchange time.
-                  if (!codeChallenge.empty() &&
-                      !::fulla::drogon::utils::isValidCodeChallenge(codeChallenge))
+                  if (!codeChallenge.empty())
                   {
-                      sendOAuthErrorRedirect(
-                        callback,
-                        redirectUri,
-                        "invalid_request",
-                        "code_challenge must be 43-128 characters of [A-Za-z0-9-._~]",
-                        state,
-                        req->getParameter("json") == "true"
-                      );
-                      return;
+                      if (codeChallengeMethod != "S256")
+                      {
+                          sendOAuthErrorRedirect(
+                            callback,
+                            redirectUri,
+                            "invalid_request",
+                            "code_challenge_method must be 'S256'",
+                            state,
+                            req->getParameter("json") == "true"
+                          );
+                          return;
+                      }
+                      if (!::fulla::drogon::utils::isValidCodeChallenge(codeChallenge))
+                      {
+                          sendOAuthErrorRedirect(
+                            callback,
+                            redirectUri,
+                            "invalid_request",
+                            "code_challenge must be 43-128 characters of [A-Za-z0-9-._~]",
+                            state,
+                            req->getParameter("json") == "true"
+                          );
+                          return;
+                      }
                   }
 
                   // F-022 (OIDC Core 3.1.3.7): read the auth_time/amr we
@@ -1587,17 +1601,30 @@ void SessionController::consent(
               );
               return;
           }
-          // P2-6(4): malformed code_challenge upfront (matches login).
-          if (!codeChallenge.empty() &&
-              !::fulla::drogon::utils::isValidCodeChallenge(codeChallenge))
+          // P1-1 / RFC 9700 2.1.1: S256-only when code_challenge is present.
+          if (!codeChallenge.empty())
           {
-              respondError(
-                req,
-                *cb,
-                "VALIDATION_FORMAT_ERROR",
-                "consent: code_challenge must be 43-128 characters of [A-Za-z0-9-._~]"
-              );
-              return;
+              if (codeChallengeMethod != "S256")
+              {
+                  respondError(
+                    req,
+                    *cb,
+                    "VALIDATION_FORMAT_ERROR",
+                    "consent: code_challenge_method must be 'S256'"
+                  );
+                  return;
+              }
+              // P2-6(4): malformed code_challenge upfront (matches login).
+              if (!::fulla::drogon::utils::isValidCodeChallenge(codeChallenge))
+              {
+                  respondError(
+                    req,
+                    *cb,
+                    "VALIDATION_FORMAT_ERROR",
+                    "consent: code_challenge must be 43-128 characters of [A-Za-z0-9-._~]"
+                  );
+                  return;
+              }
           }
 
           plugin->getInternalUserId(
@@ -1623,6 +1650,23 @@ void SessionController::consent(
               );
               return;
           }
+
+          auto proceedConsent =
+            [plugin,
+             clientId,
+             userId,
+             scope,
+             redirectUri,
+             state,
+             codeChallenge,
+             codeChallengeMethod,
+             nonce,
+             req,
+             sessAuthTime,
+             sessAmr,
+             jsonMode,
+             cb,
+             internalUserId]() mutable {
 
           // v1.4.0 M1 (design §2.1 item 4): the org binding selected at
           // authorize time is stashed server-side keyed by `state` (the
@@ -1959,6 +2003,60 @@ void SessionController::consent(
                 );
             }
           );
+      };
+
+      if (scope.empty())
+      {
+          proceedConsent();
+          return;
+      }
+      auto authService = plugin->getAuthorizationService();
+      if (!authService)
+      {
+          respondError(
+            req, *cb, "INTERNAL_ERROR", "consent: authorization engine not available"
+          );
+          return;
+      }
+      std::vector<std::string> requestedScopes;
+      {
+          std::stringstream ss(scope);
+          std::string item;
+          while (std::getline(ss, item, ' '))
+          {
+              if (!item.empty())
+                  requestedScopes.push_back(item);
+          }
+      }
+      authService->evaluateScopes(
+        clientId,
+        std::to_string(*internalUserId),
+        requestedScopes,
+        [req, cb, proceedConsent = std::move(proceedConsent)](
+          fulla::oauth2::access::ScopeValidationSummary summary) mutable {
+            if (summary.hasErrors())
+            {
+                std::string desc = summary.invalidReasons.empty()
+                                     ? "scope validation failed"
+                                     : summary.invalidReasons[0];
+                if (!desc.empty() && desc.find("admin_role") != std::string::npos)
+                {
+                    respondError(
+                      req,
+                      *cb,
+                      "AUTHZ_ACCESS_DENIED",
+                      "consent: caller lacks required role/permission for requested scope"
+                    );
+                    return;
+                }
+                respondError(
+                  req, *cb, "VALIDATION_INVALID_SCOPE", "consent: " + desc
+                );
+                return;
+            }
+            proceedConsent();
+        }
+      );
       }
           );
         });

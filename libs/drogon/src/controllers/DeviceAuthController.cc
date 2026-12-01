@@ -141,8 +141,8 @@ DeviceClientCredentials extractDeviceClientCredentials(const ::drogon::HttpReque
             auto colonPos = decoded.find(':');
             if (colonPos != std::string::npos)
             {
-                creds.clientId = decoded.substr(0, colonPos);
-                creds.clientSecret = decoded.substr(colonPos + 1);
+                creds.clientId = ::drogon::utils::urlDecode(decoded.substr(0, colonPos));
+                creds.clientSecret = ::drogon::utils::urlDecode(decoded.substr(colonPos + 1));
             }
         }
         catch (...)
@@ -243,6 +243,27 @@ void DeviceAuthController::deviceAuthorization(
               );
               return;
           }
+          if (!client->allowedGrantTypes.empty())
+          {
+              bool deviceAllowed = false;
+              for (const auto &g : client->allowedGrantTypes)
+              {
+                  if (g == "urn:ietf:params:oauth:grant-type:device_code")
+                  {
+                      deviceAllowed = true;
+                      break;
+                  }
+              }
+              if (!deviceAllowed)
+              {
+                  ::fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                    std::move(*sharedCb),
+                    "unauthorized_client",
+                    "Client is not registered for device_code grant"
+                  );
+                  return;
+              }
+          }
 
           // P0-4 audit fix: enforce the client's registered scope allowlist.
           // The device_code row previously stored whatever scope string the
@@ -317,8 +338,20 @@ void DeviceAuthController::deviceAuthorizationInner(
                      .count();
         int64_t expiresAt = now + DEVICE_CODE_LIFETIME_SECONDS;
 
-        // Store in database
-        auto dbClient = ::drogon::app().getDbClient();
+        // Store in database (guard memory mode / missing db_clients)
+        ::drogon::orm::DbClientPtr dbClient;
+        if (auto *p = ::drogon::app().getPlugin<OAuth2Plugin>();
+            p == nullptr || p->getStorageType() != "memory")
+        {
+            try
+            {
+                dbClient = ::drogon::app().getDbClient();
+            }
+            catch (...)
+            {
+                dbClient = nullptr;
+            }
+        }
         if (!dbClient)
         {
             ::fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
@@ -393,7 +426,18 @@ void DeviceAuthController::approveDevice(
         return;
     }
 
-    auto dbClient = ::drogon::app().getDbClient();
+    ::drogon::orm::DbClientPtr dbClient;
+    if (auto *p = resolvePlugin(); p == nullptr || p->getStorageType() != "memory")
+    {
+        try
+        {
+            dbClient = ::drogon::app().getDbClient();
+        }
+        catch (...)
+        {
+            dbClient = nullptr;
+        }
+    }
     if (!dbClient)
     {
         respondError(req, sharedCb, "DB_CONNECTION_ERROR", "approveDevice: database not available");

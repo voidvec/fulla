@@ -40,6 +40,7 @@
 #include <drogon/drogon_test.h>
 
 #include <atomic>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -103,14 +104,14 @@ DROGON_TEST(Integration_P1_Concurrency_1_3_RawStoragePointer_DanglesAfterReset_B
 
     // Owner: unique_ptr<IOAuth2Storage> storage_  (modelled).
     std::unique_ptr<FakeStorage> storage = std::make_unique<FakeStorage>(alive);
-    FakeStorage *rawAtConstruction = storage.get();
+    const auto rawAddrAtConstruction = reinterpret_cast<std::uintptr_t>(storage.get());
 
     // Holder: service constructed with storage_.get()  (modelled).
     RawPtrService service(storage.get());
 
     // Sanity: while storage_ is alive, the contract holds.
     REQUIRE(alive->load() == true);
-    CHECK(service.rawStorage() == rawAtConstruction);
+    CHECK(reinterpret_cast<std::uintptr_t>(service.rawStorage()) == rawAddrAtConstruction);
 
     // shutdown(): storage_.reset() runs while the service object is STILL ALIVE
     // (services are released after storage today only by member-decl luck; the
@@ -123,7 +124,7 @@ DROGON_TEST(Integration_P1_Concurrency_1_3_RawStoragePointer_DanglesAfterReset_B
     // cannot tell that it is dangling. This is the lifetime-contract fragility.
     // NOTE: we deliberately do NOT dereference service.rawStorage() here — that
     // would be the actual UAF reproduced under ASan in Task 3.
-    CHECK(service.rawStorage() == rawAtConstruction);
+    CHECK(reinterpret_cast<std::uintptr_t>(service.rawStorage()) == rawAddrAtConstruction);
     CHECK(alive->load() == false);
 }
 
