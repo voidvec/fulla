@@ -78,6 +78,13 @@ TEST(AuditActionsTest, SpotPinsMatchTheStoredV1Trail)
     EXPECT_STREQ(ae::kSocialAccountLinkFailed, "social_account_link_failed");
     EXPECT_STREQ(ae::kSocialAccountUnlinkBlocked, "social_account_unlink_blocked");
     EXPECT_STREQ(ae::kOrgConsentRequestApproved, "org_consent_request_approved");
+    // P2-5a: webhook filters may select the notification outcome events.
+    EXPECT_STREQ(
+      ae::kOrgConsentRequestNotificationSent, "org_consent_request_notification_sent"
+    );
+    EXPECT_STREQ(
+      ae::kOrgConsentRequestNotificationFailed, "org_consent_request_notification_failed"
+    );
     EXPECT_STREQ(ae::kTokenIssued, "token_issued");
     EXPECT_STREQ(ae::kTokenRefreshed, "token_refreshed");
     EXPECT_STREQ(ae::kRefreshTokenReuseDetected, "refresh_token_reuse_detected");

@@ -421,11 +421,15 @@ inline constexpr char kOrgConsentRequestFiled[] = "org_consent_request_filed";
 inline constexpr char kOrgConsentRequestRejected[] = "org_consent_request_rejected";
 inline constexpr char kOrgConsentRequestApproved[] = "org_consent_request_approved";
 inline constexpr char kOrgConsentRequestWithdrawn[] = "org_consent_request_withdrawn";
+inline constexpr char kOrgConsentRequestNotificationSent[] =
+"org_consent_request_notification_sent";
+inline constexpr char kOrgConsentRequestNotificationFailed[] =
+"org_consent_request_notification_failed";
 inline constexpr char kOrgSuccessorNominated[] = "org_successor_nominated";
 inline constexpr char kOrgSuccessorAccepted[] = "org_successor_accepted";
 inline constexpr char kOrgSuccessorNominationWithdrawn[] = "org_successor_nomination_withdrawn";
 inline constexpr char kOrgSuccessorAutoEffected[] = "org_successor_auto_effected";
-inline constexpr std::array<std::string_view, 61> kAllEvents{
+inline constexpr std::array<std::string_view, 63> kAllEvents{
 kSocialLoginTokenIssued,
 kAccountDeleted,
 kAppAuthorizationRevoked,
@@ -450,6 +454,8 @@ kMfaEnabled,
 kMfaVerified,
 kOrgConsentRequestApproved,
 kOrgConsentRequestFiled,
+kOrgConsentRequestNotificationFailed,
+kOrgConsentRequestNotificationSent,
 kOrgConsentRequestRejected,
 kOrgConsentRequestWithdrawn,
 kOrgConsentRevoked,
@@ -488,7 +494,7 @@ kWebauthnCloneDetected,
 kWebauthnCredentialDeleted,
 kWebauthnRegistered,
 };
-static_assert(kAllEvents.size() == 61, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 63, "register new audit events in kAllEvents");
 inline constexpr bool isKnownEvent(std::string_view name)
 ;
 }
@@ -4811,17 +4817,28 @@ using RenderCallback = std::function<void(RenderedEmail)>;
 static constexpr const char *kKeyEmailVerification = "email_verification";
 static constexpr const char *kKeyPasswordReset = "password_reset";
 static constexpr const char *kKeyOrgInvitation = "org_invitation";
+static constexpr const char *kKeyOrgConsentRequestFiled = "org_consent_request_filed";
+static constexpr const char *kKeyOrgConsentRequestDecided = "org_consent_request_decided";
 static void render(
 const std::string &key,
 const std::string &locale,
 const std::map<std::string, std::string> &vars,
 RenderCallback &&cb
 );
+static RenderedEmail builtInTemplate(const std::string &key, const std::string &locale);
 static void send(
 const std::string &key,
 const std::string &locale,
 const std::string &to,
 const std::map<std::string, std::string> &vars
+);
+using DeliveryCallback = std::function<void(bool allDelivered)>;
+static void broadcast(
+const std::string &key,
+const std::string &locale,
+const std::vector<std::string> &tos,
+const std::map<std::string, std::string> &vars,
+DeliveryCallback &&done
 );
 static std::string renderTemplateString(
 const std::string &tpl,
@@ -8691,6 +8708,7 @@ private:
 #include <fulla/storage/postgres/OrgConsentDecisionResult.h>
 #include <fulla/storage/postgres/models/OrganizationConsentRequests.h>
 #include <fulla/storage/postgres/models/OrganizationMembers.h>
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <string>
@@ -8766,6 +8784,32 @@ std::function<void(bool dbOk, const std::vector<std::string> &)> &&cb
 void findUsernames(
 const std::vector<int32_t> &userIds,
 std::function<void(const std::map<int32_t, std::string> &)> &&cb
+);
+struct Recipient
+{
+int32_t userId = 0;
+std::string username;
+std::string email;
+};
+using RecipientsCallback =
+std::function<void(bool dbOk, const std::vector<Recipient> &recipients)>;
+using ContactsCallback =
+std::function<void(bool dbOk, const std::map<int32_t, Recipient> &contacts)>;
+void findRecipients(
+const std::vector<int32_t> &userIds,
+ContactsCallback &&cb
+);
+void findManagerRecipients(
+int32_t orgId,
+int32_t excludeUserId,
+std::size_t limit,
+RecipientsCallback &&cb
+);
+void countFiledSince(
+int32_t orgId,
+int32_t requesterId,
+int64_t sinceEpochSeconds,
+CountCallback &&cb
 );
 private:
 ::drogon::orm::DbClientPtr dbClient_;

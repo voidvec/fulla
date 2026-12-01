@@ -487,11 +487,17 @@ void EmailTemplateAdminService::testSend(
                         }
 
                         // Render with the full fallback chain; synthetic vars
-                        // only (never real user PII).
+                        // only (never real user PII). Covers every variable
+                        // of every seeded template, P2-5a consent-request
+                        // notifications included.
                         std::map<std::string, std::string> vars = {
                           {"verify_link", "https://example.invalid/verify?token=sample"},
                           {"reset_link", "https://example.invalid/reset?token=sample"},
                           {"org_name", "Example Organization"},
+                          {"client_id", "app_sample0123456789abcdef"},
+                          {"requester_username", "sample_requester"},
+                          {"decision", "approved"},
+                          {"reject_reason", ""},
                           {"invite_token", "sample-invitation-token"},
                         };
                         EmailTemplateService::render(

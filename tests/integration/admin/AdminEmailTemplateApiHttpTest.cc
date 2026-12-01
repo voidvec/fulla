@@ -21,6 +21,7 @@
 #include <drogon/drogon_test.h>
 #include <drogon/drogon.h>
 #include <json/json.h>
+#include <fulla/drogon/services/EmailTemplateService.h>
 #include <fulla/drogon/utils/EmailService.h>
 
 #include "HttpTestClient.h"
@@ -29,6 +30,7 @@
 #include <deque>
 #include <mutex>
 #include <string>
+#include <vector>
 
 using fulla::test::http::loginAsAdmin;
 using fulla::test::http::parseJsonBody;
@@ -146,6 +148,45 @@ DROGON_TEST(Integration_P1_AdminEmailTemplate_List_ReturnsSeeds)
             hasVerificationEn = true;
     }
     CHECK(hasVerificationEn);
+}
+
+// ---------------------------------------------------------------------------
+// P2-5a: the V047 consent-request seeds are present and byte-identical to
+// the compile-time built-ins -- the memory-mode / DB-unavailable fallback
+// must never diverge from what the admin console edits.
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P2_AdminEmailTemplate_ConsentRequestSeeds_MatchBuiltIn)
+{
+    ADMIN_EMAIL_TEMPLATE_SKIP_GUARD;
+
+    auto token = loginAsAdmin();
+    REQUIRE(token.has_value());
+
+    const std::vector<std::string> keys = {
+      fulla::drogon::services::EmailTemplateService::kKeyOrgConsentRequestFiled,
+      fulla::drogon::services::EmailTemplateService::kKeyOrgConsentRequestDecided,
+    };
+    for (const auto &key : keys)
+    {
+        for (const char *locale : {"en", "zh-CN"})
+        {
+            auto builtIn = fulla::drogon::services::EmailTemplateService::builtInTemplate(
+              key,
+              locale
+            );
+            REQUIRE(!builtIn.subject.empty());
+
+            auto resp = sendGet("/api/admin/email-templates/" + key + "/" + locale, *token);
+            REQUIRE(resp != nullptr);
+            CHECK(statusIs(resp, drogon::k200OK));
+            Json::Value body;
+            REQUIRE(parseJsonBody(resp, body));
+            CHECK(body["template_key"].asString() == key);
+            CHECK(body["subject"].asString() == builtIn.subject);
+            CHECK(body["body_html"].asString() == builtIn.bodyHtml);
+            CHECK(body["body_text"].asString() == builtIn.bodyText);
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -24,6 +24,7 @@
 #include <fulla/storage/postgres/models/OrganizationConsentRequests.h>
 #include <fulla/storage/postgres/models/OrganizationMembers.h>
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <string>
@@ -164,6 +165,54 @@ class OrgConsentRequestRepository
     void findUsernames(
       const std::vector<int32_t> &userIds,
       std::function<void(const std::map<int32_t, std::string> &)> &&cb
+    );
+
+    // ---- P2-5a (I18): consent-request e-mail notifications -------------
+
+    /// A delivery address plus the display name a template may print.
+    struct Recipient
+    {
+        int32_t userId = 0;
+        std::string username;
+        std::string email;
+    };
+
+    using RecipientsCallback =
+      std::function<void(bool dbOk, const std::vector<Recipient> &recipients)>;
+    using ContactsCallback =
+      std::function<void(bool dbOk, const std::map<int32_t, Recipient> &contacts)>;
+
+    /// Contacts keyed by user id for the given users (no-JOIN pairing of a
+    /// decided request's requested_by). Soft-deleted and unknown ids resolve
+    /// to absent entries. dbOk=false is a real lookup failure -- the caller
+    /// must not render it as "nobody to notify". Single hop.
+    void findRecipients(
+      const std::vector<int32_t> &userIds,
+      ContactsCallback &&cb
+    );
+
+    /// Manager-notification lookup: up to `limit` owner/admin members of the
+    /// org other than `excludeUserId` (oldest membership first, so the cap
+    /// is deterministic), resolved to contacts that have an e-mail address.
+    /// dbOk=false means either hop failed; dbOk=true with an empty vector
+    /// means the org genuinely has no other reachable manager. Multi-hop:
+    /// keeps itself alive internally.
+    void findManagerRecipients(
+      int32_t orgId,
+      int32_t excludeUserId,
+      std::size_t limit,
+      RecipientsCallback &&cb
+    );
+
+    /// Mail-relay bound input: how many consent requests `requesterId` filed
+    /// in the org at or after `sinceEpochSeconds` (the current filing
+    /// included). A lookup failure reports 0, i.e. the budget check fails
+    /// open. Single hop.
+    void countFiledSince(
+      int32_t orgId,
+      int32_t requesterId,
+      int64_t sinceEpochSeconds,
+      CountCallback &&cb
     );
 
   private:

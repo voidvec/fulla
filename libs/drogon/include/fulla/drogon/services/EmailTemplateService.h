@@ -46,11 +46,18 @@ class EmailTemplateService
 
     using RenderCallback = std::function<void(RenderedEmail)>;
 
-    // The three production template keys (repo-wide grep confirms no fourth
-    // production sender). Exposed for call sites, tests, and the admin API.
+    // The P1-2 production template keys (verification / password reset / org
+    // invitation). Exposed for call sites, tests, and the admin API.
     static constexpr const char *kKeyEmailVerification = "email_verification";
     static constexpr const char *kKeyPasswordReset = "password_reset";
     static constexpr const char *kKeyOrgInvitation = "org_invitation";
+
+    // P2-5a (I18): org consent-request notifications (V047 seeds). These are
+    // approval-class mail: per roadmap decision D8 they never carry org
+    // branding (email.allow_org_logo governs invitation templates only) and
+    // define no link variable, so no org-controlled value can reach an href.
+    static constexpr const char *kKeyOrgConsentRequestFiled = "org_consent_request_filed";
+    static constexpr const char *kKeyOrgConsentRequestDecided = "org_consent_request_decided";
 
     // ---- rendering ----
 
@@ -64,6 +71,11 @@ class EmailTemplateService
       RenderCallback &&cb
     );
 
+    /// The last rung of the fallback chain, unsubstituted (the {{var}}
+    /// placeholders are still in place), or an empty RenderedEmail for an
+    /// unknown key. Pure: no DB, no config -- the memory-mode data source.
+    static RenderedEmail builtInTemplate(const std::string &key, const std::string &locale);
+
     /// Facade for the three production call sites: render then send via
     /// getEmailService() (multipart/alternative under SMTP). Fire-and-forget
     /// -- same contract as the previous direct sendEmail calls.
@@ -72,6 +84,23 @@ class EmailTemplateService
       const std::string &locale,
       const std::string &to,
       const std::map<std::string, std::string> &vars
+    );
+
+    /// Aggregated outcome of broadcast(): true only when every address was
+    /// accepted by the transport.
+    using DeliveryCallback = std::function<void(bool allDelivered)>;
+
+    /// P2-5a: render once, then deliver the same message to every address in
+    /// `tos`. `done` fires exactly once, after the last send reports (false
+    /// for an unknown template or an empty `tos`), so the caller audits one
+    /// outcome instead of N. Nothing thrown by a transport or by `done`
+    /// escapes into the event loop or the SMTP worker thread.
+    static void broadcast(
+      const std::string &key,
+      const std::string &locale,
+      const std::vector<std::string> &tos,
+      const std::map<std::string, std::string> &vars,
+      DeliveryCallback &&done
     );
 
     // ---- pure helpers (unit-tested; no DB) ----

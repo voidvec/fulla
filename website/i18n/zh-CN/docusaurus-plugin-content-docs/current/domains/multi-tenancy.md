@@ -94,6 +94,16 @@ curl -X POST http://localhost:5555/api/admin/organizations \
 - **授权申请工作流（consent request，v1.4.0，#236）**：非 owner 成员可提交组织授权
   **申请**（`organization_consent_requests`）；管理者在门户中批准/拒绝，提交申请的成员
   可撤回自己待处理的申请，获批的申请即成为组织授权。
+- **授权申请邮件通知（P2-5a）**：提交申请时通知组织内其余的 owner/admin 成员；批准或
+  拒绝时通知申请人。两者都是"发后即忘"的副作用，且在 HTTP 响应之后才启动：投递被拒或
+  失败绝不会改变申请或审批结果。模板（`org_consent_request_filed`、
+  `org_consent_request_decided`；`en` 与 `zh-CN`）可通过管理端邮件模板 API 编辑，不携带
+  组织品牌，也不含链接（路线图决策 D8）。每次派发写入一条
+  `org_consent_request_notification_sent` 或
+  `org_consent_request_notification_failed` 审计事件。为给邮件中转设界：一次提交最多
+  通知 20 名管理者，同一申请人每小时在每个组织最多触发 5 次"已提交"通知；被跳过的通知
+  不影响其它——申请仍在门户队列里。实际投递需要配置 SMTP；否则 Console 邮件服务只把
+  邮件写入日志。
 - **Owner 继任（v1.4.0）**：owner 可提名继任者（提名 → 接受，两步确认），被软删除的
   owner 席位会依据待处理的提名自动继任，没有合格继任者的组织则由上文管理端的
   transfer-ownership 端点解围。
