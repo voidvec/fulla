@@ -27,7 +27,7 @@ classifiers = [
 # Dependency floors/ceilings mirror what openapi-python-client 0.29.0 emits
 # for the generated subpackage; generator upgrades go through a dedicated PR.
 dependencies = [
-    "httpx>=0.23.1,<0.29.0",
+    "httpx>=0.23.1,<0.30.0",
     "attrs>=22.2.0",
 ]
 
