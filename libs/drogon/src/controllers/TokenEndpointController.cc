@@ -398,8 +398,8 @@ ClientCredentials TokenEndpointController::extractClientCredentials(
             auto colonPos = decoded.find(':');
             if (colonPos != std::string::npos)
             {
-                clientId = decoded.substr(0, colonPos);
-                clientSecret = decoded.substr(colonPos + 1);
+                clientId = ::drogon::utils::urlDecode(decoded.substr(0, colonPos));
+                clientSecret = ::drogon::utils::urlDecode(decoded.substr(colonPos + 1));
             }
         }
         catch (...)
@@ -916,6 +916,8 @@ void TokenEndpointController::revoke(
                 plugin->revokeAccessToken(
                   token, clientId, [plugin, clientId, token, callback = std::move(callback)]() mutable {
                       plugin->revokeRefreshToken(token, [clientId, token, callback = std::move(callback)]() mutable {
+                          const std::string tokenDigest =
+                            "sha256:" + fulla::drogon::utils::hashToken(token).substr(0, 16);
                           ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
                             ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
                             ::fulla::common::observability::audit_events::kTokenRevoked,
@@ -923,7 +925,7 @@ void TokenEndpointController::revoke(
                             nullptr,
                             clientId,
                             "token",
-                            token
+                            tokenDigest
                           );
                           if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
                               m->incrementCounter(
@@ -991,8 +993,8 @@ void TokenEndpointController::token(
             size_t colonPos = decoded.find(':');
             if (colonPos != std::string::npos)
             {
-                clientId = decoded.substr(0, colonPos);
-                clientSecret = decoded.substr(colonPos + 1);
+                clientId = ::drogon::utils::urlDecode(decoded.substr(0, colonPos));
+                clientSecret = ::drogon::utils::urlDecode(decoded.substr(colonPos + 1));
                 LOG_DEBUG << "Token endpoint: Parsed Basic Auth for client_id=" << clientId;
             }
             else
@@ -1200,15 +1202,17 @@ void TokenEndpointController::token(
     {
         // Client Credentials Grant (RFC 6749 Section 4.4)
         // Only CONFIDENTIAL clients can use this grant type
+        std::string authScheme =
+          (!authHeader.empty() && authHeader.substr(0, 6) == "Basic ") ? "Basic" : "";
         if (clientId.empty() || clientSecret.empty())
         {
-            Json::Value error;
-            error["error"] = "invalid_client";
-            error["error_description"] =
-              "Client authentication required for client_credentials grant";
-            auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
-            resp->setStatusCode(::drogon::k401Unauthorized);
-            callback(resp);
+            fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+              std::move(callback),
+              "invalid_client",
+              "Client authentication required for client_credentials grant",
+              "",
+              authScheme
+            );
             return;
         }
 
@@ -1217,15 +1221,16 @@ void TokenEndpointController::token(
         );
 
         plugin
-          ->validateClient(clientId, clientSecret, [plugin, clientId, req, sharedCb](bool valid) {
+          ->validateClient(clientId, clientSecret, [plugin, clientId, authScheme, req, sharedCb](bool valid) {
               if (!valid)
               {
-                  Json::Value error;
-                  error["error"] = "invalid_client";
-                  error["error_description"] = "Client authentication failed";
-                  auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
-                  resp->setStatusCode(::drogon::k401Unauthorized);
-                  (*sharedCb)(resp);
+                  fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                    [sharedCb](const ::drogon::HttpResponsePtr &r) { (*sharedCb)(r); },
+                    "invalid_client",
+                    "Client authentication failed",
+                    "",
+                    authScheme
+                  );
                   return;
               }
 
@@ -1442,7 +1447,18 @@ void TokenEndpointController::token(
 
         std::string deviceCodeHash = fulla::drogon::utils::hashToken(deviceCode);
 
-        auto dbClient = ::drogon::app().getDbClient();
+        ::drogon::orm::DbClientPtr dbClient;
+        if (plugin->getStorageType() != "memory")
+        {
+            try
+            {
+                dbClient = ::drogon::app().getDbClient();
+            }
+            catch (...)
+            {
+                dbClient = nullptr;
+            }
+        }
         if (!dbClient)
         {
             Json::Value error;
@@ -1941,12 +1957,13 @@ void TokenEndpointController::token(
                 enforceClientAuthMethod(client->tokenEndpointAuthMethod, creds, secretInBody);
               if (!methodErr.empty())
               {
-                  Json::Value error;
-                  error["error"] = "invalid_client";
-                  error["error_description"] = methodErr;
-                  auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
-                  resp->setStatusCode(::drogon::k401Unauthorized);
-                  (*dispatchCb)(resp);
+                  fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                    [dispatchCb](const ::drogon::HttpResponsePtr &r) { (*dispatchCb)(r); },
+                    "invalid_client",
+                    methodErr,
+                    "",
+                    creds.authScheme
+                  );
                   return;
               }
 
