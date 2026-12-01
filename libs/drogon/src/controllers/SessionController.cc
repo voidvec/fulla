@@ -107,6 +107,8 @@ void sendOAuthErrorRedirect(
         location += "&error_description=" + ::drogon::utils::urlEncodeComponent(description);
     if (!state.empty())
         location += "&state=" + ::drogon::utils::urlEncodeComponent(state);
+    if (auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>(); p && !p->getIssuer().empty())
+        location += "&iss=" + ::drogon::utils::urlEncodeComponent(p->getIssuer());
     if (jsonMode)
     {
         Json::Value ret;
@@ -1087,6 +1089,9 @@ void SessionController::login(
                                   "code=" + ::drogon::utils::urlEncodeComponent(code);
                                 if (!state.empty())
                                     location += "&state=" + ::drogon::utils::urlEncodeComponent(state);
+                                if (auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
+                                    p && !p->getIssuer().empty())
+                                    location += "&iss=" + ::drogon::utils::urlEncodeComponent(p->getIssuer());
                                 if (req->getParameter("json") == "true")
                                 {
                                     Json::Value ret;
@@ -1186,6 +1191,9 @@ void SessionController::login(
                                     "code=" + ::drogon::utils::urlEncodeComponent(code);
                                   if (!state.empty())
                                       location += "&state=" + ::drogon::utils::urlEncodeComponent(state);
+                                  if (auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
+                                      p && !p->getIssuer().empty())
+                                      location += "&iss=" + ::drogon::utils::urlEncodeComponent(p->getIssuer());
                                   if (req->getParameter("json") == "true")
                                   {
                                       Json::Value ret;
@@ -1524,6 +1532,9 @@ void SessionController::consent(
                 "error=access_denied&error_description=User+denied+consent";
               if (!state.empty())
                   location += "&state=" + ::drogon::utils::urlEncodeComponent(state);
+              if (auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
+                  p && !p->getIssuer().empty())
+                  location += "&iss=" + ::drogon::utils::urlEncodeComponent(p->getIssuer());
               if (jsonMode)
               {
                   Json::Value ret;
@@ -1728,6 +1739,9 @@ void SessionController::consent(
                       "code=" + ::drogon::utils::urlEncodeComponent(code);
                     if (!state.empty())
                         location += "&state=" + ::drogon::utils::urlEncodeComponent(state);
+                    if (auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
+                        p && !p->getIssuer().empty())
+                        location += "&iss=" + ::drogon::utils::urlEncodeComponent(p->getIssuer());
                     if (jsonMode)
                     {
                         // Same envelope as the /oauth2/login json=true path;
