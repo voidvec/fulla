@@ -86,6 +86,7 @@ static void flushGcovIfInstrumented()
 #include <fulla/drogon/controllers/TokenAdminController.h>
 #include <fulla/drogon/controllers/AuditController.h>
 #include <fulla/drogon/controllers/WebhookAdminController.h>
+#include <fulla/drogon/controllers/RegistrationInvitationController.h>
 #include <fulla/drogon/controllers/AuthorizationEndpointController.h>
 #include <fulla/drogon/controllers/ConsentContextController.h>
 #include <fulla/drogon/controllers/AuthorizeContextController.h>
@@ -393,6 +394,10 @@ int main(int argc, char **argv)
     drogon::app().registerController(
       std::make_shared<fulla::drogon::controllers::WebhookAdminController>()
     );
+    // P2-5c: invite-only registration console (route-manifest golden covers it).
+    drogon::app().registerController(
+      std::make_shared<fulla::drogon::controllers::RegistrationInvitationController>()
+    );
     drogon::app().registerController(
       std::make_shared<fulla::drogon::controllers::AuthorizationEndpointController>()
     );
@@ -426,6 +431,8 @@ int main(int argc, char **argv)
     fulla::drogon::controllers::EmailTemplateAdminController::initApiDocs();
     fulla::drogon::controllers::AuditController::initApiDocs();
     fulla::drogon::controllers::WebhookAdminController::initApiDocs();
+    // P2-5c: invite-only registration console.
+    fulla::drogon::controllers::RegistrationInvitationController::initApiDocs();
     fulla::drogon::controllers::UserSelfServiceController::initApiDocs();
     fulla::drogon::controllers::AuthProvidersController::initApiDocs();
 #ifdef WITH_SOCIAL

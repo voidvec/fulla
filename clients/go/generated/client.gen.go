@@ -1325,6 +1325,18 @@ type PostApiAdminOrganizationsSlugTransferOwnershipJSONBody struct {
 	UserId int32 `json:"user_id"`
 }
 
+// PostApiAdminRegistrationInvitationsJSONBody defines parameters for PostApiAdminRegistrationInvitations.
+type PostApiAdminRegistrationInvitationsJSONBody struct {
+	// Email Optional bound address: only a registration with exactly this address may redeem.
+	Email *string `json:"email,omitempty"`
+
+	// ExpiresInHours Validity window in hours (1-8760).
+	ExpiresInHours *int `json:"expires_in_hours,omitempty"`
+
+	// MaxUses How many registrations may redeem the code (1-1000).
+	MaxUses *int `json:"max_uses,omitempty"`
+}
+
 // PostApiAdminRolesJSONBody defines parameters for PostApiAdminRoles.
 type PostApiAdminRolesJSONBody struct {
 	Description *string `json:"description,omitempty"`
@@ -1884,6 +1896,9 @@ type PatchApiAdminOrganizationsSlugJSONRequestBody PatchApiAdminOrganizationsSlu
 
 // PostApiAdminOrganizationsSlugTransferOwnershipJSONRequestBody defines body for PostApiAdminOrganizationsSlugTransferOwnership for application/json ContentType.
 type PostApiAdminOrganizationsSlugTransferOwnershipJSONRequestBody PostApiAdminOrganizationsSlugTransferOwnershipJSONBody
+
+// PostApiAdminRegistrationInvitationsJSONRequestBody defines body for PostApiAdminRegistrationInvitations for application/json ContentType.
+type PostApiAdminRegistrationInvitationsJSONRequestBody PostApiAdminRegistrationInvitationsJSONBody
 
 // PostApiAdminRolesJSONRequestBody defines body for PostApiAdminRoles for application/json ContentType.
 type PostApiAdminRolesJSONRequestBody PostApiAdminRolesJSONBody
@@ -2631,6 +2646,38 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/admin/organizations/{slug}/transfer-ownership (the `PostApiAdminOrganizationsSlugTransferOwnership` operationId).
 	PostApiAdminOrganizationsSlugTransferOwnership(ctx context.Context, slug string, body PostApiAdminOrganizationsSlugTransferOwnershipJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetApiAdminRegistrationInvitations List Registration Invitations
+	//
+	// List the most recent registration invitations (P2-5c), newest first, capped at 200. Never carries the raw code or its hash.
+	//
+	// Corresponds with GET /api/admin/registration-invitations (the `GetApiAdminRegistrationInvitations` operationId).
+	GetApiAdminRegistrationInvitations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostApiAdminRegistrationInvitationsWithBody Create Registration Invitation
+	//
+	// Issue an invitation code for invite-only registration (P2-5c). The raw code is returned ONCE in this response (only its SHA-256 hash is stored) and must be delivered out-of-band. Audit: registration_invitation_created.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/admin/registration-invitations (the `PostApiAdminRegistrationInvitations` operationId).
+	PostApiAdminRegistrationInvitationsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostApiAdminRegistrationInvitations Create Registration Invitation
+	//
+	// Issue an invitation code for invite-only registration (P2-5c). The raw code is returned ONCE in this response (only its SHA-256 hash is stored) and must be delivered out-of-band. Audit: registration_invitation_created.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/admin/registration-invitations (the `PostApiAdminRegistrationInvitations` operationId).
+	PostApiAdminRegistrationInvitations(ctx context.Context, body PostApiAdminRegistrationInvitationsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteApiAdminRegistrationInvitationsInvitationId Revoke Registration Invitation
+	//
+	// Revoke an invitation code (P2-5c). Idempotent: revoking an already-revoked invitation answers 200 but audits once. A revoked code can no longer be redeemed.
+	//
+	// Corresponds with DELETE /api/admin/registration-invitations/{invitationId} (the `DeleteApiAdminRegistrationInvitationsInvitationId` operationId).
+	DeleteApiAdminRegistrationInvitationsInvitationId(ctx context.Context, invitationId int, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetApiAdminRoles List Roles
 	//
@@ -3814,6 +3861,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /api/register (the `PostApiRegister` operationId).
 	PostApiRegister(ctx context.Context, params *PostApiRegisterParams, body PostApiRegisterJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetApiRegisterInfo Registration mode
+	//
+	// Public registration-mode discovery (P2-5c): tells the register form whether this deployment gates sign-up behind invitation codes (custom_config.registration.invite_only, default false). Anonymous; reads configuration only.
+	//
+	// Corresponds with GET /api/register/info (the `GetApiRegisterInfo` operationId).
+	GetApiRegisterInfo(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetApiVerifyEmail Verify Email
 	//
@@ -5020,6 +5074,78 @@ func (c *Client) PostApiAdminOrganizationsSlugTransferOwnershipWithBody(ctx cont
 // Corresponds with POST /api/admin/organizations/{slug}/transfer-ownership (the `PostApiAdminOrganizationsSlugTransferOwnership` operationId).
 func (c *Client) PostApiAdminOrganizationsSlugTransferOwnership(ctx context.Context, slug string, body PostApiAdminOrganizationsSlugTransferOwnershipJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostApiAdminOrganizationsSlugTransferOwnershipRequest(c.Server, slug, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetApiAdminRegistrationInvitations List Registration Invitations
+//
+// List the most recent registration invitations (P2-5c), newest first, capped at 200. Never carries the raw code or its hash.
+//
+// Corresponds with GET /api/admin/registration-invitations (the `GetApiAdminRegistrationInvitations` operationId).
+func (c *Client) GetApiAdminRegistrationInvitations(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetApiAdminRegistrationInvitationsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostApiAdminRegistrationInvitationsWithBody Create Registration Invitation
+//
+// Issue an invitation code for invite-only registration (P2-5c). The raw code is returned ONCE in this response (only its SHA-256 hash is stored) and must be delivered out-of-band. Audit: registration_invitation_created.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/admin/registration-invitations (the `PostApiAdminRegistrationInvitations` operationId).
+func (c *Client) PostApiAdminRegistrationInvitationsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostApiAdminRegistrationInvitationsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostApiAdminRegistrationInvitations Create Registration Invitation
+//
+// Issue an invitation code for invite-only registration (P2-5c). The raw code is returned ONCE in this response (only its SHA-256 hash is stored) and must be delivered out-of-band. Audit: registration_invitation_created.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/admin/registration-invitations (the `PostApiAdminRegistrationInvitations` operationId).
+func (c *Client) PostApiAdminRegistrationInvitations(ctx context.Context, body PostApiAdminRegistrationInvitationsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostApiAdminRegistrationInvitationsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteApiAdminRegistrationInvitationsInvitationId Revoke Registration Invitation
+//
+// Revoke an invitation code (P2-5c). Idempotent: revoking an already-revoked invitation answers 200 but audits once. A revoked code can no longer be redeemed.
+//
+// Corresponds with DELETE /api/admin/registration-invitations/{invitationId} (the `DeleteApiAdminRegistrationInvitationsInvitationId` operationId).
+func (c *Client) DeleteApiAdminRegistrationInvitationsInvitationId(ctx context.Context, invitationId int, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteApiAdminRegistrationInvitationsInvitationIdRequest(c.Server, invitationId)
 	if err != nil {
 		return nil, err
 	}
@@ -7623,6 +7749,23 @@ func (c *Client) PostApiRegister(ctx context.Context, params *PostApiRegisterPar
 	return c.Client.Do(req)
 }
 
+// GetApiRegisterInfo Registration mode
+//
+// Public registration-mode discovery (P2-5c): tells the register form whether this deployment gates sign-up behind invitation codes (custom_config.registration.invite_only, default false). Anonymous; reads configuration only.
+//
+// Corresponds with GET /api/register/info (the `GetApiRegisterInfo` operationId).
+func (c *Client) GetApiRegisterInfo(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetApiRegisterInfoRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetApiVerifyEmail Verify Email
 //
 // Verify an email address using a token.
@@ -9759,6 +9902,107 @@ func NewPostApiAdminOrganizationsSlugTransferOwnershipRequestWithBody(server str
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetApiAdminRegistrationInvitationsRequest constructs an http.Request for the GetApiAdminRegistrationInvitations method
+func NewGetApiAdminRegistrationInvitationsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/registration-invitations")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPostApiAdminRegistrationInvitationsRequest calls the generic PostApiAdminRegistrationInvitations builder with application/json body
+func NewPostApiAdminRegistrationInvitationsRequest(server string, body PostApiAdminRegistrationInvitationsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostApiAdminRegistrationInvitationsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPostApiAdminRegistrationInvitationsRequestWithBody constructs an http.Request for the PostApiAdminRegistrationInvitations method, with any body, and a specified content type
+func NewPostApiAdminRegistrationInvitationsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/registration-invitations")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteApiAdminRegistrationInvitationsInvitationIdRequest constructs an http.Request for the DeleteApiAdminRegistrationInvitationsInvitationId method
+func NewDeleteApiAdminRegistrationInvitationsInvitationIdRequest(server string, invitationId int) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "invitationId", invitationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/registration-invitations/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -13434,6 +13678,33 @@ func NewPostApiRegisterRequestWithBody(server string, params *PostApiRegisterPar
 	return req, nil
 }
 
+// NewGetApiRegisterInfoRequest constructs an http.Request for the GetApiRegisterInfo method
+func NewGetApiRegisterInfoRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/register/info")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetApiVerifyEmailRequest constructs an http.Request for the GetApiVerifyEmail method
 func NewGetApiVerifyEmailRequest(server string) (*http.Request, error) {
 	var err error
@@ -15260,6 +15531,42 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/admin/organizations/{slug}/transfer-ownership (the `PostApiAdminOrganizationsSlugTransferOwnership` operationId).
 	PostApiAdminOrganizationsSlugTransferOwnershipWithResponse(ctx context.Context, slug string, body PostApiAdminOrganizationsSlugTransferOwnershipJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiAdminOrganizationsSlugTransferOwnershipResponse, error)
 
+	// GetApiAdminRegistrationInvitationsWithResponse List Registration Invitations
+	//
+	// List the most recent registration invitations (P2-5c), newest first, capped at 200. Never carries the raw code or its hash.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/registration-invitations (the `GetApiAdminRegistrationInvitations` operationId).
+	GetApiAdminRegistrationInvitationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiAdminRegistrationInvitationsResponse, error)
+
+	// PostApiAdminRegistrationInvitationsWithBodyWithResponse Create Registration Invitation
+	//
+	// Issue an invitation code for invite-only registration (P2-5c). The raw code is returned ONCE in this response (only its SHA-256 hash is stored) and must be delivered out-of-band. Audit: registration_invitation_created.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/registration-invitations (the `PostApiAdminRegistrationInvitations` operationId).
+	PostApiAdminRegistrationInvitationsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostApiAdminRegistrationInvitationsResponse, error)
+
+	// PostApiAdminRegistrationInvitationsWithResponse Create Registration Invitation
+	//
+	// Issue an invitation code for invite-only registration (P2-5c). The raw code is returned ONCE in this response (only its SHA-256 hash is stored) and must be delivered out-of-band. Audit: registration_invitation_created.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/registration-invitations (the `PostApiAdminRegistrationInvitations` operationId).
+	PostApiAdminRegistrationInvitationsWithResponse(ctx context.Context, body PostApiAdminRegistrationInvitationsJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiAdminRegistrationInvitationsResponse, error)
+
+	// DeleteApiAdminRegistrationInvitationsInvitationIdWithResponse Revoke Registration Invitation
+	//
+	// Revoke an invitation code (P2-5c). Idempotent: revoking an already-revoked invitation answers 200 but audits once. A revoked code can no longer be redeemed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/admin/registration-invitations/{invitationId} (the `DeleteApiAdminRegistrationInvitationsInvitationId` operationId).
+	DeleteApiAdminRegistrationInvitationsInvitationIdWithResponse(ctx context.Context, invitationId int, reqEditors ...RequestEditorFn) (*DeleteApiAdminRegistrationInvitationsInvitationIdResponse, error)
+
 	// GetApiAdminRolesWithResponse List Roles
 	//
 	// Get a list of all roles with user counts.
@@ -16528,6 +16835,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /api/register (the `PostApiRegister` operationId).
 	PostApiRegisterWithResponse(ctx context.Context, params *PostApiRegisterParams, body PostApiRegisterJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiRegisterResponse, error)
+
+	// GetApiRegisterInfoWithResponse Registration mode
+	//
+	// Public registration-mode discovery (P2-5c): tells the register form whether this deployment gates sign-up behind invitation codes (custom_config.registration.invite_only, default false). Anonymous; reads configuration only.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/register/info (the `GetApiRegisterInfo` operationId).
+	GetApiRegisterInfoWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiRegisterInfoResponse, error)
 
 	// GetApiVerifyEmailWithResponse Verify Email
 	//
@@ -18331,6 +18647,164 @@ func (r PostApiAdminOrganizationsSlugTransferOwnershipResponse) StatusCode() int
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostApiAdminOrganizationsSlugTransferOwnershipResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetApiAdminRegistrationInvitationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Invitations *[]struct {
+			CreatedAt *string `json:"created_at,omitempty"`
+			Email     *string `json:"email,omitempty"`
+			ExpiresAt *string `json:"expires_at,omitempty"`
+			Id        *int    `json:"id,omitempty"`
+			MaxUses   *int    `json:"max_uses,omitempty"`
+			Revoked   *bool   `json:"revoked,omitempty"`
+			UsedAt    *string `json:"used_at,omitempty"`
+			UsedCount *int    `json:"used_count,omitempty"`
+		} `json:"invitations,omitempty"`
+		Status *string `json:"status,omitempty"`
+		Total  *int    `json:"total,omitempty"`
+	}
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetApiAdminRegistrationInvitationsResponse) GetJSON200() *struct {
+	Invitations *[]struct {
+		CreatedAt *string `json:"created_at,omitempty"`
+		Email     *string `json:"email,omitempty"`
+		ExpiresAt *string `json:"expires_at,omitempty"`
+		Id        *int    `json:"id,omitempty"`
+		MaxUses   *int    `json:"max_uses,omitempty"`
+		Revoked   *bool   `json:"revoked,omitempty"`
+		UsedAt    *string `json:"used_at,omitempty"`
+		UsedCount *int    `json:"used_count,omitempty"`
+	} `json:"invitations,omitempty"`
+	Status *string `json:"status,omitempty"`
+	Total  *int    `json:"total,omitempty"`
+} {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetApiAdminRegistrationInvitationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetApiAdminRegistrationInvitationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetApiAdminRegistrationInvitationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetApiAdminRegistrationInvitationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostApiAdminRegistrationInvitationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *struct {
+		// Code The raw invitation code (returned once).
+		Code      string  `json:"code"`
+		Email     *string `json:"email,omitempty"`
+		ExpiresAt string  `json:"expires_at"`
+		Id        int     `json:"id"`
+		MaxUses   int     `json:"max_uses"`
+		Message   *string `json:"message,omitempty"`
+	}
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PostApiAdminRegistrationInvitationsResponse) GetJSON201() *struct {
+	// Code The raw invitation code (returned once).
+	Code      string  `json:"code"`
+	Email     *string `json:"email,omitempty"`
+	ExpiresAt string  `json:"expires_at"`
+	Id        int     `json:"id"`
+	MaxUses   int     `json:"max_uses"`
+	Message   *string `json:"message,omitempty"`
+} {
+	return r.JSON201
+}
+
+// GetBody returns the raw response body bytes
+func (r PostApiAdminRegistrationInvitationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostApiAdminRegistrationInvitationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostApiAdminRegistrationInvitationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostApiAdminRegistrationInvitationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteApiAdminRegistrationInvitationsInvitationIdResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteApiAdminRegistrationInvitationsInvitationIdResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteApiAdminRegistrationInvitationsInvitationIdResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteApiAdminRegistrationInvitationsInvitationIdResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteApiAdminRegistrationInvitationsInvitationIdResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -23151,6 +23625,51 @@ func (r PostApiRegisterResponse) ContentType() string {
 	return ""
 }
 
+type GetApiRegisterInfoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		InviteOnly *bool `json:"invite_only,omitempty"`
+	}
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetApiRegisterInfoResponse) GetJSON200() *struct {
+	InviteOnly *bool `json:"invite_only,omitempty"`
+} {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetApiRegisterInfoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetApiRegisterInfoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetApiRegisterInfoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetApiRegisterInfoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetApiVerifyEmailResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -25228,6 +25747,66 @@ func (c *ClientWithResponses) PostApiAdminOrganizationsSlugTransferOwnershipWith
 		return nil, err
 	}
 	return ParsePostApiAdminOrganizationsSlugTransferOwnershipResponse(rsp)
+}
+
+// GetApiAdminRegistrationInvitationsWithResponse List Registration Invitations
+//
+// List the most recent registration invitations (P2-5c), newest first, capped at 200. Never carries the raw code or its hash.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/registration-invitations (the `GetApiAdminRegistrationInvitations` operationId).
+func (c *ClientWithResponses) GetApiAdminRegistrationInvitationsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiAdminRegistrationInvitationsResponse, error) {
+	rsp, err := c.GetApiAdminRegistrationInvitations(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetApiAdminRegistrationInvitationsResponse(rsp)
+}
+
+// PostApiAdminRegistrationInvitationsWithBodyWithResponse Create Registration Invitation
+//
+// Issue an invitation code for invite-only registration (P2-5c). The raw code is returned ONCE in this response (only its SHA-256 hash is stored) and must be delivered out-of-band. Audit: registration_invitation_created.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/registration-invitations (the `PostApiAdminRegistrationInvitations` operationId).
+func (c *ClientWithResponses) PostApiAdminRegistrationInvitationsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostApiAdminRegistrationInvitationsResponse, error) {
+	rsp, err := c.PostApiAdminRegistrationInvitationsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostApiAdminRegistrationInvitationsResponse(rsp)
+}
+
+// PostApiAdminRegistrationInvitationsWithResponse Create Registration Invitation
+//
+// Issue an invitation code for invite-only registration (P2-5c). The raw code is returned ONCE in this response (only its SHA-256 hash is stored) and must be delivered out-of-band. Audit: registration_invitation_created.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/registration-invitations (the `PostApiAdminRegistrationInvitations` operationId).
+func (c *ClientWithResponses) PostApiAdminRegistrationInvitationsWithResponse(ctx context.Context, body PostApiAdminRegistrationInvitationsJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiAdminRegistrationInvitationsResponse, error) {
+	rsp, err := c.PostApiAdminRegistrationInvitations(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostApiAdminRegistrationInvitationsResponse(rsp)
+}
+
+// DeleteApiAdminRegistrationInvitationsInvitationIdWithResponse Revoke Registration Invitation
+//
+// Revoke an invitation code (P2-5c). Idempotent: revoking an already-revoked invitation answers 200 but audits once. A revoked code can no longer be redeemed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/admin/registration-invitations/{invitationId} (the `DeleteApiAdminRegistrationInvitationsInvitationId` operationId).
+func (c *ClientWithResponses) DeleteApiAdminRegistrationInvitationsInvitationIdWithResponse(ctx context.Context, invitationId int, reqEditors ...RequestEditorFn) (*DeleteApiAdminRegistrationInvitationsInvitationIdResponse, error) {
+	rsp, err := c.DeleteApiAdminRegistrationInvitationsInvitationId(ctx, invitationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteApiAdminRegistrationInvitationsInvitationIdResponse(rsp)
 }
 
 // GetApiAdminRolesWithResponse List Roles
@@ -27345,6 +27924,21 @@ func (c *ClientWithResponses) PostApiRegisterWithResponse(ctx context.Context, p
 	return ParsePostApiRegisterResponse(rsp)
 }
 
+// GetApiRegisterInfoWithResponse Registration mode
+//
+// Public registration-mode discovery (P2-5c): tells the register form whether this deployment gates sign-up behind invitation codes (custom_config.registration.invite_only, default false). Anonymous; reads configuration only.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/register/info (the `GetApiRegisterInfo` operationId).
+func (c *ClientWithResponses) GetApiRegisterInfoWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiRegisterInfoResponse, error) {
+	rsp, err := c.GetApiRegisterInfo(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetApiRegisterInfoResponse(rsp)
+}
+
 // GetApiVerifyEmailWithResponse Verify Email
 //
 // Verify an email address using a token.
@@ -28815,6 +29409,107 @@ func ParsePostApiAdminOrganizationsSlugTransferOwnershipResponse(rsp *http.Respo
 	case rsp.StatusCode == 500:
 		break // No content-type
 
+	}
+
+	return response, nil
+}
+
+// ParseGetApiAdminRegistrationInvitationsResponse parses an HTTP response from a GetApiAdminRegistrationInvitationsWithResponse call
+func ParseGetApiAdminRegistrationInvitationsResponse(rsp *http.Response) (*GetApiAdminRegistrationInvitationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetApiAdminRegistrationInvitationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Invitations *[]struct {
+				CreatedAt *string `json:"created_at,omitempty"`
+				Email     *string `json:"email,omitempty"`
+				ExpiresAt *string `json:"expires_at,omitempty"`
+				Id        *int    `json:"id,omitempty"`
+				MaxUses   *int    `json:"max_uses,omitempty"`
+				Revoked   *bool   `json:"revoked,omitempty"`
+				UsedAt    *string `json:"used_at,omitempty"`
+				UsedCount *int    `json:"used_count,omitempty"`
+			} `json:"invitations,omitempty"`
+			Status *string `json:"status,omitempty"`
+			Total  *int    `json:"total,omitempty"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParsePostApiAdminRegistrationInvitationsResponse parses an HTTP response from a PostApiAdminRegistrationInvitationsWithResponse call
+func ParsePostApiAdminRegistrationInvitationsResponse(rsp *http.Response) (*PostApiAdminRegistrationInvitationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostApiAdminRegistrationInvitationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest struct {
+			// Code The raw invitation code (returned once).
+			Code      string  `json:"code"`
+			Email     *string `json:"email,omitempty"`
+			ExpiresAt string  `json:"expires_at"`
+			Id        int     `json:"id"`
+			MaxUses   int     `json:"max_uses"`
+			Message   *string `json:"message,omitempty"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteApiAdminRegistrationInvitationsInvitationIdResponse parses an HTTP response from a DeleteApiAdminRegistrationInvitationsInvitationIdWithResponse call
+func ParseDeleteApiAdminRegistrationInvitationsInvitationIdResponse(rsp *http.Response) (*DeleteApiAdminRegistrationInvitationsInvitationIdResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteApiAdminRegistrationInvitationsInvitationIdResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
 	}
 
 	return response, nil
@@ -32071,6 +32766,34 @@ func ParsePostApiRegisterResponse(rsp *http.Response) (*PostApiRegisterResponse,
 	response := &PostApiRegisterResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetApiRegisterInfoResponse parses an HTTP response from a GetApiRegisterInfoWithResponse call
+func ParseGetApiRegisterInfoResponse(rsp *http.Response) (*GetApiRegisterInfoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetApiRegisterInfoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			InviteOnly *bool `json:"invite_only,omitempty"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	}
 
 	return response, nil

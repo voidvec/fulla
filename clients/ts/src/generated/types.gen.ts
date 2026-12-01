@@ -5183,7 +5183,7 @@ export type PostApiRegisterData = {
 
 export type PostApiRegisterErrors = {
     /**
-     * Invalid registration data
+     * Invalid registration data; when invite-only registration is enabled (custom_config.registration.invite_only), a missing code answers VALIDATION_INVITE_CODE_REQUIRED and an unusable code (unknown / expired / revoked / exhausted / bound-email mismatch -- one code, anti-enumeration) answers VALIDATION_INVITE_CODE_INVALID
      */
     400: unknown;
 };
@@ -5191,6 +5191,148 @@ export type PostApiRegisterErrors = {
 export type PostApiRegisterResponses = {
     /**
      * User registered successfully
+     */
+    200: unknown;
+};
+
+export type GetApiRegisterInfoData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/register/info';
+};
+
+export type GetApiRegisterInfoResponses = {
+    /**
+     * Registration mode
+     */
+    200: {
+        invite_only?: boolean;
+    };
+};
+
+export type GetApiRegisterInfoResponse = GetApiRegisterInfoResponses[keyof GetApiRegisterInfoResponses];
+
+export type GetApiAdminRegistrationInvitationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/admin/registration-invitations';
+};
+
+export type GetApiAdminRegistrationInvitationsErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+};
+
+export type GetApiAdminRegistrationInvitationsResponses = {
+    /**
+     * Invitation list
+     */
+    200: {
+        invitations?: Array<{
+            created_at?: string;
+            email?: string;
+            expires_at?: string;
+            id?: number;
+            max_uses?: number;
+            revoked?: boolean;
+            used_at?: string;
+            used_count?: number;
+        }>;
+        status?: string;
+        total?: number;
+    };
+};
+
+export type GetApiAdminRegistrationInvitationsResponse = GetApiAdminRegistrationInvitationsResponses[keyof GetApiAdminRegistrationInvitationsResponses];
+
+export type PostApiAdminRegistrationInvitationsData = {
+    body?: {
+        /**
+         * Optional bound address: only a registration with exactly this address may redeem.
+         */
+        email?: string;
+        /**
+         * Validity window in hours (1-8760).
+         */
+        expires_in_hours?: number;
+        /**
+         * How many registrations may redeem the code (1-1000).
+         */
+        max_uses?: number;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/admin/registration-invitations';
+};
+
+export type PostApiAdminRegistrationInvitationsErrors = {
+    /**
+     * Invalid email / max_uses / expires_in_hours
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Registration invitations require a database (memory mode)
+     */
+    404: unknown;
+};
+
+export type PostApiAdminRegistrationInvitationsResponses = {
+    /**
+     * Invitation created
+     */
+    201: {
+        /**
+         * The raw invitation code (returned once).
+         */
+        code: string;
+        email?: string;
+        expires_at: string;
+        id: number;
+        max_uses: number;
+        message?: string;
+    };
+};
+
+export type PostApiAdminRegistrationInvitationsResponse = PostApiAdminRegistrationInvitationsResponses[keyof PostApiAdminRegistrationInvitationsResponses];
+
+export type DeleteApiAdminRegistrationInvitationsInvitationIdData = {
+    body?: never;
+    path: {
+        /**
+         * Invitation id
+         */
+        invitationId: number;
+    };
+    query?: never;
+    url: '/api/admin/registration-invitations/{invitationId}';
+};
+
+export type DeleteApiAdminRegistrationInvitationsInvitationIdErrors = {
+    /**
+     * Invalid invitation id
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Invitation not found
+     */
+    404: unknown;
+};
+
+export type DeleteApiAdminRegistrationInvitationsInvitationIdResponses = {
+    /**
+     * Invitation revoked (or already revoked)
      */
     200: unknown;
 };

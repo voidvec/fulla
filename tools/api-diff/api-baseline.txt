@@ -394,6 +394,9 @@ inline constexpr char kUserCreate[] = "user_create";
 inline constexpr char kUserUpdate[] = "user_update";
 inline constexpr char kUserDelete[] = "user_delete";
 inline constexpr char kUserImportCompleted[] = "user_import_completed";
+inline constexpr char kRegistrationInvitationCreated[] = "registration_invitation_created";
+inline constexpr char kRegistrationInvitationRevoked[] = "registration_invitation_revoked";
+inline constexpr char kRegistrationInvitationUsed[] = "registration_invitation_used";
 inline constexpr char kRolePermissionsUpdated[] = "role_permissions_updated";
 inline constexpr char kScopeUpdated[] = "scope_updated";
 inline constexpr char kClaimMappingCreated[] = "claim_mapping_created";
@@ -430,7 +433,7 @@ inline constexpr char kOrgSuccessorNominated[] = "org_successor_nominated";
 inline constexpr char kOrgSuccessorAccepted[] = "org_successor_accepted";
 inline constexpr char kOrgSuccessorNominationWithdrawn[] = "org_successor_nomination_withdrawn";
 inline constexpr char kOrgSuccessorAutoEffected[] = "org_successor_auto_effected";
-inline constexpr std::array<std::string_view, 64> kAllEvents{
+inline constexpr std::array<std::string_view, 67> kAllEvents{
 kSocialLoginTokenIssued,
 kAccountDeleted,
 kAppAuthorizationRevoked,
@@ -478,6 +481,9 @@ kPasswordReset,
 kProfileUpdated,
 kRefreshSubjectNormalizationFailed,
 kRefreshTokenReuseDetected,
+kRegistrationInvitationCreated,
+kRegistrationInvitationRevoked,
+kRegistrationInvitationUsed,
 kRolePermissionsUpdated,
 kScopeUpdated,
 kSocialAccountLinkFailed,
@@ -496,7 +502,7 @@ kWebauthnCloneDetected,
 kWebauthnCredentialDeleted,
 kWebauthnRegistered,
 };
-static_assert(kAllEvents.size() == 64, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 67, "register new audit events in kAllEvents");
 inline constexpr bool isKnownEvent(std::string_view name)
 ;
 }
@@ -2974,6 +2980,53 @@ std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
 };
 }
+=== libs/drogon/include/fulla/drogon/controllers/RegistrationInvitationController.h
+#pragma once
+#include <drogon/HttpController.h>
+namespace fulla::drogon::controllers
+{
+class RegistrationInvitationController
+: public ::drogon::HttpController<RegistrationInvitationController, false>
+{
+public:
+METHOD_LIST_BEGIN
+ADD_METHOD_TO(
+RegistrationInvitationController::create,
+"/api/admin/registration-invitations",
+::drogon::Post,
+"fulla::drogon::filters::AuthorizationFilter"
+);
+ADD_METHOD_TO(
+RegistrationInvitationController::list,
+"/api/admin/registration-invitations",
+::drogon::Get,
+"fulla::drogon::filters::AuthorizationFilter"
+);
+ADD_METHOD_TO(
+RegistrationInvitationController::revoke,
+"/api/admin/registration-invitations/{invitationId}",
+::drogon::Delete,
+"fulla::drogon::filters::AuthorizationFilter"
+);
+METHOD_LIST_END
+void create(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+);
+void list(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+);
+void revoke(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &invitationId
+);
+static void initApiDocs();
+private:
+static void initApiDocsImpl();
+};
+}
 === libs/drogon/include/fulla/drogon/controllers/RoleScopeAdminController.h
 #pragma once
 #include <drogon/HttpController.h>
@@ -3199,6 +3252,7 @@ SessionController::logout,
 ADD_METHOD_TO(SessionController::endSession, "/oauth2/end_session", ::drogon::Get);
 ADD_METHOD_TO(SessionController::endSession, "/oauth2/end_session", ::drogon::Post);
 ADD_METHOD_TO(SessionController::registerUser, "/api/register", ::drogon::Post);
+ADD_METHOD_TO(SessionController::registrationInfo, "/api/register/info", ::drogon::Get);
 METHOD_LIST_END
 void showLoginPage(
 const ::drogon::HttpRequestPtr &req,
@@ -3225,6 +3279,10 @@ const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
 void registerUser(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+);
+void registrationInfo(
 const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
@@ -5011,6 +5069,47 @@ using ResponseCallback =
 std::shared_ptr<std::function<void(const ::drogon::HttpResponsePtr &)>>;
 static void requestReset(const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
 static void confirmReset(const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
+};
+}
+=== libs/drogon/include/fulla/drogon/services/RegistrationInvitationService.h
+#pragma once
+#include <drogon/HttpRequest.h>
+#include <drogon/HttpResponse.h>
+#include <drogon/orm/DbClient.h>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+namespace fulla::drogon::services
+{
+class RegistrationInvitationService
+{
+public:
+using ResponseCallback =
+std::shared_ptr<std::function<void(const ::drogon::HttpResponsePtr &)>>;
+static bool inviteOnlyEnabled();
+static void setInviteOnlyForTesting(std::optional<bool> overrideValue);
+static void consume(
+const ::drogon::orm::DbClientPtr &db,
+const std::string &rawCode,
+const std::string &registrationEmail,
+std::function<void(bool consumed, int32_t invitationId)> &&done
+);
+static void compensate(const ::drogon::orm::DbClientPtr &db, const std::string &rawCode);
+static void auditRedemption(
+const ::drogon::orm::DbClientPtr &db,
+const ::drogon::HttpRequestPtr &req,
+const std::string &rawCode,
+const std::string &registrationEmail,
+int32_t invitationId
+);
+static void create(const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
+static void list(const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
+static void revoke(
+const ::drogon::HttpRequestPtr &req,
+ResponseCallback cb,
+const std::string &invitationId
+);
 };
 }
 === libs/drogon/include/fulla/drogon/services/SocialLoginGuard.h
@@ -12996,6 +13095,178 @@ const bool notNull_;
 };
 static const std::vector<MetaData> metaData_;
 bool dirtyFlag_[4]={ false };
+public:
+static const std::string &sqlForFindingByPrimaryKey()
+;
+static const std::string &sqlForDeletingByPrimaryKey()
+;
+std::string sqlForInserting(bool &needSelection) const
+;
+};
+}
+}
+=== libs/storage-postgres/include/fulla/storage/postgres/models/RegistrationInvitations.h
+#pragma once
+#include <drogon/orm/Result.h>
+#include <drogon/orm/Row.h>
+#include <drogon/orm/Field.h>
+#include <drogon/orm/SqlBinder.h>
+#include <drogon/orm/Mapper.h>
+#include <drogon/orm/BaseBuilder.h>
+#ifdef __cpp_impl_coroutine
+#include <drogon/orm/CoroMapper.h>
+#endif
+#include <trantor/utils/Date.h>
+#include <trantor/utils/Logger.h>
+#include <json/json.h>
+#include <string>
+#include <string_view>
+#include <memory>
+#include <vector>
+#include <tuple>
+#include <stdint.h>
+#include <iostream>
+namespace drogon
+{
+namespace orm
+{
+class DbClient;
+using DbClientPtr = std::shared_ptr<DbClient>;
+}
+}
+namespace drogon_model
+{
+namespace fulla_db
+{
+class Users;
+class RegistrationInvitations
+{
+public:
+struct Cols
+{
+static const std::string _id;
+static const std::string _code_hash;
+static const std::string _created_by;
+static const std::string _email;
+static const std::string _max_uses;
+static const std::string _used_count;
+static const std::string _expires_at;
+static const std::string _revoked_at;
+static const std::string _used_at;
+static const std::string _last_used_by;
+static const std::string _created_at;
+};
+static const int primaryKeyNumber;
+static const std::string tableName;
+static const bool hasPrimaryKey;
+static const std::string primaryKeyName;
+using PrimaryKeyType = int32_t;
+const PrimaryKeyType &getPrimaryKey() const;
+explicit RegistrationInvitations(const drogon::orm::Row &r, const ssize_t indexOffset = 0) noexcept;
+explicit RegistrationInvitations(const Json::Value &pJson) noexcept(false);
+RegistrationInvitations(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+RegistrationInvitations() = default;
+void updateByJson(const Json::Value &pJson) noexcept(false);
+void updateByMasqueradedJson(const Json::Value &pJson,
+const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+static bool validateJsonForCreation(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForCreation(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validateJsonForUpdate(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForUpdate(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validJsonOfField(size_t index,
+const std::string &fieldName,
+const Json::Value &pJson,
+std::string &err,
+bool isForCreation);
+const int32_t &getValueOfId() const noexcept;
+const std::shared_ptr<int32_t> &getId() const noexcept;
+void setId(const int32_t &pId) noexcept;
+const std::string &getValueOfCodeHash() const noexcept;
+const std::shared_ptr<std::string> &getCodeHash() const noexcept;
+void setCodeHash(const std::string &pCodeHash) noexcept;
+void setCodeHash(std::string &&pCodeHash) noexcept;
+const int32_t &getValueOfCreatedBy() const noexcept;
+const std::shared_ptr<int32_t> &getCreatedBy() const noexcept;
+void setCreatedBy(const int32_t &pCreatedBy) noexcept;
+const std::string &getValueOfEmail() const noexcept;
+const std::shared_ptr<std::string> &getEmail() const noexcept;
+void setEmail(const std::string &pEmail) noexcept;
+void setEmail(std::string &&pEmail) noexcept;
+void setEmailToNull() noexcept;
+const int32_t &getValueOfMaxUses() const noexcept;
+const std::shared_ptr<int32_t> &getMaxUses() const noexcept;
+void setMaxUses(const int32_t &pMaxUses) noexcept;
+const int32_t &getValueOfUsedCount() const noexcept;
+const std::shared_ptr<int32_t> &getUsedCount() const noexcept;
+void setUsedCount(const int32_t &pUsedCount) noexcept;
+const ::trantor::Date &getValueOfExpiresAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getExpiresAt() const noexcept;
+void setExpiresAt(const ::trantor::Date &pExpiresAt) noexcept;
+const ::trantor::Date &getValueOfRevokedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getRevokedAt() const noexcept;
+void setRevokedAt(const ::trantor::Date &pRevokedAt) noexcept;
+void setRevokedAtToNull() noexcept;
+const ::trantor::Date &getValueOfUsedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getUsedAt() const noexcept;
+void setUsedAt(const ::trantor::Date &pUsedAt) noexcept;
+void setUsedAtToNull() noexcept;
+const int32_t &getValueOfLastUsedBy() const noexcept;
+const std::shared_ptr<int32_t> &getLastUsedBy() const noexcept;
+void setLastUsedBy(const int32_t &pLastUsedBy) noexcept;
+void setLastUsedByToNull() noexcept;
+const ::trantor::Date &getValueOfCreatedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getCreatedAt() const noexcept;
+void setCreatedAt(const ::trantor::Date &pCreatedAt) noexcept;
+static size_t getColumnNumber() noexcept ;
+static const std::string &getColumnName(size_t index) noexcept(false);
+Json::Value toJson() const;
+std::string toString() const;
+Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
+Users getUsers(const drogon::orm::DbClientPtr &clientPtr) const;
+void getUsers(const drogon::orm::DbClientPtr &clientPtr,
+const std::function<void(Users)> &rcb,
+const drogon::orm::ExceptionCallback &ecb) const;
+private:
+friend drogon::orm::Mapper<RegistrationInvitations>;
+friend drogon::orm::BaseBuilder<RegistrationInvitations, true, true>;
+friend drogon::orm::BaseBuilder<RegistrationInvitations, true, false>;
+friend drogon::orm::BaseBuilder<RegistrationInvitations, false, true>;
+friend drogon::orm::BaseBuilder<RegistrationInvitations, false, false>;
+#ifdef __cpp_impl_coroutine
+friend drogon::orm::CoroMapper<RegistrationInvitations>;
+#endif
+static const std::vector<std::string> &insertColumns() noexcept;
+void outputArgs(drogon::orm::internal::SqlBinder &binder) const;
+const std::vector<std::string> updateColumns() const;
+void updateArgs(drogon::orm::internal::SqlBinder &binder) const;
+void updateId(const uint64_t id);
+std::shared_ptr<int32_t> id_;
+std::shared_ptr<std::string> codeHash_;
+std::shared_ptr<int32_t> createdBy_;
+std::shared_ptr<std::string> email_;
+std::shared_ptr<int32_t> maxUses_;
+std::shared_ptr<int32_t> usedCount_;
+std::shared_ptr<::trantor::Date> expiresAt_;
+std::shared_ptr<::trantor::Date> revokedAt_;
+std::shared_ptr<::trantor::Date> usedAt_;
+std::shared_ptr<int32_t> lastUsedBy_;
+std::shared_ptr<::trantor::Date> createdAt_;
+struct MetaData
+{
+const std::string colName_;
+const std::string colType_;
+const std::string colDatabaseType_;
+const ssize_t colLength_;
+const bool isAutoVal_;
+const bool isPrimaryKey_;
+const bool notNull_;
+};
+static const std::vector<MetaData> metaData_;
+bool dirtyFlag_[11]={ false };
 public:
 static const std::string &sqlForFindingByPrimaryKey()
 ;

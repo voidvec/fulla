@@ -87,6 +87,10 @@ TEST(AuditActionsTest, SpotPinsMatchTheStoredV1Trail)
     );
     // P2-5b: the per-import summary event.
     EXPECT_STREQ(ae::kUserImportCompleted, "user_import_completed");
+    // P2-5c: invite-only registration lifecycle + redemption.
+    EXPECT_STREQ(ae::kRegistrationInvitationCreated, "registration_invitation_created");
+    EXPECT_STREQ(ae::kRegistrationInvitationRevoked, "registration_invitation_revoked");
+    EXPECT_STREQ(ae::kRegistrationInvitationUsed, "registration_invitation_used");
     EXPECT_STREQ(ae::kTokenIssued, "token_issued");
     EXPECT_STREQ(ae::kTokenRefreshed, "token_refreshed");
     EXPECT_STREQ(ae::kRefreshTokenReuseDetected, "refresh_token_reuse_detected");

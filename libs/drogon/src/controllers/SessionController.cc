@@ -23,6 +23,7 @@
 #include <fulla/drogon/AuthService.h>
 #include <fulla/drogon/controllers/EmailVerificationController.h>
 #include <fulla/drogon/services/EmailVerificationService.h>
+#include <fulla/drogon/services/RegistrationInvitationService.h>
 #include <drogon/drogon.h>
 #include <drogon/HttpClient.h>
 #include <drogon/HttpViewData.h>
@@ -351,10 +352,34 @@ struct OAuth2ControllerDocs
 
             registerEndpoint.parameters = {usernameParam, passwordParam, emailParam};
             registerEndpoint.responses =
-              {{200, "User registered successfully"}, {400, "Invalid registration data"}};
+              {{200, "User registered successfully"},
+               {400,
+                "Invalid registration data. Invite-only deployments "
+                "(custom_config.registration.invite_only): a missing code answers "
+                "VALIDATION_INVITE_CODE_REQUIRED; an unusable code (unknown / expired / "
+                "revoked / exhausted / bound-email mismatch -- one code, anti-enumeration) "
+                "answers VALIDATION_INVITE_CODE_INVALID"}};
             registerEndpoint.responseExamples = {{200, successExample}};
             registerEndpoint.requiresAuth = false;
             OpenApiGenerator::addEndpoint(registerEndpoint);
+        }
+
+        // P2-5c: public registration-mode discovery (the register form shows
+        // the invite-code field only when invite_only is on).
+        {
+            ::fulla::drogon::observability::openapi::EndpointInfo infoEndpoint;
+            infoEndpoint.path = "/api/register/info";
+            infoEndpoint.method = "GET";
+            infoEndpoint.summary = "Registration mode";
+            infoEndpoint.description =
+              "Public registration-mode discovery (P2-5c): tells the register form "
+              "whether this deployment gates sign-up behind invitation codes "
+              "(custom_config.registration.invite_only, default false). Anonymous; "
+              "reads configuration only.";
+            infoEndpoint.tags = {"User", "Registration"};
+            infoEndpoint.responses = {{200, "Registration mode ({invite_only: bool})"}};
+            infoEndpoint.requiresAuth = false;
+            OpenApiGenerator::addEndpoint(infoEndpoint);
         }
 
         // Consent endpoint
@@ -2977,7 +3002,7 @@ void SessionController::registerUser(
     // Parse the same fields RuleSet::registerUser validated. Duplicated inline
     // (not shared with RuleSet) by decision: getParameters() returns empty for
     // application/json bodies, which previously persisted bogus accounts.
-    std::string username, password, email;
+    std::string username, password, email, inviteCode;
     if (req->contentType() == ::drogon::CT_APPLICATION_JSON)
     {
         auto json = req->getJsonObject();
@@ -2986,6 +3011,7 @@ void SessionController::registerUser(
             username = json->get("username", "").asString();
             password = json->get("password", "").asString();
             email = json->get("email", "").asString();
+            inviteCode = json->get("invite_code", "").asString();
         }
     }
     else
@@ -2994,6 +3020,109 @@ void SessionController::registerUser(
         username = params["username"];
         password = params["password"];
         email = params["email"];
+        inviteCode = params["invite_code"];
+    }
+
+    // P2-5c: invite-only registration gate. The ATOMIC reservation happens
+    // BEFORE the user row: the conditional UPDATE arbitrates concurrent
+    // registrations (only max_uses of them can win), and a failed
+    // registration compensates the use back. Crash-between burns one use --
+    // accepted for an invitation system. Every unusable-code reason (unknown
+    // / revoked / expired / exhausted / bound-email mismatch) collapses into
+    // one refusal: VALIDATION_INVITE_CODE_INVALID (anti-enumeration).
+    if (services::RegistrationInvitationService::inviteOnlyEnabled())
+    {
+        if (inviteCode.empty())
+        {
+            respondError(
+              req, callback, "VALIDATION_INVITE_CODE_REQUIRED",
+              "registerUser: invite_only is enabled and invite_code is missing"
+            );
+            return;
+        }
+        auto db = ::drogon::app().getDbClient();
+        if (!db)
+        {
+            respondError(req, callback, "DB_CONNECTION_ERROR", "Database unavailable");
+            return;
+        }
+        auto sharedCallback = std::make_shared<
+          std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
+        auto sharedCode = std::make_shared<const std::string>(inviteCode);
+        // Members cannot be captured by name inside nested lambdas (C3480):
+        // copy the service pointer to a local. Controllers are
+        // process-lifetime singletons (the [this]-allowed layer), so the
+        // pointer outlives every callback.
+        fulla::identity::AuthService *identityService = identityAuthService_;
+        services::RegistrationInvitationService::consume(
+          db,
+          inviteCode,
+          email,
+          [req, sharedCallback, sharedCode, email, username, password, identityService](
+            bool consumed, int32_t invitationId
+          ) {
+              if (!consumed)
+              {
+                  respondError(
+                    req, *sharedCallback, "VALIDATION_INVITE_CODE_INVALID",
+                    "registerUser: invitation not consumable"
+                  );
+                  return;
+              }
+              // Registration with a compensation hook: a failed registration
+              // returns the reserved use.
+              auto onRegistered = [req,
+                                   sharedCallback,
+                                   email,
+                                   sharedCode,
+                                   invitationId,
+                                   username,
+                                   password,
+                                   identityService](const std::string &errorCode) {
+                  if (!errorCode.empty())
+                  {
+                      try
+                      {
+                          auto db = ::drogon::app().getDbClient();
+                          if (db)
+                              services::RegistrationInvitationService::compensate(
+                                db, *sharedCode
+                              );
+                      }
+                      catch (...)
+                      {
+                          LOG_ERROR << "registerUser: invite compensation skipped";
+                      }
+                      respondError(
+                        req, *sharedCallback, errorCode, "registerUser failed: " + errorCode
+                      );
+                      return;
+                  }
+                  // Success: attribute the use and audit the redemption.
+                  try
+                  {
+                      if (auto db = ::drogon::app().getDbClient(); db)
+                          services::RegistrationInvitationService::auditRedemption(
+                            db, req, *sharedCode, email, invitationId
+                          );
+                  }
+                  catch (...)
+                  {
+                      LOG_ERROR << "registerUser: invite redemption audit skipped";
+                  }
+                  Json::Value json;
+                  json["message"] = "User registered successfully";
+                  if (!email.empty())
+                      json["note"] = "Please check your email to verify your account";
+                  (*sharedCallback)(::drogon::HttpResponse::newHttpJsonResponse(json));
+              };
+              if (identityService)
+                  identityService->registerUser(username, password, email, onRegistered);
+              else
+                  AuthService::registerUser(username, password, email, onRegistered);
+          }
+        );
+        return;
     }
 
     auto onRegistered = [callback, email, req](const std::string &errorCode) {
@@ -3031,6 +3160,21 @@ void SessionController::registerUser(
         identityAuthService_->registerUser(username, password, email, onRegistered);
     else
         AuthService::registerUser(username, password, email, onRegistered);
+}
+
+// ---------------------------------------------------------------------------
+// P2-5c: GET /api/register/info -- { invite_only: bool }. Public and
+// anonymous (the register form is); reads custom config only, so it is
+// safe in memory mode and costs no database round trip.
+// ---------------------------------------------------------------------------
+void SessionController::registrationInfo(
+  const ::drogon::HttpRequestPtr &,
+  std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+)
+{
+    Json::Value json;
+    json["invite_only"] = services::RegistrationInvitationService::inviteOnlyEnabled();
+    callback(::drogon::HttpResponse::newHttpJsonResponse(json));
 }
 
 }  // namespace fulla::drogon::controllers

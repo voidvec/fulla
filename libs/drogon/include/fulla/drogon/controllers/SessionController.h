@@ -104,6 +104,10 @@ class SessionController : public ::drogon::HttpController<SessionController, fal
     ADD_METHOD_TO(SessionController::endSession, "/oauth2/end_session", ::drogon::Get);
     ADD_METHOD_TO(SessionController::endSession, "/oauth2/end_session", ::drogon::Post);
     ADD_METHOD_TO(SessionController::registerUser, "/api/register", ::drogon::Post);
+    // P2-5c: public, anonymous registration-mode discovery (the SPA register
+    // form shows the invite-code field only when invite_only is on). Reads
+    // config only -- no DB, no filter.
+    ADD_METHOD_TO(SessionController::registrationInfo, "/api/register/info", ::drogon::Get);
     METHOD_LIST_END
 
     void showLoginPage(
@@ -131,6 +135,12 @@ class SessionController : public ::drogon::HttpController<SessionController, fal
       std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
     );
     void registerUser(
+      const ::drogon::HttpRequestPtr &req,
+      std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+    );
+
+    /// GET /api/register/info -- { invite_only: bool } (P2-5c).
+    void registrationInfo(
       const ::drogon::HttpRequestPtr &req,
       std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
     );

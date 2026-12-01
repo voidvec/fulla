@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import axios from 'axios'
 import { normalizeError, type NormalizedError } from '../../services/errorAdapter'
@@ -14,6 +14,12 @@ const username = ref('')
 const email = ref('')
 const password = ref('')
 const confirmPassword = ref('')
+// P2-5c: invite-only registration. The form learns the deployment's mode
+// from the public discovery endpoint (GET /api/register/info) and shows the
+// invite-code field only when the gate is on; open deployments keep the
+// exact pre-P2-5c form.
+const inviteOnly = ref(false)
+const inviteCode = ref('')
 // #158: catalog-backed errors are stored as NormalizedError and resolved at
 // render time (errorText) so switching locale re-translates text on screen;
 // plain strings (chrome copy via t()) keep snapshot semantics.
@@ -30,6 +36,17 @@ const success = ref(false)
 // success progression. Scoring lives in utils/passwordStrength.ts (unit
 // tested; the scale reaches 4 so every segment can light).
 const strength = computed(() => passwordStrength(password.value))
+
+// P2-5c: the deployment's registration mode arrives from the public
+// discovery endpoint; a failure leaves the form in the (default) open mode.
+onMounted(async () => {
+  try {
+    const resp = await axios.get('/api/register/info')
+    inviteOnly.value = resp.data?.invite_only === true
+  } catch {
+    inviteOnly.value = false
+  }
+})
 
 // Mirror of the backend USERNAME_PATTERN
 // (libs/drogon/include/fulla/drogon/validation/Rule.h) — validate locally so
@@ -53,13 +70,19 @@ async function handleRegister() {
     error.value = t('auth.register.usernamePatternError')
     return
   }
+  if (inviteOnly.value && !inviteCode.value) {
+    error.value = t('auth.register.inviteCodeRequired')
+    return
+  }
   loading.value = true
   try {
-    await axios.post('/api/register', new URLSearchParams({
+    const fields: Record<string, string> = {
       username: username.value,
       password: password.value,
       email: email.value,
-    }))
+    }
+    if (inviteOnly.value) fields.invite_code = inviteCode.value
+    await axios.post('/api/register', new URLSearchParams(fields))
     // Stay on this page and tell the user to verify their email first — the
     // login leg rejects unverified accounts, so an auto-redirect used to land
     // them on a form that could only fail.
@@ -188,6 +211,15 @@ async function handleRegister() {
         required
         autocomplete="new-password"
         placeholder="••••••••"
+      />
+      <AppInput
+        v-if="inviteOnly"
+        v-model="inviteCode"
+        :label="$t('auth.register.inviteCode')"
+        :hint="$t('auth.register.inviteCodeHint')"
+        required
+        :data-testid="'invite-code'"
+        placeholder="········"
       />
       <AppButton
         type="submit"

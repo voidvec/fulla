@@ -65,9 +65,9 @@ struct RawEntry
 
 // Verbatim copy of oauth2::error::ErrorCatalog's table (numeric codes/messages
 // preserved unchanged); grows as new codes are ratified.
-const std::array<RawEntry, 45> &rawEntries()
+const std::array<RawEntry, 47> &rawEntries()
 {
-    static const std::array<RawEntry, 45> kEntries = {{
+    static const std::array<RawEntry, 47> kEntries = {{
       // NETWORK (1000-1099)
       {"NET_CONNECTION_FAILED",
        1001,
@@ -260,6 +260,20 @@ const std::array<RawEntry, 45> &rawEntries()
        "回调地址未注册，请检查客户端 redirect_uri 配置",
        "授权码签发（login/consent）时 redirect_uri 未注册到该 client（VALIDATION 类，HTTP 400）",
        400},
+
+      // VALIDATION (3000-3099) —— P2-5c：系统级邀请制注册。默认 400：请求
+      // 参数层面的拒绝，绝不区分"码不存在 / 已过期 / 已撤销 / 已用尽 /
+      // 邮箱不符"（防枚举，与密码错误的 AUTH_INVALID_CREDENTIALS 同一纪律）。
+      {"VALIDATION_INVITE_CODE_REQUIRED",
+       3028,
+       ErrorCategory::VALIDATION,
+       "此部署已启用邀请制注册，需要邀请码",
+       "invite_only 开启时 /api/register 缺少 invite_code（VALIDATION 类，HTTP 400）"},
+      {"VALIDATION_INVITE_CODE_INVALID",
+       3029,
+       ErrorCategory::VALIDATION,
+       "邀请码无效或无法使用",
+       "邀请码未知 / 已过期 / 已撤销 / 次数用尽 / 绑定邮箱不符，统一此码（VALIDATION 类，HTTP 400）"},
 
       // AUTHENTICATION (4000-4099) —— MFA 补充缺口。
       {"AUTH_MFA_CODE_INVALID",

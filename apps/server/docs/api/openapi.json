@@ -1039,6 +1039,90 @@
         ]
       }
     },
+    "/api/admin/registration-invitations" : 
+    {
+      "get" : 
+      {
+        "description" : "List the most recent invitations (id, bound email, max_uses, used_count, expires_at, revoked, timestamps). Never carries the raw code or its hash.",
+        "operationId" : "get_api_admin_registration-invitations",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "List Registration Invitations",
+        "tags" : 
+        [
+          "Admin",
+          "Users"
+        ],
+        "x-required-scopes" : 
+        [
+          "users:read"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      },
+      "post" : 
+      {
+        "description" : "Issue an invitation code for invite-only registration (P2-5c). Body: email (optional; when set only a registration with exactly that address may redeem), max_uses (default 1, cap 1000), expires_in_hours (default 48, max 8760). The raw code is returned ONCE in this response (code_hash only is stored) and must be delivered out-of-band. Audit: registration_invitation_created.",
+        "operationId" : "post_api_admin_registration-invitations",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Create Registration Invitation",
+        "tags" : 
+        [
+          "Admin",
+          "Users"
+        ],
+        "x-required-scopes" : 
+        [
+          "users:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      }
+    },
+    "/api/admin/registration-invitations/{invitationId}" : 
+    {
+      "delete" : 
+      {
+        "description" : "Revoke an invitation (idempotent: revoking twice answers 200 but audits once). A revoked code can no longer be redeemed. Audit: registration_invitation_revoked on the first call.",
+        "operationId" : "delete_api_admin_registration-invitations_{invitationId}",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Revoke Registration Invitation",
+        "tags" : 
+        [
+          "Admin",
+          "Users"
+        ],
+        "x-required-scopes" : 
+        [
+          "users:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      }
+    },
     "/api/admin/roles" : 
     {
       "get" : 
@@ -3633,10 +3717,41 @@
           },
           "400" : 
           {
-            "description" : "Invalid registration data"
+            "description" : "Invalid registration data. Invite-only deployments (custom_config.registration.invite_only): a missing code answers VALIDATION_INVITE_CODE_REQUIRED; an unusable code (unknown / expired / revoked / exhausted / bound-email mismatch -- one code, anti-enumeration) answers VALIDATION_INVITE_CODE_INVALID"
           }
         },
         "summary" : "Register new user",
+        "tags" : 
+        [
+          "User",
+          "Registration"
+        ]
+      }
+    },
+    "/api/register/info" : 
+    {
+      "get" : 
+      {
+        "description" : "Public registration-mode discovery (P2-5c): tells the register form whether this deployment gates sign-up behind invitation codes (custom_config.registration.invite_only, default false). Anonymous; reads configuration only.",
+        "operationId" : "get_api_register_info",
+        "responses" : 
+        {
+          "200" : 
+          {
+            "content" : 
+            {
+              "application/json" : 
+              {
+                "schema" : 
+                {
+                  "type" : "object"
+                }
+              }
+            },
+            "description" : "Registration mode ({invite_only: bool})"
+          }
+        },
+        "summary" : "Registration mode",
         "tags" : 
         [
           "User",

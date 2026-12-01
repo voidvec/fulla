@@ -1040,6 +1040,41 @@ Test-Endpoint "Test 53: /api/admin/users/import - validation + partial + strict 
     }
 }
 
+
+# P2-5c: invite-only registration — flag off by default; admin
+# create/list/revoke console verified against the real gate.
+Test-Endpoint "Test 54: /api/admin/registration-invitations - console + discovery (P2-5c)" {
+    $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    # Public discovery: the default config has the gate off.
+    $info = Invoke-RestMethod -Uri "$BaseUrl/api/register/info" -Method Get
+    if ($info.invite_only -ne $false) { throw "expected invite_only=false" }
+    # No-token access to the admin console -> 401.
+    try {
+        Invoke-RestMethod -Uri "$BaseUrl/api/admin/registration-invitations" -Method Get -ErrorAction Stop | Out-Null
+        throw "unauthenticated list should fail"
+    } catch {
+        if ($_.Exception.Response.StatusCode -ne "Unauthorized") { throw "expected 401, got: $($_.Exception.Response.StatusCode)" }
+    }
+    $h = Get-AuthHeaders
+    $payload = @{ email = "inv54_$ts@test.example"; max_uses = 1 } | ConvertTo-Json
+    $r = Invoke-RestMethod -Uri "$BaseUrl/api/admin/registration-invitations" -Method Post -Headers $h -Body $payload
+    if (-not $r.code -or $r.code.Length -lt 16) { throw "no raw code in create response" }
+    $invId = $r.id
+    $list = Invoke-RestMethod -Uri "$BaseUrl/api/admin/registration-invitations" -Method Get -Headers $h
+    if ($list.invitations.Count -lt 1) { throw "list empty" }
+    $listText = $list | ConvertTo-Json -Compress -Depth 6
+    if ($listText.Contains('"code"') -or $listText.Contains('"code_hash"')) { throw "list leaked a code field" }
+    Invoke-RestMethod -Uri "$BaseUrl/api/admin/registration-invitations/$invId" -Method Delete -Headers $h | Out-Null
+    try {
+        Invoke-RestMethod -Uri "$BaseUrl/api/admin/registration-invitations/99999999" -Method Delete -Headers $h -ErrorAction Stop | Out-Null
+        throw "unknown invitation should 404"
+    } catch {
+        if ($_.Exception.Response.StatusCode -ne "NotFound") { throw "expected 404, got: $($_.Exception.Response.StatusCode)" }
+    }
+    Write-Host "    discovery off / 401 unauth / create+code-once / list-no-code / revoke+404: ok"
+}
+
+
 # ========================================
 # Post-test Cleanup
 # ========================================

@@ -2,6 +2,7 @@ DELETE /api/admin/claim-mappings/{mappingId}
 DELETE /api/admin/clients/{clientId}
 DELETE /api/admin/organizations/{slug}
 DELETE /api/admin/organizations/{slug}/members/{userId}
+DELETE /api/admin/registration-invitations/{invitationId}
 DELETE /api/admin/roles/{roleId}
 DELETE /api/admin/scopes/{scopeId}
 DELETE /api/admin/tokens/{tokenPrefix}
@@ -37,6 +38,7 @@ GET /api/admin/oidc/keys
 GET /api/admin/organizations
 GET /api/admin/organizations/{slug}
 GET /api/admin/organizations/{slug}/members
+GET /api/admin/registration-invitations
 GET /api/admin/roles
 GET /api/admin/roles/{roleId}/permissions
 GET /api/admin/scopes
@@ -62,6 +64,7 @@ GET /api/me/profile/custom-attributes
 GET /api/me/sessions
 GET /api/me/social/links
 GET /api/me/webauthn/credentials
+GET /api/register/info
 GET /api/verify-email
 GET /docs/api
 GET /docs/api/
@@ -92,6 +95,7 @@ POST /api/admin/clients/{clientId}/suspend
 POST /api/admin/email-templates/{key}/{locale}/test-send
 POST /api/admin/organizations
 POST /api/admin/organizations/{slug}/transfer-ownership
+POST /api/admin/registration-invitations
 POST /api/admin/roles
 POST /api/admin/scopes
 POST /api/admin/tokens/revoke-by-client

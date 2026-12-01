@@ -518,3 +518,35 @@ IdentityService scope 检查（链②）、AuthorizationFilter 角色/权限门�
   单实例缓存失效——多实例漂移是已知局限，P3 共享存储解决）。
 - **memory 模式**：编译期默认映射（admin → 全十项，user → 无）镜像
   V043 种子。
+
+## 16. 邀请制注册（P2-5c）
+
+Fulla 默认开放注册（任何人都可以创建账户）。需要限定注册的部署打开一个键：
+
+```json
+"custom_config": {
+    "registration": {
+        "invite_only": true
+    }
+}
+```
+
+- `invite_only` —— 默认 `false`；键缺省同样表示开放注册（存量部署的
+  零迁移默认）。`GET /api/register/info`（公开、匿名）报告生效模式，
+  门户注册表单据此显示邀请码输入框（默认 `{ "invite_only": false }`）。
+- 门开启后，`POST /api/register` 必须携带 `invite_code`：缺少邀请码回答
+  `VALIDATION_INVITE_CODE_REQUIRED`；一切不可用的邀请码（未知 / 已过期 /
+  已撤销 / 次数用尽 / 绑定地址不符）统一回答一个码
+  `VALIDATION_INVITE_CODE_INVALID` —— 拒绝绝不透露具体是哪项检查未通过
+  （防枚举，与登录错误同一纪律）。
+- 管理端邀请码控制台：`POST /api/admin/registration-invitations`
+  （`email` 可选绑定地址、`max_uses` 默认 1 上限 1000、
+  `expires_in_hours` 默认 48 上限 8760）仅在本次响应返回一次原始邀请码
+  —— 库中只存其 SHA-256 哈希（组织邀请的哈希落库先例；数据库备份无法
+  兑换）。`GET /api/admin/registration-invitations` 列出状态；
+  `DELETE /api/admin/registration-invitations/{id}` 撤销（幂等）。需要
+  `users:write` / `admin`。
+- 原子性：兑换经条件 `UPDATE ... RETURNING` 仲裁，N 个并发注册竞争一个
+  单次邀请码只会创建一个账户；注册失败会返还次数。
+- 审计：`registration_invitation_created` / `_used` / `_revoked`。原始
+  邀请码绝不出现在日志、审计轨迹或列表端点中。

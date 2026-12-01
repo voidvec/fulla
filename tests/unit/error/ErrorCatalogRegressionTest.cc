@@ -75,9 +75,12 @@ DROGON_TEST(Unit_P0_ErrorCatalog_Regression_ExistingNumericCodesUnchanged)
     // The WeKnora integration report adds
     // VALIDATION_CLIENT_REDIRECT_URI_NOT_REGISTERED (3027, an unregistered
     // redirect_uri on the code-issuance paths, 400) -- 3013 stays
-    // end_session-only.
+    // end_session-only. P2-5c adds the two invite-only registration codes
+    // (3028-3029, both 400): REQUIRED when the gate is on and the member is
+    // missing, INVALID for every unusable code (unknown / expired / revoked /
+    // exhausted / bound-email mismatch share one code -- anti-enumeration).
     CHECK(
-      ErrorCatalog::allEntries().size() == kExpected.size() + 2 + 9 + 1 + 1 + 2 + 1 + 2 + 2 + 4 + 2 + 4 + 1);
+      ErrorCatalog::allEntries().size() == kExpected.size() + 2 + 9 + 1 + 1 + 2 + 1 + 2 + 2 + 4 + 2 + 4 + 3);
     // #144: AUTHENTICATION segment, next free numeric 4008, default 401.
     const CatalogEntry *mfaGateEntry = ErrorCatalog::find("AUTH_MFA_REQUIRED");
     REQUIRE(mfaGateEntry != nullptr);
@@ -111,6 +114,19 @@ DROGON_TEST(Unit_P0_ErrorCatalog_Regression_ExistingNumericCodesUnchanged)
     CHECK(clientRedirectEntry->numericCode == 3027);
     CHECK(clientRedirectEntry->category == ErrorCategory::VALIDATION);
     CHECK(clientRedirectEntry->httpStatus == 400);
+    // P2-5c: the invite-only registration pair (both 400; the INVALID code
+    // deliberately folds every unusable-code reason into one -- the same
+    // anti-enumeration discipline as AUTH_INVALID_CREDENTIALS).
+    const CatalogEntry *inviteRequiredEntry = ErrorCatalog::find("VALIDATION_INVITE_CODE_REQUIRED");
+    REQUIRE(inviteRequiredEntry != nullptr);
+    CHECK(inviteRequiredEntry->numericCode == 3028);
+    CHECK(inviteRequiredEntry->category == ErrorCategory::VALIDATION);
+    CHECK(inviteRequiredEntry->httpStatus == 400);
+    const CatalogEntry *inviteInvalidEntry = ErrorCatalog::find("VALIDATION_INVITE_CODE_INVALID");
+    REQUIRE(inviteInvalidEntry != nullptr);
+    CHECK(inviteInvalidEntry->numericCode == 3029);
+    CHECK(inviteInvalidEntry->category == ErrorCategory::VALIDATION);
+    CHECK(inviteInvalidEntry->httpStatus == 400);
 }
 
 // --- Requirement 3.6: every Application numeric code falls inside its segment.
