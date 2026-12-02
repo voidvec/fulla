@@ -350,7 +350,21 @@ struct OAuth2ControllerDocs
               ::fulla::drogon::observability::openapi::ParameterLocation::QUERY;
             emailParam.required = false;
 
-            registerEndpoint.parameters = {usernameParam, passwordParam, emailParam};
+            // P2-5c: invite-only deployments require the code; open ones
+            // ignore it (documented so SDK consumers can discover the field).
+            ::fulla::drogon::observability::openapi::ParameterInfo inviteCodeParam;
+            inviteCodeParam.name = "invite_code";
+            inviteCodeParam.description =
+              "Invitation code (required only when invite-only registration is "
+              "enabled via custom_config.registration.invite_only)";
+            inviteCodeParam.type =
+              ::fulla::drogon::observability::openapi::ParameterType::STRING;
+            inviteCodeParam.location =
+              ::fulla::drogon::observability::openapi::ParameterLocation::QUERY;
+            inviteCodeParam.required = false;
+
+            registerEndpoint.parameters = {
+              usernameParam, passwordParam, emailParam, inviteCodeParam};
             registerEndpoint.responses =
               {{200, "User registered successfully"},
                {400,
@@ -3011,7 +3025,22 @@ void SessionController::registerUser(
             username = json->get("username", "").asString();
             password = json->get("password", "").asString();
             email = json->get("email", "").asString();
-            inviteCode = json->get("invite_code", "").asString();
+            // P2-5c review hardening: a wrong-typed member must be a 400,
+            // never a jsoncpp LogicError escaping into the event loop
+            // (issue #53 shape). The pre-existing username/password/email
+            // reads share the flaw and predate this gate.
+            if (json->isMember("invite_code"))
+            {
+                if (!(*json)["invite_code"].isString())
+                {
+                    respondError(
+                      req, callback, "VALIDATION_INVALID_INPUT",
+                      "registerUser: invite_code must be a string"
+                    );
+                    return;
+                }
+                inviteCode = (*json)["invite_code"].asString();
+            }
         }
     }
     else
@@ -3103,7 +3132,7 @@ void SessionController::registerUser(
                   {
                       if (auto db = ::drogon::app().getDbClient(); db)
                           services::RegistrationInvitationService::auditRedemption(
-                            db, req, *sharedCode, email, invitationId
+                            db, req, email, invitationId
                           );
                   }
                   catch (...)

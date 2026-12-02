@@ -170,6 +170,10 @@ struct ImportJob
     std::vector<RowOutcome> rejected;  // refused before any write
     std::size_t parseRefused = 0;      // rows the parser refused (not in rows)
     std::vector<std::size_t> importable;  // indexes into rows that will be written
+    // Strict mode: created accounts wait for the commit before their
+    // user_create audit / cache invalidation fire (rollback would strand
+    // them). Pair = (userId, publicSub).
+    std::vector<std::pair<int32_t, std::string>> deferredNotifications;
     std::size_t created = 0;  // running counters (the report derives its own)
     std::size_t skipped = 0;
     std::size_t failed = 0;
@@ -473,6 +477,12 @@ void writeImportedUser(
     }
 }
 
+void noteCreated(const std::shared_ptr<ImportJob> &job, std::size_t row, RowWriteResult result);
+
+// The notification half of noteCreated, factored out for the strict-mode
+// commit-callback flush.
+void auditCreatedUser(const ::drogon::HttpRequestPtr &req, int32_t userId);
+
 void noteCreated(const std::shared_ptr<ImportJob> &job, std::size_t row, RowWriteResult result)
 {
     RowOutcome &outcome = job->outcomes[row];
@@ -491,10 +501,27 @@ void noteCreated(const std::shared_ptr<ImportJob> &job, std::size_t row, RowWrit
             outcome.rolesAssigned.push_back(roleName);
     }
     ++job->created;
-    auditFromRequest(job->req, ae::kUserCreate, "success", "user", std::to_string(result.userId));
+    // P2-5c review hardening: in strict mode the row only exists after the
+    // transaction commits -- auditing (or invalidating a cache entry for)
+    // an account the commit could still roll back would leave drift, so the
+    // notifications buffer until the commit callback. Partial mode is
+    // autocommit: notify immediately.
+    if (job->strict)
+    {
+        job->deferredNotifications.emplace_back(result.userId, result.publicSub);
+        return;
+    }
+    auditCreatedUser(job->req, result.userId);
     ::fulla::drogon::UserCacheInvalidator::instance().invalidateUser(
       std::to_string(result.userId), result.publicSub
     );
+}
+
+// The notification half of noteCreated, factored out for the strict-mode
+// commit-callback flush.
+void auditCreatedUser(const ::drogon::HttpRequestPtr &req, int32_t userId)
+{
+    auditFromRequest(req, ae::kUserCreate, "success", "user", std::to_string(userId));
 }
 
 void noteFailed(const std::shared_ptr<ImportJob> &job, std::size_t row, const std::string &code, const std::string &message)
@@ -587,6 +614,15 @@ void strictAdvance(
                 job->abandoned.store(true);
                 respondError(job->req, job->cb, "DB_QUERY_ERROR", "user import: commit failed");
                 return;
+            }
+            // The accounts are durable now: flush the buffered per-row
+            // notifications (rollback would have stranded them).
+            for (const auto &created : job->deferredNotifications)
+            {
+                auditCreatedUser(job->req, created.first);
+                ::fulla::drogon::UserCacheInvalidator::instance().invalidateUser(
+                  std::to_string(created.first), created.second
+                );
             }
             finishImport(job);
         });

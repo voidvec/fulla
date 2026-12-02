@@ -5177,6 +5177,10 @@ export type PostApiRegisterData = {
          * Email address (optional)
          */
         email?: string;
+        /**
+         * Invitation code (required only when invite-only registration is enabled via custom_config.registration.invite_only)
+         */
+        invite_code?: string;
     };
     url: '/api/register';
 };

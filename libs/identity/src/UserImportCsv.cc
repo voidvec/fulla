@@ -1,5 +1,7 @@
 #include <fulla/identity/UserImportCsv.h>
 
+#include <fulla/common/utils/EmailNormalizer.h>
+
 #include <map>
 #include <unordered_set>
 #include <utility>
@@ -443,7 +445,13 @@ Parsed parse(const std::string &csv, const Limits &limits)
 
         if (positionOf.count(1) != 0)
         {
-            const std::string email = asciiLower(text(1));
+            // Same canonicalization the registration / single-create path
+            // stores (trim + lowercase + Gmail alias folding, see
+            // EmailNormalizer): the DB unique index and the login identifier
+            // dispatch operate on folded addresses, so an alias spelling of
+            // an existing account must resolve to skipped, and two alias
+            // spellings inside one file are a duplicate -- not two accounts.
+            const std::string email = ::fulla::common::utils::normalizeEmail(text(1));
             if (!email.empty())
             {
                 if (!isValidEmail(email))

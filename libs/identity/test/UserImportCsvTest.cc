@@ -319,6 +319,27 @@ TEST(UserImportCsv, UsernameRuleMatchesSelfRegistration)
     EXPECT_TRUE(ui::isValidUsername(std::string(100, 'a')));
 }
 
+TEST(UserImportCsv, EmailsAreNormalizedLikeRegistration)
+{
+    // The stored unique index and the login dispatch operate on
+    // EmailNormalizer-folded addresses: an alias spelling of an existing
+    // account must dedupe against it, and two alias spellings in one file
+    // are one address -- not two accounts.
+    auto parsed = ui::parse(
+      "username,email\n"
+      "alice,U.X+tag@Gmail.com\n"
+      "bob,ux@gmail.com\n"  // same folded address as alice -> duplicate
+      "carol,Carol@Example.COM\n",
+      smallLimits()
+    );
+    ASSERT_EQ(parsed.fatal, ui::Fatal::None);
+    ASSERT_EQ(parsed.rows.size(), 2u);
+    EXPECT_EQ(parsed.rows[0].email, "ux@gmail.com");  // folded, lower-cased
+    EXPECT_EQ(parsed.rows[1].email, "carol@example.com");
+    ASSERT_EQ(parsed.issues.size(), 1u);
+    EXPECT_TRUE(hasIssue(parsed, 3, ui::kCodeConflict, "email"));
+}
+
 TEST(UserImportCsv, FieldLengthLimitIsReportedPerColumn)
 {
     ui::Limits limits = smallLimits();

@@ -53,7 +53,7 @@ struct Row
 {
     std::size_t line = 0;  // 1-based physical line where the record starts
     std::string username;
-    std::string email;     // canonical (lower-cased); empty = no address
+    std::string email;     // canonical per EmailNormalizer (trimmed, lower-cased, Gmail alias folding); empty = no address
     std::string password;  // empty = the caller issues a temporary one
     bool mustChangePassword = false;
     std::vector<std::string> roles;  // trimmed, de-duplicated, file order; may be empty

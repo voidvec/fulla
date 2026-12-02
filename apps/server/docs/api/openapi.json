@@ -3696,6 +3696,16 @@
             {
               "type" : "string"
             }
+          },
+          {
+            "description" : "Invitation code (required only when invite-only registration is enabled via custom_config.registration.invite_only)",
+            "in" : "query",
+            "name" : "invite_code",
+            "required" : false,
+            "schema" : 
+            {
+              "type" : "string"
+            }
           }
         ],
         "responses" : 

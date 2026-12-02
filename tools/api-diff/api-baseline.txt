@@ -5099,7 +5099,6 @@ static void compensate(const ::drogon::orm::DbClientPtr &db, const std::string &
 static void auditRedemption(
 const ::drogon::orm::DbClientPtr &db,
 const ::drogon::HttpRequestPtr &req,
-const std::string &rawCode,
 const std::string &registrationEmail,
 int32_t invitationId
 );
