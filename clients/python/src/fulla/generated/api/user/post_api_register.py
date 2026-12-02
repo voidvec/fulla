@@ -15,6 +15,7 @@ def _get_kwargs(
     username: str,
     password: str,
     email: str | Unset = UNSET,
+    invite_code: str | Unset = UNSET,
 ) -> dict[str, Any]:
     headers: dict[str, Any] = {}
 
@@ -25,6 +26,8 @@ def _get_kwargs(
     params["password"] = password
 
     params["email"] = email
+
+    params["invite_code"] = invite_code
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -72,6 +75,7 @@ def sync_detailed(
     username: str,
     password: str,
     email: str | Unset = UNSET,
+    invite_code: str | Unset = UNSET,
 ) -> Response[Any]:
     """Register new user
 
@@ -81,6 +85,7 @@ def sync_detailed(
         username (str):
         password (str):
         email (str | Unset):
+        invite_code (str | Unset):
         body (PostApiRegisterBody | Unset): Optional empty body (action-style operation).
 
     Raises:
@@ -96,6 +101,7 @@ def sync_detailed(
         username=username,
         password=password,
         email=email,
+        invite_code=invite_code,
     )
 
     response = client.get_httpx_client().request(
@@ -112,6 +118,7 @@ async def asyncio_detailed(
     username: str,
     password: str,
     email: str | Unset = UNSET,
+    invite_code: str | Unset = UNSET,
 ) -> Response[Any]:
     """Register new user
 
@@ -121,6 +128,7 @@ async def asyncio_detailed(
         username (str):
         password (str):
         email (str | Unset):
+        invite_code (str | Unset):
         body (PostApiRegisterBody | Unset): Optional empty body (action-style operation).
 
     Raises:
@@ -136,6 +144,7 @@ async def asyncio_detailed(
         username=username,
         password=password,
         email=email,
+        invite_code=invite_code,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)

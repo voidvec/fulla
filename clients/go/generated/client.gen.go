@@ -1646,6 +1646,9 @@ type PostApiRegisterParams struct {
 
 	// Email Email address (optional)
 	Email *string `form:"email,omitempty" json:"email,omitempty"`
+
+	// InviteCode Invitation code (required only when invite-only registration is enabled via custom_config.registration.invite_only)
+	InviteCode *string `form:"invite_code,omitempty" json:"invite_code,omitempty"`
 }
 
 // PostApiVerifyEmailResendJSONBody defines parameters for PostApiVerifyEmailResend.
@@ -13653,6 +13656,18 @@ func NewPostApiRegisterRequestWithBody(server string, params *PostApiRegisterPar
 		if params.Email != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "email", *params.Email, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.InviteCode != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "invite_code", *params.InviteCode, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

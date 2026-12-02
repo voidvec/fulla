@@ -69,7 +69,12 @@ def request(method, path, bearer="", payload=None, timeout=60):
     try:
         with OPENER.open(req, timeout=timeout) as resp:
             body = resp.read()
-            return resp.status, json.loads(body) if body else {}
+            try:
+                return resp.status, json.loads(body) if body else {}
+            except json.JSONDecodeError:
+                print("[drill] FAILED: %s answered a non-JSON 200 (%d bytes)"
+                      % (path, len(body)))
+                sys.exit(1)
     except urllib.error.HTTPError as error:
         body = error.read()
         try:
@@ -262,15 +267,25 @@ def main():
         % (entry.get("id"), entry.get("outcome"))
     )
 
-    # Cleanup: soft-delete every created user through the admin API.
+    # Cleanup: soft-delete every created user through the admin API. A
+    # transport failure mid-loop must still say how many were left behind
+    # (request() exits on URLError; the finally-style notice below runs
+    # before that exit propagates).
     deleted = 0
-    for username in usernames:
-        user_id = ids.get(username)
-        if not user_id:
-            continue
-        status, _ = request("DELETE", "/api/admin/users/%s" % user_id, bearer=bearer)
-        if status == 200:
-            deleted += 1
+    try:
+        for username in usernames:
+            user_id = ids.get(username)
+            if not user_id:
+                continue
+            status, _ = request("DELETE", "/api/admin/users/%s" % user_id, bearer=bearer)
+            if status == 200:
+                deleted += 1
+    except SystemExit:
+        print(
+            "[drill] WARNING: cleanup interrupted after %d/%d users; "
+            "delete the remaining drill<timestamp> accounts manually" % (deleted, ROWS)
+        )
+        raise
     print("[drill] cleanup: deleted %d/%d users" % (deleted, ROWS))
     require(deleted == ROWS, "cleanup deleted %d of %d users" % (deleted, ROWS))
 

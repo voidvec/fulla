@@ -996,9 +996,10 @@ test_54() {
     local inv_id
     inv_id=$(echo "$r" | jq -r '.id')
     r=$(curl -s -H "$(auth_header)" "$BASE_URL/api/admin/registration-invitations")
-    echo "$r" | jq -e --arg c "$(echo "$r" | head -c0)" '.invitations | length >= 1' >/dev/null || { echo "    list empty"; return 1; }
+    echo "$r" | jq -e '.invitations | length >= 1' >/dev/null || { echo "    list empty or error envelope"; return 1; }
     local list_text
     list_text=$(curl -s -H "$(auth_header)" "$BASE_URL/api/admin/registration-invitations")
+    echo "$list_text" | grep -q '"code_hash"' && { echo "    list leaked a code hash"; return 1; }
     echo "$list_text" | grep -q '"code"' && { echo "    list leaked a code field"; return 1; }
     code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "$(auth_header)"         "$BASE_URL/api/admin/registration-invitations/$inv_id")
     assert_status "$code" "200" || return 1

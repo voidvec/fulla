@@ -230,35 +230,54 @@ void RegistrationInvitationService::consume(
 void RegistrationInvitationService::auditRedemption(
   const ::drogon::orm::DbClientPtr &db,
   const ::drogon::HttpRequestPtr &req,
-  const std::string &rawCode,
   const std::string &registrationEmail,
   int32_t invitationId
 )
 {
     // Best-effort attribution + audit. The registration address is unique
-    // (idx_users_email_unique), so the subselect resolves exactly the
-    // account this invitation created; an address-less registration leaves
-    // last_used_by NULL. Never throws into the caller's flow.
+    // (idx_users_email_unique), so the lookup resolves exactly the account
+    // this invitation created; an address-less registration leaves
+    // last_used_by NULL. Mapper + Criteria per db-operations.md; never
+    // throws into the caller's flow.
     try
     {
         if (!registrationEmail.empty())
         {
-            db->execSqlAsync(
-              "UPDATE registration_invitations "
-              "SET last_used_by = (SELECT id FROM users WHERE email = $1 AND deleted_at IS NULL) "
-              "WHERE code_hash = $2",
-              [](const Result &) {},
-              [](const DrogonDbException &e) {
-                  LOG_ERROR << "registration invitation attribution failed: " << e.base().what();
+            Mapper<UserModel> userMapper(db);
+            userMapper.findOne(
+              Criteria(UserModel::Cols::_email, CompareOperator::EQ,
+                       ::fulla::common::utils::normalizeEmail(registrationEmail)) &&
+                Criteria(UserModel::Cols::_deleted_at, CompareOperator::IsNull),
+              [db, invitationId](const UserModel &user) {
+                  try
+                  {
+                      Mapper<InvitationModel> invitationMapper(db);
+                      invitationMapper.updateBy(
+                        {"last_used_by"},
+                        [invitationId](const std::size_t) {},
+                        [](const DrogonDbException &e) {
+                            LOG_ERROR << "registration invitation attribution update failed: "
+                                      << e.base().what();
+                        },
+                        Criteria(InvitationModel::Cols::_id, CompareOperator::EQ, invitationId),
+                        user.getValueOfId()
+                      );
+                  }
+                  catch (...)
+                  {
+                      LOG_ERROR << "registration invitation attribution: update Mapper failed";
+                  }
               },
-              ::fulla::common::utils::normalizeEmail(registrationEmail),
-              ::fulla::drogon::utils::hashToken(rawCode)
+              [](const DrogonDbException &) {
+                  // Best effort: the user row is already durable, so a lost
+                  // attribution only leaves last_used_by NULL.
+              }
             );
         }
     }
     catch (...)
     {
-        LOG_ERROR << "registration invitation attribution: exec setup failed";
+        LOG_ERROR << "registration invitation attribution: lookup setup failed";
     }
     Json::Value details;
     details["invitation_id"] = invitationId;

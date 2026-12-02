@@ -3,11 +3,18 @@ import { setupMocks } from './helpers/mock-api'
 
 // P2-5c: invite-only registration. The form learns the deployment mode from
 // GET /api/register/info (mocked here — the real gate is covered by the
-// backend integration suite). Open mode is the default config, asserted in
-// the flag-off case via the absence of the field.
+// backend integration suite).
 test.describe('Invite-Only Registration', () => {
   test('open deployment shows no invite-code field', async ({ page }) => {
     await setupMocks(page)
+    // Pin the mode explicitly: setupMocks does NOT cover /api/register/info,
+    // so without this the discovery GET would pass through the vite proxy
+    // to a real dev backend, whose config would decide the outcome (a
+    // machine running with invite_only=true would fail this case
+    // spuriously).
+    await page.route('**/api/register/info', async (route) => {
+      await route.fulfill({ status: 200, json: { invite_only: false } })
+    })
     await page.goto('/register')
     await page.waitForLoadState('networkidle')
     await expect(page.locator('[data-testid="invite-code"]')).toHaveCount(0)
@@ -17,8 +24,9 @@ test.describe('Invite-Only Registration', () => {
     let capturedBody = ''
     await setupMocks(page)
     // Override AFTER the default mocks: later routes win (the project's
-    // page.route ordering rule), and GET /api/register/info is served by the
-    // default mocks unless we intercept it first here.
+    // page.route ordering rule). setupMocks does not cover
+    // /api/register/info, so both the discovery GET and the submit POST are
+    // pinned here explicitly.
     await page.route('**/api/register/info', async (route) => {
       await route.fulfill({ status: 200, json: { invite_only: true } })
     })
@@ -49,6 +57,8 @@ test.describe('Invite-Only Registration', () => {
   test('empty invite code is refused client-side without a submit', async ({ page }) => {
     let registerCalled = false
     await setupMocks(page)
+    // Pin the mode: setupMocks does not cover /api/register/info (see the
+    // first case).
     await page.route('**/api/register/info', async (route) => {
       await route.fulfill({ status: 200, json: { invite_only: true } })
     })

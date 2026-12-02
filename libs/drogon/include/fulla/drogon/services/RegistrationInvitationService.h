@@ -77,13 +77,13 @@ class RegistrationInvitationService
     static void compensate(const ::drogon::orm::DbClientPtr &db, const std::string &rawCode);
 
     /// Best-effort attribution (last_used_by via the unique registration
-    /// address) + the `registration_invitation_used` audit row, run after
-    /// the registering user row is durable. `req` feeds the audit's IP /
-    /// user agent; it must still be alive at this point.
+    /// address, Mapper + Criteria) + the `registration_invitation_used`
+    /// audit row, run after the registering user row is durable. `req`
+    /// feeds the audit's IP / user agent; it must still be alive at this
+    /// point.
     static void auditRedemption(
       const ::drogon::orm::DbClientPtr &db,
       const ::drogon::HttpRequestPtr &req,
-      const std::string &rawCode,
       const std::string &registrationEmail,
       int32_t invitationId
     );
