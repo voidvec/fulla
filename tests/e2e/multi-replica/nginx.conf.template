@@ -7,7 +7,7 @@ events {
 }
 
 http {
-    access_log off;
+    access_log __WORK_DIR__/access.log;
     client_body_temp_path __WORK_DIR__/nginx-client-body;
     proxy_temp_path __WORK_DIR__/nginx-proxy;
     fastcgi_temp_path __WORK_DIR__/nginx-fastcgi;
@@ -32,6 +32,8 @@ http {
             proxy_set_header X-Real-IP $remote_addr;
             proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
             proxy_set_header X-Forwarded-Proto $scheme;
+            # $upstream_addr is the responding host:port, or a comma-separated
+            # retry chain; smoke.py uses the final entry as the actual responder.
             add_header X-Upstream-Addr $upstream_addr always;
         }
     }

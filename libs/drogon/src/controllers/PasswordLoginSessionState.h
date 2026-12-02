@@ -18,4 +18,5 @@ void setPasswordLoginSubject(
 );
 
 void setPasswordLoginClaimsAndRotate(::drogon::Session &session, int64_t authTime);
+void clearPasswordLoginAuthenticationState(::drogon::Session &session);
 }  // namespace fulla::drogon::controllers::detail

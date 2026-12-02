@@ -29,6 +29,7 @@ enum class SessionStoreStatus
 
 struct SessionRecord
 {
+    // Opaque store key; adapters must not assume it is the HTTP session id.
     std::string sessionId;
     // Internal numeric user id as string (matches Drogon session "userId").
     std::string userId;

@@ -138,7 +138,8 @@ std::string loginAndGetSessionCookie()
     req->setBody(
       std::string("username=admin&password=admin&client_id=fulla-portal") +
       "&redirect_uri=" + utils::urlEncodeComponent(kRedirectUri) + "&scope=openid&state=" + kState +
-      "&response_type=code&json=true"
+      "&response_type=code&json=true" +
+      "&code_challenge=0I_BPZj110JjgvHRPbBGCMkRed8cZyjJWpq29k9fYUk&code_challenge_method=S256"
     );
     auto resp = sendReq(req);
     if (!resp)

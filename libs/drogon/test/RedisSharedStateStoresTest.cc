@@ -118,6 +118,13 @@ TEST(RedisSharedStateStoresTest, ConsentChallengeStoreNullRedisOrEmptyArgsFailCl
     EXPECT_EQ(st, ConsentChallengeStatus::Unavailable);
 }
 
+TEST(RedisSharedStateStoresTest, SessionStateSnapshotTrackedMarkerAloneIsNotEmpty)
+{
+    SessionStateSnapshot snapshot;
+    snapshot.trackedInStore = true;
+    EXPECT_FALSE(snapshot.isEmpty());
+}
+
 TEST(RedisSharedStateStoresTest, SessionStateSnapshotSerializeDeserializeRoundTrip)
 {
     SessionStateSnapshot full;
@@ -129,6 +136,8 @@ TEST(RedisSharedStateStoresTest, SessionStateSnapshotSerializeDeserializeRoundTr
     full.mustChangePassword = false;
     full.mfaCodeChallenge = "abc123challenge";
     full.mfaCodeChallengeMethod = "S256";
+    full.trackedInStore = true;
+    full.storeSessionId = "store-session-1";
     EXPECT_FALSE(full.isEmpty());
 
     const std::string json = SessionStateSnapshot::serialize(full);
@@ -148,6 +157,8 @@ TEST(RedisSharedStateStoresTest, SessionStateSnapshotSerializeDeserializeRoundTr
     EXPECT_FALSE(SessionStateSnapshot::deserialize("[]").has_value());
     EXPECT_FALSE(SessionStateSnapshot::deserialize("{\"auth_time\":\"not-int\"}").has_value());
     EXPECT_FALSE(SessionStateSnapshot::deserialize("{\"mfa_pending\":123}").has_value());
+    EXPECT_FALSE(SessionStateSnapshot::deserialize("{\"tracked_in_store\":\"true\"}").has_value());
+    EXPECT_FALSE(SessionStateSnapshot::deserialize("{\"session_store_id\":123}").has_value());
 }
 
 TEST(RedisSharedStateStoresTest, SessionStateBridgeNullRedisIsSafeNoOp)

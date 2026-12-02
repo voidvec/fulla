@@ -2,7 +2,8 @@
 
 // P2-4b: Redis-backed cross-replica synchronization bridge for Drogon HTTP
 // session attributes ("userId", "sub", "auth_time", "amr", "mfa_pending",
-// "must_change_password", "mfa_code_challenge", "mfa_code_challenge_method").
+// "must_change_password", "mfa_code_challenge", "mfa_code_challenge_method",
+// "tracked_in_store", "session_store_id").
 //
 // When enabled via shared_state.backend="redis" (or shared_state.session /
 // FULLA_SESSION_STATE_BACKEND), registered PreHandlingAdvice hydrates
@@ -35,6 +36,8 @@ struct SessionStateSnapshot
     std::optional<bool> mustChangePassword;
     std::optional<std::string> mfaCodeChallenge;
     std::optional<std::string> mfaCodeChallengeMethod;
+    std::optional<bool> trackedInStore;
+    std::optional<std::string> storeSessionId;
 
     bool isEmpty() const noexcept;
     bool operator==(const SessionStateSnapshot &other) const noexcept;
@@ -60,7 +63,8 @@ class RedisSessionStateBridge : public std::enable_shared_from_this<RedisSession
       ::drogon::nosql::RedisClientPtr redisClient,
       int64_t ttlSeconds = 3600,
       std::string sessionCookieKey = "JSESSIONID",
-      std::string keyPrefix = "fulla:session:state:"
+      std::string keyPrefix = "fulla:session:state:",
+      double timeoutSeconds = 5.0
     );
 
     void hydrateRequest(
@@ -81,6 +85,7 @@ class RedisSessionStateBridge : public std::enable_shared_from_this<RedisSession
       MutationCallback &&cb = {}
     );
     void deleteSnapshot(const std::string &sessionId, MutationCallback &&cb = {});
+    void refreshTtl(const std::string &sessionId, MutationCallback &&cb = {});
 
     std::string keyFor(const std::string &sessionId) const;
 
@@ -89,6 +94,7 @@ class RedisSessionStateBridge : public std::enable_shared_from_this<RedisSession
     int64_t ttlSeconds_;
     std::string sessionCookieKey_;
     std::string keyPrefix_;
+    double timeoutSeconds_;
 };
 
 }  // namespace fulla::drogon::adapters

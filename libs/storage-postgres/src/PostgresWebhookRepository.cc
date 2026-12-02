@@ -557,13 +557,18 @@ void PostgresWebhookRepository::listDueDeliveries(int64_t nowEpoch,
     try
     {
         const size_t pageSize = limit > 0 ? static_cast<size_t>(limit) : 50;
-        const ::trantor::Date cutoff(nowEpoch * 1000000LL);
+        // Compare by epoch rather than binding a trantor::Date: the ORM
+        // serializes Date via toDbStringLocal(), which shifts the cutoff by
+        // the server's local offset on non-UTC hosts. The epoch is inlined
+        // (it is an internally validated int64) because a bound placeholder
+        // inside CustomSql collides with the ORM's own parameter numbering.
         const auto filter =
           ::drogon::orm::Criteria(
             WebhookDeliveries::Cols::_status, ::drogon::orm::CompareOperator::EQ,
             std::string("pending")) &&
-          ::drogon::orm::Criteria(
-            WebhookDeliveries::Cols::_next_attempt_at, ::drogon::orm::CompareOperator::LE, cutoff);
+          ::drogon::orm::Criteria(::drogon::orm::CustomSql(
+            "next_attempt_at <= to_timestamp(" + std::to_string(nowEpoch) +
+            "::bigint::double precision)"));
 
         ::drogon::orm::Mapper<WebhookDeliveries> mapper(dbClient_);
         mapper.paginate(1, pageSize)

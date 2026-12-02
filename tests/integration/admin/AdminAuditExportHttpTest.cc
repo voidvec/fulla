@@ -197,6 +197,7 @@ DROGON_TEST(Integration_P1_AuditExport_CsvWithFormulaEscaping)
     CHECK(statusIs(resp, ::drogon::k200OK));
     CHECK(resp->contentTypeString().find("text/csv") != std::string::npos);
     const std::string body(resp->getBody());
+    CHECK(body.size() > 200u);
 
     // Header: the full audit row surface, exact order.
     CHECK(body.find(

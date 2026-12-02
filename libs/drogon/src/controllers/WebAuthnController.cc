@@ -1,4 +1,5 @@
 #include <fulla/drogon/controllers/WebAuthnController.h>
+#include "PasswordLoginSessionState.h"
 #include <fulla/common/observability/AuditActions.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/utils/SessionStoreHelper.h>
@@ -342,7 +343,8 @@ void WebAuthnController::registerFinish(
           req,
           sharedCb,
           "VALIDATION_INVALID_INPUT",
-          "registerFinish: body must be {id, rawId, response:{attestationObject, clientDataJSON}, name?}"
+          "registerFinish: body must be {id, rawId, response:{attestationObject, clientDataJSON}, "
+          "name?}"
         );
         return;
     }
@@ -576,7 +578,8 @@ void WebAuthnController::authenticateFinish(
           req,
           sharedCb,
           "VALIDATION_INVALID_INPUT",
-          "authenticateFinish: body must be {id, rawId, response:{authenticatorData, clientDataJSON, signature}, userHandle?}"
+          "authenticateFinish: body must be {id, rawId, response:{authenticatorData, "
+          "clientDataJSON, signature}, userHandle?}"
         );
         return;
     }
@@ -598,7 +601,8 @@ void WebAuthnController::authenticateFinish(
           req,
           sharedCb,
           "VALIDATION_MISSING_REQUIRED_FIELD",
-          "authenticateFinish: id/rawId/response.authenticatorData/clientDataJSON/signature are required"
+          "authenticateFinish: id/rawId/response.authenticatorData/clientDataJSON/signature are "
+          "required"
         );
         return;
     }
@@ -636,7 +640,7 @@ void WebAuthnController::authenticateFinish(
         webAuthnService_->finishAuthenticationVerified(
           challenge,
           input,
-          [sharedCb, req, input, sessionStore, sessionTtl](
+          [this, sharedCb, req, input, sessionStore, sessionTtl](
             std::optional<fulla::identity::WebAuthnAuthResult> result) {
               if (!result)
               {
@@ -645,61 +649,108 @@ void WebAuthnController::authenticateFinish(
                   );
                   return;
               }
+              if (!userRepo_)
+              {
+                  respondWebAuthnUnavailable(req, sharedCb, "authenticateFinish");
+                  return;
+              }
 
-              // Establish the browser session, mirroring SessionController::login
-              // (#55 backchannel-logout attribution needs `sub`; F-021/F-022 need
-              // auth_time/amr). amr values are RFC 8176 registry entries:
-              // "hwk" (proof-of-possession of a hardware-protected key) plus
-              // "user" (user verification — enforced by the assertion policy);
-              // the server cannot distinguish PIN vs biometrics, so no "pin".
-              // erase-first everywhere: Session::insert never overwrites, so a
-              // re-login on a live session must not inherit the previous
-              // account's userId/sub or a stale amr (PR #157 review MAJOR 1).
-              req->session()->erase("userId");
-              req->session()->insert("userId", std::to_string(result->userId));
-              req->session()->erase("sub");
-              req->session()->insert("sub", result->publicSub);
-              auto nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
-                               std::chrono::system_clock::now().time_since_epoch()
-              )
-                               .count();
-              req->session()->erase("auth_time");
-              req->session()->insert("auth_time", static_cast<int64_t>(nowSecs));
-              req->session()->erase("amr");
-              req->session()->insert("amr", std::string("hwk user"));
-              req->session()->erase("mfa_pending");
-              req->session()->erase("must_change_password");
-              // Fresh authentication -> rotate the session identifier (fixation
-              // defense, same as SessionController::login).
-              req->session()->changeSessionIdToClient();
-              ::fulla::drogon::utils::recordAuthenticatedSession(
-                sessionStore,
-                sessionTtl,
-                req,
-                result->userId,
+              userRepo_->findByPublicSub(
                 result->publicSub,
-                "hwk user",
-                static_cast<int64_t>(nowSecs));
+                [sharedCb, req, input, sessionStore, sessionTtl, result](
+                  std::optional<fulla::identity::UserData> user
+                ) {
+                    if (!user || user->id != result->userId)
+                    {
+                        respondError(
+                          req, sharedCb, "AUTH_INVALID_CREDENTIALS", "authenticateFinish: failed"
+                        );
+                        return;
+                    }
+                    if (user->mustChangePassword)
+                    {
+                        ::fulla::drogon::utils::revokeRequestSession(sessionStore, req);
+                        if (req->session())
+                        {
+                            detail::clearPasswordLoginAuthenticationState(*req->session());
+                            req->session()->changeSessionIdToClient();
+                        }
+                        respondError(
+                          req,
+                          sharedCb,
+                          "AUTH_PASSWORD_CHANGE_REQUIRED",
+                          "authenticateFinish: password change required"
+                        );
+                        return;
+                    }
 
-              // Audit/respond with the server-normalized credential id (the
-              // stored canonical form), not the client-submitted encoding
-              // (PR review Info: consistency + no client-controlled audit text).
-              const std::string &auditCredId =
-                result->credentialId.empty() ? input.rawId : result->credentialId;
-              ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
-                ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
-                ::fulla::common::observability::audit_events::kWebauthnAuthenticated,
-                "success",
-                req,
-                result->publicSub,
-                "credential",
-                auditCredId
+                    // Establish the browser session, mirroring SessionController::login
+                    // (#55 backchannel-logout attribution needs `sub`; F-021/F-022 need
+                    // auth_time/amr). amr values are RFC 8176 registry entries:
+                    // "hwk" (proof-of-possession of a hardware-protected key) plus
+                    // "user" (user verification — enforced by the assertion policy);
+                    // the server cannot distinguish PIN vs biometrics, so no "pin".
+                    // erase-first everywhere: Session::insert never overwrites, so a
+                    // re-login on a live session must not inherit the previous
+                    // account's userId/sub or a stale amr (PR #157 review MAJOR 1).
+                    req->session()->erase("userId");
+                    req->session()->insert("userId", std::to_string(result->userId));
+                    req->session()->erase("sub");
+                    req->session()->insert("sub", result->publicSub);
+                    auto nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
+                                     std::chrono::system_clock::now().time_since_epoch()
+                    )
+                                     .count();
+                    req->session()->erase("auth_time");
+                    req->session()->insert("auth_time", static_cast<int64_t>(nowSecs));
+                    req->session()->erase("amr");
+                    req->session()->insert("amr", std::string("hwk user"));
+                    req->session()->erase("mfa_pending");
+                    req->session()->erase("must_change_password");
+                    // Revoke the pre-rotation record, then commit the final id.
+                    ::fulla::drogon::utils::revokeRequestSession(sessionStore, req);
+                    req->session()->changeSessionIdToClient();
+                    ::fulla::drogon::utils::commitAuthenticatedSession(
+                      sessionStore,
+                      sessionTtl,
+                      req,
+                      result->userId,
+                      result->publicSub,
+                      "hwk user",
+                      static_cast<int64_t>(nowSecs),
+                      [sharedCb, req, sessionStore, result, input](
+                        ::fulla::identity::SessionStoreStatus status) {
+                          if (status != ::fulla::identity::SessionStoreStatus::Ok)
+                          {
+                              if (req->session())
+                                  detail::clearPasswordLoginAuthenticationState(*req->session());
+                              ::fulla::drogon::utils::revokeRequestSession(sessionStore, req);
+                              respondError(
+                                req, sharedCb, "INTERNAL_ERROR",
+                                "authenticateFinish: failed to persist authenticated session");
+                              return;
+                          }
+                          // Audit/respond with the server-normalized credential id.
+                          const std::string &auditCredId =
+                            result->credentialId.empty() ? input.rawId : result->credentialId;
+                          ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                            ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
+                            ::fulla::common::observability::audit_events::kWebauthnAuthenticated,
+                            "success",
+                            req,
+                            result->publicSub,
+                            "credential",
+                            auditCredId
+                          );
+                          Json::Value json;
+                          json["authenticated"] = true;
+                          json["user_id"] = result->publicSub;
+                          json["sign_count"] = result->signCount;
+                          (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+                      });
+
+                }
               );
-              Json::Value json;
-              json["authenticated"] = true;
-              json["user_id"] = result->publicSub;
-              json["sign_count"] = result->signCount;
-              (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
           }
         );
     };

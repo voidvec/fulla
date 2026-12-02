@@ -44,7 +44,9 @@ DROGON_TEST(Integration_P2_Webhooks_PostgresDeliveryAndRetrySchedule)
 
     auto repo = std::make_shared<PostgresWebhookRepository>(db);
     auto crypto = std::make_shared<OpenSslCryptoProvider>();
-    const int64_t t0 = 1764000000;
+    // The server's real-clock retry timer shares this repository. Keep the
+    // fixture beyond that timer's horizon while exercising the fake-clock bounds.
+    const int64_t t0 = ::trantor::Date::now().secondsSinceEpoch() + 120;
     auto clock = std::make_shared<FakeClock>(t0);
 
     int nextHttpStatus = 500;

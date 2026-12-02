@@ -1,4 +1,5 @@
 #include "IdentityAssembly.h"
+#include "bootstrap/WebhookTransport.h"
 #include <fulla/common/observability/AuditActions.h>
 
 #include <fulla/common/observability/AuditEvent.h>
@@ -58,7 +59,6 @@
 #include <fulla/drogon/adapters/OpenSslUuidGenerator.h>
 #include <fulla/drogon/adapters/SystemClock.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
-#include <fulla/drogon/utils/SessionStoreHelper.h>
 #include <fulla/common/ports/IConsentChallengeStore.h>
 #include <fulla/common/ports/IFailureRateLimiter.h>
 #include <fulla/common/utils/RateLimiter.h>
@@ -73,7 +73,17 @@
 #include <fulla/drogon/adapters/RedisWebAuthnChallengeStore.h>
 #endif  // WITH_WEBAUTHN
 
+#include <curl/curl.h>
+#include <trantor/utils/ConcurrentTaskQueue.h>
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <climits>
 #include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
 #ifdef _WIN32
 #include <ws2tcpip.h>
 #else
@@ -84,6 +94,196 @@
 
 namespace bootstrap
 {
+
+namespace webhook
+{
+
+bool parseTargetUrl(const std::string &url, Target &target)
+{
+    target = {};
+    std::string detail;
+    if (!fulla::identity::WebhookDeliveryService::validateEndpointUrl(url, detail, true))
+    {
+        return false;
+    }
+    if (!fulla::identity::WebhookDeliveryService::extractHostFromHttpsUrl(url, target.host))
+    {
+        return false;
+    }
+    const auto authorityStart = url.find("://") + 3;
+    const auto authorityEnd = url.find_first_of("/?#", authorityStart);
+    const auto authority = url.substr(
+      authorityStart, authorityEnd == std::string::npos ? std::string::npos
+                                                        : authorityEnd - authorityStart);
+    target.port = "443";
+    if (!authority.empty() && authority.front() == '[')
+    {
+        const auto close = authority.find(']');
+        if (close != std::string::npos && close + 1 < authority.size() &&
+            authority[close + 1] == ':')
+        {
+            target.port = authority.substr(close + 2);
+        }
+    }
+    else
+    {
+        const auto colon = authority.find(':');
+        if (colon != std::string::npos)
+        {
+            target.port = authority.substr(colon + 1);
+        }
+    }
+    if (target.port.empty() || target.port.size() > 5 ||
+        !std::all_of(target.port.begin(), target.port.end(), [](unsigned char c) {
+            return std::isdigit(c) != 0;
+        }))
+    {
+        return false;
+    }
+    const auto port = std::stoul(target.port);
+    if (port == 0 || port > 65535)
+    {
+        return false;
+    }
+    target.port = std::to_string(port);
+    // A hostname becomes part of CURLOPT_RESOLVE's comma/colon-delimited grammar.
+    std::array<uint8_t, 16> ipv6{};
+    const bool ipv6Literal =
+      ::inet_pton(AF_INET6, target.host.c_str(), ipv6.data()) == 1;
+    if (target.host.empty() || target.host.size() > 253 ||
+        (!ipv6Literal &&
+         (target.host.find(':') != std::string::npos ||
+          !std::all_of(target.host.begin(), target.host.end(), [](unsigned char c) {
+              return std::isalnum(c) != 0 || c == '-' || c == '.' || c == '_';
+          }))))
+    {
+        return false;
+    }
+    return true;
+}
+
+bool isPublicAddress(std::string_view address)
+{
+    if (address.size() >= 2 && address.front() == '[' && address.back() == ']')
+    {
+        address.remove_prefix(1);
+        address.remove_suffix(1);
+    }
+    if (address.empty() || address.find('%') != std::string_view::npos ||
+        address.find('\0') != std::string_view::npos)
+    {
+        return false;
+    }
+
+    std::array<uint8_t, 4> v4{};
+    if (::inet_pton(AF_INET, std::string(address).c_str(), v4.data()) == 1)
+    {
+        if (fulla::identity::WebhookDeliveryService::isPrivateOrReservedIp(address))
+        {
+            return false;
+        }
+        // Documentation and deprecated relay ranges not covered by the domain helper.
+        if ((v4[0] == 192 && v4[1] == 0 && v4[2] == 2) ||
+            (v4[0] == 192 && v4[1] == 88 && v4[2] == 99) ||
+            (v4[0] == 198 && v4[1] == 51 && v4[2] == 100) ||
+            (v4[0] == 203 && v4[1] == 0 && v4[2] == 113))
+        {
+            return false;
+        }
+        return true;
+    }
+
+    std::array<uint8_t, 16> v6{};
+    if (::inet_pton(AF_INET6, std::string(address).c_str(), v6.data()) != 1)
+    {
+        return false;
+    }
+    if (fulla::identity::WebhookDeliveryService::isPrivateOrReservedIp(address))
+    {
+        return false;
+    }
+    const auto word = [&v6](size_t index) {
+        return static_cast<uint16_t>((v6[index * 2] << 8) | v6[index * 2 + 1]);
+    };
+    const uint16_t first = word(0);
+    // Conservatively reject special-purpose 2001::/23, documentation,
+    // deprecated 6to4, discard-only, site-local, and segment-routing prefixes.
+    if ((first == 0x2001 && (word(1) < 0x0200 || word(1) == 0x0db8)) ||
+        first == 0x0100 || first == 0x2002 || first == 0x3fff ||
+        (first & 0xffc0) == 0xfec0 || (first & 0xff00) == 0x5f00)
+    {
+        return false;
+    }
+    // IPv4-compatible and mapped addresses are not global IPv6 destinations.
+    if (word(0) == 0 && word(1) == 0 && word(2) == 0 && word(3) == 0 && word(4) == 0)
+    {
+        return false;
+    }
+    // IPv4-embedded NAT64 can reach a private v4 target through a translator.
+    if (word(0) == 0x0064 && word(1) == 0xff9b && word(2) == 0 && word(3) == 0)
+    {
+        const std::array<uint8_t, 4> embedded = {v6[12], v6[13], v6[14], v6[15]};
+        const std::string text = std::to_string(embedded[0]) + "." +
+                                 std::to_string(embedded[1]) + "." +
+                                 std::to_string(embedded[2]) + "." +
+                                 std::to_string(embedded[3]);
+        return isPublicAddress(text);
+    }
+    if (word(0) == 0x0064 && word(1) == 0xff9b && word(2) == 0x0001)
+    {
+        return false;  // Local-use NAT64 prefix 64:ff9b:1::/48.
+    }
+    return true;
+}
+
+bool buildResolveEntries(const Target &target, const std::vector<std::string> &addresses,
+                         std::string &entries)
+{
+    entries.clear();
+    if (target.host.empty() || target.host.size() > 253 ||
+        target.host.find_first_of(",:[]") != std::string::npos ||
+        !std::all_of(target.host.begin(), target.host.end(), [](unsigned char c) {
+            return std::isalnum(c) != 0 || c == '-' || c == '.' || c == '_';
+        }) ||
+        target.port.empty() || target.port.size() > 5 ||
+        !std::all_of(target.port.begin(), target.port.end(), [](unsigned char c) {
+            return std::isdigit(c) != 0;
+        }) || addresses.empty())
+    {
+        return false;
+    }
+    const auto port = std::stoul(target.port);
+    if (port == 0 || port > 65535)
+    {
+        return false;
+    }
+    entries = target.host + ":" + target.port + ":";
+    for (size_t i = 0; i < addresses.size(); ++i)
+    {
+        if (!isPublicAddress(addresses[i]))
+        {
+            entries.clear();
+            return false;
+        }
+        if (i != 0)
+        {
+            entries.push_back(',');
+        }
+        if (addresses[i].find(':') != std::string::npos)
+        {
+            entries.push_back('[');
+            entries += addresses[i];
+            entries.push_back(']');
+        }
+        else
+        {
+            entries += addresses[i];
+        }
+    }
+    return true;
+}
+
+}  // namespace webhook
 
 namespace
 {
@@ -124,6 +324,168 @@ bool resolveHostIps(const std::string &host, std::vector<std::string> &ips)
     }
     ::freeaddrinfo(res);
     return !ips.empty();
+}
+
+std::shared_ptr<trantor::ConcurrentTaskQueue> webhookWorkerQueue()
+{
+    static std::once_flag initFlag;
+    static std::shared_ptr<trantor::ConcurrentTaskQueue> queue;
+    static bool initialized = false;
+    std::call_once(initFlag, []() {
+        // Global initialization stays on the caller/event-loop thread and
+        // completes before any easy handle is used by a worker.
+        if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
+        {
+            return;
+        }
+        initialized = true;
+        queue = std::make_shared<trantor::ConcurrentTaskQueue>(4, "webhook-http");
+    });
+    return initialized ? queue : nullptr;
+}
+
+bool appendCurlHeader(curl_slist **headers, const std::string &name,
+                      const std::string &value)
+{
+    if (name.empty() ||
+        !std::all_of(name.begin(), name.end(), [](unsigned char c) {
+            return std::isalnum(c) != 0 ||
+                   std::string_view("!#$%&'*+-.^_`|~").find(static_cast<char>(c)) !=
+                     std::string_view::npos;
+        }) ||
+        value.find_first_of("\r\n") != std::string::npos || value.find('\0') != std::string::npos)
+    {
+        return false;
+    }
+    auto *next = curl_slist_append(*headers, (name + ": " + value).c_str());
+    if (!next)
+    {
+        return false;
+    }
+    *headers = next;
+    return true;
+}
+
+size_t discardCurlResponse(char *, size_t size, size_t count, void *)
+{
+    return size * count;
+}
+
+struct WebhookHttpResult
+{
+    bool success = false;
+    int status = 0;
+    std::string error;
+};
+
+WebhookHttpResult postWebhookJsonBlocking(
+  const std::string &url, const webhook::Target &target, const std::string &body,
+  const std::vector<std::pair<std::string, std::string>> &headers, bool allowPrivateTargets)
+{
+    WebhookHttpResult result;
+    std::string resolveEntries;
+    if (!allowPrivateTargets)
+    {
+        std::array<uint8_t, 4> ipv4{};
+        std::array<uint8_t, 16> ipv6{};
+        const bool literal = ::inet_pton(AF_INET, target.host.c_str(), ipv4.data()) == 1 ||
+                             ::inet_pton(AF_INET6, target.host.c_str(), ipv6.data()) == 1;
+        if (literal)
+        {
+            if (!webhook::isPublicAddress(target.host))
+            {
+                result.error = "blocked target URL: private or reserved target address";
+                return result;
+            }
+        }
+        else
+        {
+            std::vector<std::string> addresses;
+            if (!resolveHostIps(target.host, addresses))
+            {
+                result.error = "blocked target URL: DNS resolution failed";
+                return result;
+            }
+            // Resolve exactly once, validate every answer, then bind the
+            // original hostname and effective port to those exact addresses.
+            if (!webhook::buildResolveEntries(target, addresses, resolveEntries))
+            {
+                result.error = "blocked target URL: private or reserved target address";
+                return result;
+            }
+        }
+    }
+
+    using CurlHandle = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
+    using CurlHeaders = std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)>;
+    CurlHandle curl(curl_easy_init(), &curl_easy_cleanup);
+    CurlHeaders curlHeaders(nullptr, &curl_slist_free_all);
+    if (!curl)
+    {
+        result.error = "webhook transport initialization failed";
+        return result;
+    }
+    curl_slist *headerList = curlHeaders.get();
+    if (!appendCurlHeader(&headerList, "Content-Type", "application/json"))
+    {
+        result.error = "webhook header configuration failed";
+        return result;
+    }
+    curlHeaders.reset(headerList);
+    for (const auto &[name, value] : headers)
+    {
+        headerList = curlHeaders.get();
+        if (!appendCurlHeader(&headerList, name, value))
+        {
+            result.error = "webhook header configuration failed";
+            return result;
+        }
+        curlHeaders.reset(headerList);
+    }
+
+    const auto setOption = [&curl](auto option, auto value) {
+        return curl_easy_setopt(curl.get(), option, value) == CURLE_OK;
+    };
+    // Keep the original URL: libcurl derives Host, TLS SNI, and certificate
+    // hostname verification from it. CURLOPT_RESOLVE changes only the peer IP.
+    if (!setOption(CURLOPT_URL, url.c_str()) ||
+        (!resolveEntries.empty() &&
+         !setOption(CURLOPT_RESOLVE, resolveEntries.c_str())) ||
+        !setOption(CURLOPT_PROTOCOLS, static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS)) ||
+        !setOption(CURLOPT_PROXY, "") ||
+        !setOption(CURLOPT_FOLLOWLOCATION, 0L) ||
+        !setOption(CURLOPT_SSL_VERIFYPEER, 1L) ||
+        !setOption(CURLOPT_SSL_VERIFYHOST, 2L) ||
+        !setOption(CURLOPT_TIMEOUT, 10L) ||
+        !setOption(CURLOPT_CONNECTTIMEOUT, 10L) ||
+        !setOption(CURLOPT_NOSIGNAL, 1L) ||
+        !setOption(CURLOPT_POST, 1L) ||
+        !setOption(CURLOPT_POSTFIELDS, body.c_str()) ||
+        !setOption(CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(body.size())) ||
+        !setOption(CURLOPT_HTTPHEADER, curlHeaders.get()) ||
+        !setOption(CURLOPT_WRITEFUNCTION, discardCurlResponse))
+    {
+        result.error = "webhook transport configuration failed";
+        return result;
+    }
+
+    const CURLcode code = curl_easy_perform(curl.get());
+    if (code != CURLE_OK)
+    {
+        // curl_easy_strerror contains no URL, headers, or payload data.
+        result.error = std::string("webhook transport error: ") + curl_easy_strerror(code);
+        return result;
+    }
+    long status = 0;
+    if (curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &status) != CURLE_OK ||
+        status < 0 || status > INT_MAX)
+    {
+        result.error = "webhook response status unavailable";
+        return result;
+    }
+    result.success = true;
+    result.status = static_cast<int>(status);
+    return result;
 }
 
 struct IdentityState
@@ -393,6 +755,7 @@ void wireSharedStateStores(
 void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
 {
     auto &state = identityState();
+
     wireSharedStateStores(runtimeConfig, ::drogon::app().getCustomConfig(), state);
 
     // P2-3a: wire ISessionStore BEFORE the memory-storage early return so
@@ -460,6 +823,15 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
                      << sessionTtl << "s)";
         }
 
+        if (state.sessionStateBridge &&
+            std::dynamic_pointer_cast<fulla::identity::MemorySessionStore>(state.sessionStore))
+        {
+            LOG_WARN << "IdentityAssembly: session state bridge is Redis-backed but ISessionStore "
+                        "is in-memory -- tracked sessions will be rejected on other replicas. "
+                        "Set session.store=redis (or FULLA_SESSION_STORE=redis) for "
+                        "multi-replica deployments.";
+        }
+
         if (auto ctrl =
               drogon::DrClassMap::getSingleInstance<fulla::drogon::controllers::SessionController>())
         {
@@ -483,20 +855,14 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
             ctrl->setSessionStore(state.sessionStore);
         }
         if (auto ctrl = drogon::DrClassMap::getSingleInstance<
-              fulla::drogon::controllers::UserSelfServiceController>())
+              fulla::drogon::controllers::ConsentContextController>())
         {
             ctrl->setSessionStore(state.sessionStore);
         }
-
-        static bool sessionFlushAdviceRegistered = false;
-        if (!sessionFlushAdviceRegistered)
+        if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+              fulla::drogon::controllers::UserSelfServiceController>())
         {
-            sessionFlushAdviceRegistered = true;
-            ::drogon::app().registerPreSendingAdvice(
-              [](const ::drogon::HttpRequestPtr &req, const ::drogon::HttpResponsePtr &resp) {
-                  ::fulla::drogon::utils::flushPendingSessionStoreWrite(req, resp);
-              }
-            );
+            ctrl->setSessionStore(state.sessionStore);
         }
     }
 
@@ -1130,82 +1496,60 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
             auto sharedCb =
               std::make_shared<fulla::identity::WebhookDeliveryService::PostCallback>(
                 std::move(cb));
+            auto *loop = ::drogon::app().getLoop();
+            const auto complete = [loop, sharedCb](bool success, int status,
+                                                   const std::string &error) {
+                const auto finish = [sharedCb, success, status, error]() {
+                    if (*sharedCb)
+                    {
+                        (*sharedCb)(success, status, error);
+                    }
+                };
+                if (loop)
+                {
+                    loop->queueInLoop(finish);
+                }
+                else
+                {
+                    finish();
+                }
+            };
             try
             {
-                std::string urlDetail;
-                if (!fulla::identity::WebhookDeliveryService::validateEndpointUrl(
-                      url, urlDetail, allowPrivateWebhookTargets))
+                webhook::Target target;
+                if (!webhook::parseTargetUrl(url, target))
                 {
-                    (*sharedCb)(false, 0, "blocked target URL: " + urlDetail);
+                    complete(false, 0, "blocked target URL: invalid endpoint");
                     return;
                 }
-                if (!allowPrivateWebhookTargets)
+                auto workers = webhookWorkerQueue();
+                if (!workers)
                 {
-                    std::string targetHost;
-                    std::vector<std::string> resolvedIps;
-                    if (!fulla::identity::WebhookDeliveryService::extractHostFromHttpsUrl(
-                          url, targetHost) ||
-                        !resolveHostIps(targetHost, resolvedIps) || resolvedIps.empty())
-                    {
-                        (*sharedCb)(false, 0, "blocked target URL: DNS resolution failed");
-                        return;
-                    }
-                    for (const auto &ip : resolvedIps)
-                    {
-                        if (fulla::identity::WebhookDeliveryService::isPrivateOrReservedIp(ip))
-                        {
-                            (*sharedCb)(false, 0,
-                                        "blocked target URL: private or reserved target address");
-                            return;
-                        }
-                    }
-                }
-                const auto schemeEnd = url.find("://");
-                if (schemeEnd == std::string::npos)
-                {
-                    (*sharedCb)(false, 0, "invalid webhook url");
+                    complete(false, 0, "webhook transport initialization failed");
                     return;
                 }
-                const auto sep = url.find('/', schemeEnd + 3);
-                const std::string host = sep == std::string::npos ? url : url.substr(0, sep);
-                const std::string path = sep == std::string::npos ? "/" : url.substr(sep);
-                auto req = ::drogon::HttpRequest::newHttpRequest();
-                req->setMethod(::drogon::Post);
-                req->setPath(path);
-                // setContentTypeString (not addHeader): avoids duplicate Content-Type headers.
-                req->setContentTypeString("application/json");
-                for (const auto &[headerName, headerVal] : headers)
-                {
-                    req->addHeader(headerName, headerVal);
-                }
-                req->setBody(body);
-                auto *loop = ::drogon::app().getLoop();
-                if (!loop)
-                {
-                    (*sharedCb)(false, 0, "event loop unavailable");
-                    return;
-                }
-                auto client = ::drogon::HttpClient::newHttpClient(host, loop);
-                client->sendRequest(
-                  req,
-                  [sharedCb, client](::drogon::ReqResult result,
-                                     const ::drogon::HttpResponsePtr &resp) {
-                      if (result != ::drogon::ReqResult::Ok || !resp)
+                const auto requestBody = body;
+                const auto requestHeaders = headers;
+                workers->runTaskInQueue(
+                  [url, target, requestBody, requestHeaders, allowPrivateWebhookTargets,
+                   complete]() {
+                      WebhookHttpResult result;
+                      try
                       {
-                          (*sharedCb)(false, 0, "http transport error");
-                          return;
+                          result = postWebhookJsonBlocking(
+                            url, target, requestBody, requestHeaders, allowPrivateWebhookTargets);
                       }
-                      (*sharedCb)(true, static_cast<int>(resp->getStatusCode()), "");
-                  },
-                  10.0);
-            }
-            catch (const std::exception &e)
-            {
-                (*sharedCb)(false, 0, e.what());
+                      catch (...)
+                      {
+                          result.error = "webhook transport error";
+                      }
+                      complete(result.success, result.status, result.error);
+                  });
             }
             catch (...)
             {
-                (*sharedCb)(false, 0, "unknown http client error");
+                // Never expose exception text: it may contain request secrets.
+                complete(false, 0, "webhook transport error");
             }
         };
 
@@ -1325,6 +1669,7 @@ void shutdownIdentityServices()
           fulla::drogon::controllers::ConsentContextController>())
     {
         ctrl->setConsentChallengeStore(nullptr);
+        ctrl->setSessionStore(nullptr);
     }
     if (auto ctrl = drogon::DrClassMap::getSingleInstance<
           fulla::drogon::controllers::TokenEndpointController>())

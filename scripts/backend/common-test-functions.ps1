@@ -40,6 +40,17 @@ function New-PkcePair {
     return @{ verifier = $verifier; challenge = $challenge }
 }
 
+# DB connection defaults mirror common-test-functions.sh: the same FULLA_DB_*
+# overrides the server honors (libs/common/include/fulla/common/config/
+# ConfigTypes.h) with the same fallbacks, so the admin reset targets the
+# database the server actually uses -- e.g. a dedicated container published on
+# a non-default port. Empty values fall back to the default (bash `:-` parity).
+$script:FULLA_DB_USER     = if ($env:FULLA_DB_USER)     { $env:FULLA_DB_USER }     else { "fulla_user" }
+$script:FULLA_DB_NAME     = if ($env:FULLA_DB_NAME)     { $env:FULLA_DB_NAME }     else { "fulla_db" }
+$script:FULLA_DB_PASSWORD = if ($env:FULLA_DB_PASSWORD) { $env:FULLA_DB_PASSWORD } else { "123456" }
+$script:FULLA_DB_HOST     = if ($env:FULLA_DB_HOST)     { $env:FULLA_DB_HOST }     else { "localhost" }
+$script:FULLA_DB_PORT     = if ($env:FULLA_DB_PORT)     { $env:FULLA_DB_PORT }     else { "5432" }
+
 function Get-PostgresContainer {
     # Try to find THIS project's postgres container (deploy/docker/docker-
     # compose.yml names the service "fulla-postgres"). Matching only
@@ -62,10 +73,11 @@ function Invoke-PsqlQuery {
         [string]$DbUser,
         [string]$DbName,
         [string]$DbPassword,
-        [string]$DbHost
+        [string]$DbHost,
+        [string]$DbPort = "5432"
     )
     $env:PGPASSWORD = $DbPassword
-    psql -U $DbUser -d $DbName -h $DbHost -c $Query 2>$null | Out-Null
+    psql -U $DbUser -d $DbName -h $DbHost -p $DbPort -c $Query 2>$null | Out-Null
     $exitCode = $LASTEXITCODE
     $env:PGPASSWORD = $null
     return $exitCode
@@ -73,10 +85,11 @@ function Invoke-PsqlQuery {
 
 function Reset-AdminAccount {
     param(
-        [string]$DbUser = "fulla_user",
-        [string]$DbName = "fulla_db",
-        [string]$DbPassword = "123456",
-        [string]$DbHost = "localhost",
+        [string]$DbUser = $script:FULLA_DB_USER,
+        [string]$DbName = $script:FULLA_DB_NAME,
+        [string]$DbPassword = $script:FULLA_DB_PASSWORD,
+        [string]$DbHost = $script:FULLA_DB_HOST,
+        [string]$DbPort = $script:FULLA_DB_PORT,
         [switch]$Silent
     )
     
@@ -99,7 +112,7 @@ function Reset-AdminAccount {
                 Write-Host "Admin account reset successfully (Docker)" -ForegroundColor Green
             }
         } else {
-            $exitCode = Invoke-PsqlQuery -Query $query -DbUser $DbUser -DbName $DbName -DbPassword $DbPassword -DbHost $DbHost
+            $exitCode = Invoke-PsqlQuery -Query $query -DbUser $DbUser -DbName $DbName -DbPassword $DbPassword -DbHost $DbHost -DbPort $DbPort
             if ($exitCode -eq 0) {
                 if (-not $Silent) {
                     Write-Host "Admin account reset successfully (Local PostgreSQL)" -ForegroundColor Green
@@ -190,10 +203,11 @@ function Get-AdminToken {
 
 function Reset-AdminLockout {
     param(
-        [string]$DbUser = "fulla_user",
-        [string]$DbName = "fulla_db",
-        [string]$DbPassword = "123456",
-        [string]$DbHost = "localhost",
+        [string]$DbUser = $script:FULLA_DB_USER,
+        [string]$DbName = $script:FULLA_DB_NAME,
+        [string]$DbPassword = $script:FULLA_DB_PASSWORD,
+        [string]$DbHost = $script:FULLA_DB_HOST,
+        [string]$DbPort = $script:FULLA_DB_PORT,
         [switch]$Silent
     )
     
@@ -211,7 +225,7 @@ function Reset-AdminLockout {
                 Write-Host "Admin lockout reset successfully (Docker)" -ForegroundColor Green
             }
         } else {
-            $exitCode = Invoke-PsqlQuery -Query $query -DbUser $DbUser -DbName $DbName -DbPassword $DbPassword -DbHost $DbHost
+            $exitCode = Invoke-PsqlQuery -Query $query -DbUser $DbUser -DbName $DbName -DbPassword $DbPassword -DbHost $DbHost -DbPort $DbPort
             if ($exitCode -eq 0) {
                 if (-not $Silent) {
                     Write-Host "Admin lockout reset successfully (Local PostgreSQL)" -ForegroundColor Green

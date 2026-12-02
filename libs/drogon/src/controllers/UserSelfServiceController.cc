@@ -12,6 +12,7 @@
 #include <fulla/drogon/utils/PasswordHasher.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/utils/SuccessionGuard.h>
+#include <fulla/drogon/utils/SessionStoreHelper.h>
 #include <fulla/drogon/adapters/DrogonAuditSink.h>
 #include <fulla/drogon/admin/UserAdminService.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
@@ -1910,7 +1911,8 @@ void UserSelfServiceController::listSessions(
     }
 
     const std::string publicSub = req->getAttributes()->get<std::string>("userId");
-    const std::string currentSid = req->session() ? req->session()->sessionId() : std::string();
+    const std::string currentSid =
+      ::fulla::drogon::utils::sessionStoreId(req->session());
 
     sessionStore_->listByUser(
       publicSub,
@@ -1989,7 +1991,8 @@ void UserSelfServiceController::revokeSession(
               respondError(req, sharedCb, "INTERNAL_ERROR", "failed to revoke session");
               return;
           }
-          if (req->session() && req->session()->sessionId() == sessionId)
+          if (req->session() &&
+              ::fulla::drogon::utils::sessionStoreId(req->session()) == sessionId)
           {
               req->session()->clear();
           }
@@ -2017,7 +2020,8 @@ void UserSelfServiceController::revokeAllSessions(
     const std::string publicSub = req->getAttributes()->get<std::string>("userId");
     const std::string excludeParam = req->getParameter("exclude_current");
     const bool excludeCurrent = (excludeParam == "true" || excludeParam == "1");
-    const std::string currentSid = req->session() ? req->session()->sessionId() : std::string();
+    const std::string currentSid =
+      ::fulla::drogon::utils::sessionStoreId(req->session());
     const std::string exceptSid = excludeCurrent ? currentSid : std::string();
 
     sessionStore_->revokeAllForUser(

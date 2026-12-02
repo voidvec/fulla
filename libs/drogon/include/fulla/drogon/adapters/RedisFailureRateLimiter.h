@@ -43,6 +43,10 @@ class RedisFailureRateLimiter : public fulla::common::ports::IFailureRateLimiter
     std::shared_ptr<fulla::common::ports::IClock> clock_;
     double timeoutSeconds_;
     std::atomic<uint64_t> seq_{0};
+    // Per-instance unique token mixed into each ZSET member so two replicas
+    // recording a failure in the same millisecond with the same local seq do
+    // not collide on an identical member (ZADD would overwrite, undercounting).
+    std::string instanceToken_;
 };
 
 }  // namespace fulla::drogon::adapters

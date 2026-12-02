@@ -21,6 +21,11 @@ namespace fulla::common::ports
 class IConsentChallengeStore;
 }
 
+namespace fulla::identity
+{
+class ISessionStore;
+}
+
 namespace fulla::drogon::controllers
 {
 
@@ -33,6 +38,11 @@ class ConsentContextController
     void setPlugin(::OAuth2Plugin *plugin)
     {
         plugin_ = plugin;
+    }
+
+    void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store)
+    {
+        sessionStore_ = std::move(store);
     }
 
     void setConsentChallengeStore(
@@ -57,6 +67,7 @@ class ConsentContextController
     static void initApiDocsImpl();
 
     ::OAuth2Plugin *plugin_ = nullptr;
+    std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
     std::shared_ptr<fulla::common::ports::IConsentChallengeStore> consentChallengeStore_;
 
     ::OAuth2Plugin *resolvePlugin() const;

@@ -3,8 +3,9 @@
 
 Drives OIDC login, explicit consent + replay rejection, token + PKCE + userinfo,
 refresh rotation, MFA enrollment + pending gate + TOTP verify + silent SSO,
-cross-replica failure rate limiting (429), and cross-replica logout invalidation
-through a non-sticky round-robin nginx proxy in front of two fulla-server replicas.
+cross-replica failure rate limiting (429), governance revocation (including a
+stale consent CSRF), and cross-replica logout invalidation through a non-sticky
+round-robin nginx proxy in front of two fulla-server replicas.
 """
 
 from __future__ import annotations
@@ -111,9 +112,38 @@ def request(
 
     upstream = resp_headers.get("x-upstream-addr", "").strip()
     if upstream:
-        # nginx may list comma-separated addresses if retrying; take final responder.
-        UPSTREAM_HITS[upstream.split(",")[-1].strip()] += 1
+        UPSTREAM_HITS[upstream_addr(resp_headers, "response-routing")] += 1
     return status, resp_headers, body
+
+
+def upstream_addr(headers: dict[str, str], stage: str) -> str:
+    """Return nginx's final responder from its host:port retry-chain header."""
+    raw = headers.get("x-upstream-addr", "").strip()
+    responder = raw.split(",")[-1].strip()
+    if not responder:
+        fail(stage, f"missing X-Upstream-Addr (raw={raw!r})")
+    return responder
+
+
+def password_login(opener: urllib.request.OpenerDirector, state: str) -> None:
+    _, challenge = pkce_pair()
+    st, _, body = request(
+        opener,
+        "POST",
+        "/oauth2/login?json=true",
+        form={
+            "username": ADMIN_USER,
+            "password": ADMIN_PASSWORD,
+            "client_id": CLIENT_ID,
+            "redirect_uri": REDIRECT_URI,
+            "scope": "openid profile email",
+            "state": state,
+            "code_challenge": challenge,
+            "code_challenge_method": "S256",
+        },
+    )
+    if st != 200:
+        fail("admin-login", f"HTTP {st}: {body}")
 
 
 def pkce_pair() -> tuple[str, str]:
@@ -178,28 +208,12 @@ def main() -> None:
         fail("jwks-consistency", f"replicas exposed different active kids: {kids}")
     if len(UPSTREAM_HITS) < 2:
         fail("round-robin-discovery", f"expected >=2 replicas, saw {dict(UPSTREAM_HITS)}")
+    replica_addrs = set(UPSTREAM_HITS)
     ok(f"discovery + JWKS shared kid={next(iter(kids))}")
 
     # 2. Admin login + cross-replica consent + atomic CSRF replay rejection + PKCE token + refresh.
     admin_client = make_opener()
-    v1, c1 = pkce_pair()
-    st, _, login_body = request(
-        admin_client,
-        "POST",
-        "/oauth2/login?json=true",
-        form={
-            "username": ADMIN_USER,
-            "password": ADMIN_PASSWORD,
-            "client_id": CLIENT_ID,
-            "redirect_uri": REDIRECT_URI,
-            "scope": "openid profile email",
-            "state": "mr-login-1",
-            "code_challenge": c1,
-            "code_challenge_method": "S256",
-        },
-    )
-    if st != 200:
-        fail("admin-login", f"HTTP {st}: {login_body}")
+    password_login(admin_client, "mr-login-1")
 
     # Authorize with prompt=consent hits the OTHER replica via nginx round-robin.
     v_consent, c_consent = pkce_pair()
@@ -309,6 +323,7 @@ def main() -> None:
     if st != 200:
         fail("refresh-token", f"HTTP {st}: {ref_body}")
     ref_json = json.loads(ref_body)
+    access_token = ref_json["access_token"]
     st, _, ui2_body = request(
         anon,
         "GET",
@@ -318,6 +333,130 @@ def main() -> None:
     if st != 200:
         fail("userinfo-after-refresh", f"HTTP {st}: {ui2_body}")
     ok("PKCE token exchange + cross-replica userinfo + refresh rotation")
+
+    # A revoked second browser session must not be resurrected from its Redis snapshot.
+    other_client = make_opener()
+    password_login(other_client, "mr-session-revoke")
+
+    # The governance API keys sessions by the opaque store id, which is committed
+    # server-side and decoupled from the JSESSIONID cookie the browser holds
+    # (Drogon rotates the cookie id independently). Discover the second browser's
+    # own session id via the list endpoint instead of the raw cookie value, which
+    # no longer matches the store key. The admin bearer list call returns both
+    # admin sessions; the second browser is the newest non-current entry.
+    st, _, list_body = request(
+        admin_client,
+        "GET",
+        "/api/me/sessions",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    if st != 200:
+        fail("session-revoke-setup", f"list sessions HTTP {st}: {list_body}")
+    listed = json.loads(list_body).get("sessions") or []
+    other_sid = ""
+    other_created = -1
+    for item in listed:
+        if item.get("is_current"):
+            continue
+        created = int(item.get("created_at", 0) or 0)
+        if created >= other_created:
+            other_created = created
+            other_sid = item.get("session_id", "")
+    if not other_sid:
+        fail("session-revoke-setup", f"no second-browser session found in {list_body}")
+
+    stale_state = "stale-consent-before-session-revoke"
+    _, stale_challenge = pkce_pair()
+    stale_qs = urllib.parse.urlencode(
+        {
+            "response_type": "code",
+            "client_id": CLIENT_ID,
+            "redirect_uri": REDIRECT_URI,
+            "scope": "openid",
+            "state": stale_state,
+            "prompt": "consent",
+            "code_challenge": stale_challenge,
+            "code_challenge_method": "S256",
+        }
+    )
+    st, hdrs, body = request(other_client, "GET", f"/oauth2/authorize?{stale_qs}")
+    stale_location = hdrs.get("location", "")
+    stale_csrf = extract_query_param(stale_location, "consent_csrf")
+    stale_user = extract_query_param(stale_location, "user_id")
+    if st != 302 or not stale_csrf or not stale_user:
+        fail("session-revoke-consent-setup", f"HTTP {st} Location={stale_location!r} body={body}")
+
+    revoke_qs = urllib.parse.urlencode(
+        {
+            "response_type": "code",
+            "client_id": CLIENT_ID,
+            "redirect_uri": REDIRECT_URI,
+            "scope": "openid",
+            "state": "before-session-revoke",
+            "prompt": "none",
+            "code_challenge": pkce_pair()[1],
+            "code_challenge_method": "S256",
+        }
+    )
+    st, hdrs, body = request(other_client, "GET", f"/oauth2/authorize?{revoke_qs}")
+    if st != 302 or "error=login_required" in hdrs.get("location", ""):
+        fail("session-revoke-setup", f"second session not authenticated: {st} {body}")
+
+    st, _, revoke_body = request(
+        admin_client,
+        "DELETE",
+        f"/api/me/sessions/{urllib.parse.quote(other_sid, safe='')}",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    if st != 200:
+        fail("session-revoke", f"HTTP {st}: {revoke_body}")
+
+    st, hdrs, body = request(
+        other_client,
+        "POST",
+        "/oauth2/consent",
+        form={
+            "client_id": CLIENT_ID,
+            "user_id": stale_user,
+            "scope": "openid",
+            "redirect_uri": REDIRECT_URI,
+            "state": stale_state,
+            "code_challenge": stale_challenge,
+            "code_challenge_method": "S256",
+            "consent_csrf": stale_csrf,
+            "action": "approve",
+        },
+    )
+    # A 401 error envelope itself carries a "code" field (the error code, e.g.
+    # AUTH_SESSION_REQUIRED); only a top-level authorization code without an
+    # "error" envelope counts as a successful consent exchange.
+    issued_code = '"code"' in body and '"error"' not in body
+    if st != 401 or "code=" in hdrs.get("location", "") or issued_code:
+        fail("session-revoke-consent", f"revoked session exchanged consent: HTTP {st} body={body}")
+
+    revoke_upstreams: set[str] = set()
+    for probe in range(2):
+        revoke_qs = urllib.parse.urlencode(
+            {
+                "response_type": "code",
+                "client_id": CLIENT_ID,
+                "redirect_uri": REDIRECT_URI,
+                "scope": "openid",
+                "state": f"after-session-revoke-{probe}",
+                "prompt": "none",
+                "code_challenge": pkce_pair()[1],
+                "code_challenge_method": "S256",
+            }
+        )
+        st, hdrs, body = request(other_client, "GET", f"/oauth2/authorize?{revoke_qs}")
+        loc = hdrs.get("location", "")
+        if st != 302 or "error=login_required" not in loc or "code=" in loc:
+            fail("session-revoke-invalidation", f"probe {probe} HTTP {st} Location={loc!r} body={body}")
+        responder = upstream_addr(hdrs, f"session-revoke-invalidation-probe-{probe}")
+        revoke_upstreams.add(responder)
+    if revoke_upstreams != replica_addrs:
+        fail("session-revoke-invalidation", f"probes hit {revoke_upstreams}, expected {replica_addrs}")
+    ok("governance revocation invalidated the Redis-backed session across replicas")
 
     # Cross-replica logout invalidation: end_session on one replica clears both replicas.
     st, _, end_body = request(admin_client, "GET", "/oauth2/end_session")
@@ -462,7 +601,7 @@ def main() -> None:
     # Fresh session logs in -> MFA pending on Replica A.
     mfa_session = make_opener()
     _, c_mfa = pkce_pair()
-    st, _, mfa_login_body = request(
+    st, mfa_login_hdrs, mfa_login_body = request(
         mfa_session,
         "POST",
         "/oauth2/login?json=true",
@@ -483,27 +622,41 @@ def main() -> None:
     if not mfa_login_json.get("mfa_required") or not mfa_login_json.get("mfa_token"):
         fail("mfa-login-shape", mfa_login_body)
     mfa_token = mfa_login_json["mfa_token"]
+    login_upstream = upstream_addr(mfa_login_hdrs, "mfa-login-routing")
 
-    # While mfa_pending is active in Redis, /oauth2/authorize on the OTHER replica must refuse.
-    blocked_qs = urllib.parse.urlencode(
-        {
-            "response_type": "code",
-            "client_id": CLIENT_ID,
-            "redirect_uri": REDIRECT_URI,
-            "scope": "openid",
-            "state": "mr-mfa-blocked",
-            "code_challenge": pkce_pair()[1],
-            "code_challenge_method": "S256",
-        }
-    )
-    st, hdrs, body = request(mfa_session, "GET", f"/oauth2/authorize?{blocked_qs}")
-    loc = hdrs.get("location", "")
-    if st != 302 or "/login" not in loc or "code=" in loc:
-        fail("mfa-pending-cross-replica-gate", f"HTTP {st} Location={loc!r} body={body}")
-    ok("cross-replica mfa_pending gate blocked authorize")
+    # While mfa_pending is active in Redis, authorize must refuse on a replica
+    # other than the one that handled login. Bounded probes avoid assuming that
+    # any particular request number maps to a particular round-robin slot.
+    blocked_upstreams: set[str] = set()
+    for probe in range(4):
+        blocked_qs = urllib.parse.urlencode(
+            {
+                "response_type": "code",
+                "client_id": CLIENT_ID,
+                "redirect_uri": REDIRECT_URI,
+                "scope": "openid",
+                "state": f"mr-mfa-blocked-{probe}",
+                "code_challenge": pkce_pair()[1],
+                "code_challenge_method": "S256",
+            }
+        )
+        st, hdrs, body = request(mfa_session, "GET", f"/oauth2/authorize?{blocked_qs}")
+        loc = hdrs.get("location", "")
+        if st != 302 or "/login" not in loc or "code=" in loc:
+            fail("mfa-pending-cross-replica-gate", f"probe {probe} HTTP {st} Location={loc!r} body={body}")
+        responder = upstream_addr(hdrs, f"mfa-pending-routing-probe-{probe}")
+        blocked_upstreams.add(responder)
+        if responder != login_upstream:
+            break
+    else:
+        fail(
+            "mfa-pending-cross-replica-gate",
+            f"all probes stayed on login replica {login_upstream}; saw {blocked_upstreams}",
+        )
+    ok(f"cross-replica mfa_pending gate blocked authorize ({login_upstream} -> {sorted(blocked_upstreams)})")
 
-    # Complete MFA on the next round-robin replica -> elevates Redis session + returns tokens.
-    st, _, verify_body = request(
+    # Complete MFA and capture its actual responder.
+    st, verify_hdrs, verify_body = request(
         mfa_session,
         "POST",
         "/oauth2/mfa/verify",
@@ -520,35 +673,51 @@ def main() -> None:
     verify_json = json.loads(verify_body)
     if not verify_json.get("mfa_verified") or "id_token" not in verify_json:
         fail("mfa-verify-payload", verify_body)
+    verify_upstream = upstream_addr(verify_hdrs, "mfa-verify-routing")
     claims = decode_jwt_payload(verify_json["id_token"])
     amr = claims.get("amr") or []
     if "mfa" not in amr:
         fail("mfa-amr-claim", f"expected 'mfa' in id_token amr claim, got {amr!r}")
 
-    # Follow-up silent authorize hits another replica and sees elevated session!
-    v_silent, c_silent = pkce_pair()
-    silent_qs = urllib.parse.urlencode(
-        {
-            "response_type": "code",
-            "client_id": CLIENT_ID,
-            "redirect_uri": REDIRECT_URI,
-            "scope": "openid profile email",
-            "state": "mr-mfa-silent",
-            "code_challenge": c_silent,
-            "code_challenge_method": "S256",
-        }
-    )
-    st, hdrs, body = request(mfa_session, "GET", f"/oauth2/authorize?{silent_qs}")
-    loc = hdrs.get("location", "")
-    if st != 302 or "code=" not in loc:
-        fail("mfa-elevated-silent-sso", f"HTTP {st} Location={loc!r} body={body}")
-    ok("cross-replica MFA verify elevated session for silent SSO")
+    # Follow-up silent authorize must succeed on a replica other than the MFA
+    # verifier. Every probe is independently valid; only the observed responder
+    # relationship matters, not round-robin parity.
+    _, c_silent = pkce_pair()
+    silent_upstreams: set[str] = set()
+    for probe in range(4):
+        silent_qs = urllib.parse.urlencode(
+            {
+                "response_type": "code",
+                "client_id": CLIENT_ID,
+                "redirect_uri": REDIRECT_URI,
+                "scope": "openid profile email",
+                "state": f"mr-mfa-silent-{probe}",
+                "code_challenge": c_silent,
+                "code_challenge_method": "S256",
+            }
+        )
+        st, hdrs, body = request(mfa_session, "GET", f"/oauth2/authorize?{silent_qs}")
+        loc = hdrs.get("location", "")
+        if st != 302 or "code=" not in loc:
+            fail("mfa-elevated-silent-sso", f"probe {probe} HTTP {st} Location={loc!r} body={body}")
+        responder = upstream_addr(hdrs, f"mfa-elevated-routing-probe-{probe}")
+        silent_upstreams.add(responder)
+        if responder != verify_upstream:
+            break
+    else:
+        fail(
+            "mfa-elevated-silent-sso",
+            f"all probes stayed on MFA verifier {verify_upstream}; saw {silent_upstreams}",
+        )
+    ok(f"cross-replica MFA verify elevated session for silent SSO ({verify_upstream} -> {sorted(silent_upstreams)})")
 
     # 4. Cross-replica shared failure rate limiter (RedisFailureRateLimiter -> 429 across both replicas).
     bad_secret = f"wrong-{secrets.token_hex(8)}"
     rl_statuses: list[int] = []
-    for _ in range(RL_MAX_FAILURES + 2):
-        st, _, _ = request(
+    rl_failure_upstreams: set[str] = set()
+    rl_throttled_upstreams: set[str] = set()
+    for attempt in range(RL_MAX_FAILURES + 2):
+        st, hdrs, _ = request(
             anon,
             "POST",
             "/oauth2/token",
@@ -559,18 +728,35 @@ def main() -> None:
                 "scope": "openid",
             },
         )
+        responder = upstream_addr(hdrs, f"shared-rate-limiter-routing-{attempt}")
         rl_statuses.append(st)
         if st == 429:
+            rl_throttled_upstreams.add(responder)
             break
+        rl_failure_upstreams.add(responder)
     if 429 not in rl_statuses:
         fail(
             "shared-rate-limiter",
             f"expected HTTP 429 within {RL_MAX_FAILURES + 2} attempts across replicas, got {rl_statuses}",
         )
-    ok(f"cross-replica failure rate limiter returned 429 (statuses={rl_statuses})")
+    if not rl_failure_upstreams or not any(
+        throttled != failed
+        for throttled in rl_throttled_upstreams
+        for failed in rl_failure_upstreams
+    ):
+        fail(
+            "shared-rate-limiter-routing",
+            "expected a 429 responder different from a failed-request responder; "
+            f"failures={sorted(rl_failure_upstreams)}, throttled={sorted(rl_throttled_upstreams)}",
+        )
+    ok(
+        "cross-replica failure rate limiter returned 429 "
+        f"(statuses={rl_statuses}, failures={sorted(rl_failure_upstreams)}, "
+        f"throttled={sorted(rl_throttled_upstreams)})"
+    )
 
-    # 5. Final check: round-robin actually balanced traffic across >= 2 replicas.
-    if len(UPSTREAM_HITS) < 2 or min(UPSTREAM_HITS.values()) < 3:
+    # 5. Final check: real responses were observed from at least two upstreams.
+    if len(UPSTREAM_HITS) < 2:
         fail("non-sticky-balance", f"traffic not distributed across 2 replicas: {dict(UPSTREAM_HITS)}")
     print(f"[multi-replica] PASS: upstream hits = {dict(UPSTREAM_HITS)}")
 

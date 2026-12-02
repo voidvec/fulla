@@ -2,6 +2,8 @@
 #include "ForcedPasswordChangeSessionState.h"
 #include "AuthorizationCodeResponse.h"
 
+#include "SessionAuthority.h"
+
 #include <mutex>
 #include <fulla/common/observability/AuditActions.h>
 #include <fulla/common/ports/IConsentChallengeStore.h>
@@ -259,7 +261,8 @@ struct OAuth2ControllerDocs
 
             ::fulla::drogon::observability::openapi::ParameterInfo stateParam;
             stateParam.name = "state";
-            stateParam.description = "Opaque value preserved after one standard callback query decode, including delimiters (recommended)";
+            stateParam.description = "Opaque value preserved after one standard callback query decode, including "
+              "delimiters (recommended)";
             stateParam.type = ::fulla::drogon::observability::openapi::ParameterType::STRING;
             stateParam.location =
               ::fulla::drogon::observability::openapi::ParameterLocation::QUERY;
@@ -299,7 +302,9 @@ struct OAuth2ControllerDocs
                                         codeChallengeParam,
                                         codeChallengeMethodParam};
             loginEndpoint.responses =
-              {{200, "Authentication successful (JSON with redirect_uri); 200 with mfa_required=true when the account has MFA enabled, or password_change_required=true while the account is flagged must_change_password (#145)"},
+              {{200, "Authentication successful (JSON with redirect_uri); 200 with mfa_required=true "
+                "when the account has MFA enabled, or password_change_required=true while the "
+                "account is flagged must_change_password (#145)"},
                {302, "Redirect with authorization code (if requested via browser)"},
                {401, "Authentication failed"}};
             loginEndpoint.responseExamples = {{200, successExample}, {401, errorExample}};
@@ -397,7 +402,8 @@ struct OAuth2ControllerDocs
 
             ::fulla::drogon::observability::openapi::ParameterInfo stateParam;
             stateParam.name = "state";
-            stateParam.description = "Opaque state, query-component encoded and preserved after one standard callback query decode.";
+            stateParam.description = "Opaque state, query-component encoded and preserved after one standard callback "
+              "query decode.";
             stateParam.type = ::fulla::drogon::observability::openapi::ParameterType::STRING;
             stateParam.location =
               ::fulla::drogon::observability::openapi::ParameterLocation::QUERY;
@@ -426,9 +432,12 @@ struct OAuth2ControllerDocs
                consentCsrfParam};
             consentEndpoint.responses = {
               {302, "Redirect to client with authorization code or error"},
-              {400, "Missing/expired/mismatched consent_csrf nonce, or deny redirect_uri not registered"},
-              {401, "No authenticated session (AUTH_SESSION_REQUIRED), or MFA-pending session (AUTH_MFA_REQUIRED, #144)"},
-              {403, "user_id does not match the session (AUTHZ_ACCESS_DENIED), or must_change_password flagged (AUTH_PASSWORD_CHANGE_REQUIRED, #145)"}
+              {400, "Missing/expired/mismatched consent_csrf nonce, or deny redirect_uri not "
+                 "registered"},
+              {401, "No authenticated session (AUTH_SESSION_REQUIRED), or MFA-pending session "
+                 "(AUTH_MFA_REQUIRED, #144)"},
+              {403, "user_id does not match the session (AUTHZ_ACCESS_DENIED), or "
+                 "must_change_password flagged (AUTH_PASSWORD_CHANGE_REQUIRED, #145)"}
             };
             consentEndpoint.requiresAuth = false;
             OpenApiGenerator::addEndpoint(consentEndpoint);
@@ -466,7 +475,8 @@ struct OAuth2ControllerDocs
             pwdChangeEndpoint.responses = {
               {200, "Password changed; must_change_password flag cleared"},
               {400, "Missing fields or new password below the configured minimum"},
-              {401, "No session / session without the must_change_password marker (AUTH_SESSION_REQUIRED), or wrong old_password (AUTH_INVALID_CREDENTIALS)"}
+              {401, "No session / session without the must_change_password marker "
+                "(AUTH_SESSION_REQUIRED), or wrong old_password (AUTH_INVALID_CREDENTIALS)"}
             };
             pwdChangeEndpoint.requiresAuth = false;
             OpenApiGenerator::addEndpoint(pwdChangeEndpoint);
@@ -513,15 +523,21 @@ struct OAuth2ControllerDocs
               endSessionParam("id_token_hint", "Previously issued id_token hinting at the client/session to terminate."),
               endSessionParam(
                 "client_id",
-                "RP self-identification when id_token_hint is absent (RP-Initiated Logout 1.0 §2.1); the post_logout_redirect_uri must be registered for this client (#88-3)."
+                "RP self-identification when id_token_hint is absent (RP-Initiated Logout 1.0 "
+                "§2.1); the post_logout_redirect_uri must be registered for this client (#88-3)."
               ),
-              endSessionParam("post_logout_redirect_uri", "URI to redirect to after logout; must be registered for the id_token_hint (or client_id) client."),
-              endSessionParam("state", "Opaque value echoed without change after one standard post-logout callback query decode; encode the input as one query component."),
+              endSessionParam("post_logout_redirect_uri", "URI to redirect to after logout; must be registered for the id_token_hint (or "
+                "client_id) client."
+              ),
+              endSessionParam("state", "Opaque value echoed without change after one standard post-logout callback query "
+                "decode; encode the input as one query component."
+              ),
             };
             endSessionGet.responses = {
               {200, "Logged out (no post_logout_redirect_uri supplied)"},
               {302, "Redirect to the validated post_logout_redirect_uri (with state)"},
-              {400, "post_logout_redirect_uri not registered / neither id_token_hint nor client_id supplied"},
+              {400, "post_logout_redirect_uri not registered / neither id_token_hint nor client_id "
+               "supplied"},
             };
             endSessionGet.requiresAuth = false;
             OpenApiGenerator::addEndpoint(endSessionGet);
@@ -735,19 +751,59 @@ void SessionController::login(
                        ) mutable {
         if (success)
         {
-            if (req->session())
+            auto customCfg = ::drogon::app().getCustomConfig();
+            bool requireEmailVerification = false;
+            if (
+              customCfg.isMember("auth") && customCfg["auth"].isMember("require_email_verification")
+            )
+            {
+                requireEmailVerification = customCfg["auth"]["require_email_verification"].asBool();
+            }
+
+            fulla::identity::AuthResult policyInput;
+            policyInput.internalId = internalId;
+            policyInput.publicSub = publicSub;
+            policyInput.emailVerified = emailVerified;
+            policyInput.mfaEnabled = mfaEnabled;
+            auto decision =
+              fulla::identity::evaluateLoginPolicy(policyInput, requireEmailVerification);
+
+            if (
+              !mustChangePassword &&
+              decision == fulla::identity::LoginDecision::DenyEmailNotVerified
+            )
+            {
+                // A rejected login must not destroy an existing authenticated
+                // session: the login endpoint has no CSRF token, so revoking
+                // here would let anyone with an unverified account's credentials
+                // force-logout a victim via a cross-site POST.
+                respondError(
+                  req, std::move(callback), "AUTHZ_ACCESS_DENIED", "login: email not verified"
+                );
+                return;
+            }
+
+            // Only a transitional login (forced password change / MFA) commits
+            // a restricted session state here, before the code-issuance guards.
+            // A normal login must NOT revoke/clear an existing authenticated
+            // session at this point: if a later guard (client/redirect/scope/
+            // PKCE) rejects the request, the prior session has to survive. The
+            // normal path revokes+clears+writes its identity only after the
+            // guards pass (see the tracked_in_store block below).
+            if (req->session() &&
+                (mustChangePassword || decision == fulla::identity::LoginDecision::RequireMfa))
             {
                 ::fulla::drogon::utils::revokeRequestSession(sessionStore_, req);
-                req->session()->erase("tracked_in_store");
+                detail::clearPasswordLoginAuthenticationState(*req->session());
+                detail::setPasswordLoginSubject(*req->session(), internalId, publicSub);
+                auto nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
+                                 std::chrono::system_clock::now().time_since_epoch()
+                )
+                                 .count();
+                detail::setPasswordLoginClaimsAndRotate(
+                  *req->session(), static_cast<int64_t>(nowSecs)
+                );
             }
-            detail::setPasswordLoginSubject(*req->session(), internalId, publicSub);
-            auto nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
-                             std::chrono::system_clock::now().time_since_epoch()
-            )
-                             .count();
-            detail::setPasswordLoginClaimsAndRotate(
-              *req->session(), static_cast<int64_t>(nowSecs)
-            );
 
             // Audit: login success
             ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
@@ -761,9 +817,9 @@ void SessionController::login(
             );
 
             // === #145: forced first-login password change ===
-            // Checked BEFORE evaluateLoginPolicy: changing the password needs
-            // only the first factor; after a successful change the user
-            // re-logs-in and MFA (if enabled) proceeds from a clean state.
+            // Changing the password needs only the first factor; after a
+            // successful change the user re-logs-in and MFA (if enabled)
+            // proceeds from a clean state.
             // While flagged, no authorization codes are issued for this
             // account (authorize redirects to the change-password page,
             // consent answers 403 AUTH_PASSWORD_CHANGE_REQUIRED, and
@@ -795,39 +851,6 @@ void SessionController::login(
             }
 
             // === CHECK 1/2: email verification + MFA enforcement ===
-            // Task 24 slice 4: delegates to
-            // fulla::identity::evaluateLoginPolicy() (design.md §5.1/§6),
-            // the pure-function extraction of this exact if/else chain
-            // (email-verification precedence over MFA verified against
-            // this file's own pre-Task-24 source, see SessionManager.h's
-            // top comment) -- called unconditionally (not gated on
-            // sessionManager_ being wired) because it is a stateless free
-            // function, not an instance method requiring injected state.
-            auto customCfg = ::drogon::app().getCustomConfig();
-            bool requireEmailVerification = false;
-            if (
-              customCfg.isMember("auth") && customCfg["auth"].isMember("require_email_verification")
-            )
-            {
-                requireEmailVerification = customCfg["auth"]["require_email_verification"].asBool();
-            }
-
-            fulla::identity::AuthResult policyInput;
-            policyInput.internalId = internalId;
-            policyInput.publicSub = publicSub;
-            policyInput.emailVerified = emailVerified;
-            policyInput.mfaEnabled = mfaEnabled;
-            auto decision =
-              fulla::identity::evaluateLoginPolicy(policyInput, requireEmailVerification);
-
-            if (decision == fulla::identity::LoginDecision::DenyEmailNotVerified)
-            {
-                respondError(
-                  req, std::move(callback), "AUTHZ_ACCESS_DENIED", "login: email not verified"
-                );
-                return;
-            }
-
             if (decision == fulla::identity::LoginDecision::RequireMfa)
             {
                 auto sharedCb =
@@ -1013,28 +1036,43 @@ void SessionController::login(
                       }
                   }
 
-                  // F-022 (OIDC Core 3.1.3.7): read the auth_time/amr we
-                  // just recorded on the session (password-only -> "pwd") so
-                  // the authorization code carries them to the id_token
-                  // issuance path.
-                  int64_t sessAuthTime = 0;
-                  std::string sessAmr;
-                  if (req->session())
-                  {
-                      if (req->session()->find("auth_time"))
-                          sessAuthTime = req->session()->get<int64_t>("auth_time");
-                      if (req->session()->find("amr"))
-                          sessAmr = req->session()->get<std::string>("amr");
-                  }
-                  ::fulla::drogon::utils::recordAuthenticatedSession(
-                    sessionStore_,
-                    sessionTtlSeconds_,
-                    req,
-                    internalId,
-                    publicSub,
-                    sessAmr.empty() ? std::string("pwd") : sessAmr,
-                    sessAuthTime
-                  );
+                  // F-022 (OIDC Core 3.1.3.7): a password-only login carries
+                  // amr="pwd" and auth_time=now into the id_token issuance
+                  // path. The session claims themselves are committed only
+                  // when code issuance succeeds (commitLoginSession below).
+                  const int64_t sessAuthTime = static_cast<int64_t>(
+                    std::chrono::duration_cast<std::chrono::seconds>(
+                      std::chrono::system_clock::now().time_since_epoch())
+                      .count());
+                  const std::string sessAmr = "pwd";
+
+                  // Commit only after every rejection point has passed,
+                  // including scope tiering and the OrgContextGate. Rotate
+                  // first, then persist the final session id; success waits
+                  // for the store instead of leaving a tracked dead session.
+                  auto commitLoginSession =
+                    [this, req, internalId, publicSub, sessAuthTime](
+                      std::function<void(::fulla::identity::SessionStoreStatus)> &&done) {
+                      if (!req->session())
+                      {
+                          done(::fulla::identity::SessionStoreStatus::Unavailable);
+                          return;
+                      }
+                      ::fulla::drogon::utils::revokeRequestSession(sessionStore_, req);
+                      detail::clearPasswordLoginAuthenticationState(*req->session());
+                      detail::setPasswordLoginSubject(*req->session(), internalId, publicSub);
+                      detail::setPasswordLoginClaimsAndRotate(*req->session(), sessAuthTime);
+                      ::fulla::drogon::utils::commitAuthenticatedSession(
+                        sessionStore_,
+                        sessionTtlSeconds_,
+                        req,
+                        internalId,
+                        publicSub,
+                        std::string("pwd"),
+                        sessAuthTime,
+                        std::move(done)
+                      );
+                  };
 
                   // v1.4.0 M1 (design §2.1 item 5): when the authorize
                   // request carried an org_id hint through the login round
@@ -1051,7 +1089,8 @@ void SessionController::login(
                   auto issueLoginCode =
                     [plugin, req, clientId, publicSub, scope, redirectUri,
                      state, codeChallenge, codeChallengeMethod, nonce,
-                     sessAuthTime, sessAmr, sharedCb, internalId](
+                     sessAuthTime, sessAmr, sharedCb, internalId,
+                     commitLoginSession, sessionStore = sessionStore_](
                       const std::optional<int32_t> &orgId) {
                       // P1-8 (#285) chain① on the login path: the code
                       // carries ONLY the scopes the three-tier engine
@@ -1069,6 +1108,27 @@ void SessionController::login(
                             "login: authorization engine not available");
                           return;
                       }
+                      auto sendLoginResult = [plugin, req, redirectUri, state, sharedCb, sessionStore](
+                                               ::fulla::identity::SessionStoreStatus status,
+                                               const std::string &code) {
+                          if (status != ::fulla::identity::SessionStoreStatus::Ok)
+                          {
+                              if (req->session())
+                                  detail::clearPasswordLoginAuthenticationState(*req->session());
+                              ::fulla::drogon::utils::revokeRequestSession(sessionStore, req);
+                              respondError(
+                                req, *sharedCb, "INTERNAL_ERROR",
+                                "login: failed to persist authenticated session");
+                              return;
+                          }
+                          (*sharedCb)(detail::buildAuthorizationCodeResponse(
+                            redirectUri,
+                            code,
+                            state,
+                            req->getParameter("json") == "true",
+                            plugin ? plugin->getIssuer() : std::string{}
+                          ));
+                      };
                       if (scope.empty())
                       {
                           // No scopes requested: nothing to tier (the
@@ -1076,7 +1136,7 @@ void SessionController::login(
                           plugin->generateAuthorizationCode(
                             clientId, publicSub, "", redirectUri, codeChallenge,
                             codeChallengeMethod, nonce,
-                            [req, redirectUri, state, sharedCb](
+                            [sharedCb, req, commitLoginSession, sendLoginResult](
                               bool success, std::string code, std::string error) {
                                 if (!success)
                                 {
@@ -1085,14 +1145,12 @@ void SessionController::login(
                                       "login: failed to generate authorization code: " + error);
                                     return;
                                 }
-                                auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
-                                (*sharedCb)(detail::buildAuthorizationCodeResponse(
-                                  redirectUri,
-                                  code,
-                                  state,
-                                  req->getParameter("json") == "true",
-                                  p ? p->getIssuer() : std::string{}
-                                ));
+                                commitLoginSession(
+                                  [sendLoginResult, code](::fulla::identity::SessionStoreStatus status) {
+                                      sendLoginResult(status, code);
+                                  }
+                                );
+                                return;
                             },
                             sessAuthTime, sessAmr, orgId);
                           return;
@@ -1125,7 +1183,7 @@ void SessionController::login(
                         requestedScopes,
                         [plugin, clientId, publicSub, redirectUri, codeChallenge,
                          codeChallengeMethod, nonce, req, state, sessAuthTime,
-                         sessAmr, sharedCb, orgId](
+                         sessAmr, sharedCb, orgId, commitLoginSession, sendLoginResult](
                           fulla::oauth2::access::ScopeValidationSummary summary) mutable {
                             // Legacy login semantics keep consent-tier
                             // scopes (the portal's consent state resolves
@@ -1161,7 +1219,7 @@ void SessionController::login(
                               codeChallenge,
                               codeChallengeMethod,
                               nonce,
-                              [req, redirectUri, state, sharedCb](
+                              [sharedCb, req, commitLoginSession, sendLoginResult](
                                 bool success, std::string code, std::string error) {
                                   if (!success)
                                   {
@@ -1174,17 +1232,12 @@ void SessionController::login(
                                       );
                                       return;
                                   }
-
-                                  // F-020 (RFC 6749 §4.1.2/§4.1.3):
-                                  // urlEncode code and state.
-                                  auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
-                                  (*sharedCb)(detail::buildAuthorizationCodeResponse(
-                                    redirectUri,
-                                    code,
-                                    state,
-                                    req->getParameter("json") == "true",
-                                    p ? p->getIssuer() : std::string{}
-                                  ));
+                                  commitLoginSession(
+                                    [sendLoginResult, code](::fulla::identity::SessionStoreStatus status) {
+                                        sendLoginResult(status, code);
+                                    }
+                                  );
+                                  return;
                               },
                               sessAuthTime,
                               sessAmr,
@@ -1804,7 +1857,8 @@ void SessionController::consent(
                               req,
                               *sharedCb,
                               "INTERNAL_ERROR",
-                              "consent: failed to save organization consent for scope: " +
+                              "consent: failed to save organization consent "
+                                                  "for scope: " +
                                 firstScope
                             );
                             return;
@@ -1980,6 +2034,7 @@ void SessionController::consent(
           auto proceedConsent =
             [consentStore,
              req,
+             cb,
              state,
              proceedWithOrgStashed = std::move(proceedWithOrgStashed)]() mutable {
                 if (consentStore && req->session() && !state.empty())
@@ -1987,15 +2042,22 @@ void SessionController::consent(
                     consentStore->consumeOrgContext(
                       req->session()->sessionId(),
                       state,
-                      [proceedWithOrgStashed = std::move(proceedWithOrgStashed)](
+                      [req, cb, proceedWithOrgStashed = std::move(proceedWithOrgStashed)](
                         fulla::common::ports::ConsentChallengeStatus status,
                         std::optional<int32_t> orgId
                       ) mutable {
-                          proceedWithOrgStashed(
-                            status == fulla::common::ports::ConsentChallengeStatus::Ok
-                              ? orgId
-                              : std::nullopt
-                          );
+                          detail::resolveConsentOrgContext(
+                            status,
+                            orgId,
+                            std::move(proceedWithOrgStashed),
+                            [req, cb] {
+                                respondError(
+                                  req,
+                                  *cb,
+                                  "INTERNAL_ERROR",
+                                  "consent: organization context storage unavailable"
+                                );
+                            });
                       }
                     );
                     return;
@@ -2065,44 +2127,45 @@ void SessionController::consent(
         });
       };  // afterCsrfGate3
 
-    if (consentStore)
-    {
-        if (!req->session())
+    auto consumeCsrf = std::make_shared<std::function<void()>>(
+      [req, cb, consentStore, consentCsrf, afterCsrfGate3 = std::move(afterCsrfGate3)]() mutable {
+        if (consentStore)
         {
-            respondError(
-              req, *cb, "AUTH_SESSION_REQUIRED",
-              "consent: an authenticated session is required"
+            if (!req->session())
+            {
+                respondError(
+                  req, *cb, "AUTH_SESSION_REQUIRED",
+                  "consent: an authenticated session is required"
+                );
+                return;
+            }
+            consentStore->consumeCsrf(
+              req->session()->sessionId(),
+              consentCsrf,
+              [req, cb, afterCsrfGate3](
+                fulla::common::ports::ConsentChallengeStatus status
+              ) mutable {
+                  if (status == fulla::common::ports::ConsentChallengeStatus::Unavailable)
+                  {
+                      respondError(
+                        req, *cb, "INTERNAL_ERROR", "consent: challenge storage unavailable"
+                      );
+                      return;
+                  }
+                  if (status != fulla::common::ports::ConsentChallengeStatus::Ok)
+                  {
+                      respondError(
+                        req, *cb, "VALIDATION_INVALID_INPUT",
+                        "consent: missing, expired, or mismatched consent_csrf"
+                      );
+                      return;
+                  }
+                  afterCsrfGate3();
+              }
             );
             return;
         }
-        consentStore->consumeCsrf(
-          req->session()->sessionId(),
-          consentCsrf,
-          [req, cb, afterCsrfGate3 = std::move(afterCsrfGate3)](
-            fulla::common::ports::ConsentChallengeStatus status
-          ) mutable {
-              if (status == fulla::common::ports::ConsentChallengeStatus::Unavailable)
-              {
-                  respondError(
-                    req, *cb, "INTERNAL_ERROR", "consent: challenge storage unavailable"
-                  );
-                  return;
-              }
-              if (status != fulla::common::ports::ConsentChallengeStatus::Ok)
-              {
-                  respondError(
-                    req, *cb, "VALIDATION_INVALID_INPUT",
-                    "consent: missing, expired, or mismatched consent_csrf"
-                  );
-                  return;
-              }
-              afterCsrfGate3();
-          }
-        );
-        return;
-    }
 
-    {
         const int64_t now = static_cast<int64_t>(
           ::trantor::Date::now().secondsSinceEpoch()
         );
@@ -2114,8 +2177,71 @@ void SessionController::consent(
             );
             return;
         }
-    }
-    afterCsrfGate3();
+        afterCsrfGate3();
+      });
+
+    detail::resolveSessionAuthority(
+      sessionStore_,
+      req->session(),
+      [consumeCsrf] { (*consumeCsrf)(); },
+      [req, cb, userId, sessUserId, consumeCsrf](const fulla::identity::SessionRecord &record) {
+          if (record.userId != sessUserId || record.publicSub != userId)
+          {
+              respondError(
+                req,
+                *cb,
+                "AUTHZ_ACCESS_DENIED",
+                "consent: authoritative session does not match the authenticated user"
+              );
+              return;
+          }
+          if (record.mfaPending)
+          {
+              respondError(
+                req,
+                *cb,
+                "AUTH_MFA_REQUIRED",
+                "consent: complete MFA verification before granting consent"
+              );
+              return;
+          }
+          if (record.mustChangePassword)
+          {
+              respondError(
+                req,
+                *cb,
+                "AUTH_PASSWORD_CHANGE_REQUIRED",
+                "consent: change the account password before granting consent"
+              );
+              return;
+          }
+          // Reconcile the local claims with the authoritative record so the
+          // consent-issued code carries the record's auth_time/amr: a stale
+          // local snapshot could under-report amr (e.g. miss "mfa") to RPs
+          // that make access decisions on it.
+          if (req->session())
+          {
+              req->session()->erase("auth_time");
+              req->session()->insert("auth_time", record.authTime);
+              req->session()->erase("amr");
+              if (!record.amr.empty())
+              {
+                  req->session()->insert("amr", record.amr);
+              }
+          }
+          (*consumeCsrf)();
+      },
+      [req, cb] {
+          if (req->session())
+              req->session()->clear();
+          respondError(
+            req,
+            *cb,
+            "AUTH_SESSION_REQUIRED",
+            "consent: the authenticated session is no longer valid"
+          );
+      }
+    );
 }
 
 // #145: forced first-login password change. Unlike PUT /api/me/password
@@ -2377,11 +2503,13 @@ void SessionController::changePasswordForced(
                         // numeric id — revoke both key shapes.
                         const std::string internalIdKey = std::to_string(internalId);
                         db->execSqlAsync(
-                          "UPDATE oauth2_access_tokens SET revoked = true WHERE user_id = $1 OR user_id = $2",
+                          "UPDATE oauth2_access_tokens SET revoked = true WHERE user_id = $1 OR "
+                          "user_id = $2",
                           [sharedCb, req, db, sessSub, internalIdKey,
                             needsVerificationEmail, verificationEmail](const ::drogon::orm::Result &) {
                               db->execSqlAsync(
-                                "UPDATE oauth2_refresh_tokens SET revoked = true WHERE user_id = $1 OR user_id = $2",
+                                "UPDATE oauth2_refresh_tokens SET revoked = true WHERE user_id = "
+                                "$1 OR user_id = $2",
                                 [sharedCb, req, sessSub, needsVerificationEmail,
                                   verificationEmail](const ::drogon::orm::Result &) {
                                     // PR #157 review (MAJOR 1): demote the
@@ -2430,7 +2558,8 @@ void SessionController::changePasswordForced(
                                       ? "Password changed successfully. A verification "
                                         "email has been sent to your address — verify "
                                         "it, then sign in."
-                                      : "Password changed successfully. Sign in again to continue.";
+                                      : "Password changed successfully. Sign in again to "
+                                          "continue.";
                                     (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
                                 },
                                 [sharedCb, req](const ::drogon::orm::DrogonDbException &e) {

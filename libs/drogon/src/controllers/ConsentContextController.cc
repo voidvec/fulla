@@ -8,6 +8,8 @@
 #include <fulla/storage/postgres/models/Oauth2Clients.h>
 #include <fulla/storage/postgres/models/Oauth2Scopes.h>
 
+#include "SessionAuthority.h"
+
 #include <json/json.h>
 
 #include <functional>
@@ -180,266 +182,326 @@ void ConsentContextController::context(
         return;
     }
 
-    // Gate 2 - the context is for the session user (consent POST Gate 2's
-    // exact rule, P0-1 (#255) form: the authorize->consent redirect embeds
-    // the OIDC subject (UUID public_sub), so the comparison key is
-    // session["sub"]).
-    if (userId.empty() || userId != sessSub)
-    {
-        respondError(
-          req, *sharedCb, "AUTHZ_ACCESS_DENIED",
-          "consent context: user_id does not match the authenticated session"
-        );
-        return;
-    }
+    // Gate 2 and the read-only context chain run only after the shared session
+    // authority policy accepts the local snapshot or its authoritative record.
 
     // Gate 3 - the CSRF nonce must be live for THIS session (peek; the
     // consume stays with the consent POST).
     auto consentStore = consentChallengeStore_;
-    auto continueAfterGate3 =
-      [req,
-       sharedCb,
-       plugin = resolvePlugin(),
-       consentStore,
-       clientId,
-       redirectUri,
-       state,
-       scopesParam,
-       zh]() {
-    if (clientId.empty() || redirectUri.empty())
-    {
-        respondError(
-          req, *sharedCb, "VALIDATION_INVALID_INPUT",
-          "consent context: client_id and redirect_uri are required"
-        );
-        return;
-    }
+    auto continueAfterGate3 = [req,
+                               sharedCb,
+                               plugin = resolvePlugin(),
+                               consentStore,
+                               clientId,
+                               redirectUri,
+                               state,
+                               scopesParam,
+                               zh]() {
+        if (clientId.empty() || redirectUri.empty())
+        {
+            respondError(
+              req,
+              *sharedCb,
+              "VALIDATION_INVALID_INPUT",
+              "consent context: client_id and redirect_uri are required"
+            );
+            return;
+        }
 
-    if (!plugin)
-    {
-        respondError(
-          req, *sharedCb, "INTERNAL_ERROR", "consent context: OAuth2 Plugin not loaded"
-        );
-        return;
-    }
+        if (!plugin)
+        {
+            respondError(
+              req, *sharedCb, "INTERNAL_ERROR", "consent context: OAuth2 Plugin not loaded"
+            );
+            return;
+        }
 
-    // Gate 4 - the (client_id, redirect_uri) pair must be registered. This
-    // is the anti-enumeration binding: owner data is derived only for
-    // clients whose redirect_uri the caller already knows - the same
-    // knowledge the authorize -> consent redirect path demands today.
-    plugin->validateRedirectUri(
-      clientId,
-      redirectUri,
-      [req, sharedCb, plugin, consentStore, clientId, state, scopesParam, zh](
-        bool validUri
-      ) {
-          if (!validUri)
+        // Gate 4 - the (client_id, redirect_uri) pair must be registered. This
+        // is the anti-enumeration binding: owner data is derived only for
+        // clients whose redirect_uri the caller already knows - the same
+        // knowledge the authorize -> consent redirect path demands today.
+        plugin->validateRedirectUri(
+          clientId,
+          redirectUri,
+          [req, sharedCb, plugin, consentStore, clientId, state, scopesParam, zh](bool validUri) {
+              if (!validUri)
+              {
+                  respondError(
+                    req,
+                    *sharedCb,
+                    "VALIDATION_CLIENT_REDIRECT_URI_NOT_REGISTERED",
+                    "consent context: redirect_uri is not registered for the client"
+                  );
+                  return;
+              }
+
+              Json::Value json;
+              json["owner_name"] = "";
+              json["org"] = Json::Value(Json::nullValue);
+              // P1-1 (#279): client display block + localized scope
+              // descriptions (additive; degrade to the v1.4.0 shape on any
+              // failure below).
+              json["client_name"] = clientId;
+              json["scope_descriptions"] = Json::Value(Json::arrayValue);
+
+              // Memory-mode guard (the M1 Debug-assert pitfall): db_clients is
+              // empty in memory deployments and getDbClient() aborts there in
+              // Debug builds - never touch it when the storage is memory. Same
+              // source of truth as the M1 fixes (getStorageType()).
+              if (plugin->getStorageType() == "memory")
+              {
+                  (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+                  return;
+              }
+
+              ::drogon::orm::DbClientPtr db;
+              try
+              {
+                  db = ::drogon::app().getDbClient();
+              }
+              catch (...)
+              {
+                  // DB unavailable - degrade to the empty context (the consent
+                  // screen simply shows no attribution, exactly like the
+                  // pre-v1.4.0 redirect without owner_name).
+                  (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+                  return;
+              }
+
+              // Stage 1 (P1-1): client display row (name + logo_uri, V041).
+              try
+              {
+                  ::drogon::orm::Mapper<drogon_model::fulla_db::Oauth2Clients> clientMapper(db);
+                  clientMapper.findBy(
+                    ::drogon::orm::Criteria(
+                      drogon_model::fulla_db::Oauth2Clients::Cols::_client_id,
+                      ::drogon::orm::CompareOperator::EQ,
+                      clientId
+                    ) &&
+                      ::drogon::orm::Criteria(
+                        drogon_model::fulla_db::Oauth2Clients::Cols::_deleted_at,
+                        ::drogon::orm::CompareOperator::IsNull
+                      ),
+                    [req, sharedCb, db, consentStore, clientId, state, scopesParam, zh, json](
+                      const std::vector<drogon_model::fulla_db::Oauth2Clients> &rows
+                    ) mutable {
+                        if (!rows.empty())
+                        {
+                            const std::string name = rows[0].getValueOfName();
+                            if (!name.empty())
+                                json["client_name"] = name;
+                            const std::string logo = rows[0].getValueOfLogoUri();
+                            if (!logo.empty())
+                                json["logo_uri"] = logo;
+                        }
+
+                        // Stage 2 (P1-1): localized scope descriptions for the
+                        // flow's requested scopes. Unknown scope names are
+                        // simply omitted (the frontend dictionary is the
+                        // missing-key fallback).
+                        auto next = std::make_shared<std::function<void()>>(
+                          [req, sharedCb, db, consentStore, clientId, state, json]() mutable {
+                              finishOwnerAndOrg(
+                                req, sharedCb, db, clientId, state, consentStore, json
+                              );
+                          }
+                        );
+                        if (scopesParam.empty())
+                        {
+                            (*next)();
+                            return;
+                        }
+                        std::vector<std::string> names;
+                        std::string current;
+                        auto flush = [&names, &current]() {
+                            if (!current.empty())
+                            {
+                                names.push_back(current);
+                                current.clear();
+                            }
+                        };
+                        for (char c : scopesParam)
+                        {
+                            if (c == ' ' || c == ',' || c == '+')
+                                flush();
+                            else
+                                current.push_back(c);
+                        }
+                        flush();
+                        if (names.empty())
+                        {
+                            (*next)();
+                            return;
+                        }
+                        try
+                        {
+                            ::drogon::orm::Mapper<drogon_model::fulla_db::Oauth2Scopes> scopeMapper(
+                              db
+                            );
+                            scopeMapper.findBy(
+                              ::drogon::orm::Criteria(
+                                drogon_model::fulla_db::Oauth2Scopes::Cols::_name,
+                                ::drogon::orm::CompareOperator::In,
+                                names
+                              ),
+                              [next, zh, json](
+                                const std::vector<drogon_model::fulla_db::Oauth2Scopes> &scopeRows
+                              ) mutable {
+                                  Json::Value arr(Json::arrayValue);
+                                  for (const auto &row : scopeRows)
+                                  {
+                                      Json::Value d;
+                                      d["scope"] = row.getValueOfName();
+                                      // Locale dimension (V041 description_zh);
+                                      // a NULL zh column falls back to the en
+                                      // description server-side.
+                                      if (zh && row.getDescriptionZh() != nullptr)
+                                          d["description_i18n"] = row.getValueOfDescriptionZh();
+                                      else
+                                          d["description_i18n"] = row.getValueOfDescription();
+                                      arr.append(d);
+                                  }
+                                  json["scope_descriptions"] = arr;
+                                  (*next)();
+                              },
+                              [next](const ::drogon::orm::DrogonDbException &) {
+                                  // Scope descriptions are display-only: degrade
+                                  // to the empty array (frontend fallback).
+                                  (*next)();
+                              }
+                            );
+                        }
+                        catch (...)
+                        {
+                            (*next)();
+                        }
+                    },
+                    [req, sharedCb, db, consentStore, clientId, state, json](
+                      const ::drogon::orm::DrogonDbException &
+                    ) mutable {
+                        // Client display lookup failed: continue with the
+                        // id-as-name degrade shape.
+                        finishOwnerAndOrg(req, sharedCb, db, clientId, state, consentStore, json);
+                    }
+                  );
+              }
+              catch (...)
+              {
+                  finishOwnerAndOrg(req, sharedCb, db, clientId, state, consentStore, json);
+              }
+          }
+        );
+    };
+
+    auto validateCsrf = std::make_shared<std::function<void()>>(
+      [req, sharedCb, consentStore, consentCsrf, continueAfterGate3] {
+          if (consentStore)
           {
-              respondError(
-                req, *sharedCb, "VALIDATION_CLIENT_REDIRECT_URI_NOT_REGISTERED",
-                "consent context: redirect_uri is not registered for the client"
+              if (!req->session())
+              {
+                  respondError(
+                    req,
+                    *sharedCb,
+                    "AUTH_SESSION_REQUIRED",
+                    "consent context: an authenticated session is required"
+                  );
+                  return;
+              }
+              consentStore->peekCsrf(
+                req->session()->sessionId(),
+                consentCsrf,
+                [req,
+                 sharedCb,
+                 continueAfterGate3](fulla::common::ports::ConsentChallengeStatus status) {
+                    if (status == fulla::common::ports::ConsentChallengeStatus::Unavailable)
+                    {
+                        respondError(
+                          req,
+                          *sharedCb,
+                          "INTERNAL_ERROR",
+                          "consent context: challenge storage unavailable"
+                        );
+                        return;
+                    }
+                    if (status != fulla::common::ports::ConsentChallengeStatus::Ok)
+                    {
+                        respondError(
+                          req,
+                          *sharedCb,
+                          "VALIDATION_INVALID_INPUT",
+                          "consent context: missing, expired, or mismatched consent_csrf"
+                        );
+                        return;
+                    }
+                    continueAfterGate3();
+                }
               );
               return;
           }
 
-          Json::Value json;
-          json["owner_name"] = "";
-          json["org"] = Json::Value(Json::nullValue);
-          // P1-1 (#279): client display block + localized scope
-          // descriptions (additive; degrade to the v1.4.0 shape on any
-          // failure below).
-          json["client_name"] = clientId;
-          json["scope_descriptions"] = Json::Value(Json::arrayValue);
-
-          // Memory-mode guard (the M1 Debug-assert pitfall): db_clients is
-          // empty in memory deployments and getDbClient() aborts there in
-          // Debug builds - never touch it when the storage is memory. Same
-          // source of truth as the M1 fixes (getStorageType()).
-          if (plugin->getStorageType() == "memory")
           {
-              (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
-              return;
-          }
-
-          ::drogon::orm::DbClientPtr db;
-          try
-          {
-              db = ::drogon::app().getDbClient();
-          }
-          catch (...)
-          {
-              // DB unavailable - degrade to the empty context (the consent
-              // screen simply shows no attribution, exactly like the
-              // pre-v1.4.0 redirect without owner_name).
-              (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
-              return;
-          }
-
-          // Stage 1 (P1-1): client display row (name + logo_uri, V041).
-          try
-          {
-              ::drogon::orm::Mapper<drogon_model::fulla_db::Oauth2Clients> clientMapper(db);
-              clientMapper.findBy(
-                ::drogon::orm::Criteria(
-                  drogon_model::fulla_db::Oauth2Clients::Cols::_client_id,
-                  ::drogon::orm::CompareOperator::EQ,
-                  clientId) &&
-                  ::drogon::orm::Criteria(
-                    drogon_model::fulla_db::Oauth2Clients::Cols::_deleted_at,
-                    ::drogon::orm::CompareOperator::IsNull),
-                [req, sharedCb, db, consentStore, clientId, state, scopesParam, zh, json](
-                  const std::vector<drogon_model::fulla_db::Oauth2Clients> &rows
-                ) mutable {
-                    if (!rows.empty())
-                    {
-                        const std::string name = rows[0].getValueOfName();
-                        if (!name.empty())
-                            json["client_name"] = name;
-                        const std::string logo = rows[0].getValueOfLogoUri();
-                        if (!logo.empty())
-                            json["logo_uri"] = logo;
-                    }
-
-                    // Stage 2 (P1-1): localized scope descriptions for the
-                    // flow's requested scopes. Unknown scope names are
-                    // simply omitted (the frontend dictionary is the
-                    // missing-key fallback).
-                    auto next = std::make_shared<std::function<void()>>(
-                      [req, sharedCb, db, consentStore, clientId, state, json]() mutable {
-                          finishOwnerAndOrg(req, sharedCb, db, clientId, state, consentStore, json);
-                      });
-                    if (scopesParam.empty())
-                    {
-                        (*next)();
-                        return;
-                    }
-                    std::vector<std::string> names;
-                    std::string current;
-                    auto flush = [&names, &current]() {
-                        if (!current.empty())
-                        {
-                            names.push_back(current);
-                            current.clear();
-                        }
-                    };
-                    for (char c : scopesParam)
-                    {
-                        if (c == ' ' || c == ',' || c == '+')
-                            flush();
-                        else
-                            current.push_back(c);
-                    }
-                    flush();
-                    if (names.empty())
-                    {
-                        (*next)();
-                        return;
-                    }
-                    try
-                    {
-                        ::drogon::orm::Mapper<drogon_model::fulla_db::Oauth2Scopes> scopeMapper(db);
-                        scopeMapper.findBy(
-                          ::drogon::orm::Criteria(
-                            drogon_model::fulla_db::Oauth2Scopes::Cols::_name,
-                            ::drogon::orm::CompareOperator::In,
-                            names),
-                          [next, zh, json](const std::vector<drogon_model::fulla_db::Oauth2Scopes> &scopeRows
-                          ) mutable {
-                              Json::Value arr(Json::arrayValue);
-                              for (const auto &row : scopeRows)
-                              {
-                                  Json::Value d;
-                                  d["scope"] = row.getValueOfName();
-                                  // Locale dimension (V041 description_zh);
-                                  // a NULL zh column falls back to the en
-                                  // description server-side.
-                                  if (zh && row.getDescriptionZh() != nullptr)
-                                      d["description_i18n"] = row.getValueOfDescriptionZh();
-                                  else
-                                      d["description_i18n"] = row.getValueOfDescription();
-                                  arr.append(d);
-                              }
-                              json["scope_descriptions"] = arr;
-                              (*next)();
-                          },
-                          [next](const ::drogon::orm::DrogonDbException &) {
-                              // Scope descriptions are display-only: degrade
-                              // to the empty array (frontend fallback).
-                              (*next)();
-                          });
-                    }
-                    catch (...)
-                    {
-                        (*next)();
-                    }
-                },
-                [req, sharedCb, db, consentStore, clientId, state, json](
-                  const ::drogon::orm::DrogonDbException &) mutable {
-                    // Client display lookup failed: continue with the
-                    // id-as-name degrade shape.
-                    finishOwnerAndOrg(req, sharedCb, db, clientId, state, consentStore, json);
-                });
-          }
-          catch (...)
-          {
-              finishOwnerAndOrg(req, sharedCb, db, clientId, state, consentStore, json);
-          }
-      }
-    );
-    };
-
-    if (consentStore)
-    {
-        if (!req->session())
-        {
-            respondError(
-              req, *sharedCb, "AUTH_SESSION_REQUIRED",
-              "consent context: an authenticated session is required"
-            );
-            return;
-        }
-        consentStore->peekCsrf(
-          req->session()->sessionId(),
-          consentCsrf,
-          [req, sharedCb, continueAfterGate3](
-            fulla::common::ports::ConsentChallengeStatus status
-          ) {
-              if (status == fulla::common::ports::ConsentChallengeStatus::Unavailable)
+              const int64_t now = static_cast<int64_t>(::trantor::Date::now().secondsSinceEpoch());
+              if (!::fulla::drogon::utils::ConsentCsrfSlots::peek(req->session(), consentCsrf, now))
               {
                   respondError(
-                    req, *sharedCb, "INTERNAL_ERROR",
-                    "consent context: challenge storage unavailable"
-                  );
-                  return;
-              }
-              if (status != fulla::common::ports::ConsentChallengeStatus::Ok)
-              {
-                  respondError(
-                    req, *sharedCb, "VALIDATION_INVALID_INPUT",
+                    req,
+                    *sharedCb,
+                    "VALIDATION_INVALID_INPUT",
                     "consent context: missing, expired, or mismatched consent_csrf"
                   );
                   return;
               }
-              continueAfterGate3();
           }
-        );
-        return;
-    }
+          continueAfterGate3();
+      }
+    );
 
-    {
-        const int64_t now = static_cast<int64_t>(
-          ::trantor::Date::now().secondsSinceEpoch()
-        );
-        if (!::fulla::drogon::utils::ConsentCsrfSlots::peek(req->session(), consentCsrf, now))
-        {
-            respondError(
-              req, *sharedCb, "VALIDATION_INVALID_INPUT",
-              "consent context: missing, expired, or mismatched consent_csrf"
-            );
-            return;
-        }
-    }
-    continueAfterGate3();
+    detail::resolveSessionAuthority(
+      sessionStore_,
+      req->session(),
+      [req, sharedCb, userId, sessSub, validateCsrf] {
+          // Gate 2 - the context is for the session user (consent POST Gate 2's
+          // exact rule, P0-1 (#255) form: the authorize->consent redirect embeds
+          // the OIDC subject (UUID public_sub), so the comparison key is
+          // session["sub"]).
+          if (userId.empty() || userId != sessSub)
+          {
+              respondError(
+                req,
+                *sharedCb,
+                "AUTHZ_ACCESS_DENIED",
+                "consent context: user_id does not match the authenticated session"
+              );
+              return;
+          }
+          (*validateCsrf)();
+      },
+      [req, sharedCb, userId, sessUserId, validateCsrf](
+        const fulla::identity::SessionRecord &record
+      ) {
+          if (record.userId != sessUserId || record.publicSub != userId)
+          {
+              respondError(
+                req,
+                *sharedCb,
+                "AUTHZ_ACCESS_DENIED",
+                "consent context: authoritative session does not match the authenticated user"
+              );
+              return;
+          }
+          (*validateCsrf)();
+      },
+      [req, sharedCb] {
+          if (req->session())
+              req->session()->clear();
+          respondError(
+            req,
+            *sharedCb,
+            "AUTH_SESSION_REQUIRED",
+            "consent context: the authenticated session is no longer valid"
+          );
+      }
+    );
 }
 
 // Shared tail of the consent-context chain: owner attribution label (P0-6

@@ -14,6 +14,8 @@ void clearForcedPasswordChangeSessionAndRotate(::drogon::Session &session)
     session.erase("mfa_pending");
     session.erase("mfa_code_challenge");
     session.erase("mfa_code_challenge_method");
+    session.erase("tracked_in_store");
+    session.erase("session_store_id");
     // Rotate once. The framework retains the old ID for in-flight requests.
     session.changeSessionIdToClient();
 }

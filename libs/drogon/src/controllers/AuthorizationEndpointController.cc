@@ -7,11 +7,13 @@
 #include <fulla/drogon/validation/RuleSet.h>
 #include <fulla/drogon/validation/HttpResponder.h>
 #include <fulla/drogon/error/OAuth2ErrorHandler.h>
+#include <fulla/drogon/error/ErrorResponder.h>
 #include <fulla/drogon/observability/openapi/OpenApiGenerator.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/utils/ConsentCsrfSlots.h>
 #include <fulla/drogon/utils/PortalUrl.h>
 #include <fulla/identity/ISessionStore.h>
+#include "SessionAuthority.h"
 #include <drogon/drogon.h>
 #include <drogon/utils/Utilities.h>
 #include <algorithm>
@@ -470,6 +472,7 @@ void AuthorizationEndpointController::authorize(
                 auto runWithSession = std::make_shared<std::function<void(
                   std::string, std::string, bool, bool, std::optional<int64_t>, std::optional<std::string>)>>(
                   [plugin,
+                   consentStore,
                    req,
                    clientId,
                    redirectUri,
@@ -850,11 +853,15 @@ void AuthorizationEndpointController::authorize(
                                         ::drogon::HttpResponse::newRedirectionResponse(location)
                                       );
                                   };
-                                  auto respondStoreUnavailable = [sharedCb]() {
-                                      auto resp = ::drogon::HttpResponse::newHttpResponse();
-                                      resp->setStatusCode(::drogon::k500InternalServerError);
-                                      resp->setBody("Consent challenge storage unavailable");
-                                      (*sharedCb)(resp);
+                                  auto respondStoreUnavailable = [req, sharedCb]() {
+                                      ::fulla::common::error::ErrorResponder::respond(
+                                        req,
+                                        [sharedCb](const ::drogon::HttpResponsePtr &r) {
+                                            (*sharedCb)(r);
+                                        },
+                                        "INTERNAL_ERROR",
+                                        "authorize: consent challenge storage unavailable"
+                                      );
                                   };
                                   consentStore->mintCsrf(
                                     sid,
@@ -1114,46 +1121,29 @@ void AuthorizationEndpointController::authorize(
                     );
                 };
 
-                if (sessionStore_ && req->session() && !req->session()->sessionId().empty())
-                {
-                    const std::string sid = req->session()->sessionId();
-                    sessionStore_->get(
-                      sid,
-                      [req, runWithSession, dispatchLocalSession](
-                        fulla::identity::SessionStoreStatus status,
-                        std::optional<fulla::identity::SessionRecord> record
-                      ) {
-                          if (status == fulla::identity::SessionStoreStatus::Ok && record)
-                          {
-                              (*runWithSession)(
-                                record->userId,
-                                record->publicSub,
-                                record->mfaPending,
-                                record->mustChangePassword,
-                                record->authTime,
-                                record->amr
-                              );
-                              return;
-                          }
-                          if (status == fulla::identity::SessionStoreStatus::NotFound &&
-                              req->session() && req->session()->find("tracked_in_store") &&
-                              req->session()->get<bool>("tracked_in_store"))
-                          {
-                              req->session()->clear();
-                              (*runWithSession)(
-                                "", "", false, false, std::nullopt, std::nullopt
-                              );
-                              return;
-                          }
-                          dispatchLocalSession();
-                      }
-                    );
+                detail::resolveSessionAuthority(
+                  sessionStore_,
+                  req->session(),
+                  [dispatchLocalSession]() mutable { dispatchLocalSession(); },
+                  [runWithSession](const fulla::identity::SessionRecord &record) {
+                      (*runWithSession)(
+                        record.userId,
+                        record.publicSub,
+                        record.mfaPending,
+                        record.mustChangePassword,
+                        record.authTime,
+                        record.amr
+                      );
+                  },
+                  [req, runWithSession] {
+                      if (req->session())
+                          req->session()->clear();
+                      (*runWithSession)(
+                        "", "", false, false, std::nullopt, std::nullopt
+                      );
+                  }
+                );
                 }
-                else
-                {
-                    dispatchLocalSession();
-                }
-              }
           );
       }
     );

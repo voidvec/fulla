@@ -3,6 +3,7 @@
 #include <drogon/drogon.h>
 #include <json/json.h>
 
+#include <atomic>
 #include <sstream>
 #include <utility>
 
@@ -13,6 +14,34 @@ namespace
 {
 
 constexpr const char *kBridgeStateAttrKey = "fulla.session_bridge.state";
+
+template <typename CallbackFn, typename... TimeoutArgs>
+CallbackFn makeBoundedCallback(double timeoutSeconds, CallbackFn &&cb, TimeoutArgs... timeoutArgs)
+{
+    auto done = std::make_shared<std::atomic<bool>>(false);
+    auto sharedCb = std::make_shared<CallbackFn>(std::move(cb));
+    CallbackFn finish = [done, sharedCb](auto &&...args) {
+        if (!done->exchange(true, std::memory_order_acq_rel))
+        {
+            auto completion = std::move(*sharedCb);
+            if (completion)
+            {
+                completion(std::forward<decltype(args)>(args)...);
+            }
+        }
+    };
+    if (auto *loop = ::drogon::app().getLoop(); loop && loop->isRunning() && timeoutSeconds > 0.0)
+    {
+        loop->runAfter(timeoutSeconds, [finish, timeoutArgs...]() mutable {
+            finish(timeoutArgs...);
+        });
+    }
+    else
+    {
+        finish(timeoutArgs...);
+    }
+    return finish;
+}
 
 struct RequestBridgeState
 {
@@ -110,7 +139,8 @@ bool SessionStateSnapshot::isEmpty() const noexcept
 {
     return !userId.has_value() && !sub.has_value() && !authTime.has_value() && !amr.has_value() &&
            !mfaPending.has_value() && !mustChangePassword.has_value() &&
-           !mfaCodeChallenge.has_value() && !mfaCodeChallengeMethod.has_value();
+           !mfaCodeChallenge.has_value() && !mfaCodeChallengeMethod.has_value() &&
+           !trackedInStore.has_value() && !storeSessionId.has_value();
 }
 
 bool SessionStateSnapshot::operator==(const SessionStateSnapshot &other) const noexcept
@@ -119,7 +149,9 @@ bool SessionStateSnapshot::operator==(const SessionStateSnapshot &other) const n
            amr == other.amr && mfaPending == other.mfaPending &&
            mustChangePassword == other.mustChangePassword &&
            mfaCodeChallenge == other.mfaCodeChallenge &&
-           mfaCodeChallengeMethod == other.mfaCodeChallengeMethod;
+           mfaCodeChallengeMethod == other.mfaCodeChallengeMethod &&
+           trackedInStore == other.trackedInStore &&
+           storeSessionId == other.storeSessionId;
 }
 
 SessionStateSnapshot SessionStateSnapshot::captureFromSession(::drogon::Session &session)
@@ -141,6 +173,10 @@ SessionStateSnapshot SessionStateSnapshot::captureFromSession(::drogon::Session 
         snap.mfaCodeChallenge = session.get<std::string>("mfa_code_challenge");
     if (session.find("mfa_code_challenge_method"))
         snap.mfaCodeChallengeMethod = session.get<std::string>("mfa_code_challenge_method");
+    if (session.find("tracked_in_store"))
+        snap.trackedInStore = session.get<bool>("tracked_in_store");
+    if (session.find("session_store_id"))
+        snap.storeSessionId = session.get<std::string>("session_store_id");
     return snap;
 }
 
@@ -154,6 +190,8 @@ void SessionStateSnapshot::clearAuthKeys(::drogon::Session &session)
     session.erase("must_change_password");
     session.erase("mfa_code_challenge");
     session.erase("mfa_code_challenge_method");
+    session.erase("tracked_in_store");
+    session.erase("session_store_id");
 }
 
 void SessionStateSnapshot::applyToSession(
@@ -175,6 +213,8 @@ void SessionStateSnapshot::applyToSession(
     insertOrEraseBool(session, "must_change_password", snapshot.mustChangePassword);
     insertOrEraseString(session, "mfa_code_challenge", snapshot.mfaCodeChallenge);
     insertOrEraseString(session, "mfa_code_challenge_method", snapshot.mfaCodeChallengeMethod);
+    insertOrEraseBool(session, "tracked_in_store", snapshot.trackedInStore);
+    insertOrEraseString(session, "session_store_id", snapshot.storeSessionId);
 }
 
 std::string SessionStateSnapshot::serialize(const SessionStateSnapshot &snapshot)
@@ -196,6 +236,10 @@ std::string SessionStateSnapshot::serialize(const SessionStateSnapshot &snapshot
         root["mfa_code_challenge"] = *snapshot.mfaCodeChallenge;
     if (snapshot.mfaCodeChallengeMethod.has_value())
         root["mfa_code_challenge_method"] = *snapshot.mfaCodeChallengeMethod;
+    if (snapshot.trackedInStore.has_value())
+        root["tracked_in_store"] = *snapshot.trackedInStore;
+    if (snapshot.storeSessionId.has_value())
+        root["session_store_id"] = *snapshot.storeSessionId;
 
     Json::StreamWriterBuilder writer;
     writer["indentation"] = "";
@@ -225,7 +269,10 @@ std::optional<SessionStateSnapshot> SessionStateSnapshot::deserialize(const std:
         !readOptionalBoolField(root, "mfa_pending", snap.mfaPending) ||
         !readOptionalBoolField(root, "must_change_password", snap.mustChangePassword) ||
         !readOptionalStringField(root, "mfa_code_challenge", snap.mfaCodeChallenge) ||
-        !readOptionalStringField(root, "mfa_code_challenge_method", snap.mfaCodeChallengeMethod))
+        !readOptionalStringField(root, "mfa_code_challenge_method", snap.mfaCodeChallengeMethod) ||
+        !readOptionalBoolField(root, "tracked_in_store", snap.trackedInStore) ||
+        !readOptionalStringField(root, "session_store_id", snap.storeSessionId)
+    )
     {
         return std::nullopt;
     }
@@ -236,12 +283,14 @@ RedisSessionStateBridge::RedisSessionStateBridge(
   ::drogon::nosql::RedisClientPtr redisClient,
   int64_t ttlSeconds,
   std::string sessionCookieKey,
-  std::string keyPrefix
+  std::string keyPrefix,
+  double timeoutSeconds
 )
     : redisClient_(std::move(redisClient)),
       ttlSeconds_(ttlSeconds > 0 ? ttlSeconds : 3600),
       sessionCookieKey_(sessionCookieKey.empty() ? std::string("JSESSIONID") : std::move(sessionCookieKey)),
-      keyPrefix_(keyPrefix.empty() ? std::string("fulla:session:state:") : std::move(keyPrefix))
+      keyPrefix_(keyPrefix.empty() ? std::string("fulla:session:state:") : std::move(keyPrefix)),
+      timeoutSeconds_(timeoutSeconds)
 {
 }
 
@@ -354,15 +403,25 @@ void RedisSessionStateBridge::persistResponse(
     {
         saveSnapshot(finalSid, current);
     }
+    else
+    {
+        // Read-only hit: slide the snapshot TTL so an actively browsing user
+        // is not logged out when the snapshot expires after its last write.
+        refreshTtl(finalSid);
+    }
 }
 
 void RedisSessionStateBridge::loadSnapshot(const std::string &sessionId, LoadCallback &&cb)
 {
-    auto sharedCb = std::make_shared<LoadCallback>(std::move(cb));
+    LoadCallback finish = makeBoundedCallback(
+      timeoutSeconds_,
+      LoadCallback(std::move(cb)),
+      false,
+      std::optional<SessionStateSnapshot>(),
+      std::string());
     if (!redisClient_ || sessionId.empty())
     {
-        if (*sharedCb)
-            (*sharedCb)(false, std::nullopt, "");
+        finish(false, std::nullopt, "");
         return;
     }
 
@@ -370,18 +429,16 @@ void RedisSessionStateBridge::loadSnapshot(const std::string &sessionId, LoadCal
     try
     {
         redisClient_->execCommandAsync(
-          [sharedCb](const ::drogon::nosql::RedisResult &result) {
-              if (!*sharedCb)
-                  return;
+          [finish](const ::drogon::nosql::RedisResult &result) {
               if (result.type() == ::drogon::nosql::RedisResultType::kNil)
               {
-                  (*sharedCb)(true, std::nullopt, "");
+                  finish(true, std::nullopt, "");
                   return;
               }
               if (result.type() != ::drogon::nosql::RedisResultType::kString)
               {
                   LOG_WARN << "RedisSessionStateBridge: unexpected Redis result type on GET";
-                  (*sharedCb)(false, std::nullopt, "");
+                  finish(false, std::nullopt, "");
                   return;
               }
               std::string raw = result.asString();
@@ -389,15 +446,14 @@ void RedisSessionStateBridge::loadSnapshot(const std::string &sessionId, LoadCal
               if (!parsed.has_value())
               {
                   LOG_WARN << "RedisSessionStateBridge: failed to parse stored session snapshot";
-                  (*sharedCb)(false, std::nullopt, "");
+                  finish(false, std::nullopt, "");
                   return;
               }
-              (*sharedCb)(true, std::move(parsed), std::move(raw));
+              finish(true, std::move(parsed), std::move(raw));
           },
-          [sharedCb](const ::drogon::nosql::RedisException &e) {
+          [finish](const ::drogon::nosql::RedisException &e) {
               LOG_WARN << "RedisSessionStateBridge: Redis GET failed: " << e.what();
-              if (*sharedCb)
-                  (*sharedCb)(false, std::nullopt, "");
+              finish(false, std::nullopt, "");
           },
           "GET %s",
           key.c_str()
@@ -406,8 +462,7 @@ void RedisSessionStateBridge::loadSnapshot(const std::string &sessionId, LoadCal
     catch (const std::exception &e)
     {
         LOG_WARN << "RedisSessionStateBridge: execCommandAsync GET threw: " << e.what();
-        if (*sharedCb)
-            (*sharedCb)(false, std::nullopt, "");
+        finish(false, std::nullopt, "");
     }
 }
 
@@ -417,11 +472,10 @@ void RedisSessionStateBridge::saveSnapshot(
   MutationCallback &&cb
 )
 {
-    auto sharedCb = std::make_shared<MutationCallback>(std::move(cb));
+    MutationCallback finish = makeBoundedCallback(timeoutSeconds_, MutationCallback(std::move(cb)), false);
     if (!redisClient_ || sessionId.empty())
     {
-        if (*sharedCb)
-            (*sharedCb)(false);
+        finish(false);
         return;
     }
 
@@ -430,7 +484,7 @@ void RedisSessionStateBridge::saveSnapshot(
     try
     {
         redisClient_->execCommandAsync(
-          [sharedCb](const ::drogon::nosql::RedisResult &result) {
+          [finish](const ::drogon::nosql::RedisResult &result) {
               const bool ok =
                 (result.type() == ::drogon::nosql::RedisResultType::kStatus &&
                  result.asString() == "OK");
@@ -438,13 +492,11 @@ void RedisSessionStateBridge::saveSnapshot(
               {
                   LOG_WARN << "RedisSessionStateBridge: Redis SET EX returned non-OK";
               }
-              if (*sharedCb)
-                  (*sharedCb)(ok);
+              finish(ok);
           },
-          [sharedCb](const ::drogon::nosql::RedisException &e) {
+          [finish](const ::drogon::nosql::RedisException &e) {
               LOG_WARN << "RedisSessionStateBridge: Redis SET EX failed: " << e.what();
-              if (*sharedCb)
-                  (*sharedCb)(false);
+              finish(false);
           },
           "SET %s %s EX %lld",
           key.c_str(),
@@ -455,8 +507,7 @@ void RedisSessionStateBridge::saveSnapshot(
     catch (const std::exception &e)
     {
         LOG_WARN << "RedisSessionStateBridge: execCommandAsync SET EX threw: " << e.what();
-        if (*sharedCb)
-            (*sharedCb)(false);
+        finish(false);
     }
 }
 
@@ -465,11 +516,10 @@ void RedisSessionStateBridge::deleteSnapshot(
   MutationCallback &&cb
 )
 {
-    auto sharedCb = std::make_shared<MutationCallback>(std::move(cb));
+    MutationCallback finish = makeBoundedCallback(timeoutSeconds_, MutationCallback(std::move(cb)), false);
     if (!redisClient_ || sessionId.empty())
     {
-        if (*sharedCb)
-            (*sharedCb)(false);
+        finish(false);
         return;
     }
 
@@ -477,15 +527,13 @@ void RedisSessionStateBridge::deleteSnapshot(
     try
     {
         redisClient_->execCommandAsync(
-          [sharedCb](const ::drogon::nosql::RedisResult &result) {
+          [finish](const ::drogon::nosql::RedisResult &result) {
               const bool ok = (result.type() == ::drogon::nosql::RedisResultType::kInteger);
-              if (*sharedCb)
-                  (*sharedCb)(ok);
+              finish(ok);
           },
-          [sharedCb](const ::drogon::nosql::RedisException &e) {
+          [finish](const ::drogon::nosql::RedisException &e) {
               LOG_WARN << "RedisSessionStateBridge: Redis DEL failed: " << e.what();
-              if (*sharedCb)
-                  (*sharedCb)(false);
+              finish(false);
           },
           "DEL %s",
           key.c_str()
@@ -494,8 +542,40 @@ void RedisSessionStateBridge::deleteSnapshot(
     catch (const std::exception &e)
     {
         LOG_WARN << "RedisSessionStateBridge: execCommandAsync DEL threw: " << e.what();
-        if (*sharedCb)
-            (*sharedCb)(false);
+        finish(false);
+    }
+}
+
+void RedisSessionStateBridge::refreshTtl(const std::string &sessionId, MutationCallback &&cb)
+{
+    MutationCallback finish = makeBoundedCallback(timeoutSeconds_, MutationCallback(std::move(cb)), false);
+    if (!redisClient_ || sessionId.empty())
+    {
+        finish(false);
+        return;
+    }
+
+    const std::string key = keyFor(sessionId);
+    try
+    {
+        redisClient_->execCommandAsync(
+          [finish](const ::drogon::nosql::RedisResult &result) {
+              const bool ok = (result.type() == ::drogon::nosql::RedisResultType::kInteger);
+              finish(ok);
+          },
+          [finish](const ::drogon::nosql::RedisException &e) {
+              LOG_WARN << "RedisSessionStateBridge: Redis EXPIRE failed: " << e.what();
+              finish(false);
+          },
+          "EXPIRE %s %lld",
+          key.c_str(),
+          static_cast<long long>(ttlSeconds_)
+        );
+    }
+    catch (const std::exception &e)
+    {
+        LOG_WARN << "RedisSessionStateBridge: execCommandAsync EXPIRE threw: " << e.what();
+        finish(false);
     }
 }
 

@@ -234,6 +234,11 @@ jobs:
     timeout-minutes: 30
     env:
       CMAKE_PRESET: linux-release
+      PG_CONTAINER: fulla-multi-replica-e2e-pg
+      PG_DATABASE: fulla_multi_replica_e2e
+      REDIS_CONTAINER: fulla-multi-replica-e2e-redis
+      REDIS_DB: "1"
+      MULTI_REPLICA_E2E_CONFIRM_DESTRUCTIVE: 'DROP DATABASE fulla_multi_replica_e2e ON fulla-multi-replica-e2e-pg; FLUSHDB 1 ON fulla-multi-replica-e2e-redis'
     steps:
       - uses: actions/checkout@v7
 
@@ -260,13 +265,19 @@ jobs:
           cmake --preset "$CMAKE_PRESET"
           cmake --build --preset "$CMAKE_PRESET" --target fulla-server
 
-      - name: Start infra containers (script-default names/ports)
+      - name: Start dedicated infra containers
         run: |
-          docker run -d --name fulla-model-pg \
+          docker run -d --name "$PG_CONTAINER" \
             -e POSTGRES_USER=fulla_user -e POSTGRES_PASSWORD=123456 \
-            -e POSTGRES_DB=fulla_db -p 55432:5432 postgres:17-alpine
-          docker run -d --name fulla-diag-redis \
+            -e POSTGRES_DB="$PG_DATABASE" -p 55432:5432 postgres:17-alpine
+          docker run -d --name "$REDIS_CONTAINER" \
             -p 56379:6379 redis:7-alpine --requirepass 123456
+          for _ in $(seq 1 30); do
+            docker exec "$PG_CONTAINER" pg_isready -U fulla_user -d postgres >/dev/null 2>&1 && break
+            sleep 1
+          done
+          docker exec "$PG_CONTAINER" pg_isready -U fulla_user -d postgres
+          docker exec "$REDIS_CONTAINER" redis-cli -a 123456 -n "$REDIS_DB" ping
 
       - name: Non-sticky 2-replica nginx E2E smoke
         run: bash tests/e2e/multi-replica/run-e2e.sh

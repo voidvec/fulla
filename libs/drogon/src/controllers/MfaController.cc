@@ -828,27 +828,17 @@ void MfaController::verifyLogin(
     auto backupRemaining = std::make_shared<int>(-1);
     auto sessionStore = sessionStore_;
     const int64_t sessionTtl = sessionTtlSeconds_;
-    auto elevateSessionAfterMfa = [req, mfaAuthTime, mfaAmr, sessionStore, sessionTtl]() {
+    auto elevateSessionAfterMfa = [req, mfaAuthTime, mfaAmr, sessionStore, sessionTtl, sharedCb](
+                                   std::function<void()> &&done) {
         if (req->session())
         {
             // Session::insert does NOT overwrite an existing key (std::map
             // semantics), so re-writing auth_time/amr requires erase-first —
             // otherwise a password login's amr="pwd" would stick forever and
             // silent re-auth would never pick up the MFA-elevated values.
-            req->session()->erase("auth_time");
-            req->session()->insert("auth_time", mfaAuthTime);
-            req->session()->erase("amr");
-            req->session()->insert("amr", mfaAmr);
-            // #144: the second factor completed -- the session is no longer
-            // MFA-pending (consent/authorize gates stop refusing it).
-            req->session()->erase("mfa_pending");
-            // PR #157 review MAJOR 2: the first-factor PKCE challenge was
-            // threaded onto the code just issued; consumed here so a second
-            // MFA login in the same session can never bind its code to the
-            // previous flow's challenge.
-            req->session()->erase("mfa_code_challenge");
-            req->session()->erase("mfa_code_challenge_method");
-
+            // Elevate only after the token exchange and authoritative store
+            // commit succeed; a failed commit leaves the password-only MFA
+            // transition (including its PKCE challenge) available for retry.
             std::string sessUserId;
             std::string sessSub;
             if (req->session()->find("userId"))
@@ -864,11 +854,40 @@ void MfaController::verifyLogin(
             catch (...)
             {
             }
-            if (internalId > 0 && !sessSub.empty())
+            if (internalId <= 0 || sessSub.empty())
             {
-                ::fulla::drogon::utils::recordAuthenticatedSession(
-                  sessionStore, sessionTtl, req, internalId, sessSub, mfaAmr, mfaAuthTime);
+                // Bearer-style MFA completion (no first-factor cookie
+                // session): nothing to elevate, so issue the tokens without
+                // an authoritative session write instead of failing.
+                done();
+                return;
             }
+            ::fulla::drogon::utils::commitAuthenticatedSession(
+              sessionStore, sessionTtl, req, internalId, sessSub, mfaAmr, mfaAuthTime,
+              [req, sharedCb, sessionStore, done = std::move(done), mfaAuthTime, mfaAmr](
+                ::fulla::identity::SessionStoreStatus status) mutable {
+                  if (status != ::fulla::identity::SessionStoreStatus::Ok || !req->session())
+                  {
+                      ::fulla::drogon::utils::revokeRequestSession(sessionStore, req);
+                      if (req->session())
+                      {
+                          req->session()->erase("tracked_in_store");
+                          req->session()->erase("session_store_id");
+                      }
+                      respondError(req, sharedCb, "INTERNAL_ERROR",
+                                   "verifyLogin: failed to persist authenticated session");
+                      return;
+                  }
+                  // Session::insert does not overwrite existing keys.
+                  req->session()->erase("auth_time");
+                  req->session()->insert("auth_time", mfaAuthTime);
+                  req->session()->erase("amr");
+                  req->session()->insert("amr", mfaAmr);
+                  req->session()->erase("mfa_pending");
+                  req->session()->erase("mfa_code_challenge");
+                  req->session()->erase("mfa_code_challenge_method");
+                  done();
+              });
         }
     };
     auto onTotpVerified = [sharedCb, req, plugin, clientId, redirectUri, scope, nonce, mfaToken, mfaAuthTime, mfaAmr, backupRemaining, codeVerifier, elevateSessionAfterMfa](
@@ -877,7 +896,6 @@ void MfaController::verifyLogin(
                             std::string pendingRedirectUri,
                             std::function<void(std::function<void()> &&)> clearPendingBinding
                           ) {
-        elevateSessionAfterMfa();
         // P0-4 audit fix: the shared issuance guard replaces the former
         // validateClient + validateRedirectUri pair and adds the scope
         // allowlist check neither of them performed.
@@ -899,7 +917,8 @@ void MfaController::verifyLogin(
            mfaAmr,
            clearPendingBinding,
            backupRemaining,
-           codeVerifier](::OAuth2Plugin::CodeIssuanceGuardResult guard) {
+           codeVerifier,
+           elevateSessionAfterMfa](::OAuth2Plugin::CodeIssuanceGuardResult guard) {
               if (!guard.ok)
               {
                   // #144 contract: verifyLogin answers every client/redirect/
@@ -971,7 +990,8 @@ void MfaController::verifyLogin(
                        publicSub,
                        clearPendingBinding,
                        backupRemaining,
-                       codeVerifier](
+                       codeVerifier,
+                       elevateSessionAfterMfa](
                         bool success, std::string authCode, std::string genError
                       ) {
                           if (!success)
@@ -991,7 +1011,8 @@ void MfaController::verifyLogin(
                             "",
                             redirectUri,
                             codeVerifier,
-                            [sharedCb, req, publicSub, clearPendingBinding, backupRemaining](
+                            [sharedCb, req, publicSub, clearPendingBinding, backupRemaining,
+                             elevateSessionAfterMfa](
                               const Json::Value &tokenResult
                             ) {
                                 if (tokenResult.isMember("error"))
@@ -1031,9 +1052,10 @@ void MfaController::verifyLogin(
                                     json["mfa_rebind_required"] = (*backupRemaining == 0);
                                 }
 
-                                auto sendSuccess = [sharedCb, json]() {
-                                    auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
-                                    (*sharedCb)(resp);
+                                auto sendSuccess = [sharedCb, json, elevateSessionAfterMfa]() {
+                                    elevateSessionAfterMfa([sharedCb, json]() {
+                                        (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+                                    });
                                 };
                                 clearPendingBinding(std::move(sendSuccess));
                             }
@@ -1226,11 +1248,8 @@ void MfaController::verifyLogin(
              pendingClientId,
              pendingRedirectUri,
              elevateSessionAfterMfa]() {
-              // #144: legacy path mirror of the wired path's onTotpVerified
-              // prologue -- the TOTP code verified, so NOW the session may be
-              // elevated to amr="pwd mfa" and the mfa_pending marker cleared
-              // (never before verification).
-              elevateSessionAfterMfa();
+              // #144: legacy path mirror of the wired path's issuance guards.
+              // Session elevation is deferred until token exchange succeeds.
               // P0-4 audit fix: shared issuance guard (client existence +
               // registered redirect_uri + scope allowlist) replaces the
               // former validateClient + validateRedirectUri pair.
@@ -1250,7 +1269,8 @@ void MfaController::verifyLogin(
                  nonce,
                  mfaToken,
                  mfaAuthTime,
-                 mfaAmr](::OAuth2Plugin::CodeIssuanceGuardResult guard) {
+                 mfaAmr,
+                 elevateSessionAfterMfa](::OAuth2Plugin::CodeIssuanceGuardResult guard) {
                     if (!guard.ok)
                     {
                         // #144 contract: same generic 401 as the wired path.
@@ -1282,7 +1302,8 @@ void MfaController::verifyLogin(
                             "",
                             "",
                             nonce,
-                            [sharedCb, req, plugin, clientId, redirectUri, publicSub, mfaToken](
+                            [sharedCb, req, plugin, clientId, redirectUri, publicSub, mfaToken,
+                             elevateSessionAfterMfa](
                               bool success, std::string authCode, std::string genError
                             ) {
                                 if (!success)
@@ -1303,7 +1324,7 @@ void MfaController::verifyLogin(
                                   "",
                                   redirectUri,
                                   "",
-                                  [sharedCb, req, publicSub, mfaToken](
+                                  [sharedCb, req, publicSub, mfaToken, elevateSessionAfterMfa](
                                     const Json::Value &tokenResult
                                   ) {
                                       if (tokenResult.isMember("error"))
@@ -1340,10 +1361,10 @@ void MfaController::verifyLogin(
                                       json["mfa_verified"] = true;
 
                                       auto clearDb = ::drogon::app().getDbClient();
-                                      auto sendSuccess = [sharedCb, req, json]() {
-                                          auto resp =
-                                            ::drogon::HttpResponse::newHttpJsonResponse(json);
-                                          (*sharedCb)(resp);
+                                      auto sendSuccess = [sharedCb, req, json, elevateSessionAfterMfa]() {
+                                          elevateSessionAfterMfa([sharedCb, json]() {
+                                              (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+                                          });
                                       };
                                       if (clearDb)
                                       {

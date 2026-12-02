@@ -44,7 +44,8 @@ gtest_discover_tests(fulla-drogon-test)
 # Run all real-Session cases in one process: Drogon starts and stops once.
 # This target registers only its private loopback handler, with no DB/plugins.
 add_executable(fulla-password-login-session-test PasswordLoginSessionStateTest.cc)
-target_link_libraries(fulla-password-login-session-test PRIVATE fulla::drogon GTest::gtest)
+target_link_libraries(fulla-password-login-session-test
+    PRIVATE fulla::drogon fulla::common::testing GTest::gtest)
 set_target_properties(fulla-password-login-session-test PROPERTIES
     CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 oauth2_apply_compat(fulla-password-login-session-test)

@@ -10,14 +10,40 @@
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 
 #include <drogon/drogon.h>
-#include <trantor/utils/Date.h>
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
+#include <ctime>
 #include <sstream>
 
 namespace fulla::drogon::admin
 {
+
+namespace
+{
+std::string utcTimestampForDb(int64_t epochSeconds)
+{
+    const std::time_t value = static_cast<std::time_t>(epochSeconds);
+    std::tm tmUtc{};
+#ifdef _WIN32
+    gmtime_s(&tmUtc, &value);
+#else
+    gmtime_r(&value, &tmUtc);
+#endif
+    char buffer[32];
+    std::snprintf(buffer,
+                  sizeof(buffer),
+                  "%04d-%02d-%02d %02d:%02d:%02d+00:00",
+                  tmUtc.tm_year + 1900,
+                  tmUtc.tm_mon + 1,
+                  tmUtc.tm_mday,
+                  tmUtc.tm_hour,
+                  tmUtc.tm_min,
+                  tmUtc.tm_sec);
+    return buffer;
+}
+}  // namespace
 
 namespace
 {
@@ -246,13 +272,12 @@ void AuditService::getDashboardStats(const ::drogon::HttpRequestPtr &req, Respon
                   activeTok,
                   [cb, req, db, stats, dayAgo](const size_t n3) {
                       stats->activeTokens = n3;
-                      // AuditLogs.timestamp is a trantor::Date; the original
-                      // used to_timestamp($epoch) on the DB side. Compare
-                      // against a Date built from the same epoch (microseconds).
+                      // Drogon binds Date as local wall time; keep this
+                      // timestamptz comparison explicitly in UTC.
                       Criteria logsToday = Criteria(
                         AuditLogs::Cols::_timestamp,
                         CompareOperator::GT,
-                        ::trantor::Date(dayAgo * 1000000)
+                        utcTimestampForDb(dayAgo)
                       );
                       Mapper<AuditLogs>(db).count(
                         logsToday,
@@ -491,11 +516,17 @@ void AuditService::exportLogs(const ::drogon::HttpRequestPtr &req, ResponseCallb
     if (!actorId.empty())
         filter = filter && Criteria(AuditLogs::Cols::_actor_id, CompareOperator::EQ, actorId);
     if (hasFrom)
-        filter = filter && Criteria(AuditLogs::Cols::_timestamp, CompareOperator::GE,
-                                    ::trantor::Date(from * 1000000));
+        filter = filter && Criteria(
+                             AuditLogs::Cols::_timestamp,
+                             CompareOperator::GE,
+                             utcTimestampForDb(from)
+                           );
     if (hasTo)
-        filter = filter && Criteria(AuditLogs::Cols::_timestamp, CompareOperator::LE,
-                                    ::trantor::Date(to * 1000000));
+        filter = filter && Criteria(
+                             AuditLogs::Cols::_timestamp,
+                             CompareOperator::LE,
+                             utcTimestampForDb(to)
+                           );
 
     auto db = getDbOrRespond(req, cb);
     if (!db)

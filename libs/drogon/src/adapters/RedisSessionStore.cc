@@ -430,11 +430,6 @@ void RedisSessionStore::listByUser(const std::string &publicSub, ListCallback &&
                           std::lock_guard<std::mutex> lock(state->mutex);
                           out = std::move(state->records);
                       }
-                      if (out.empty() && state->anyUnavailable.load(std::memory_order_acquire))
-                      {
-                          finish(SessionStoreStatus::Unavailable, {});
-                          return;
-                      }
                       std::sort(out.begin(), out.end(),
                                 [](const SessionRecord &a, const SessionRecord &b) {
                                     if (a.createdAt != b.createdAt)
@@ -443,7 +438,10 @@ void RedisSessionStore::listByUser(const std::string &publicSub, ListCallback &&
                                     }
                                     return a.sessionId < b.sessionId;
                                 });
-                      finish(SessionStoreStatus::Ok, std::move(out));
+                      finish(state->anyUnavailable.load(std::memory_order_acquire)
+                               ? SessionStoreStatus::Unavailable
+                               : SessionStoreStatus::Ok,
+                             std::move(out));
                   }
               };
 
@@ -744,12 +742,10 @@ void RedisSessionStore::revokeAllForUser(const std::string &publicSub,
                   if (state->remaining.fetch_sub(1, std::memory_order_acq_rel) == 1)
                   {
                       const size_t count = state->deletedCount.load(std::memory_order_acquire);
-                      if (count == 0 && state->anyUnavailable.load(std::memory_order_acquire))
-                      {
-                          finish(SessionStoreStatus::Unavailable, 0);
-                          return;
-                      }
-                      finish(SessionStoreStatus::Ok, count);
+                      finish(state->anyUnavailable.load(std::memory_order_acquire)
+                               ? SessionStoreStatus::Unavailable
+                               : SessionStoreStatus::Ok,
+                             count);
                   }
               };
 
