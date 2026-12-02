@@ -3,6 +3,7 @@
 #include <drogon/HttpResponse.h>
 #include <drogon/drogon.h>
 #include <cctype>
+#include <cstring>
 #include <regex>
 #include <algorithm>
 
@@ -19,29 +20,36 @@ namespace
 // at validation time can rebind later anyway); this closes the
 // copy-paste-a-metadata-URL class, and delivery-time hardening lives in the
 // HTTP adapter.
-bool isPrivateIpv4(const std::string &host)
+bool isPrivateIpv4Octets(unsigned int b0, unsigned int b1, unsigned int b2, unsigned int /*b3*/)
 {
-    // Strict dotted-quad parse (no sscanf: MSVC deprecates it, and trailing
-    // garbage must not classify). Each octet: 1-3 digits, value <= 255.
-    unsigned int octets[4] = {0, 0, 0, 0};
+    if (b0 == 0 || b0 == 10 || b0 == 127)
+        return true;  // 0/8, 10/8, 127/8
+    if (b0 == 100 && b1 >= 64 && b1 <= 127)
+        return true;  // 100.64/10 (CGNAT)
+    if (b0 == 169 && b1 == 254)
+        return true;  // 169.254/16 (link-local + cloud metadata)
+    if (b0 == 172 && b1 >= 16 && b1 <= 31)
+        return true;  // 172.16/12
+    if (b0 == 192 && b1 == 0 && b2 == 0)
+        return true;  // 192.0.0/24 (IETF protocol assignments)
+    if (b0 == 192 && b1 == 168)
+        return true;  // 192.168/16
+    if (b0 == 198 && (b1 == 18 || b1 == 19))
+        return true;  // 198.18/15 (benchmarking)
+    if (b0 >= 224)
+        return true;  // 224/4 multicast + 240/4 reserved
+    return false;
+}
+
+bool parseIpv4Octets(const std::string &host, unsigned int octets[4])
+{
     size_t idx = 0;
     std::string token;
-    auto classify = [&octets]() {
-        if (octets[0] == 0 || octets[0] == 10 || octets[0] == 127)
-            return true;  // 0/8, 10/8, 127/8
-        if (octets[0] == 172 && octets[1] >= 16 && octets[1] <= 31)
-            return true;  // 172.16/12
-        if (octets[0] == 192 && octets[1] == 168)
-            return true;  // 192.168/16
-        if (octets[0] == 169 && octets[1] == 254)
-            return true;  // 169.254/16 (link-local + cloud metadata)
-        return false;
-    };
     for (char ch : host)
     {
         if (ch == '.')
         {
-            if (token.empty() || token.size() > 3 || idx >= 4)
+            if (token.empty() || token.size() > 3 || idx >= 3)
                 return false;
             octets[idx++] = static_cast<unsigned int>(std::stoul(token));
             token.clear();
@@ -52,38 +60,152 @@ bool isPrivateIpv4(const std::string &host)
         }
         else
         {
-            return false;  // non-numeric char: not a dotted quad
+            return false;
         }
     }
     if (token.empty() || token.size() > 3 || idx != 3)
         return false;
     octets[3] = static_cast<unsigned int>(std::stoul(token));
-    for (unsigned int o : octets)
-        if (o > 255)
+    for (int i = 0; i < 4; ++i)
+    {
+        if (octets[i] > 255)
             return false;
-    return classify();
+    }
+    return true;
+}
+
+bool isPrivateIpv4(const std::string &host)
+{
+    unsigned int octets[4] = {0, 0, 0, 0};
+    if (!parseIpv4Octets(host, octets))
+        return false;
+    return isPrivateIpv4Octets(octets[0], octets[1], octets[2], octets[3]);
+}
+
+bool parseIpv6Hextets(const std::string &raw, uint16_t out[8])
+{
+    std::string text = raw;
+    // Strip optional zone identifier (e.g. fe80::1%eth0 or %25eth0).
+    const size_t zonePos = text.find('%');
+    if (zonePos != std::string::npos)
+        text = text.substr(0, zonePos);
+    if (text.empty())
+        return false;
+
+    for (int i = 0; i < 8; ++i)
+        out[i] = 0;
+
+    const size_t dbl = text.find("::");
+    if (dbl != std::string::npos && text.find("::", dbl + 2) != std::string::npos)
+        return false;
+
+    auto parseSide = [](const std::string &side, std::vector<uint16_t> &words) -> bool {
+        if (side.empty())
+            return true;
+        size_t pos = 0;
+        while (pos <= side.size())
+        {
+            const size_t colon = side.find(':', pos);
+            const std::string token =
+              (colon == std::string::npos) ? side.substr(pos) : side.substr(pos, colon - pos);
+            if (token.empty())
+                return false;
+            if (token.find('.') != std::string::npos)
+            {
+                if (colon != std::string::npos)
+                    return false;
+                unsigned int v4[4] = {0, 0, 0, 0};
+                if (!parseIpv4Octets(token, v4))
+                    return false;
+                words.push_back(static_cast<uint16_t>((v4[0] << 8) | v4[1]));
+                words.push_back(static_cast<uint16_t>((v4[2] << 8) | v4[3]));
+                return true;
+            }
+            if (token.size() > 4)
+                return false;
+            uint32_t w = 0;
+            for (unsigned char c : token)
+            {
+                if (!std::isxdigit(c))
+                    return false;
+                w <<= 4;
+                if (c >= '0' && c <= '9')
+                    w |= static_cast<uint32_t>(c - '0');
+                else if (c >= 'a' && c <= 'f')
+                    w |= static_cast<uint32_t>(c - 'a' + 10);
+                else
+                    w |= static_cast<uint32_t>(c - 'A' + 10);
+            }
+            words.push_back(static_cast<uint16_t>(w));
+            if (colon == std::string::npos)
+                return true;
+            pos = colon + 1;
+            if (pos == side.size())
+                return false;
+        }
+        return true;
+    };
+
+    if (dbl == std::string::npos)
+    {
+        std::vector<uint16_t> words;
+        if (!parseSide(text, words) || words.size() != 8)
+            return false;
+        for (size_t i = 0; i < 8; ++i)
+            out[i] = words[i];
+        return true;
+    }
+
+    std::vector<uint16_t> left, right;
+    if (!parseSide(text.substr(0, dbl), left) || !parseSide(text.substr(dbl + 2), right))
+        return false;
+    if (left.size() + right.size() >= 8)
+        return false;
+    for (size_t i = 0; i < left.size(); ++i)
+        out[i] = left[i];
+    const size_t rStart = 8 - right.size();
+    for (size_t i = 0; i < right.size(); ++i)
+        out[rStart + i] = right[i];
+    return true;
 }
 
 bool isPrivateIpv6(const std::string &host)
 {
-    // host arrives bracket-stripped (e.g. "::1", "fe80::1", "fd00::1").
-    if (host == "::1" || host == "::")
-        return true;  // loopback + unspecified
-    if (host.rfind("::ffff:", 0) == 0)
-        return isPrivateIpv4(host.substr(7));  // v4-mapped
-    std::string h;
-    h.reserve(host.size());
-    for (char ch : host)
-        h.push_back(static_cast<char>(::tolower(static_cast<unsigned char>(ch))));
-    // Skip a leading "::" so "::fd12::1"-style forms still classify by the
-    // first hextet that follows.
-    const std::string leading = h.rfind("::", 0) == 0 ? h.substr(2) : h;
-    if (leading.rfind("fc", 0) == 0 || leading.rfind("fd", 0) == 0)
-        return true;  // fc00::/7 unique-local
-    if (leading.rfind("fe8", 0) == 0 || leading.rfind("fe9", 0) == 0 ||
-        leading.rfind("fea", 0) == 0 || leading.rfind("feb", 0) == 0)
-        return true;  // fe80::/10 link-local
+    uint16_t v6[8];
+    if (!parseIpv6Hextets(host, v6))
+        return true;  // Fail closed on malformed IPv6 host literals.
+    const bool zeroPrefix =
+      (v6[0] == 0 && v6[1] == 0 && v6[2] == 0 && v6[3] == 0 && v6[4] == 0);
+    // Unspecified (::) and loopback (::1).
+    if (zeroPrefix && v6[5] == 0 && v6[6] == 0 && (v6[7] == 0 || v6[7] == 1))
+        return true;
+    // IPv4-mapped (::ffff:0:0/96) and IPv4-compatible (::/96), including hex
+    // forms like ::ffff:7f00:1 and expanded 0:0:0:0:0:ffff:127.0.0.1.
+    if (zeroPrefix && (v6[5] == 0xffff || v6[5] == 0))
+    {
+        return isPrivateIpv4Octets(
+          (v6[6] >> 8) & 0xff, v6[6] & 0xff, (v6[7] >> 8) & 0xff, v6[7] & 0xff
+        );
+    }
+    // Link-local fe80::/10, ULA fc00::/7, multicast ff00::/8.
+    if ((v6[0] & 0xffc0) == 0xfe80 || (v6[0] & 0xfe00) == 0xfc00 || (v6[0] & 0xff00) == 0xff00)
+        return true;
     return false;
+}
+
+bool isNumericSingleLabelHost(const std::string &h)
+{
+    if (h.empty() || h.find('.') != std::string::npos)
+        return false;
+    if (h.size() > 2 && h[0] == '0' && h[1] == 'x')
+    {
+        return std::all_of(h.begin() + 2, h.end(), [](unsigned char c) {
+            return std::isxdigit(c) != 0;
+        });
+    }
+    return std::all_of(h.begin(), h.end(), [](unsigned char c) {
+        return std::isdigit(c) != 0;
+    });
 }
 
 bool isPrivateOrLoopbackHost(const std::string &host)
@@ -92,7 +214,17 @@ bool isPrivateOrLoopbackHost(const std::string &host)
     h.reserve(host.size());
     for (char ch : host)
         h.push_back(static_cast<char>(::tolower(static_cast<unsigned char>(ch))));
-    if (h == "localhost" || h == "localhost.")
+    while (!h.empty() && h.back() == '.')
+        h.pop_back();
+    if (h.empty())
+        return true;
+    auto endsWith = [](const std::string &v, const char *suffix) {
+        const size_t slen = std::strlen(suffix);
+        return v.size() >= slen && v.compare(v.size() - slen, slen, suffix) == 0;
+    };
+    if (h == "localhost" || endsWith(h, ".localhost") || endsWith(h, ".local"))
+        return true;
+    if (isNumericSingleLabelHost(h))
         return true;
     if (h.find(':') != std::string::npos)
         return isPrivateIpv6(h);

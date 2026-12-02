@@ -1,4 +1,6 @@
 #include <fulla/drogon/services/PasswordResetService.h>
+#include <fulla/identity/ISessionStore.h>
+#include <mutex>
 #include <fulla/common/observability/AuditActions.h>
 #include <fulla/drogon/validation/RuleSet.h>
 
@@ -22,6 +24,14 @@ namespace fulla::drogon::services
 
 namespace
 {
+std::mutex g_passwordResetSessionStoreMu;
+std::shared_ptr<fulla::identity::ISessionStore> g_passwordResetSessionStore;
+
+std::shared_ptr<fulla::identity::ISessionStore> getPasswordResetSessionStore()
+{
+    std::lock_guard<std::mutex> lock(g_passwordResetSessionStoreMu);
+    return g_passwordResetSessionStore;
+}
 void respondError(
   const ::drogon::HttpRequestPtr &req,
   const PasswordResetService::ResponseCallback &cb,
@@ -58,6 +68,12 @@ using namespace ::drogon::orm;
 using namespace ::drogon_model::fulla_db;
 
 // ---- public methods ----
+
+void PasswordResetService::setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store)
+{
+    std::lock_guard<std::mutex> lock(g_passwordResetSessionStoreMu);
+    g_passwordResetSessionStore = std::move(store);
+}
 
 void PasswordResetService::requestReset(
   const ::drogon::HttpRequestPtr &req,
@@ -289,12 +305,34 @@ void PasswordResetService::confirmReset(
                       // P2-11: also consume any OTHER outstanding reset
                       // tokens for this user — an intercepted second link
                       // must not survive the password it was minted for.
-                      auto invalidateOtherResetTokens = [db, userId, respond]() {
+                      // Revoke all tracked browser sessions in ISessionStore
+                      // (and clear the current request session) so stolen
+                      // cookies cannot survive a password reset.
+                      auto revokeBrowserSessions = [req, userId, respond]() {
+                          if (req->session())
+                              req->session()->clear();
+                          auto store = getPasswordResetSessionStore();
+                          if (store)
+                          {
+                              store->revokeAllForUser(
+                                std::to_string(userId),
+                                "",
+                                [respond](fulla::identity::SessionStoreStatus, size_t) { respond(); }
+                              );
+                              return;
+                          }
+                          respond();
+                      };
+                      auto invalidateOtherResetTokens = [db, userId, revokeBrowserSessions]() {
                           db->execSqlAsync(
                             "UPDATE password_reset_tokens SET used = true "
                             "WHERE user_id = $1 AND used = false",
-                            [respond](const ::drogon::orm::Result &) { respond(); },
-                            [respond](const ::drogon::orm::DrogonDbException &) { respond(); },
+                            [revokeBrowserSessions](const ::drogon::orm::Result &) {
+                                revokeBrowserSessions();
+                            },
+                            [revokeBrowserSessions](const ::drogon::orm::DrogonDbException &) {
+                                revokeBrowserSessions();
+                            },
                             userId
                           );
                       };

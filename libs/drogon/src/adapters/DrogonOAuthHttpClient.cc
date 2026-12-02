@@ -64,11 +64,14 @@ void DrogonOAuthHttpClient::postForm(
         // sends the same header); getJsonObject() below cannot parse the
         // form-encoded default. GitHub's REST API also rejects requests
         // without a User-Agent.
+        req->setContentTypeCode(::drogon::CT_APPLICATION_X_FORM);
         req->addHeader("Accept", "application/json");
         req->addHeader("User-Agent", "fulla-server");
         for (const auto &[key, value] : params)
             req->setParameter(key, value);
 
+        // Enforce a bounded outbound timeout (10s) so unresponsive remote RPs
+        // or upstream providers cannot pin sockets / HttpClient instances forever.
         client->sendRequest(
           req,
           [sharedCb, client](::drogon::ReqResult result, const ::drogon::HttpResponsePtr &response) {
@@ -82,7 +85,8 @@ void DrogonOAuthHttpClient::postForm(
                       out.body = *json;
               }
               (*sharedCb)(out);
-          }
+          },
+          10.0
         );
     }
     catch (const std::exception &)
@@ -115,6 +119,7 @@ void DrogonOAuthHttpClient::getWithBearerToken(
         req->addHeader("Accept", "application/json");
         req->addHeader("User-Agent", "fulla-server");
 
+        // Enforce a bounded outbound timeout (10s) to prevent slow-peer hangs.
         client->sendRequest(
           req,
           [sharedCb, client](::drogon::ReqResult result, const ::drogon::HttpResponsePtr &response) {
@@ -128,7 +133,8 @@ void DrogonOAuthHttpClient::getWithBearerToken(
                       out.body = *json;
               }
               (*sharedCb)(out);
-          }
+          },
+          10.0
         );
     }
     catch (const std::exception &)

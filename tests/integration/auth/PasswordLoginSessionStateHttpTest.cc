@@ -491,8 +491,9 @@ DROGON_TEST(Integration_P0_PasswordLoginSession_ForcedThenMfaThenPasswordOnly)
         REQUIRE(body["secret"].isString());
         const auto secret = body["secret"].asString();
         REQUIRE(!secret.empty());
+        const auto mfaBaseTime = nowSeconds();
         Json::Value verify;
-        verify["code"] = ::fulla::identity::totp::generateCode(secret, nowSeconds());
+        verify["code"] = ::fulla::identity::totp::generateCode(secret, mfaBaseTime);
         jsonOf(mfa.send(::drogon::Post, "/api/me/mfa/verify", {}, &verify), ::drogon::k200OK);
         Flow consentFlow;
         auto consentChallenge = f.authorize(consentFlow);
@@ -571,7 +572,7 @@ DROGON_TEST(Integration_P0_PasswordLoginSession_ForcedThenMfaThenPasswordOnly)
         CHECK(refused["error"]["code"].asString() == "AUTH_MFA_REQUIRED");
         params = secondFactor.parameters(f.client);
         params.emplace_back("mfa_token", subject);
-        params.emplace_back("code", ::fulla::identity::totp::generateCode(secret, nowSeconds()));
+        params.emplace_back("code", ::fulla::identity::totp::generateCode(secret, mfaBaseTime + 30));
         params.emplace_back("code_verifier", secondFactor.verifier);
         // A legitimate MFA flow establishes the prior claims. This does not test
         // rejected verifiers or sign off the separate #350 PKCE ordering defect.
@@ -653,9 +654,14 @@ DROGON_TEST(Integration_P0_PasswordLoginSession_MfaGuardRejectionKeepsTransition
         body = jsonOf(mfa.send(::drogon::Post, "/api/me/mfa/setup"), ::drogon::k200OK);
         REQUIRE(body["secret"].isString());
         const auto secret = body["secret"].asString();
+        const auto mfaBaseTime = nowSeconds();
         Json::Value verify;
-        verify["code"] = ::fulla::identity::totp::generateCode(secret, nowSeconds());
-        jsonOf(mfa.send(::drogon::Post, "/api/me/mfa/verify", {}, &verify), ::drogon::k200OK);
+        verify["code"] = ::fulla::identity::totp::generateCode(secret, mfaBaseTime);
+        const auto enableBody =
+          jsonOf(mfa.send(::drogon::Post, "/api/me/mfa/verify", {}, &verify), ::drogon::k200OK);
+        REQUIRE(enableBody["backup_codes"].isArray());
+        REQUIRE(!enableBody["backup_codes"].empty());
+        const auto backupCode = enableBody["backup_codes"][0].asString();
 
         Flow secondFactor;
         body = jsonOf(
@@ -671,7 +677,7 @@ DROGON_TEST(Integration_P0_PasswordLoginSession_MfaGuardRejectionKeepsTransition
                 param.second = "missing-client";
         }
         params.emplace_back("mfa_token", subject);
-        params.emplace_back("code", ::fulla::identity::totp::generateCode(secret, nowSeconds()));
+        params.emplace_back("code", backupCode);
         params.emplace_back("code_verifier", secondFactor.verifier);
         const auto refused = jsonOf(
           f.browser.send(::drogon::Post, "/oauth2/mfa/verify", params),
@@ -704,7 +710,7 @@ DROGON_TEST(Integration_P0_PasswordLoginSession_MfaGuardRejectionKeepsTransition
 
         params = secondFactor.parameters(f.client);
         params.emplace_back("mfa_token", subject);
-        params.emplace_back("code", ::fulla::identity::totp::generateCode(secret, nowSeconds()));
+        params.emplace_back("code", ::fulla::identity::totp::generateCode(secret, mfaBaseTime + 30));
         params.emplace_back("code_verifier", secondFactor.verifier);
         tokens = jsonOf(
           f.browser.send(::drogon::Post, "/oauth2/mfa/verify", params), ::drogon::k200OK);

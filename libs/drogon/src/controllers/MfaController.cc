@@ -1,5 +1,7 @@
 #include <fulla/drogon/controllers/MfaController.h>
 #include <fulla/common/observability/AuditActions.h>
+#include <fulla/common/ports/IFailureRateLimiter.h>
+#include <fulla/common/utils/RateLimiter.h>
 #include <fulla/identity/TotpUtils.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/utils/MfaBackupCodes.h>
@@ -785,8 +787,124 @@ void MfaController::verifyLogin(
         return;
     }
 
+    // Brute-force defense on 6-digit TOTP / backup code verification:
+    // throttle per (peer_ip, mfa_token) via P2-4a IFailureRateLimiter (Redis
+    // in multi-replica deployments) or fallback process-local RateLimiter.
+    const std::string peerIp = req->peerAddr().toIp();
+    const std::string mfaRateKey = "mfa_verify:" + peerIp + ":" + mfaToken;
+    auto makeThrottledResp = [](int64_t retrySecs) {
+        Json::Value err;
+        err["error"] = "rate_limited";
+        err["error_description"] = "Too many MFA verification attempts. Please retry later.";
+        auto resp = ::drogon::HttpResponse::newHttpJsonResponse(err);
+        resp->setStatusCode(::drogon::k429TooManyRequests);
+        resp->addHeader("Retry-After", std::to_string(retrySecs));
+        return resp;
+    };
+
+    auto limiter = failureRateLimiter_;
+    if (limiter)
+    {
+        auto sharedOriginal =
+          std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
+            std::move(callback)
+          );
+        limiter->checkThrottled(
+          mfaRateKey,
+          [this,
+           limiter,
+           mfaRateKey,
+           makeThrottledResp,
+           sharedOriginal,
+           req,
+           mfaToken,
+           code,
+           clientId,
+           redirectUri,
+           scope,
+           nonce,
+           codeVerifier](std::chrono::seconds retry) {
+              if (retry.count() > 0)
+              {
+                  (*sharedOriginal)(makeThrottledResp(retry.count()));
+                  return;
+              }
+              auto rateAwareCb =
+                std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
+                  [mfaRateKey, limiter, sharedOriginal](const ::drogon::HttpResponsePtr &resp) {
+                      if (!resp)
+                      {
+                          (*sharedOriginal)(resp);
+                          return;
+                      }
+                      const auto sc = resp->getStatusCode();
+                      if (sc >= ::drogon::k200OK && sc < ::drogon::k300MultipleChoices)
+                      {
+                          limiter->recordSuccess(
+                            mfaRateKey, [sharedOriginal, resp]() { (*sharedOriginal)(resp); }
+                          );
+                      }
+                      else if (sc == ::drogon::k401Unauthorized || sc == ::drogon::k403Forbidden)
+                      {
+                          limiter->recordFailure(
+                            mfaRateKey, [sharedOriginal, resp]() { (*sharedOriginal)(resp); }
+                          );
+                      }
+                      else
+                      {
+                          (*sharedOriginal)(resp);
+                      }
+                  }
+                );
+              verifyLoginAfterRateLimit(
+                req, rateAwareCb, mfaToken, code, clientId, redirectUri, scope, nonce, codeVerifier
+              );
+          }
+        );
+        return;
+    }
+
+    auto retryAfter = fulla::common::utils::RateLimiter::instance().checkThrottled(mfaRateKey);
+    if (retryAfter.count() > 0)
+    {
+        callback(makeThrottledResp(retryAfter.count()));
+        return;
+    }
+
+    auto rawCallback = std::move(callback);
     auto sharedCb =
-      std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
+      std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
+        [mfaRateKey, rawCallback = std::move(rawCallback)](
+          const ::drogon::HttpResponsePtr &resp
+        ) mutable {
+            if (resp)
+            {
+                const auto sc = resp->getStatusCode();
+                if (sc >= ::drogon::k200OK && sc < ::drogon::k300MultipleChoices)
+                    fulla::common::utils::RateLimiter::instance().recordSuccess(mfaRateKey);
+                else if (sc == ::drogon::k401Unauthorized || sc == ::drogon::k403Forbidden)
+                    fulla::common::utils::RateLimiter::instance().recordFailure(mfaRateKey);
+            }
+            rawCallback(resp);
+        }
+      );
+    verifyLoginAfterRateLimit(
+      req, sharedCb, mfaToken, code, clientId, redirectUri, scope, nonce, codeVerifier
+    );
+}
+
+void MfaController::verifyLoginAfterRateLimit(
+  const ::drogon::HttpRequestPtr &req,
+  std::shared_ptr<std::function<void(const ::drogon::HttpResponsePtr &)>> sharedCb,
+  const std::string &mfaToken,
+  const std::string &code,
+  const std::string &clientId,
+  const std::string &redirectUri,
+  const std::string &scope,
+  const std::string &nonce,
+  const std::string &codeVerifier
+)
+{
 
     auto plugin = resolvePlugin();
     if (!plugin)
