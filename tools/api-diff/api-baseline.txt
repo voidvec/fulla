@@ -1422,6 +1422,7 @@ fulla::common::utils::RateLimiterConfig config_;
 std::shared_ptr<fulla::common::ports::IClock> clock_;
 double timeoutSeconds_;
 std::atomic<uint64_t> seq_{0};
+std::string instanceToken_;
 };
 }
 === libs/drogon/include/fulla/drogon/adapters/RedisSessionStateBridge.h
@@ -1448,6 +1449,8 @@ std::optional<bool> mfaPending;
 std::optional<bool> mustChangePassword;
 std::optional<std::string> mfaCodeChallenge;
 std::optional<std::string> mfaCodeChallengeMethod;
+std::optional<bool> trackedInStore;
+std::optional<std::string> storeSessionId;
 bool isEmpty() const noexcept;
 bool operator==(const SessionStateSnapshot &other) const noexcept;
 static SessionStateSnapshot captureFromSession(::drogon::Session &session);
@@ -1469,7 +1472,8 @@ explicit RedisSessionStateBridge(
 ::drogon::nosql::RedisClientPtr redisClient,
 int64_t ttlSeconds = 3600,
 std::string sessionCookieKey = "JSESSIONID",
-std::string keyPrefix = "fulla:session:state:"
+std::string keyPrefix = "fulla:session:state:",
+double timeoutSeconds = 5.0
 );
 void hydrateRequest(
 const ::drogon::HttpRequestPtr &req,
@@ -1487,12 +1491,14 @@ const SessionStateSnapshot &snapshot,
 MutationCallback &&cb = {}
 );
 void deleteSnapshot(const std::string &sessionId, MutationCallback &&cb = {});
+void refreshTtl(const std::string &sessionId, MutationCallback &&cb = {});
 std::string keyFor(const std::string &sessionId) const;
 private:
 ::drogon::nosql::RedisClientPtr redisClient_;
 int64_t ttlSeconds_;
 std::string sessionCookieKey_;
 std::string keyPrefix_;
+double timeoutSeconds_;
 };
 }
 === libs/drogon/include/fulla/drogon/adapters/RedisSessionStore.h
@@ -2483,6 +2489,10 @@ namespace fulla::common::ports
 {
 class IConsentChallengeStore;
 }
+namespace fulla::identity
+{
+class ISessionStore;
+}
 namespace fulla::drogon::controllers
 {
 class ConsentContextController
@@ -2491,6 +2501,8 @@ class ConsentContextController
 public:
 static void initApiDocs();
 void setPlugin(::OAuth2Plugin *plugin)
+;
+void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store)
 ;
 void setConsentChallengeStore(
 std::shared_ptr<fulla::common::ports::IConsentChallengeStore> store
@@ -2508,6 +2520,7 @@ std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 private:
 static void initApiDocsImpl();
 ::OAuth2Plugin *plugin_ = nullptr;
+std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
 std::shared_ptr<fulla::common::ports::IConsentChallengeStore> consentChallengeStore_;
 ::OAuth2Plugin *resolvePlugin() const;
 };
@@ -5402,24 +5415,24 @@ inline bool hasAllScopes(std::string_view tokenScopes, std::string_view required
 #include <drogon/HttpRequest.h>
 #include <drogon/HttpResponse.h>
 #include <drogon/Session.h>
+#include <drogon/utils/Utilities.h>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 namespace fulla::drogon::utils
 {
-struct PendingSessionStoreWrite
-{
-std::shared_ptr<fulla::identity::ISessionStore> store;
-fulla::identity::SessionRecord record;
-int64_t ttlSeconds = 3600;
-std::string previousSessionId;
-};
 inline std::string extractSessionClientIp(const ::drogon::HttpRequestPtr &req)
 ;
 inline std::string extractSessionUserAgent(const ::drogon::HttpRequestPtr &req)
 ;
-inline void recordAuthenticatedSession(
+inline std::string sessionStoreId(const ::drogon::SessionPtr &session)
+;
+inline std::string rotateSessionStoreId(::drogon::Session &session)
+;
+inline void commitAuthenticatedSession(
 const std::shared_ptr<fulla::identity::ISessionStore> &store,
 int64_t ttlSeconds,
 const ::drogon::HttpRequestPtr &req,
@@ -5427,12 +5440,9 @@ int32_t internalUserId,
 const std::string &publicSub,
 const std::string &amr,
 int64_t authTime,
+std::function<void(fulla::identity::SessionStoreStatus)> &&callback,
 bool mfaPending = false,
 bool mustChangePassword = false)
-;
-inline void flushPendingSessionStoreWrite(
-const ::drogon::HttpRequestPtr &req,
-const ::drogon::HttpResponsePtr &resp)
 ;
 inline void revokeRequestSession(
 const std::shared_ptr<fulla::identity::ISessionStore> &store,

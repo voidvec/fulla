@@ -27,14 +27,17 @@
 #include "HttpTestClient.h"
 #include <fulla/identity/testing/WebAuthnTestBuilders.h>
 
+#include <atomic>
 #include <chrono>
 #include <thread>
 #include <string>
 
 using fulla::test::http::loginAsAdmin;
+using fulla::test::http::loginAsUserTokens;
 using fulla::test::http::parseJsonBody;
 using fulla::test::http::postgresAvailable;
 using fulla::test::http::sendPostJson;
+using fulla::test::http::sendPutJson;
 using fulla::test::http::serverReachable;
 using fulla::test::http::statusIs;
 namespace wa = fulla::identity::testing::webauthn;
@@ -58,9 +61,12 @@ constexpr const char *kOrigin = "http://localhost:5173";
 
 std::string uniqueTag()
 {
-    return std::to_string(
-      std::chrono::high_resolution_clock::now().time_since_epoch().count() % 1000000
-    );
+    static std::atomic<uint64_t> counter{0};
+    const auto micros = std::chrono::duration_cast<std::chrono::microseconds>(
+                          std::chrono::system_clock::now().time_since_epoch()
+    )
+                          .count();
+    return std::to_string(micros) + "_" + std::to_string(++counter);
 }
 
 // base64url codec (no padding) for the request bodies.
@@ -418,6 +424,65 @@ DROGON_TEST(Integration_P0_WebAuthn_AuthFinish_VerifiedAssertion_EstablishesSess
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
     CHECK(storedSignCount == 1);
+}
+
+DROGON_TEST(Integration_P0_WebAuthn_AuthFinish_MustChangePassword_Rejected)
+{
+    WEBAUTHN_SKIP_GUARD;
+    auto adminToken = loginAsAdmin();
+    REQUIRE(adminToken.has_value());
+
+    const std::string username = "wa_forced_" + uniqueTag();
+    const std::string password = "WaForced-" + uniqueTag() + "aA1!";
+    Json::Value create;
+    create["username"] = username;
+    create["password"] = password;
+    create["email_verified"] = true;
+    auto created = sendPostJson("/api/admin/users", create, *adminToken);
+    REQUIRE(created != nullptr);
+    REQUIRE(statusIs(created, ::drogon::k201Created));
+    Json::Value createdBody;
+    REQUIRE(parseJsonBody(created, createdBody));
+    const std::string userId = createdBody["user"]["id"].asString();
+    REQUIRE(!userId.empty());
+
+    auto userTokens = loginAsUserTokens(username, password, "openid profile");
+    REQUIRE(userTokens.has_value());
+    const std::string userToken = (*userTokens)["access_token"].asString();
+    REQUIRE(!userToken.empty());
+
+    auto cred = RealCredential::generate(uniqueTag());
+    bool ok = false;
+    auto regOptions = registerBeginOptions(userToken, ok);
+    REQUIRE(ok);
+    auto reg = sendPostJson(
+      "/api/me/webauthn/register/finish",
+      cred.registrationBody(regOptions.get("challenge", "").asString()),
+      userToken
+    );
+    REQUIRE(reg != nullptr);
+    REQUIRE(statusIs(reg, ::drogon::k201Created));
+
+    Json::Value flags;
+    flags["must_change_password"] = true;
+    auto updated = sendPutJson("/api/admin/users/" + userId, flags, *adminToken);
+    REQUIRE(updated != nullptr);
+    REQUIRE(statusIs(updated, ::drogon::k200OK));
+
+    std::string challenge, cookie;
+    REQUIRE(authenticateBegin(challenge, cookie));
+    auto resp = authenticateFinish(cookie, cred.assertionBody(challenge, 1));
+    REQUIRE(resp != nullptr);
+    CHECK(statusIs(resp, ::drogon::k403Forbidden));
+    Json::Value body;
+    REQUIRE(parseJsonBody(resp, body));
+    CHECK(body["error"].get("code", "").asString() == "AUTH_PASSWORD_CHANGE_REQUIRED");
+    CHECK(!body.get("authenticated", false).asBool());
+
+    auto disabled =
+      sendPutJson("/api/admin/users/" + userId + "/disable", Json::Value(), *adminToken);
+    CHECK(disabled != nullptr);
+    CHECK(statusIs(disabled, ::drogon::k200OK));
 }
 
 // PR review (Medium): crossOrigin=true assertions are rejected -- this RP

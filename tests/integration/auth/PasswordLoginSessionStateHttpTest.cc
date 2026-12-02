@@ -1,6 +1,9 @@
 #include <drogon/drogon_test.h>
 
 #include "../../common/HttpTestClient.h"
+#include "../../contract/ContractFixtures.h"
+#include <fulla/common/config/ConfigManager.h>
+#include <fulla/drogon/adapters/RedisSessionStateBridge.h>
 #include <fulla/identity/TotpUtils.h>
 
 #include <algorithm>
@@ -491,6 +494,13 @@ DROGON_TEST(Integration_P0_PasswordLoginSession_ForcedThenMfaThenPasswordOnly)
         Json::Value verify;
         verify["code"] = ::fulla::identity::totp::generateCode(secret, nowSeconds());
         jsonOf(mfa.send(::drogon::Post, "/api/me/mfa/verify", {}, &verify), ::drogon::k200OK);
+        Flow consentFlow;
+        auto consentChallenge = f.authorize(consentFlow);
+        REQUIRE(consentChallenge->getStatusCode() == ::drogon::k302Found);
+        const auto consentLocation = consentChallenge->getHeader("Location");
+        REQUIRE(queryValue(consentLocation, "user_id") == subject);
+        const auto consentCsrf = queryValue(consentLocation, "consent_csrf");
+        REQUIRE(!consentCsrf.empty());
         Json::Value flags;
         flags["must_change_password"] = true;
         flags["email_verified"] = false;
@@ -518,7 +528,7 @@ DROGON_TEST(Integration_P0_PasswordLoginSession_ForcedThenMfaThenPasswordOnly)
         auto params = forced.parameters(f.client);
         params.emplace_back("user_id", subject);
         params.emplace_back("action", "approve");
-        params.emplace_back("consent_csrf", "not-consumed-before-forced-gate");
+        params.emplace_back("consent_csrf", consentCsrf);
         body = jsonOf(
           f.browser.send(::drogon::Post, "/oauth2/consent", params), ::drogon::k403Forbidden
         );
@@ -554,7 +564,7 @@ DROGON_TEST(Integration_P0_PasswordLoginSession_ForcedThenMfaThenPasswordOnly)
         auto pending = secondFactor.parameters(f.client);
         pending.emplace_back("user_id", subject);
         pending.emplace_back("action", "approve");
-        pending.emplace_back("consent_csrf", "not-consumed-before-mfa-gate");
+        pending.emplace_back("consent_csrf", consentCsrf);
         const auto refused = jsonOf(
           f.browser.send(::drogon::Post, "/oauth2/consent", pending), ::drogon::k401Unauthorized
         );
@@ -573,6 +583,13 @@ DROGON_TEST(Integration_P0_PasswordLoginSession_ForcedThenMfaThenPasswordOnly)
         REQUIRE(mfaClaims["amr"].size() == 2);
         REQUIRE(mfaClaims["amr"][0].asString() == "pwd");
         REQUIRE(mfaClaims["amr"][1].asString() == "mfa");
+        params = consentFlow.parameters(f.client);
+        params.emplace_back("user_id", subject);
+        params.emplace_back("consent_csrf", consentCsrf);
+        params.emplace_back("action", "approve");
+        response = f.browser.send(::drogon::Post, "/oauth2/consent", params);
+        REQUIRE(response->getStatusCode() == ::drogon::k302Found);
+        CHECK(!queryValue(response->getHeader("Location"), "code").empty());
         // A second code issued from the same browser proves the SESSION
         // already holds MFA claims, independently of verifyLogin token fields.
         const auto elevated = f.downstream(Flow{}, subject);
@@ -600,6 +617,192 @@ DROGON_TEST(Integration_P0_PasswordLoginSession_ForcedThenMfaThenPasswordOnly)
         CHECK(claims["amr"].size() == 1);
         CHECK(claims["amr"][0].asString() == "pwd");
         CHECK(f.downstream(Flow{}, claims["sub"].asString())["amr"] == claims["amr"]);
+        CHECK(f.retire());
+    }
+    catch (const std::exception &error)
+    {
+        std::cerr << "[c1a] fixture failed: " << error.what() << "\n";
+        CHECK(false);
+    }
+}
+
+// A login with VALID credentials that a code-issuance guard rejects
+// (unregistered redirect_uri / scope outside the allowlist / missing PKCE)
+// must leave the caller's existing authenticated session intact: same
+// session cookie, and authorize/consent still resolve the original subject.
+// Committing the login (revoke + clear + identity + rotate + store record)
+// before those guards would revoke the prior session and leave a tracked
+// session with no store record once the >=400 flush skip kicks in.
+DROGON_TEST(Integration_P0_PasswordLoginSession_MfaGuardRejectionKeepsTransitionalSession)
+{
+    try
+    {
+        if (!http::postgresAvailable())
+            return;
+        Fixture f;
+        f.setup();
+        Flow initial;
+        auto body = jsonOf(
+          login(f.browser, f.users[0].name, f.users[0].password, f.client, initial),
+          ::drogon::k200OK
+        );
+        auto tokens = exchange(f.browser, f.client, body["code"].asString(), initial);
+        const auto subject = jwtClaims(tokens["id_token"].asString())["sub"].asString();
+        Browser mfa;
+        mfa.bearer = tokens["access_token"].asString();
+        body = jsonOf(mfa.send(::drogon::Post, "/api/me/mfa/setup"), ::drogon::k200OK);
+        REQUIRE(body["secret"].isString());
+        const auto secret = body["secret"].asString();
+        Json::Value verify;
+        verify["code"] = ::fulla::identity::totp::generateCode(secret, nowSeconds());
+        jsonOf(mfa.send(::drogon::Post, "/api/me/mfa/verify", {}, &verify), ::drogon::k200OK);
+
+        Flow secondFactor;
+        body = jsonOf(
+          login(f.browser, f.users[0].name, f.users[0].password, f.client, secondFactor),
+          ::drogon::k200OK
+        );
+        REQUIRE(body["mfa_required"].asBool());
+        const auto transitionalCookie = f.browser.sessionId();
+        auto params = secondFactor.parameters(f.client);
+        for (auto &param : params)
+        {
+            if (param.first == "client_id")
+                param.second = "missing-client";
+        }
+        params.emplace_back("mfa_token", subject);
+        params.emplace_back("code", ::fulla::identity::totp::generateCode(secret, nowSeconds()));
+        params.emplace_back("code_verifier", secondFactor.verifier);
+        const auto refused = jsonOf(
+          f.browser.send(::drogon::Post, "/oauth2/mfa/verify", params),
+          ::drogon::k401Unauthorized
+        );
+        CHECK(refused["error"]["code"].asString() == "AUTH_INVALID_CREDENTIALS");
+        CHECK(f.browser.sessionId() == transitionalCookie);
+
+        const char *bridgeBackend = ::fulla::common::config::ConfigManager::getEnv(
+          "FULLA_SHARED_STATE_BACKEND");
+        if (bridgeBackend && std::string(bridgeBackend) == "redis")
+        {
+            auto redis = ::fulla::test::contract::getRedisClientOrNull();
+            REQUIRE(redis != nullptr);
+            const std::string key = "fulla:session:state:" + transitionalCookie;
+            const auto raw = redis->execCommandSync(
+              [](const ::drogon::nosql::RedisResult &reply) { return reply.asString(); },
+              "GET %s",
+              key.c_str());
+            auto snapshot = ::fulla::drogon::adapters::SessionStateSnapshot::deserialize(raw);
+            REQUIRE(snapshot.has_value());
+            CHECK(snapshot->mfaPending.value_or(false));
+            CHECK(!snapshot->trackedInStore.value_or(false));
+            CHECK(snapshot->amr.value_or("") == "pwd");
+        }
+
+        auto response = f.authorize(Flow{}, "none");
+        REQUIRE(response->getStatusCode() == ::drogon::k302Found);
+        CHECK(queryValue(response->getHeader("Location"), "error") == "login_required");
+
+        params = secondFactor.parameters(f.client);
+        params.emplace_back("mfa_token", subject);
+        params.emplace_back("code", ::fulla::identity::totp::generateCode(secret, nowSeconds()));
+        params.emplace_back("code_verifier", secondFactor.verifier);
+        tokens = jsonOf(
+          f.browser.send(::drogon::Post, "/oauth2/mfa/verify", params), ::drogon::k200OK);
+        CHECK(jwtClaims(tokens["id_token"].asString())["amr"].size() == 2);
+        CHECK(f.retire());
+    }
+    catch (const std::exception &error)
+    {
+        std::cerr << "[c1a] fixture failed: " << error.what() << "\n";
+        CHECK(false);
+    }
+}
+
+DROGON_TEST(Integration_P0_PasswordLoginSession_GuardRejectionPreservesSession)
+{
+    try
+    {
+        if (!http::postgresAvailable())
+            return;
+        Fixture f;
+        f.setup();
+        Flow initial;
+        auto body = jsonOf(
+          login(f.browser, f.users[0].name, f.users[0].password, f.client, initial),
+          ::drogon::k200OK
+        );
+        auto tokens = exchange(f.browser, f.client, body["code"].asString(), initial);
+        const auto subject = jwtClaims(tokens["id_token"].asString())["sub"].asString();
+        REQUIRE(!subject.empty());
+        CHECK(f.downstream(Flow{}, subject)["sub"].asString() == subject);
+
+        // Valid credentials + unregistered redirect_uri -> 400, session alive.
+        {
+            const auto cookie = f.browser.sessionId();
+            const auto err = jsonOf(
+              login(
+                f.browser,
+                f.users[0].name,
+                f.users[0].password,
+                f.client,
+                Flow{},
+                true,
+                "http://127.0.0.1:9987/not-registered"
+              ),
+              ::drogon::k400BadRequest
+            );
+            REQUIRE(err["error"].isObject());
+            CHECK(err["error"]["code"].asString() == "VALIDATION_CLIENT_REDIRECT_URI_NOT_REGISTERED");
+            CHECK(!err.isMember("code"));
+            CHECK(f.browser.sessionId() == cookie);
+            CHECK(f.downstream(Flow{}, subject)["sub"].asString() == subject);
+        }
+
+        // Another user's valid credentials + scope outside the client
+        // allowlist -> 400, the FIRST user's session must survive.
+        {
+            Flow flow;
+            flow.scope = "openid profile admin";
+            const auto cookie = f.browser.sessionId();
+            const auto err = jsonOf(
+              login(f.browser, f.users[1].name, f.users[1].password, f.client, flow),
+              ::drogon::k400BadRequest
+            );
+            REQUIRE(err["error"].isObject());
+            CHECK(err["error"]["code"].asString() == "VALIDATION_INVALID_INPUT");
+            CHECK(!err.isMember("code"));
+            CHECK(f.browser.sessionId() == cookie);
+            CHECK(f.downstream(Flow{}, subject)["sub"].asString() == subject);
+        }
+
+        // Valid credentials without PKCE -> invalid_request error envelope
+        // (json=true mirrors the 302 error redirect), session alive.
+        {
+            Flow flow;
+            auto params = flow.parameters(f.client);
+            params.erase(
+              std::remove_if(
+                params.begin(),
+                params.end(),
+                [](const std::pair<std::string, std::string> &param) {
+                    return param.first == "code_challenge" ||
+                           param.first == "code_challenge_method";
+                }
+              ),
+              params.end()
+            );
+            params.emplace_back("username", f.users[0].name);
+            params.emplace_back("password", f.users[0].password);
+            const auto cookie = f.browser.sessionId();
+            const auto err = jsonOf(
+              f.browser.send(::drogon::Post, "/oauth2/login?json=true", params),
+              ::drogon::k200OK
+            );
+            CHECK(err["error"].asString() == "invalid_request");
+            CHECK(!err.isMember("code"));
+            CHECK(f.browser.sessionId() == cookie);
+            CHECK(f.downstream(Flow{}, subject)["sub"].asString() == subject);
+        }
         CHECK(f.retire());
     }
     catch (const std::exception &error)

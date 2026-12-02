@@ -22,6 +22,14 @@ struct BrowserLoginSession
     std::string codeVerifier;
 };
 
+struct ConsentChallenge
+{
+    std::string csrf;
+    std::string userId;
+    std::string state;
+    std::string challenge;
+};
+
 std::string extractSessionCookie(const ::drogon::HttpResponsePtr &resp)
 {
     if (!resp)
@@ -109,6 +117,76 @@ std::string exchangeCodeForAccessToken(const BrowserLoginSession &session)
         req->addHeader("Authorization", "Bearer " + bearer);
     if (!sessionCookie.empty())
         req->addHeader("Cookie", "JSESSIONID=" + sessionCookie);
+    auto [result, resp] =
+      fulla::test::http::sendWithRetry(client, req, fulla::test::http::fullaTestHttpTimeout());
+    if (result != ::drogon::ReqResult::Ok)
+        return nullptr;
+    return resp;
+}
+
+std::optional<ConsentChallenge> openConsentChallenge(const std::string &sessionCookie)
+{
+    ConsentChallenge challenge;
+    challenge.state = "session_revoke_consent";
+    challenge.challenge = ::fulla::drogon::utils::computeCodeChallenge(
+      ::fulla::drogon::utils::generateSecureToken(32), "S256"
+    );
+
+    auto client = fulla::test::http::sharedTestHttpClient();
+    auto req = ::drogon::HttpRequest::newHttpRequest();
+    req->setMethod(::drogon::Get);
+    req->setPath("/oauth2/authorize");
+    req->setParameter("response_type", "code");
+    req->setParameter("client_id", std::string(fulla::test::http::kAdminClientId));
+    req->setParameter("redirect_uri", std::string(fulla::test::http::kAdminRedirectUri));
+    req->setParameter("scope", "openid");
+    req->setParameter("state", challenge.state);
+    req->setParameter("prompt", "consent");
+    req->setParameter("code_challenge", challenge.challenge);
+    req->setParameter("code_challenge_method", "S256");
+    req->addHeader("Cookie", "JSESSIONID=" + sessionCookie);
+    auto [result, resp] =
+      fulla::test::http::sendWithRetry(client, req, fulla::test::http::fullaTestHttpTimeout());
+    if (result != ::drogon::ReqResult::Ok || !resp || resp->getStatusCode() != ::drogon::k302Found)
+        return std::nullopt;
+
+    const std::string location = resp->getHeader("location");
+    const auto parse = [&location](const std::string &key) {
+        const std::string prefix = key + "=";
+        const auto start = location.find(prefix);
+        if (start == std::string::npos)
+            return std::string();
+        const auto valueStart = start + prefix.size();
+        const auto end = location.find('&', valueStart);
+        return ::drogon::utils::urlDecode(location.substr(valueStart, end - valueStart));
+    };
+    challenge.csrf = parse("consent_csrf");
+    challenge.userId = parse("user_id");
+    if (challenge.csrf.empty() || challenge.userId.empty())
+        return std::nullopt;
+    return challenge;
+}
+
+::drogon::HttpResponsePtr sendConsentApproval(
+  const ConsentChallenge &challenge,
+  const std::string &sessionCookie
+)
+{
+    auto client = fulla::test::http::sharedTestHttpClient();
+    auto req = ::drogon::HttpRequest::newHttpRequest();
+    req->setMethod(::drogon::Post);
+    req->setPath("/oauth2/consent");
+    req->setContentTypeCode(::drogon::CT_APPLICATION_X_FORM);
+    req->setParameter("client_id", std::string(fulla::test::http::kAdminClientId));
+    req->setParameter("redirect_uri", std::string(fulla::test::http::kAdminRedirectUri));
+    req->setParameter("scope", "openid");
+    req->setParameter("state", challenge.state);
+    req->setParameter("user_id", challenge.userId);
+    req->setParameter("code_challenge", challenge.challenge);
+    req->setParameter("code_challenge_method", "S256");
+    req->setParameter("consent_csrf", challenge.csrf);
+    req->setParameter("action", "approve");
+    req->addHeader("Cookie", "JSESSIONID=" + sessionCookie);
     auto [result, resp] = fulla::test::http::sendWithRetry(
       client, req, fulla::test::http::fullaTestHttpTimeout());
     if (result != ::drogon::ReqResult::Ok)
@@ -185,20 +263,23 @@ DROGON_TEST(Integration_P2_Sessions_ListKickAndRevokeAll)
     std::string sidB;
     bool foundACurrent = false;
     bool foundBNotCurrent = false;
+    Json::Int64 newestBCreatedAt = 0;
     for (const auto &item : listJson["sessions"])
     {
         const std::string ua = item["user_agent"].asString();
         const std::string sid = item["session_id"].asString();
-        if (sid == sessionA->sessionCookie && ua == "FullaSessionTest-A/1.0" &&
+        if (!sid.empty() && ua == "FullaSessionTest-A/1.0" &&
             item["is_current"].asBool())
         {
             sidA = sid;
             foundACurrent = true;
         }
-        if (sid == sessionB->sessionCookie && ua == "FullaSessionTest-B/1.0" &&
-            !item["is_current"].asBool())
+        const Json::Int64 createdAt = item["created_at"].asInt64();
+        if (!sid.empty() && ua == "FullaSessionTest-B/1.0" &&
+            !item["is_current"].asBool() && createdAt >= newestBCreatedAt)
         {
             sidB = sid;
+            newestBCreatedAt = createdAt;
             foundBNotCurrent = true;
         }
     }
@@ -207,11 +288,22 @@ DROGON_TEST(Integration_P2_Sessions_ListKickAndRevokeAll)
     REQUIRE(!sidA.empty());
     REQUIRE(!sidB.empty());
 
-    // 4. Kick session B and verify prompt=none with session B cookie reports login_required.
+    // 4. Prepare a consent challenge before revoking session B.
+    auto consentChallenge = openConsentChallenge(sessionB->sessionCookie);
+    REQUIRE(consentChallenge.has_value());
+
+    // Kick session B and verify prompt=none with session B cookie reports login_required.
     auto kickResp = sendAuthedWithCookie(
       ::drogon::Delete, "/api/me/sessions/" + sidB, tokenA, sessionA->sessionCookie);
     REQUIRE(kickResp != nullptr);
     REQUIRE(kickResp->getStatusCode() == ::drogon::k200OK);
+
+    auto revokedConsentResp = sendConsentApproval(*consentChallenge, sessionB->sessionCookie);
+    REQUIRE(revokedConsentResp != nullptr);
+    CHECK(revokedConsentResp->getStatusCode() == ::drogon::k401Unauthorized);
+    Json::Value revokedConsentJson;
+    REQUIRE(fulla::test::http::parseJsonBody(revokedConsentResp, revokedConsentJson));
+    CHECK(revokedConsentJson["error"]["code"].asString() == "AUTH_SESSION_REQUIRED");
 
     auto authBResp = sendAuthorizePromptNone(sessionB->sessionCookie);
     REQUIRE(authBResp != nullptr);

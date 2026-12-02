@@ -55,7 +55,8 @@ RedisFailureRateLimiter::RedisFailureRateLimiter(
     : redis_(std::move(redis)),
       config_(config),
       clock_(std::move(clock)),
-      timeoutSeconds_(timeoutSeconds)
+      timeoutSeconds_(timeoutSeconds),
+      instanceToken_(::drogon::utils::getUuid())
 {
 }
 
@@ -170,7 +171,7 @@ void RedisFailureRateLimiter::recordFailure(const std::string &key, DoneCallback
     const std::string redisKey = makeKey(key);
     const std::string nowStr = std::to_string(now);
     const std::string winStr = std::to_string(winMs);
-    const std::string member = nowStr + "-" + std::to_string(seq);
+    const std::string member = nowStr + "-" + std::to_string(seq) + "-" + instanceToken_;
 
     try
     {

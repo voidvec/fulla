@@ -95,7 +95,8 @@ class Browser:
 
 
 def json_response(response, status):
-    require(response[0] == status, "unexpected HTTP status (expected " + str(status) + ")")
+    require(response[0] == status, "unexpected HTTP status (expected " + str(status) +
+            ", actual " + str(response[0]) + ")")
     require(isinstance(response[2], dict), "JSON object required")
     return response[2]
 
