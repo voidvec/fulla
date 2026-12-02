@@ -722,9 +722,9 @@ void WebAuthnController::authenticateFinish(
                         ::fulla::identity::SessionStoreStatus status) {
                           if (status != ::fulla::identity::SessionStoreStatus::Ok)
                           {
+                              ::fulla::drogon::utils::revokeRequestSession(sessionStore, req);
                               if (req->session())
                                   detail::clearPasswordLoginAuthenticationState(*req->session());
-                              ::fulla::drogon::utils::revokeRequestSession(sessionStore, req);
                               respondError(
                                 req, sharedCb, "INTERNAL_ERROR",
                                 "authenticateFinish: failed to persist authenticated session");
