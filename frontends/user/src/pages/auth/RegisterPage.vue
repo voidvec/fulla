@@ -212,12 +212,15 @@ async function handleRegister() {
         autocomplete="new-password"
         placeholder="••••••••"
       />
+      <!-- No `required` attr on purpose: the browser's native constraint
+           validation would block the submit event before handleRegister
+           runs, and the form must answer with the same catalog/i18n error
+           the gated backend produces (see handleRegister's invite check). -->
       <AppInput
         v-if="inviteOnly"
         v-model="inviteCode"
         :label="$t('auth.register.inviteCode')"
         :hint="$t('auth.register.inviteCodeHint')"
-        required
         :data-testid="'invite-code'"
         placeholder="········"
       />
