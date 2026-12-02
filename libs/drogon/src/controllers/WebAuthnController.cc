@@ -557,6 +557,7 @@ void WebAuthnController::authenticateBegin(
         respondError(req, sharedCb, "INTERNAL_ERROR", "authenticateBegin: challenge generation failed");
         return;
     }
+    req->session()->erase("webauthn_auth_challenge");
     req->session()->insert("webauthn_auth_challenge", sessionChallenge->sessionValue);
     emitAuthOptions(sessionChallenge->challenge);
 }
