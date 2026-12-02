@@ -27,6 +27,22 @@ using TokenIntrospectionCallback = ITokenRepositoryBase::TokenIntrospectionCallb
 using namespace ::drogon::orm;
 using namespace drogon_model::fulla_db;
 
+namespace
+{
+// Match AccessTokenTimestamps.h (std::chrono::system_clock::now(), which reads
+// CLOCK_REALTIME on Linux). Using std::time(nullptr) reads CLOCK_REALTIME_COARSE
+// on Linux and can lag CLOCK_REALTIME by a few ms across a second boundary,
+// causing freshly written tokens (not_before == S) to appear not-yet-valid
+// (now == S - 1) during immediate introspection.
+int64_t nowEpochSeconds()
+{
+    return std::chrono::duration_cast<std::chrono::seconds>(
+             std::chrono::system_clock::now().time_since_epoch()
+    )
+      .count();
+}
+}  // namespace
+
 void PostgresTokenRepository::saveAccessToken(const OAuth2AccessToken &token, VoidCallback &&cb)
 {
     if (!dbClientMaster_)
@@ -821,7 +837,7 @@ void PostgresTokenRepository::introspectToken(
               [finish, inactive](const std::vector<Oauth2RefreshTokens> &rows) {
                   if (
                     rows.empty() || rows.front().getValueOfRevoked() ||
-                    rows.front().getValueOfExpiresAt() <= std::time(nullptr)
+                    rows.front().getValueOfExpiresAt() <= nowEpochSeconds()
                   )
                   {
                       inactive();
@@ -863,7 +879,7 @@ void PostgresTokenRepository::introspectToken(
                   return;
               }
               const auto &row = rows.front();
-              const auto now = std::time(nullptr);
+              const auto now = nowEpochSeconds();
               if (row.getValueOfRevoked() || row.getValueOfExpiresAt() <= now ||
                   row.getValueOfNotBefore() > now)
               {
