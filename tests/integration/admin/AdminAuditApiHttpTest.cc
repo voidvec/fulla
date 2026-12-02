@@ -15,6 +15,7 @@
 
 #include "HttpTestClient.h"
 
+#include <functional>
 #include <future>
 #include <string>
 
@@ -185,4 +186,73 @@ DROGON_TEST(Integration_P1_AdminAudit_ListLogs_PaginationParams_Honored)
     REQUIRE(parseJsonBody(resp, body));
     CHECK(body["page"].asInt() == 2);
     CHECK(body["per_page"].asInt() == 3);
+}
+
+// ---------------------------------------------------------------------------
+// Regression test: failures_today must only count failures within the last
+// 24 hours (matching logs_today), not all-time failures.
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P0_AdminAudit_DashboardStats_FailuresToday_ExcludesOlderThan24h)
+{
+    ADMIN_AUDIT_SKIP_GUARD;
+
+    auto db = drogon::app().getDbClient();
+    REQUIRE(db != nullptr);
+
+    auto token = loginAsAdmin();
+    REQUIRE(token.has_value());
+
+    // Capture baseline failures_today before inserting fixture rows.
+    auto beforeResp = sendGet("/api/admin/dashboard/stats", *token);
+    REQUIRE(beforeResp != nullptr);
+    CHECK(statusIs(beforeResp, drogon::k200OK));
+    Json::Value beforeBody;
+    REQUIRE(parseJsonBody(beforeResp, beforeBody));
+    const auto beforeFailures = beforeBody["failures_today"].asUInt64();
+
+    const std::string tag = "dashboard-failures-today-regression-test";
+
+    auto cleanup = [db, tag]() {
+        std::promise<void> p;
+        db->execSqlAsync(
+          "DELETE FROM audit_logs WHERE actor_id = $1",
+          [&p](const drogon::orm::Result &) { p.set_value(); },
+          [&p](const drogon::orm::DrogonDbException &) { p.set_value(); },
+          tag
+        );
+        p.get_future().get();
+    };
+    cleanup();
+
+    struct ScopeExit
+    {
+        std::function<void()> fn;
+        ~ScopeExit()
+        {
+            if (fn)
+                fn();
+        }
+    } guard{cleanup};
+
+    // Seed 1 failure older than 24h (48h ago) and 1 failure within 24h (1h ago).
+    std::promise<bool> inserted;
+    db->execSqlAsync(
+      "INSERT INTO audit_logs (timestamp, actor_type, actor_id, action, outcome) VALUES "
+      "(NOW() - INTERVAL '48 hours', 'user', $1, 'auth.login', 'failure'), "
+      "(NOW() - INTERVAL '1 hour', 'user', $1, 'auth.login', 'failure')",
+      [&inserted](const drogon::orm::Result &) { inserted.set_value(true); },
+      [&inserted](const drogon::orm::DrogonDbException &) { inserted.set_value(false); },
+      tag
+    );
+    REQUIRE(inserted.get_future().get() == true);
+
+    auto afterResp = sendGet("/api/admin/dashboard/stats", *token);
+    REQUIRE(afterResp != nullptr);
+    CHECK(statusIs(afterResp, drogon::k200OK));
+    Json::Value afterBody;
+    REQUIRE(parseJsonBody(afterResp, afterBody));
+    const auto afterFailures = afterBody["failures_today"].asUInt64();
+
+    // Only the failure within 24h should increment failures_today (+1, not +2).
+    CHECK(afterFailures == beforeFailures + 1);
 }
