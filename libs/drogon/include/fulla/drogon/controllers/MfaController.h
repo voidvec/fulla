@@ -14,6 +14,11 @@ class OAuth2Plugin;
 
 // Task 24 slice 5 (fulla-sdk-refactor): see SessionController.h's
 // identical forward-declaration comment.
+namespace fulla::common::ports
+{
+class IFailureRateLimiter;
+}
+
 namespace fulla::identity
 {
 class ISessionStore;
@@ -60,6 +65,15 @@ class MfaController : public ::drogon::HttpController<MfaController, false>
         sessionTtlSeconds_ = ttlSeconds > 0 ? ttlSeconds : 3600;
     }
 
+    // P2-4a: optional async failure rate limiter (RedisFailureRateLimiter in
+    // multi-replica deployments; null falls back to process-local RateLimiter).
+    void setFailureRateLimiter(
+      std::shared_ptr<fulla::common::ports::IFailureRateLimiter> limiter
+    )
+    {
+        failureRateLimiter_ = std::move(limiter);
+    }
+
     METHOD_LIST_BEGIN
     ADD_METHOD_TO(
       MfaController::setup,
@@ -102,12 +116,24 @@ class MfaController : public ::drogon::HttpController<MfaController, false>
   private:
     OAuth2Plugin *plugin_ = nullptr;
     OAuth2Plugin *resolvePlugin() const;
+    void verifyLoginAfterRateLimit(
+      const ::drogon::HttpRequestPtr &req,
+      std::shared_ptr<std::function<void(const ::drogon::HttpResponsePtr &)>> sharedCb,
+      const std::string &mfaToken,
+      const std::string &code,
+      const std::string &clientId,
+      const std::string &redirectUri,
+      const std::string &scope,
+      const std::string &nonce,
+      const std::string &codeVerifier
+    );
 
     // Task 24 slice 5: see setMfaService()/setUserRepository()'s comment
     // above.
     fulla::identity::MfaService *mfaService_ = nullptr;
     fulla::identity::IUserRepository *userRepo_ = nullptr;
     std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
+    std::shared_ptr<fulla::common::ports::IFailureRateLimiter> failureRateLimiter_;
     int64_t sessionTtlSeconds_ = 3600;
 };
 

@@ -22,6 +22,7 @@
 #include <fulla/common/ports/ICryptoProvider.h>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -52,6 +53,16 @@ std::string generateCode(const std::string &secret, int64_t nowSeconds);
  * @return true iff `code` matches for time step -1, 0, or +1.
  */
 bool verifyCode(const std::string &secret, const std::string &code, int64_t nowSeconds);
+
+/**
+ * @brief Verify a TOTP code in constant time and return the matched 30s time step.
+ * @return The matched time step counter (nowSeconds/30 + offset) if valid, or std::nullopt.
+ */
+std::optional<uint64_t> verifyCodeWithStep(
+  const std::string &secret,
+  const std::string &code,
+  int64_t nowSeconds
+);
 
 /**
  * @brief Build an otpauth:// URI for QR code scanning.

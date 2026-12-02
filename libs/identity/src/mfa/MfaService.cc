@@ -68,10 +68,11 @@ void MfaService::verifyAndEnable(
     auto mfaRepo = mfaRepo_;
     auto crypto = crypto_;
     auto clock = clock_;
+    auto replayState = replayState_;
 
     mfaRepo_->getMfaData(
       userId,
-      [mfaRepo, crypto, clock, userId, code, callback = std::move(callback)](
+      [mfaRepo, crypto, clock, replayState, userId, code, callback = std::move(callback)](
         std::optional<MfaData> data
       ) {
           if (!data || data->secret.empty())
@@ -80,10 +81,18 @@ void MfaService::verifyAndEnable(
               return;
           }
 
-          if (!totp::verifyCode(data->secret, code, clock->nowSeconds()))
+          auto matchedStep = totp::verifyCodeWithStep(data->secret, code, clock->nowSeconds());
+          if (!matchedStep)
           {
               callback(std::nullopt);
               return;
+          }
+          // RFC 6238 section 5.2: record consumed step so the setup code
+          // cannot be replayed immediately at login within the 90s skew window.
+          if (replayState)
+          {
+              std::lock_guard<std::mutex> lock(replayState->mutex);
+              replayState->lastUsedStep[userId] = *matchedStep;
           }
 
           auto backupCodes = totp::generateBackupCodes(*crypto, 10);
@@ -124,6 +133,11 @@ void MfaService::disable(int32_t userId, std::function<void(bool)> &&callback)
         callback(false);
         return;
     }
+    if (replayState_)
+    {
+        std::lock_guard<std::mutex> lock(replayState_->mutex);
+        replayState_->lastUsedStep.erase(userId);
+    }
     mfaRepo_->disable(userId, std::move(callback));
 }
 
@@ -140,14 +154,37 @@ void MfaService::verifyLoginCode(
     }
 
     auto clock = clock_;
+    auto replayState = replayState_;
     mfaRepo_->getMfaData(
-      userId, [clock, code, callback = std::move(callback)](std::optional<MfaData> data) {
+      userId,
+      [clock, replayState, userId, code, callback = std::move(callback)](
+        std::optional<MfaData> data
+      ) {
           if (!data || !data->enabled || data->secret.empty())
           {
               callback(false);
               return;
           }
-          callback(totp::verifyCode(data->secret, code, clock->nowSeconds()));
+          auto matchedStep = totp::verifyCodeWithStep(data->secret, code, clock->nowSeconds());
+          if (!matchedStep)
+          {
+              callback(false);
+              return;
+          }
+          // RFC 6238 section 5.2 MUST: reject replayed or older time steps
+          // atomically under mutex to prevent concurrent replay races.
+          if (replayState)
+          {
+              std::lock_guard<std::mutex> lock(replayState->mutex);
+              auto it = replayState->lastUsedStep.find(userId);
+              if (it != replayState->lastUsedStep.end() && *matchedStep <= it->second)
+              {
+                  callback(false);
+                  return;
+              }
+              replayState->lastUsedStep[userId] = *matchedStep;
+          }
+          callback(true);
       }
     );
 }

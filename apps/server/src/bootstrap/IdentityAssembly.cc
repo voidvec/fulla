@@ -14,6 +14,7 @@
 #endif  // WITH_SOCIAL
 #include <fulla/drogon/controllers/AuthorizationEndpointController.h>
 #include <fulla/drogon/controllers/MfaController.h>
+#include <fulla/drogon/controllers/PasswordResetController.h>
 #include <fulla/drogon/controllers/SessionController.h>
 #include <fulla/drogon/controllers/UserSelfServiceController.h>
 #include <fulla/drogon/controllers/WebhookAdminController.h>
@@ -658,6 +659,11 @@ void wireSharedStateStores(
     fulla::drogon::services::EmailVerificationService::setFailureRateLimiter(
       state.failureRateLimiter
     );
+    if (auto ctrl = ::drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::MfaController>())
+    {
+        ctrl->setFailureRateLimiter(state.failureRateLimiter);
+    }
 
     if (consentBackend == "redis" && sharedRedis)
     {
@@ -881,6 +887,11 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
         }
         if (auto ctrl = drogon::DrClassMap::getSingleInstance<
               fulla::drogon::controllers::UserSelfServiceController>())
+        {
+            ctrl->setSessionStore(state.sessionStore);
+        }
+        if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+              fulla::drogon::controllers::PasswordResetController>())
         {
             ctrl->setSessionStore(state.sessionStore);
         }
@@ -1703,6 +1714,7 @@ void shutdownIdentityServices()
         ctrl->setMfaService(nullptr);
         ctrl->setUserRepository(nullptr);
         ctrl->setSessionStore(nullptr);
+        ctrl->setFailureRateLimiter(nullptr);
     }
 #ifdef WITH_WEBAUTHN
     if (auto ctrl =
@@ -1721,6 +1733,11 @@ void shutdownIdentityServices()
     }
     if (auto ctrl = drogon::DrClassMap::getSingleInstance<
           fulla::drogon::controllers::UserSelfServiceController>())
+    {
+        ctrl->setSessionStore(nullptr);
+    }
+    if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::PasswordResetController>())
     {
         ctrl->setSessionStore(nullptr);
     }

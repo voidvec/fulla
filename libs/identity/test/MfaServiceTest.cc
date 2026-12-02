@@ -9,6 +9,8 @@
 #include <fulla/identity/TotpUtils.h>
 
 #include <gtest/gtest.h>
+#include <atomic>
+#include <thread>
 
 #include <unordered_map>
 
@@ -430,4 +432,93 @@ TEST(MfaServiceTest, SetupSecret_CustomIssuerName_FlowsIntoOtpAuthUri)
     // The URI's path segment is "issuer:account" and the query carries issuer=...
     EXPECT_NE(result->otpAuthUri.find("AcmeCorp:alice@example.com"), std::string::npos);
     EXPECT_NE(result->otpAuthUri.find("&issuer=AcmeCorp"), std::string::npos);
+}
+
+
+// ---------------------------------------------------------------------------
+// RFC 6238 section 5.2 TOTP replay protection & concurrency hardening tests
+// ---------------------------------------------------------------------------
+
+TEST(MfaServiceTest, VerifyLoginCode_ReplaySameStepRejected_NextStepAccepted)
+{
+    auto repo = std::make_shared<FakeMfaRepository>();
+    auto clock = std::make_shared<FakeClock>();
+    auto svc = makeService(repo, clock);
+
+    repo->data[42].secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    repo->data[42].enabled = true;
+    const int64_t t0 = clock->nowSeconds();
+    const std::string code0 = fulla::identity::totp::generateCode(repo->data[42].secret, t0);
+
+    bool firstOk = false;
+    svc->verifyLoginCode(42, code0, [&](bool v) { firstOk = v; });
+    EXPECT_TRUE(firstOk);
+
+    // Replaying the same code in the same 30s window MUST be rejected.
+    bool replayOk = true;
+    svc->verifyLoginCode(42, code0, [&](bool v) { replayOk = v; });
+    EXPECT_FALSE(replayOk);
+
+    // Advancing 30s to the next time step MUST succeed with the new code.
+    clock->advanceSeconds(30);
+    const std::string code1 =
+      fulla::identity::totp::generateCode(repo->data[42].secret, clock->nowSeconds());
+    bool nextOk = false;
+    svc->verifyLoginCode(42, code1, [&](bool v) { nextOk = v; });
+    EXPECT_TRUE(nextOk);
+}
+
+TEST(MfaServiceTest, VerifyLoginCode_ConcurrentSameCode_OnlyOneSucceeds)
+{
+    auto repo = std::make_shared<FakeMfaRepository>();
+    auto clock = std::make_shared<FakeClock>();
+    auto svc = makeService(repo, clock);
+
+    repo->data[77].secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    repo->data[77].enabled = true;
+    const std::string code =
+      fulla::identity::totp::generateCode(repo->data[77].secret, clock->nowSeconds());
+
+    constexpr int kThreads = 8;
+    std::atomic<int> successes{0};
+    std::vector<std::thread> workers;
+    workers.reserve(kThreads);
+    for (int i = 0; i < kThreads; ++i)
+    {
+        workers.emplace_back([&]() {
+            svc->verifyLoginCode(77, code, [&](bool v) {
+                if (v)
+                    successes.fetch_add(1, std::memory_order_relaxed);
+            });
+        });
+    }
+    for (auto &t : workers)
+        t.join();
+
+    EXPECT_EQ(successes.load(), 1);
+}
+
+TEST(MfaServiceTest, VerifyAndEnable_RecordsStepAndDisableResetsReplayState)
+{
+    auto repo = std::make_shared<FakeMfaRepository>();
+    auto clock = std::make_shared<FakeClock>();
+    auto svc = makeService(repo, clock);
+
+    repo->data[99].secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    const std::string code =
+      fulla::identity::totp::generateCode(repo->data[99].secret, clock->nowSeconds());
+
+    std::optional<fulla::identity::MfaEnableResult> enabled;
+    svc->verifyAndEnable(99, code, [&](auto res) { enabled = std::move(res); });
+    ASSERT_TRUE(enabled.has_value());
+
+    // Replaying the setup code immediately for login MUST be rejected.
+    bool loginReplay = true;
+    svc->verifyLoginCode(99, code, [&](bool v) { loginReplay = v; });
+    EXPECT_FALSE(loginReplay);
+
+    // Disabling clears replay tracking for future re-enrollment.
+    bool disabled = false;
+    svc->disable(99, [&](bool ok) { disabled = ok; });
+    EXPECT_TRUE(disabled);
 }

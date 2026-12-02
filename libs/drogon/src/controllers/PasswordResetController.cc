@@ -63,4 +63,11 @@ void PasswordResetController::confirm(
     services::PasswordResetService::confirmReset(req, sharedCb);
 }
 
+void PasswordResetController::setSessionStore(
+  std::shared_ptr<fulla::identity::ISessionStore> store
+)
+{
+    services::PasswordResetService::setSessionStore(std::move(store));
+}
+
 }  // namespace fulla::drogon::controllers

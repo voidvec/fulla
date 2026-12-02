@@ -5,6 +5,12 @@
 // fulla::drogon::controllers.
 
 #include <drogon/HttpController.h>
+#include <memory>
+
+namespace fulla::identity
+{
+class ISessionStore;
+}
 
 namespace fulla::drogon::controllers
 {
@@ -26,6 +32,8 @@ class PasswordResetController : public ::drogon::HttpController<PasswordResetCon
       const ::drogon::HttpRequestPtr &req,
       std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
     );
+
+    void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store);
 };
 
 }  // namespace fulla::drogon::controllers

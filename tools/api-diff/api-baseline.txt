@@ -2899,6 +2899,10 @@ OAuth2Plugin *resolvePlugin() const;
 #include <cstdint>
 #include <memory>
 class OAuth2Plugin;
+namespace fulla::common::ports
+{
+class IFailureRateLimiter;
+}
 namespace fulla::identity
 {
 class ISessionStore;
@@ -2918,6 +2922,10 @@ void setUserRepository(fulla::identity::IUserRepository *userRepo)
 ;
 void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store,
 int64_t ttlSeconds = 3600)
+;
+void setFailureRateLimiter(
+std::shared_ptr<fulla::common::ports::IFailureRateLimiter> limiter
+)
 ;
 METHOD_LIST_BEGIN
 ADD_METHOD_TO(
@@ -2959,15 +2967,32 @@ std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 private:
 OAuth2Plugin *plugin_ = nullptr;
 OAuth2Plugin *resolvePlugin() const;
+void verifyLoginAfterRateLimit(
+const ::drogon::HttpRequestPtr &req,
+std::shared_ptr<std::function<void(const ::drogon::HttpResponsePtr &)>> sharedCb,
+const std::string &mfaToken,
+const std::string &code,
+const std::string &clientId,
+const std::string &redirectUri,
+const std::string &scope,
+const std::string &nonce,
+const std::string &codeVerifier
+);
 fulla::identity::MfaService *mfaService_ = nullptr;
 fulla::identity::IUserRepository *userRepo_ = nullptr;
 std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
+std::shared_ptr<fulla::common::ports::IFailureRateLimiter> failureRateLimiter_;
 int64_t sessionTtlSeconds_ = 3600;
 };
 }
 === libs/drogon/include/fulla/drogon/controllers/PasswordResetController.h
 #pragma once
 #include <drogon/HttpController.h>
+#include <memory>
+namespace fulla::identity
+{
+class ISessionStore;
+}
 namespace fulla::drogon::controllers
 {
 class PasswordResetController : public ::drogon::HttpController<PasswordResetController, false>
@@ -2985,6 +3010,7 @@ void confirm(
 const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
+void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store);
 };
 }
 === libs/drogon/include/fulla/drogon/controllers/RegistrationInvitationController.h
@@ -5083,6 +5109,10 @@ Repos repos_;
 #include <functional>
 #include <memory>
 #include <string>
+namespace fulla::identity
+{
+class ISessionStore;
+}
 namespace fulla::drogon::services
 {
 class PasswordResetService
@@ -5092,6 +5122,7 @@ using ResponseCallback =
 std::shared_ptr<std::function<void(const ::drogon::HttpResponsePtr &)>>;
 static void requestReset(const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
 static void confirmReset(const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
+static void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store);
 };
 }
 === libs/drogon/include/fulla/drogon/services/RegistrationInvitationService.h
@@ -6573,7 +6604,9 @@ std::unordered_map<std::string, Entry> entries_;
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <unordered_map>
 #include <string>
 #include <vector>
 namespace fulla::identity
@@ -6625,10 +6658,16 @@ std::function<void(std::optional<std::pair<std::string, std::string>>)> &&callba
 );
 void clearPendingBinding(int32_t userId, std::function<void(bool)> &&callback);
 private:
+struct TotpReplayState
+{
+std::mutex mutex;
+std::unordered_map<int32_t, uint64_t> lastUsedStep;
+};
 std::shared_ptr<IMfaRepository> mfaRepo_;
 std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto_;
 std::shared_ptr<fulla::common::ports::IClock> clock_;
 std::string issuerName_;
+std::shared_ptr<TotpReplayState> replayState_ = std::make_shared<TotpReplayState>();
 };
 }
 === libs/identity/include/fulla/identity/OidcUpstreamAuthService.h
@@ -7038,6 +7077,7 @@ std::shared_ptr<ISubjectMappingRepository> repo_;
 #pragma once
 #include <fulla/common/ports/ICryptoProvider.h>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 namespace fulla::identity
@@ -7047,6 +7087,11 @@ namespace totp
 std::string generateSecret(fulla::common::ports::ICryptoProvider &crypto);
 std::string generateCode(const std::string &secret, int64_t nowSeconds);
 bool verifyCode(const std::string &secret, const std::string &code, int64_t nowSeconds);
+std::optional<uint64_t> verifyCodeWithStep(
+const std::string &secret,
+const std::string &code,
+int64_t nowSeconds
+);
 std::string generateOtpAuthUri(
 const std::string &secret,
 const std::string &accountName,

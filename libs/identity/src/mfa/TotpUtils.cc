@@ -1,4 +1,5 @@
 #include <fulla/identity/TotpUtils.h>
+#include <fulla/common/utils/ConstantTimeCompare.h>
 
 #include <openssl/hmac.h>
 #include <cstring>
@@ -136,25 +137,47 @@ std::string generateCode(const std::string &secret, int64_t nowSeconds)
     return formatSixDigits(generateOtp(key, timeStep));
 }
 
-bool verifyCode(const std::string &secret, const std::string &code, int64_t nowSeconds)
+std::optional<uint64_t> verifyCodeWithStep(
+  const std::string &secret,
+  const std::string &code,
+  int64_t nowSeconds
+)
 {
-    if (code.length() != 6)
-        return false;
+    if (code.length() != 6 || nowSeconds < 0)
+        return std::nullopt;
 
     auto key = base32Decode(secret);
     if (key.empty())
-        return false;
+        return std::nullopt;
 
-    uint64_t timeStep = static_cast<uint64_t>(nowSeconds) / 30;
+    const uint64_t timeStep = static_cast<uint64_t>(nowSeconds) / 30;
+    std::optional<uint64_t> matched;
 
-    // Allow +/- 1 time step for clock skew.
+    // Allow +/- 1 time step for clock skew; evaluate all candidates in
+    // constant time to avoid timing side channels.
     for (int i = -1; i <= 1; ++i)
     {
-        if (formatSixDigits(generateOtp(key, timeStep + i)) == code)
-            return true;
+        if (i < 0 && timeStep == 0)
+            continue;
+        const uint64_t candidateStep =
+          (i < 0) ? (timeStep - 1) : (timeStep + static_cast<uint64_t>(i));
+        const std::string expected = formatSixDigits(generateOtp(key, candidateStep));
+        if (
+          expected.size() == 6 &&
+          ::fulla::common::utils::constantTimeMemcmp(expected.data(), code.data(), 6) == 0 &&
+          !matched.has_value()
+        )
+        {
+            matched = candidateStep;
+        }
     }
 
-    return false;
+    return matched;
+}
+
+bool verifyCode(const std::string &secret, const std::string &code, int64_t nowSeconds)
+{
+    return verifyCodeWithStep(secret, code, nowSeconds).has_value();
 }
 
 std::string generateOtpAuthUri(

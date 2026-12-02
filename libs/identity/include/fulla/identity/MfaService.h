@@ -35,7 +35,9 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
+#include <unordered_map>
 #include <string>
 #include <vector>
 
@@ -156,10 +158,17 @@ class MfaService
     void clearPendingBinding(int32_t userId, std::function<void(bool)> &&callback);
 
   private:
+    struct TotpReplayState
+    {
+        std::mutex mutex;
+        std::unordered_map<int32_t, uint64_t> lastUsedStep;
+    };
+
     std::shared_ptr<IMfaRepository> mfaRepo_;
     std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto_;
     std::shared_ptr<fulla::common::ports::IClock> clock_;
     std::string issuerName_;
+    std::shared_ptr<TotpReplayState> replayState_ = std::make_shared<TotpReplayState>();
 };
 
 }  // namespace fulla::identity
