@@ -1783,6 +1783,7 @@ void shutdownIdentityServices()
     state.webAuthnChallengeStore.reset();
     state.webAuthnService.reset();
 #endif  // WITH_WEBAUTHN
+    state.sessionStateBridge.reset();
     state.consentChallengeStore.reset();
     state.failureRateLimiter.reset();
     state.mfaService.reset();

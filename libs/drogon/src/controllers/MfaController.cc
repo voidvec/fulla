@@ -830,7 +830,11 @@ void MfaController::verifyLogin(
     const int64_t sessionTtl = sessionTtlSeconds_;
     auto elevateSessionAfterMfa = [req, mfaAuthTime, mfaAmr, sessionStore, sessionTtl, sharedCb](
                                    std::function<void()> &&done) {
-        if (req->session())
+        if (!req->session())
+        {
+            done();
+            return;
+        }
         {
             // Session::insert does NOT overwrite an existing key (std::map
             // semantics), so re-writing auth_time/amr requires erase-first —
