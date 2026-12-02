@@ -74,7 +74,9 @@ std::optional<Rows> sqlRows(const std::string &sql, Args &&...args)
         {
             std::vector<std::string> cells;
             for (const auto &c : r)
-                cells.push_back(c.isNull() ? std::string() : c.as<std::string>());
+                // `template` keyword: GCC two-phase lookup requires it on a
+                // dependent name (MSVC accepts the bare form).
+                cells.push_back(c.isNull() ? std::string() : c.template as<std::string>());
             out.push_back(std::move(cells));
         }
         return out;
@@ -148,22 +150,6 @@ Json::Value reportOf(const ::drogon::HttpResponsePtr &resp)
     Json::Value body;
     parseJsonBody(resp, body);
     return body;
-}
-
-const Json::Value &resultForLine(const Json::Value &report, Json::UInt64 line)
-{
-    static const Json::Value kMissing = Json::Value(Json::objectValue);
-    for (const auto &r : report["results"])
-    {
-        if (r["line"].asUInt64() == line)
-            return r;
-    }
-    return kMissing;
-}
-
-std::string errorCodeOf(const Json::Value &result)
-{
-    return result["code"].asString();
 }
 
 bool findResult(
