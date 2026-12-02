@@ -417,13 +417,24 @@ WebhookHttpResult postWebhookJsonBlocking(
     }
 
     using CurlHandle = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
-    using CurlHeaders = std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)>;
+    using CurlSlist = std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)>;
     CurlHandle curl(curl_easy_init(), &curl_easy_cleanup);
-    CurlHeaders curlHeaders(nullptr, &curl_slist_free_all);
+    CurlSlist curlHeaders(nullptr, &curl_slist_free_all);
+    CurlSlist curlResolve(nullptr, &curl_slist_free_all);
     if (!curl)
     {
         result.error = "webhook transport initialization failed";
         return result;
+    }
+    if (!resolveEntries.empty())
+    {
+        curl_slist *resolveList = curl_slist_append(nullptr, resolveEntries.c_str());
+        if (!resolveList)
+        {
+            result.error = "webhook resolve configuration failed";
+            return result;
+        }
+        curlResolve.reset(resolveList);
     }
     curl_slist *headerList = curlHeaders.get();
     if (!appendCurlHeader(&headerList, "Content-Type", "application/json"))
@@ -448,10 +459,19 @@ WebhookHttpResult postWebhookJsonBlocking(
     };
     // Keep the original URL: libcurl derives Host, TLS SNI, and certificate
     // hostname verification from it. CURLOPT_RESOLVE changes only the peer IP.
+    bool protocolConfigured = false;
+#if defined(LIBCURL_VERSION_NUM) && LIBCURL_VERSION_NUM >= 0x075500
+    protocolConfigured =
+      setOption(CURLOPT_PROTOCOLS_STR, allowPrivateTargets ? "http,https" : "https");
+#else
+    protocolConfigured = setOption(
+      CURLOPT_PROTOCOLS,
+      static_cast<long>(allowPrivateTargets ? (CURLPROTO_HTTP | CURLPROTO_HTTPS) : CURLPROTO_HTTPS)
+    );
+#endif
     if (!setOption(CURLOPT_URL, url.c_str()) ||
-        (!resolveEntries.empty() &&
-         !setOption(CURLOPT_RESOLVE, resolveEntries.c_str())) ||
-        !setOption(CURLOPT_PROTOCOLS, static_cast<long>(CURLPROTO_HTTP | CURLPROTO_HTTPS)) ||
+        (curlResolve && !setOption(CURLOPT_RESOLVE, curlResolve.get())) ||
+        !protocolConfigured ||
         !setOption(CURLOPT_PROXY, "") ||
         !setOption(CURLOPT_FOLLOWLOCATION, 0L) ||
         !setOption(CURLOPT_SSL_VERIFYPEER, 1L) ||

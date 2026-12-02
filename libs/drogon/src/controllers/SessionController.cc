@@ -1113,9 +1113,9 @@ void SessionController::login(
                                                const std::string &code) {
                           if (status != ::fulla::identity::SessionStoreStatus::Ok)
                           {
+                              ::fulla::drogon::utils::revokeRequestSession(sessionStore, req);
                               if (req->session())
                                   detail::clearPasswordLoginAuthenticationState(*req->session());
-                              ::fulla::drogon::utils::revokeRequestSession(sessionStore, req);
                               respondError(
                                 req, *sharedCb, "INTERNAL_ERROR",
                                 "login: failed to persist authenticated session");
