@@ -32,16 +32,10 @@ std::string utcTimestampForDb(int64_t epochSeconds)
     gmtime_r(&value, &tmUtc);
 #endif
     char buffer[32];
-    std::snprintf(buffer,
-                  sizeof(buffer),
-                  "%04d-%02d-%02d %02d:%02d:%02d+00:00",
-                  tmUtc.tm_year + 1900,
-                  tmUtc.tm_mon + 1,
-                  tmUtc.tm_mday,
-                  tmUtc.tm_hour,
-                  tmUtc.tm_min,
-                  tmUtc.tm_sec);
-    return buffer;
+    const size_t written = std::strftime(
+      buffer, sizeof(buffer), "%Y-%m-%d %H:%M:%S+00:00", &tmUtc
+    );
+    return written > 0 ? std::string(buffer, written) : std::string();
 }
 }  // namespace
 
