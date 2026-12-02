@@ -522,3 +522,34 @@ TEST(MfaServiceTest, VerifyAndEnable_RecordsStepAndDisableResetsReplayState)
     svc->disable(99, [&](bool ok) { disabled = ok; });
     EXPECT_TRUE(disabled);
 }
+
+TEST(MfaServiceTest, VerifyLoginCode_SecretRotationAllowsSameStepOnNewSecret)
+{
+    auto repo = std::make_shared<FakeMfaRepository>();
+    auto clock = std::make_shared<FakeClock>();
+    auto svc = makeService(repo, clock);
+
+    repo->data[105].secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    repo->data[105].enabled = true;
+    const std::string code1 =
+      fulla::identity::totp::generateCode(repo->data[105].secret, clock->nowSeconds());
+
+    bool ok1 = false;
+    svc->verifyLoginCode(105, code1, [&](bool v) { ok1 = v; });
+    EXPECT_TRUE(ok1);
+
+    // Simulate out-of-band secret rotation (without calling MfaService::disable)
+    // within the exact same 30s time step.
+    repo->data[105].secret = "MFRGGZDFMZTWQ2LKMFRGGZDFMZTWQ2LK";
+    const std::string code2 =
+      fulla::identity::totp::generateCode(repo->data[105].secret, clock->nowSeconds());
+
+    bool ok2 = false;
+    svc->verifyLoginCode(105, code2, [&](bool v) { ok2 = v; });
+    EXPECT_TRUE(ok2);
+
+    // Replaying the new secret's code in the same step MUST still be rejected.
+    bool replay2 = true;
+    svc->verifyLoginCode(105, code2, [&](bool v) { replay2 = v; });
+    EXPECT_FALSE(replay2);
+}
