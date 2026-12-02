@@ -338,26 +338,42 @@ DROGON_TEST(Integration_P2_AdminRegistrationInvitation_GateLifecycle)
     }
 
     // Audit rows: created + used + revoked, exactly once each.
+    // Bounded poll: audit_logs writes are async fire-and-forget.
     {
-        auto audit = sqlRows(
-          "SELECT action, count(*) FROM audit_logs WHERE id > $1 AND "
-          "action IN ('registration_invitation_created', 'registration_invitation_used', "
-          "'registration_invitation_revoked') AND target_id = $2 GROUP BY action",
-          *auditBaseline, std::to_string(invitationId)
-        );
-        REQUIRE(audit.has_value());
         int created = 0;
         int used = 0;
         int revoked = 0;
-        for (const auto &row : *audit)
+        std::optional<Rows> audit;
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        for (;;)
         {
-            if (row[0] == ae::kRegistrationInvitationCreated)
-                created = std::stoi(row[1]);
-            if (row[0] == ae::kRegistrationInvitationUsed)
-                used = std::stoi(row[1]);
-            if (row[0] == ae::kRegistrationInvitationRevoked)
-                revoked = std::stoi(row[1]);
+            audit = sqlRows(
+              "SELECT action, count(*) FROM audit_logs WHERE id > $1 AND "
+              "action IN ('registration_invitation_created', 'registration_invitation_used', "
+              "'registration_invitation_revoked') AND target_id = $2 GROUP BY action",
+              *auditBaseline, std::to_string(invitationId)
+            );
+            created = 0;
+            used = 0;
+            revoked = 0;
+            if (audit.has_value())
+            {
+                for (const auto &row : *audit)
+                {
+                    if (row[0] == ae::kRegistrationInvitationCreated)
+                        created = std::stoi(row[1]);
+                    if (row[0] == ae::kRegistrationInvitationUsed)
+                        used = std::stoi(row[1]);
+                    if (row[0] == ae::kRegistrationInvitationRevoked)
+                        revoked = std::stoi(row[1]);
+                }
+            }
+            if ((created >= 1 && used >= 1 && revoked >= 1) ||
+                std::chrono::steady_clock::now() >= deadline)
+                break;
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
         }
+        REQUIRE(audit.has_value());
         CHECK(created == 1);
         CHECK(used == 1);
         CHECK(revoked == 1);

@@ -424,12 +424,29 @@ DROGON_TEST(Integration_P2_AdminUserImport_Partial_ReportAndIdempotency)
     CHECK(scalar(userDRows).has_value());
     CHECK(scalar(userDRows).value() == 0);
 
-    // ---- audit ------------------------------------------------------------
-    auto importAudit = sqlRows(
-      "SELECT details->>'created', details->>'skipped', details->>'failed', details->>'mode' "
-      "FROM audit_logs WHERE id > $1 AND action = 'user_import_completed'",
-      *auditBaseline
-    );
+    // ---- audit (bounded poll: audit_logs writes are async fire-and-forget) -
+    std::optional<Rows> importAudit;
+    std::optional<Rows> createAudit;
+    const auto auditDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    for (;;)
+    {
+        importAudit = sqlRows(
+          "SELECT details->>'created', details->>'skipped', details->>'failed', details->>'mode' "
+          "FROM audit_logs WHERE id > $1 AND action = 'user_import_completed'",
+          *auditBaseline
+        );
+        createAudit = sqlRows(
+          "SELECT count(*) FROM audit_logs WHERE id > $1 AND action = 'user_create' "
+          "AND target_id IN (SELECT cast(id as text) FROM users WHERE username IN ($2, $3))",
+          *auditBaseline, userA, userB
+        );
+        if (importAudit.has_value() && !importAudit->empty() &&
+            scalar(createAudit).value_or(0) == 2)
+            break;
+        if (std::chrono::steady_clock::now() >= auditDeadline)
+            break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
+    }
     REQUIRE(importAudit.has_value());
     REQUIRE(!importAudit->empty());
     CHECK((*importAudit)[0][0] == "2");
@@ -437,11 +454,6 @@ DROGON_TEST(Integration_P2_AdminUserImport_Partial_ReportAndIdempotency)
     CHECK((*importAudit)[0][2] == "3");
     CHECK((*importAudit)[0][3] == "partial");
 
-    auto createAudit = sqlRows(
-      "SELECT count(*) FROM audit_logs WHERE id > $1 AND action = 'user_create' "
-      "AND target_id IN (SELECT cast(id as text) FROM users WHERE username IN ($2, $3))",
-      *auditBaseline, userA, userB
-    );
     REQUIRE(createAudit.has_value());
     CHECK(scalar(createAudit).has_value());
     CHECK(scalar(createAudit).value() == 2);  // one user_create per created row
@@ -512,19 +524,33 @@ DROGON_TEST(Integration_P2_AdminUserImport_Strict_AllOrNothing)
     CHECK(scalar(anyUser).has_value());
     CHECK(scalar(anyUser).value() == 0);
     // ...and only the summary audit row landed (no user_create).
-    auto auditRows = sqlRows(
-      "SELECT action, count(*) FROM audit_logs WHERE id > $1 "
-      "AND action IN ('user_create', 'user_import_completed') GROUP BY action",
-      *auditBaseline
-    );
-    REQUIRE(auditRows.has_value());
+    // Bounded poll: audit_logs writes are async fire-and-forget.
     bool sawSummaryOnly = false;
-    for (const auto &row : *auditRows)
+    std::optional<Rows> auditRows;
+    const auto strictAuditDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    for (;;)
     {
-        if (row[0] == "user_import_completed" && row[1] == "1")
-            sawSummaryOnly = true;
-        CHECK(row[0] != "user_create");
+        auditRows = sqlRows(
+          "SELECT action, count(*) FROM audit_logs WHERE id > $1 "
+          "AND action IN ('user_create', 'user_import_completed') GROUP BY action",
+          *auditBaseline
+        );
+        sawSummaryOnly = false;
+        if (auditRows.has_value())
+        {
+            for (const auto &row : *auditRows)
+            {
+                if (row[0] == "user_import_completed" && row[1] == "1")
+                    sawSummaryOnly = true;
+            }
+        }
+        if (sawSummaryOnly || std::chrono::steady_clock::now() >= strictAuditDeadline)
+            break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(25));
     }
+    REQUIRE(auditRows.has_value());
+    for (const auto &row : *auditRows)
+        CHECK(row[0] != "user_create");
     CHECK(sawSummaryOnly);
 
     // A fully valid strict document imports.
