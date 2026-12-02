@@ -48,9 +48,18 @@ class AuthorizationEndpointController
 
     METHOD_LIST_BEGIN
     ADD_METHOD_TO(AuthorizationEndpointController::authorize, "/oauth2/authorize", ::drogon::Get);
+    ADD_METHOD_TO(
+      AuthorizationEndpointController::pushedAuthorizationRequest, "/oauth2/par", ::drogon::Post
+    );
     METHOD_LIST_END
 
     void authorize(
+      const ::drogon::HttpRequestPtr &req,
+      std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+    );
+
+    /// RFC 9126 Pushed Authorization Request (PAR) endpoint handler.
+    void pushedAuthorizationRequest(
       const ::drogon::HttpRequestPtr &req,
       std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
     );

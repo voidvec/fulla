@@ -264,6 +264,8 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
       issuer
     );
     tokenService_->setJwkManager(jwkManager_);
+    clientAssertionVerifier_ = std::make_shared<fulla::oauth2::protocol::ClientAssertionVerifier>();
+    parService_ = std::make_shared<fulla::oauth2::protocol::ParService>(cryptoProvider);
     // v1.4.0 M1 (design §2.1 item 3; review 1.4): the org_ctx claim
     // resolver for id_tokens issued in org context (org name + CURRENT
     // roles via the shared ClientOwnersRepository; O7 real-time
@@ -881,6 +883,8 @@ void OAuth2Plugin::shutdown()
         pendingAdminScopes_.clear();
     }
     tokenService_.reset();
+    clientAssertionVerifier_.reset();
+    parService_.reset();
     clientService_.reset();
     identityService_.reset();
     subjectResolver_.reset();
@@ -1064,6 +1068,19 @@ void OAuth2Plugin::exchangeCodeForToken(
 {
     tokenService_->exchangeCodeForToken(
       code, clientId, clientSecret, redirectUri, codeVerifier, std::move(callback)
+    );
+}
+
+void OAuth2Plugin::exchangeCodeForAuthenticatedClient(
+  const std::string &code,
+  const std::string &clientId,
+  const std::string &redirectUri,
+  const std::string &codeVerifier,
+  std::function<void(const Json::Value &)> &&callback
+)
+{
+    tokenService_->exchangeCodeForAuthenticatedClient(
+      code, clientId, redirectUri, codeVerifier, std::move(callback)
     );
 }
 

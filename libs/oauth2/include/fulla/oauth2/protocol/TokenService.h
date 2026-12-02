@@ -175,6 +175,16 @@ class TokenService : public std::enable_shared_from_this<TokenService>
       std::function<void(const Json::Value &)> &&callback
     );
 
+    /// Exchange an authorization code when the client has already been
+    /// authenticated out-of-band (e.g. RFC 7523 private_key_jwt).
+    void exchangeCodeForAuthenticatedClient(
+      const std::string &code,
+      const std::string &clientId,
+      const std::string &redirectUri,
+      const std::string &codeVerifier,
+      std::function<void(const Json::Value &)> &&callback
+    );
+
     /// Refresh an access token (with reuse-detection cascade revocation).
     /// Original: oauth2::TokenService::refreshAccessToken.
     void refreshAccessToken(

@@ -47,7 +47,10 @@ const std::vector<std::string> &coreScopesFallback()
     return kCore;
 }
 
-void scopesSupportedAsync(std::function<void(std::vector<std::string>)> &&cb)
+void scopesSupportedAsync(
+  ::OAuth2Plugin *plugin,
+  std::function<void(std::vector<std::string>)> &&cb
+)
 {
     auto sharedCb =
       std::make_shared<std::function<void(std::vector<std::string>)>>(std::move(cb));
@@ -65,7 +68,7 @@ void scopesSupportedAsync(std::function<void(std::vector<std::string>)> &&cb)
     // in Debug builds when no db_clients are configured — memory deployments
     // serve the core fallback set instead of the catalog.
     if (
-      auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
+      auto *p = plugin ? plugin : ::drogon::app().getPlugin<::OAuth2Plugin>();
       p != nullptr && p->getStorageType() == "memory"
     )
     {
@@ -246,11 +249,17 @@ void DiscoveryController::metadata(
     metadata["introspection_endpoint_auth_methods_supported"] = Json::Value(Json::arrayValue);
     metadata["introspection_endpoint_auth_methods_supported"].append("client_secret_post");
     metadata["introspection_endpoint_auth_methods_supported"].append("client_secret_basic");
+    metadata["introspection_endpoint_auth_methods_supported"].append("private_key_jwt");
 
     metadata["revocation_endpoint"] = baseUrl + "/oauth2/revoke";
     metadata["revocation_endpoint_auth_methods_supported"] = Json::Value(Json::arrayValue);
     metadata["revocation_endpoint_auth_methods_supported"].append("client_secret_post");
     metadata["revocation_endpoint_auth_methods_supported"].append("client_secret_basic");
+    metadata["revocation_endpoint_auth_methods_supported"].append("private_key_jwt");
+
+    // RFC 9126: Pushed Authorization Request (PAR) endpoint metadata.
+    metadata["pushed_authorization_request_endpoint"] = baseUrl + "/oauth2/par";
+    metadata["require_pushed_authorization_requests"] = false;
 
     // R-5: registration_endpoint is implemented (POST /oauth2/register, admin
     // gated) -- advertise it so clients can discover it.
@@ -286,10 +295,14 @@ void DiscoveryController::metadata(
     // RFC 9207 section 3: authorization responses carry the iss parameter.
     metadata["authorization_response_iss_parameter_supported"] = true;
 
-    // Client authentication methods
+    // Client authentication methods (RFC 6749 + RFC 7523 private_key_jwt)
     metadata["token_endpoint_auth_methods_supported"] = Json::Value(Json::arrayValue);
     metadata["token_endpoint_auth_methods_supported"].append("client_secret_post");
     metadata["token_endpoint_auth_methods_supported"].append("client_secret_basic");
+    metadata["token_endpoint_auth_methods_supported"].append("private_key_jwt");
+    metadata["token_endpoint_auth_signing_alg_values_supported"] = Json::Value(Json::arrayValue);
+    metadata["token_endpoint_auth_signing_alg_values_supported"].append("RS256");
+    metadata["token_endpoint_auth_signing_alg_values_supported"].append("ES256");
 
     // Documentation and policies (if configured)
     if (customConfig.isMember("metadata"))
@@ -304,6 +317,7 @@ void DiscoveryController::metadata(
 
     // P0-5 (#259): catalog-backed scopes land here (async continuation).
     scopesSupportedAsync(
+      plugin,
       [metadata, callback](std::vector<std::string> scopes) mutable {
           metadata["scopes_supported"] = Json::Value(Json::arrayValue);
           for (const auto &s : scopes)
@@ -366,6 +380,13 @@ void DiscoveryController::oidcDiscovery(
     discovery["token_endpoint_auth_methods_supported"] = Json::Value(Json::arrayValue);
     discovery["token_endpoint_auth_methods_supported"].append("client_secret_basic");
     discovery["token_endpoint_auth_methods_supported"].append("client_secret_post");
+    discovery["token_endpoint_auth_methods_supported"].append("private_key_jwt");
+    discovery["token_endpoint_auth_signing_alg_values_supported"] = Json::Value(Json::arrayValue);
+    discovery["token_endpoint_auth_signing_alg_values_supported"].append("RS256");
+    discovery["token_endpoint_auth_signing_alg_values_supported"].append("ES256");
+    // RFC 9126: Pushed Authorization Request (PAR) endpoint metadata.
+    discovery["pushed_authorization_request_endpoint"] = baseUrl + "/oauth2/par";
+    discovery["require_pushed_authorization_requests"] = false;
 
     discovery["code_challenge_methods_supported"] = Json::Value(Json::arrayValue);
     // P0-5 (#259): S256-only — plain is no longer accepted at authorize and
@@ -436,6 +457,7 @@ void DiscoveryController::oidcDiscovery(
 
     // P0-5 (#259): the catalog-backed scope list lands here (async).
     scopesSupportedAsync(
+      resolvePlugin(),
       [discovery, callback](std::vector<std::string> scopes) mutable {
           discovery["scopes_supported"] = Json::Value(Json::arrayValue);
           for (const auto &s : scopes)

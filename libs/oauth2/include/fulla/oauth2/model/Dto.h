@@ -75,6 +75,10 @@ struct OAuth2Client
     // the LOGIN redirect_uris (the pre-v1.5.0 behavior, preserved for
     // unmigrated clients).
     std::vector<std::string> postLogoutRedirectUris;
+    // RFC 7523 private_key_jwt: client public JWK Set JSON (inline jwks).
+    std::string jwksJson;
+    // RFC 9126 section 3: require Pushed Authorization Requests for this client.
+    bool requirePushedAuthorizationRequests = false;
 };
 
 /**

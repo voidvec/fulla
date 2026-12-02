@@ -129,7 +129,8 @@ void MemoryClientRepository::initFromConfig(const Json::Value &clientsConfig)
                 const bool legal =
                   isPublic ? declared == "none"
                            : (declared == "client_secret_basic" ||
-                              declared == "client_secret_post");
+                              declared == "client_secret_post" ||
+                              declared == "private_key_jwt");
                 if (!legal)
                 {
                     LOG_ERROR << "MemoryClientRepository: invalid "
@@ -146,6 +147,28 @@ void MemoryClientRepository::initFromConfig(const Json::Value &clientsConfig)
                 client.tokenEndpointAuthMethod =
                   isPublic ? "none" : "client_secret_basic";
             }
+        }
+
+        // RFC 7523: inline JWK Set (object or JSON string) for private_key_jwt.
+        if (clientData.isMember("jwks"))
+        {
+            if (clientData["jwks"].isString())
+            {
+                client.jwksJson = clientData["jwks"].asString();
+            }
+            else if (clientData["jwks"].isObject())
+            {
+                Json::StreamWriterBuilder writer;
+                writer["indentation"] = "";
+                client.jwksJson = Json::writeString(writer, clientData["jwks"]);
+            }
+        }
+        // RFC 9126: per-client PAR enforcement flag.
+        if (clientData.isMember("require_pushed_authorization_requests") &&
+            clientData["require_pushed_authorization_requests"].isBool())
+        {
+            client.requirePushedAuthorizationRequests =
+              clientData["require_pushed_authorization_requests"].asBool();
         }
 
         LOG_DEBUG << "MemoryClientRepository: Loaded client " << clientId << " with "

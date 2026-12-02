@@ -23,6 +23,8 @@
 #include <fulla/oauth2/model/Dto.h>
 #include <fulla/oauth2/jwk/JwkManager.h>
 #include <fulla/oauth2/protocol/TokenService.h>
+#include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
+#include <fulla/oauth2/protocol/ParService.h>
 #include <fulla/oauth2/protocol/ClientService.h>
 #include <fulla/oauth2/repository/ITokenRepository.h>
 #include <fulla/oauth2/repository/IClientRepository.h>
@@ -87,6 +89,17 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
     std::shared_ptr<fulla::oauth2::protocol::TokenService> getTokenService() const
     {
         return tokenService_;
+    }
+
+    std::shared_ptr<fulla::oauth2::protocol::ClientAssertionVerifier>
+    getClientAssertionVerifier() const
+    {
+        return clientAssertionVerifier_;
+    }
+
+    std::shared_ptr<fulla::oauth2::protocol::ParService> getParService() const
+    {
+        return parService_;
     }
 
     std::shared_ptr<fulla::oauth2::protocol::ClientService> getClientService() const
@@ -269,6 +282,14 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
       const std::string &clientSecret,
       const std::string &redirectUri,
       const std::string &codeVerifier,  // P0-3: PKCE code verifier
+      std::function<void(const Json::Value &)> &&callback
+    );
+
+    void exchangeCodeForAuthenticatedClient(
+      const std::string &code,
+      const std::string &clientId,
+      const std::string &redirectUri,
+      const std::string &codeVerifier,
       std::function<void(const Json::Value &)> &&callback
     );
 
@@ -575,6 +596,8 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
     std::shared_ptr<fulla::identity::ISubjectMappingRepository> subjectMappingRepo_;
     std::shared_ptr<fulla::drogon::OAuth2CleanupService> cleanupService_;
     std::shared_ptr<fulla::oauth2::protocol::TokenService> tokenService_;
+    std::shared_ptr<fulla::oauth2::protocol::ClientAssertionVerifier> clientAssertionVerifier_;
+    std::shared_ptr<fulla::oauth2::protocol::ParService> parService_;
     std::shared_ptr<fulla::oauth2::protocol::ClientService> clientService_;
     std::shared_ptr<fulla::identity::IdentityService> identityService_;
     // M2b Task 17 slice 12: first production instantiation of

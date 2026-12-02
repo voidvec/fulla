@@ -72,7 +72,8 @@ void ClientRegistrationService::registerClient(
     if (
       tokenEndpointAuthMethod != "none" &&
       tokenEndpointAuthMethod != "client_secret_basic" &&
-      tokenEndpointAuthMethod != "client_secret_post"
+      tokenEndpointAuthMethod != "client_secret_post" &&
+      tokenEndpointAuthMethod != "private_key_jwt"
     )
     {
         respondError(
@@ -80,7 +81,7 @@ void ClientRegistrationService::registerClient(
           sharedCb,
           "VALIDATION_FORMAT_ERROR",
           "registerClient: token_endpoint_auth_method must be one of: none, "
-          "client_secret_basic, client_secret_post"
+          "client_secret_basic, client_secret_post, private_key_jwt"
         );
         return;
     }
