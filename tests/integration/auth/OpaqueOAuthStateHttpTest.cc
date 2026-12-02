@@ -230,19 +230,24 @@ std::string checkCallback(const std::string &location, const Flow &flow,
     if (field == "code" && flow.state == "opaque state+&=value%26?#")
     {
         const std::string suffix = "&state=opaque+state%2B%26%3Dvalue%2526%3F%23";
-        ensure(location.size() >= suffix.size() &&
-                 location.compare(location.size() - suffix.size(), suffix.size(), suffix) == 0,
-               "authorization-code callback raw state encoding changed");
+        const auto pos = location.find(suffix);
+        const bool exactSegment =
+          pos != std::string::npos &&
+          (pos + suffix.size() == location.size() || location[pos + suffix.size()] == '&');
+        ensure(exactSegment, "authorization-code callback raw state encoding changed");
     }
     const size_t omittedState = flow.state.empty() ? 1u : 0u;
+    const size_t issParam = absent(pairs, "iss") ? 0u : 1u;
     if (flow.redirect == kQueryCallback)
     {
         ensure(one(pairs, "tenant") == "alpha+beta" && one(pairs, "mode") == "opaque",
                "registered callback query changed");
-        ensure(pairs.size() == (field == "code" ? 4u : 5u) - omittedState, "callback gained extra parameters");
+        ensure(pairs.size() == (field == "code" ? 4u : 5u) + issParam - omittedState,
+               "callback gained extra parameters");
     }
     else
-        ensure(pairs.size() == (field == "code" ? 2u : 3u) - omittedState, "callback gained extra parameters");
+        ensure(pairs.size() == (field == "code" ? 2u : 3u) + issParam - omittedState,
+               "callback gained extra parameters");
     ensure(absent(pairs, "client_id"), "state injected client_id");
     const auto value = one(pairs, field);
     ensure(!value.empty(), "OAuth result is empty");

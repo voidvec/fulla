@@ -44,6 +44,12 @@ using fulla::test::http::statusIs;
         }                                                      \
     } while (0)
 
+namespace
+{
+constexpr const char *kApprovePubClient = "p1-test-pub-device";
+bool approveEnsurePubDeviceClient();
+}  // namespace
+
 // ---------------------------------------------------------------------------
 // device_authorization happy path: POST with the seeded fulla-admin-console
 // client_id returns 200 with the RFC 8628 device_code/user_code/
@@ -55,9 +61,11 @@ DROGON_TEST(Integration_P0_DeviceAuth_AdminConsoleClient_ReturnsDeviceCode)
 {
     DEVICEAUTH_SKIP_GUARD;
 
+    REQUIRE(approveEnsurePubDeviceClient());
+
     auto resp = sendPostForm(
       "/oauth2/device_authorization",
-      "client_id=fulla-admin-console&scope=openid profile admin");
+      "client_id=" + std::string(kApprovePubClient) + "&scope=openid profile admin");
     REQUIRE(resp != nullptr);
     // RFC 8628 §3.2: success is 200 (the device started the flow). Some servers
     // return 201; accept both. Assert the body shape regardless of which.
@@ -126,8 +134,6 @@ DROGON_TEST(Integration_P1_DeviceAuth_UnknownClientId_Returns4xxError)
 // ---------------------------------------------------------------------------
 namespace
 {
-constexpr const char *kApprovePubClient = "p1-test-pub-device";
-
 bool approveExecSql(const std::string &sql)
 {
     auto db = drogon::app().getDbClient();
@@ -149,14 +155,23 @@ bool approveExecSql(const std::string &sql)
 
 bool approveEnsurePubDeviceClient()
 {
+    if (!approveExecSql(
+          "INSERT INTO oauth2_clients "
+          "(client_id, client_type, client_secret, salt, name, redirect_uris, "
+          "allowed_grant_types) VALUES ('" +
+          std::string(kApprovePubClient) +
+          "', 'PUBLIC', '', '', 'P1 test public device client', '', "
+          "'urn:ietf:params:oauth:grant-type:device_code') "
+          "ON CONFLICT (client_id) DO NOTHING"
+        ))
+    {
+        return false;
+    }
     return approveExecSql(
-      "INSERT INTO oauth2_clients "
-      "(client_id, client_type, client_secret, salt, name, redirect_uris, "
-      "allowed_grant_types) VALUES ('" +
-      std::string(kApprovePubClient) +
-      "', 'PUBLIC', '', '', 'P1 test public device client', '', "
-      "'urn:ietf:params:oauth:grant-type:device_code') "
-      "ON CONFLICT (client_id) DO NOTHING"
+      "INSERT INTO oauth2_client_scopes (client_id, scope_name) "
+      "SELECT '" + std::string(kApprovePubClient) +
+      "', name FROM oauth2_scopes WHERE name IN ('openid', 'profile', 'admin') "
+      "ON CONFLICT (client_id, scope_name) DO NOTHING"
     );
 }
 
@@ -205,12 +220,14 @@ DROGON_TEST(Integration_P0_DeviceAuth_ApproveUnknownUserCode_Returns400_ServerSu
     REQUIRE(parseJsonBody(resp, body));
     CHECK(body["error"]["code"].asString() == "VALIDATION_DEVICE_CODE_INVALID");
 
+    REQUIRE(approveEnsurePubDeviceClient());
+
     // Server liveness: a subsequent request must still be served. Before the
     // fix this (and any other request after the approval miss) got nothing —
     // the process was gone.
     auto followUp = sendPostForm(
       "/oauth2/device_authorization",
-      "client_id=fulla-admin-console&scope=openid");
+      "client_id=" + std::string(kApprovePubClient) + "&scope=openid");
     REQUIRE(followUp != nullptr);
     CHECK(
       (followUp->getStatusCode() == drogon::k200OK ||
