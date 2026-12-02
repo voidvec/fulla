@@ -161,7 +161,7 @@ class MfaService
     struct TotpReplayState
     {
         std::mutex mutex;
-        std::unordered_map<int32_t, uint64_t> lastUsedStep;
+        std::unordered_map<int32_t, std::pair<std::string, uint64_t>> lastUsedStep;
     };
 
     std::shared_ptr<IMfaRepository> mfaRepo_;

@@ -92,7 +92,7 @@ void MfaService::verifyAndEnable(
           if (replayState)
           {
               std::lock_guard<std::mutex> lock(replayState->mutex);
-              replayState->lastUsedStep[userId] = *matchedStep;
+              replayState->lastUsedStep[userId] = {data->secret, *matchedStep};
           }
 
           auto backupCodes = totp::generateBackupCodes(*crypto, 10);
@@ -173,16 +173,19 @@ void MfaService::verifyLoginCode(
           }
           // RFC 6238 section 5.2 MUST: reject replayed or older time steps
           // atomically under mutex to prevent concurrent replay races.
+          // Scoped to the active secret so out-of-band MFA secret rotation does
+          // not falsely reject the first login code of a brand-new secret.
           if (replayState)
           {
               std::lock_guard<std::mutex> lock(replayState->mutex);
               auto it = replayState->lastUsedStep.find(userId);
-              if (it != replayState->lastUsedStep.end() && *matchedStep <= it->second)
+              if (it != replayState->lastUsedStep.end() && it->second.first == data->secret &&
+                  *matchedStep <= it->second.second)
               {
                   callback(false);
                   return;
               }
-              replayState->lastUsedStep[userId] = *matchedStep;
+              replayState->lastUsedStep[userId] = {data->secret, *matchedStep};
           }
           callback(true);
       }
