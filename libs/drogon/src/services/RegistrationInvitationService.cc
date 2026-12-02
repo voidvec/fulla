@@ -306,7 +306,8 @@ void RegistrationInvitationService::compensate(
     {
         db->execSqlAsync(
           "UPDATE registration_invitations "
-          "SET used_count = GREATEST(used_count - 1, 0), used_at = NULL "
+          "SET used_count = GREATEST(used_count - 1, 0), "
+          "used_at = CASE WHEN used_count <= 1 THEN NULL ELSE used_at END "
           "WHERE code_hash = $1",
           [](const Result &) {},
           [](const DrogonDbException &e) {

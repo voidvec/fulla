@@ -3069,7 +3069,24 @@ void SessionController::registerUser(
             );
             return;
         }
-        auto db = ::drogon::app().getDbClient();
+        ::drogon::orm::DbClientPtr db;
+        if (auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
+            p && p->getStorageType() == "memory")
+        {
+            respondError(
+              req, callback, "VALIDATION_RESOURCE_NOT_FOUND",
+              "registerUser: invite_only registration requires a database"
+            );
+            return;
+        }
+        try
+        {
+            db = ::drogon::app().getDbClient();
+        }
+        catch (...)
+        {
+            db = nullptr;
+        }
         if (!db)
         {
             respondError(req, callback, "DB_CONNECTION_ERROR", "Database unavailable");
@@ -3139,6 +3156,10 @@ void SessionController::registerUser(
                   {
                       LOG_ERROR << "registerUser: invite redemption audit skipped";
                   }
+                  // Issue #198: deliver the verification email right away, matching
+                  // the open-registration path below.
+                  if (!email.empty())
+                      services::EmailVerificationService::notifyNewRegistration(email);
                   Json::Value json;
                   json["message"] = "User registered successfully";
                   if (!email.empty())

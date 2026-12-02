@@ -2010,7 +2010,7 @@ void notifyConsentRequestDecided(
                     return;
                 }
                 auto it = contacts.begin();
-                if (it == contacts.end())
+                if (it == contacts.end() || it->second.email.empty())
                 {
                     LOG_INFO << "consent request notification: requester "
                              << row.getValueOfRequestedBy() << " has no reachable address";

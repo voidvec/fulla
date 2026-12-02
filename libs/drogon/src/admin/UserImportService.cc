@@ -179,9 +179,11 @@ struct ImportJob
     std::size_t failed = 0;
     std::atomic<bool> abandoned{false};
 
-    // Partial-mode driver.
+    // Partial-mode driver (guarded by partialMutex across DB IO callbacks).
+    std::mutex partialMutex;
     std::size_t next = 0;
     std::size_t inFlight = 0;
+    bool finished = false;
 };
 
 void finishImport(const std::shared_ptr<ImportJob> &job);
@@ -543,26 +545,42 @@ void pumpPartial(const std::shared_ptr<ImportJob> &job)
 {
     if (job->abandoned.load())
         return;
-    while (job->inFlight < kInFlightRows && job->next < job->importable.size())
+    std::vector<std::size_t> toDispatch;
+    bool shouldFinish = false;
     {
-        const std::size_t row = job->importable[job->next++];
-        ++job->inFlight;
+        std::lock_guard<std::mutex> lock(job->partialMutex);
+        while (job->inFlight < kInFlightRows && job->next < job->importable.size())
+        {
+            toDispatch.push_back(job->importable[job->next++]);
+            ++job->inFlight;
+        }
+        if (job->inFlight == 0 && job->next >= job->importable.size() && !job->finished)
+        {
+            job->finished = true;
+            shouldFinish = true;
+        }
+    }
+    for (const std::size_t row : toDispatch)
+    {
         writeImportedUser(
           job->db,
           job->rows[row],
           job->prepared[row],
           job->emailVerified,
           [job, row](RowWriteResult result) {
-              if (!result.ok)
-                  noteFailed(job, row, result.errorCode, result.errorMessage);
-              else
-                  noteCreated(job, row, std::move(result));
-              --job->inFlight;
+              {
+                  std::lock_guard<std::mutex> lock(job->partialMutex);
+                  if (!result.ok)
+                      noteFailed(job, row, result.errorCode, result.errorMessage);
+                  else
+                      noteCreated(job, row, std::move(result));
+                  --job->inFlight;
+              }
               pumpPartial(job);
           }
         );
     }
-    if (job->inFlight == 0 && job->next >= job->importable.size())
+    if (shouldFinish)
         finishImport(job);
 }
 
@@ -733,6 +751,8 @@ void hashChunk(const std::shared_ptr<ImportJob> &job, std::size_t worker, std::s
 {
     for (std::size_t k = worker; k < job->importable.size(); k += workers)
     {
+        if (job->abandoned.load())
+            return;
         const std::size_t row = job->importable[k];
         Prepared &prepared = job->prepared[row];
         const std::string &password = job->rows[row].password;
@@ -1076,6 +1096,7 @@ void UserImportService::importUsers(const ::drogon::HttpRequestPtr &req, Respons
             return;
         }
         defaultRoles.clear();
+        std::set<std::string> seenDefaultRoles;
         for (const auto &role : roles)
         {
             if (!role.isString() || role.asString().empty())
@@ -1083,7 +1104,9 @@ void UserImportService::importUsers(const ::drogon::HttpRequestPtr &req, Respons
                 respondError(req, cb, "VALIDATION_INVALID_INPUT", "default_roles must be an array of non-empty strings");
                 return;
             }
-            defaultRoles.push_back(role.asString());
+            const std::string roleName = role.asString();
+            if (seenDefaultRoles.insert(roleName).second)
+                defaultRoles.push_back(roleName);
         }
     }
     const std::string mode = body->get("mode", "partial").asString();
