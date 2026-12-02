@@ -50,6 +50,10 @@ set_target_properties(fulla-password-login-session-test PROPERTIES
     CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 oauth2_apply_compat(fulla-password-login-session-test)
 oauth2_apply_warnings(fulla-password-login-session-test)
+if(MSVC)
+    # GTest's gtest-printers.h template instantiation triggers C4702 under /W4 /WX.
+    target_compile_options(fulla-password-login-session-test PRIVATE /wd4702)
+endif()
 oauth2_apply_gcov(fulla-password-login-session-test)
 oauth2_apply_sanitizer(fulla-password-login-session-test)
 add_test(NAME PasswordLoginSessionState COMMAND fulla-password-login-session-test)
