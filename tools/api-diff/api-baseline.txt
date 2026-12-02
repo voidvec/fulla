@@ -2351,8 +2351,15 @@ std::shared_ptr<fulla::common::ports::IConsentChallengeStore> store
 ;
 METHOD_LIST_BEGIN
 ADD_METHOD_TO(AuthorizationEndpointController::authorize, "/oauth2/authorize", ::drogon::Get);
+ADD_METHOD_TO(
+AuthorizationEndpointController::pushedAuthorizationRequest, "/oauth2/par", ::drogon::Post
+);
 METHOD_LIST_END
 void authorize(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+);
+void pushedAuthorizationRequest(
 const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
@@ -4539,6 +4546,8 @@ void doPurge();
 #include <fulla/oauth2/model/Dto.h>
 #include <fulla/oauth2/jwk/JwkManager.h>
 #include <fulla/oauth2/protocol/TokenService.h>
+#include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
+#include <fulla/oauth2/protocol/ParService.h>
 #include <fulla/oauth2/protocol/ClientService.h>
 #include <fulla/oauth2/repository/ITokenRepository.h>
 #include <fulla/oauth2/repository/IClientRepository.h>
@@ -4564,6 +4573,11 @@ void shutdown() override;
 const Json::Value &clientsSeedConfig() const
 ;
 std::shared_ptr<fulla::oauth2::protocol::TokenService> getTokenService() const
+;
+std::shared_ptr<fulla::oauth2::protocol::ClientAssertionVerifier>
+getClientAssertionVerifier() const
+;
+std::shared_ptr<fulla::oauth2::protocol::ParService> getParService() const
 ;
 std::shared_ptr<fulla::oauth2::protocol::ClientService> getClientService() const
 ;
@@ -4641,6 +4655,13 @@ void exchangeCodeForToken(
 const std::string &code,
 const std::string &clientId,
 const std::string &clientSecret,
+const std::string &redirectUri,
+const std::string &codeVerifier,
+std::function<void(const Json::Value &)> &&callback
+);
+void exchangeCodeForAuthenticatedClient(
+const std::string &code,
+const std::string &clientId,
 const std::string &redirectUri,
 const std::string &codeVerifier,
 std::function<void(const Json::Value &)> &&callback
@@ -4754,6 +4775,8 @@ std::shared_ptr<fulla::identity::IUserRepository> userRepo_;
 std::shared_ptr<fulla::identity::ISubjectMappingRepository> subjectMappingRepo_;
 std::shared_ptr<fulla::drogon::OAuth2CleanupService> cleanupService_;
 std::shared_ptr<fulla::oauth2::protocol::TokenService> tokenService_;
+std::shared_ptr<fulla::oauth2::protocol::ClientAssertionVerifier> clientAssertionVerifier_;
+std::shared_ptr<fulla::oauth2::protocol::ParService> parService_;
 std::shared_ptr<fulla::oauth2::protocol::ClientService> clientService_;
 std::shared_ptr<fulla::identity::IdentityService> identityService_;
 std::shared_ptr<fulla::drogon::adapters::StorageRoleProvider> roleProvider_;
@@ -7880,6 +7903,8 @@ std::vector<std::string> allowedScopes;
 std::string tokenEndpointAuthMethod;
 std::vector<std::string> allowedGrantTypes;
 std::vector<std::string> postLogoutRedirectUris;
+std::string jwksJson;
+bool requirePushedAuthorizationRequests = false;
 };
 struct OAuth2AuthCode
 {
@@ -8063,6 +8088,79 @@ std::unordered_set<std::string> adminScopes_;
 std::shared_ptr<fulla::common::ports::IOrgConsentResolver> orgConsentResolver_;
 };
 }
+=== libs/oauth2/include/fulla/oauth2/protocol/ClientAssertionVerifier.h
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <unordered_map>
+#include <vector>
+namespace fulla::oauth2::protocol
+{
+inline constexpr const char *kJwtBearerClientAssertionType =
+"urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+enum class ClientAssertionResult
+{
+Ok,
+UnsupportedAssertionType,
+MalformedJwt,
+UnsupportedAlgorithm,
+MissingClientKeys,
+KeyNotFound,
+InvalidSignature,
+IssuerMismatch,
+SubjectMismatch,
+AudienceMismatch,
+Expired,
+LifetimeTooLong,
+NotYetValid,
+IssuedInFuture,
+MissingJti,
+JtiReplayed
+};
+const char *clientAssertionResultName(ClientAssertionResult result);
+class IJtiReplayCache
+{
+public:
+virtual ~IJtiReplayCache() = default;
+virtual bool consume(
+const std::string &clientId,
+const std::string &jti,
+int64_t expiresAt,
+int64_t nowSecs
+) = 0;
+};
+class MemoryJtiReplayCache : public IJtiReplayCache
+{
+public:
+bool consume(
+const std::string &clientId,
+const std::string &jti,
+int64_t expiresAt,
+int64_t nowSecs
+) override;
+private:
+std::mutex mutex_;
+std::unordered_map<std::string, int64_t> seen_;
+};
+class ClientAssertionVerifier
+{
+public:
+explicit ClientAssertionVerifier(std::shared_ptr<IJtiReplayCache> replayCache = nullptr);
+ClientAssertionResult verify(
+const std::string &assertionType,
+const std::string &assertion,
+const std::string &expectedClientId,
+const std::string &clientJwksJson,
+const std::vector<std::string> &allowedAudiences,
+int64_t nowSecs,
+int64_t maxLifetimeSecs = 300
+) const;
+private:
+std::shared_ptr<IJtiReplayCache> replayCache_;
+};
+}
 === libs/oauth2/include/fulla/oauth2/protocol/ClientService.h
 #pragma once
 #include <fulla/oauth2/model/Client.h>
@@ -8123,6 +8221,113 @@ const std::string &audience,
 std::int64_t issuedAtSeconds,
 int ttlSeconds,
 const std::string &jti);
+}
+=== libs/oauth2/include/fulla/oauth2/protocol/ParService.h
+#pragma once
+#include <fulla/common/ports/ICryptoProvider.h>
+#include <fulla/oauth2/model/Client.h>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <unordered_map>
+namespace fulla::oauth2::protocol
+{
+inline constexpr const char *kParRequestUriPrefix = "urn:ietf:params:oauth:request_uri:";
+struct ParRequest
+{
+std::string clientId;
+std::string responseType;
+std::string redirectUri;
+std::string scope;
+std::string state;
+std::string codeChallenge;
+std::string codeChallengeMethod;
+std::string nonce;
+std::string prompt;
+std::string maxAge;
+std::string orgId;
+};
+struct ParRecord
+{
+std::string requestUri;
+ParRequest request;
+int64_t expiresAt = 0;
+bool consumed = false;
+};
+struct ParCreateResult
+{
+bool ok = false;
+std::string requestUri;
+int64_t expiresIn = 0;
+std::string error;
+std::string errorDescription;
+};
+enum class ParConsumeStatus
+{
+Ok,
+InvalidRequestUri,
+NotFound,
+ClientMismatch,
+Expired,
+AlreadyConsumed
+};
+struct ParConsumeResult
+{
+ParConsumeStatus status = ParConsumeStatus::NotFound;
+std::optional<ParRequest> request;
+};
+class IParStore
+{
+public:
+virtual ~IParStore() = default;
+virtual bool save(const ParRecord &record) = 0;
+virtual ParConsumeResult consume(
+const std::string &requestUri,
+const std::string &clientId,
+int64_t nowSecs
+) = 0;
+virtual void purgeExpired(int64_t nowSecs) = 0;
+};
+class MemoryParStore : public IParStore
+{
+public:
+bool save(const ParRecord &record) override;
+ParConsumeResult consume(
+const std::string &requestUri,
+const std::string &clientId,
+int64_t nowSecs
+) override;
+void purgeExpired(int64_t nowSecs) override;
+private:
+std::mutex mutex_;
+std::unordered_map<std::string, ParRecord> records_;
+};
+class ParService
+{
+public:
+ParService(
+std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto,
+std::shared_ptr<IParStore> store = nullptr,
+int64_t ttlSeconds = 60
+);
+ParCreateResult createRequest(
+const ParRequest &request,
+const fulla::oauth2::model::OAuth2Client &client,
+bool requirePkce,
+int64_t nowSecs
+);
+ParConsumeResult consumeRequest(
+const std::string &requestUri,
+const std::string &clientId,
+int64_t nowSecs
+);
+private:
+std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto_;
+std::shared_ptr<IParStore> store_;
+int64_t ttlSeconds_;
+};
 }
 === libs/oauth2/include/fulla/oauth2/protocol/TokenCrypto.h
 #pragma once
@@ -8211,6 +8416,13 @@ void exchangeCodeForToken(
 const std::string &code,
 const std::string &clientId,
 const std::string &clientSecret,
+const std::string &redirectUri,
+const std::string &codeVerifier,
+std::function<void(const Json::Value &)> &&callback
+);
+void exchangeCodeForAuthenticatedClient(
+const std::string &code,
+const std::string &clientId,
 const std::string &redirectUri,
 const std::string &codeVerifier,
 std::function<void(const Json::Value &)> &&callback

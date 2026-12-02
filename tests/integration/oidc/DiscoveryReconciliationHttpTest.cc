@@ -78,7 +78,8 @@ DROGON_TEST(Integration_P0_Discovery_GrantsMethods_AcrossBothEndpoints)
       "client_credentials",
       "urn:ietf:params:oauth:grant-type:device_code",
     };
-    const std::set<std::string> kAuthMethods = {"client_secret_basic", "client_secret_post"};
+    const std::set<std::string> kAuthMethods = {
+      "client_secret_basic", "client_secret_post", "private_key_jwt"};
     const std::set<std::string> kPkce = {"S256"};
 
     for (const char *path :

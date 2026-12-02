@@ -232,6 +232,8 @@ from .post_oauth_2_password_change_body import PostOauth2PasswordChangeBody
 from .post_oauth_2_register_body import PostOauth2RegisterBody
 from .post_oauth_2_register_body_client_type import PostOauth2RegisterBodyClientType
 from .post_oauth_2_revoke_body import PostOauth2RevokeBody
+from .pushed_authorization_request import PushedAuthorizationRequest
+from .pushed_authorization_response import PushedAuthorizationResponse
 from .put_api_admin_claim_mappings_mapping_id_body import PutApiAdminClaimMappingsMappingIdBody
 from .put_api_admin_clients_client_id_body import PutApiAdminClientsClientIdBody
 from .put_api_admin_clients_client_id_body_token_endpoint_auth_method import (
@@ -449,6 +451,8 @@ __all__ = (
     "PostOauth2RegisterBody",
     "PostOauth2RegisterBodyClientType",
     "PostOauth2RevokeBody",
+    "PushedAuthorizationRequest",
+    "PushedAuthorizationResponse",
     "PutApiAdminClaimMappingsMappingIdBody",
     "PutApiAdminClientsClientIdBody",
     "PutApiAdminClientsClientIdBodyTokenEndpointAuthMethod",

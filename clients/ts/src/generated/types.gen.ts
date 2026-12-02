@@ -624,6 +624,82 @@ export type Organization = {
 };
 
 /**
+ * RFC 9126 Pushed Authorization Request (form-encoded). Authenticates the client (HTTP Basic, client_secret_post, private_key_jwt, or none for PUBLIC clients) and registers authorization request parameters.
+ */
+export type PushedAuthorizationRequest = {
+    /**
+     * Response type, must be 'code'.
+     */
+    response_type: string;
+    /**
+     * Client identifier (may be omitted when using HTTP Basic or private_key_jwt).
+     */
+    client_id?: string;
+    /**
+     * Client secret for client_secret_post clients.
+     */
+    client_secret?: string;
+    /**
+     * RFC 7523 client assertion type (urn:ietf:params:oauth:client-assertion-type:jwt-bearer).
+     */
+    client_assertion_type?: string;
+    /**
+     * RFC 7523 signed JWT client assertion (RS256 or ES256).
+     */
+    client_assertion?: string;
+    /**
+     * Registered redirect URI.
+     */
+    redirect_uri: string;
+    /**
+     * Space-separated requested scopes.
+     */
+    scope?: string;
+    /**
+     * Opaque CSRF state value (8-512 chars).
+     */
+    state?: string;
+    /**
+     * PKCE code challenge (S256).
+     */
+    code_challenge?: string;
+    /**
+     * PKCE code challenge method (must be S256).
+     */
+    code_challenge_method?: string;
+    /**
+     * OIDC nonce.
+     */
+    nonce?: string;
+    /**
+     * Space-separated prompt values (none, login, consent).
+     */
+    prompt?: string;
+    /**
+     * Maximum authentication age in seconds.
+     */
+    max_age?: string;
+    /**
+     * Optional organization context hint.
+     */
+    org_id?: string;
+};
+
+/**
+ * RFC 9126 section 2.2 successful PAR response.
+ */
+export type PushedAuthorizationResponse = {
+    /**
+     * Single-use opaque request URI (urn:ietf:params:oauth:request_uri:...).
+     */
+    request_uri: string;
+    /**
+     * Lifetime of request_uri in seconds.
+     */
+    expires_in: number;
+};
+
+/**
  * RFC 6749 §4.1.3 token request (form-encoded). Field requirements are grant-dependent: authorization_code needs code (+ redirect_uri + code_verifier when PKCE was used); refresh_token needs refresh_token; client_credentials may send scope; device_code needs device_code. Client auth follows the client's registered token_endpoint_auth_method (F-017): client_secret_basic (default) -> HTTP Basic ONLY; client_secret_post -> these form fields ONLY; 'none' (PUBLIC) -> client_id only, secrets rejected.
  */
 export type TokenRequest = {
@@ -6208,6 +6284,35 @@ export type PostOauth2RevokeResponses = {
      */
     200: unknown;
 };
+
+export type PostOauth2ParData = {
+    body: PushedAuthorizationRequest;
+    path?: never;
+    query?: never;
+    url: '/oauth2/par';
+};
+
+export type PostOauth2ParErrors = {
+    /**
+     * invalid_request / invalid_redirect_uri / unsupported_response_type
+     */
+    400: OAuth2Error;
+    /**
+     * invalid_client
+     */
+    401: OAuth2Error;
+};
+
+export type PostOauth2ParError = PostOauth2ParErrors[keyof PostOauth2ParErrors];
+
+export type PostOauth2ParResponses = {
+    /**
+     * Pushed authorization request created.
+     */
+    201: PushedAuthorizationResponse;
+};
+
+export type PostOauth2ParResponse = PostOauth2ParResponses[keyof PostOauth2ParResponses];
 
 export type PostOauth2TokenData = {
     body: TokenRequest;

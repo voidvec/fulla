@@ -1,0 +1,463 @@
+#include <drogon/drogon_test.h>
+#include <drogon/HttpRequest.h>
+#include <drogon/HttpResponse.h>
+#include <fulla/drogon/controllers/AuthorizationEndpointController.h>
+#include <fulla/drogon/controllers/DiscoveryController.h>
+#include <fulla/drogon/controllers/TokenEndpointController.h>
+#include <fulla/drogon/plugin/OAuth2Plugin.h>
+#include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
+#include <fulla/oauth2/protocol/ParService.h>
+
+#include <json/json.h>
+#include <openssl/bn.h>
+#include <openssl/evp.h>
+#include <openssl/rsa.h>
+
+#include <chrono>
+#include <future>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace
+{
+
+std::string b64UrlEncode(const unsigned char *data, size_t len)
+{
+    static const char kTable[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    std::string out;
+    out.reserve(((len + 2) / 3) * 4);
+    for (size_t i = 0; i < len; i += 3)
+    {
+        uint32_t v = static_cast<uint32_t>(data[i]) << 16;
+        if (i + 1 < len)
+            v |= static_cast<uint32_t>(data[i + 1]) << 8;
+        if (i + 2 < len)
+            v |= static_cast<uint32_t>(data[i + 2]);
+        out.push_back(kTable[(v >> 18) & 0x3F]);
+        out.push_back(kTable[(v >> 12) & 0x3F]);
+        if (i + 1 < len)
+            out.push_back(kTable[(v >> 6) & 0x3F]);
+        if (i + 2 < len)
+            out.push_back(kTable[v & 0x3F]);
+    }
+    return out;
+}
+
+std::string b64UrlEncodeStr(const std::string &s)
+{
+    return b64UrlEncode(reinterpret_cast<const unsigned char *>(s.data()), s.size());
+}
+
+std::string bnToB64Url(const BIGNUM *bn)
+{
+    int len = BN_num_bytes(bn);
+    std::vector<unsigned char> buf(static_cast<size_t>(len));
+    BN_bn2bin(bn, buf.data());
+    return b64UrlEncode(buf.data(), buf.size());
+}
+
+std::string toCompactJson(const Json::Value &v)
+{
+    Json::StreamWriterBuilder w;
+    w["indentation"] = "";
+    return Json::writeString(w, v);
+}
+
+struct TestRsaKeyPair
+{
+    std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> pkey{nullptr, EVP_PKEY_free};
+    Json::Value jwksObj;
+    std::string kid;
+
+    explicit TestRsaKeyPair(std::string keyId) : kid(std::move(keyId))
+    {
+        EVP_PKEY_CTX *ctx = EVP_PKEY_CTX_new_id(EVP_PKEY_RSA, nullptr);
+        EVP_PKEY_keygen_init(ctx);
+        EVP_PKEY_CTX_set_rsa_keygen_bits(ctx, 2048);
+        EVP_PKEY *raw = nullptr;
+        EVP_PKEY_keygen(ctx, &raw);
+        EVP_PKEY_CTX_free(ctx);
+        pkey.reset(raw);
+
+        BIGNUM *n = nullptr;
+        BIGNUM *e = nullptr;
+        EVP_PKEY_get_bn_param(pkey.get(), "n", &n);
+        EVP_PKEY_get_bn_param(pkey.get(), "e", &e);
+
+        Json::Value jwk;
+        jwk["kty"] = "RSA";
+        jwk["kid"] = kid;
+        jwk["use"] = "sig";
+        jwk["alg"] = "RS256";
+        jwk["n"] = bnToB64Url(n);
+        jwk["e"] = bnToB64Url(e);
+        BN_free(n);
+        BN_free(e);
+
+        jwksObj["keys"] = Json::Value(Json::arrayValue);
+        jwksObj["keys"].append(jwk);
+    }
+
+    std::string signAssertion(
+      const std::string &clientId,
+      const std::string &audience,
+      const std::string &jti
+    ) const
+    {
+        const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                              std::chrono::system_clock::now().time_since_epoch())
+                              .count();
+        Json::Value hdr;
+        hdr["alg"] = "RS256";
+        hdr["typ"] = "JWT";
+        hdr["kid"] = kid;
+
+        Json::Value payload;
+        payload["iss"] = clientId;
+        payload["sub"] = clientId;
+        payload["aud"] = audience;
+        payload["iat"] = static_cast<Json::Int64>(now);
+        payload["exp"] = static_cast<Json::Int64>(now + 60);
+        payload["jti"] = jti;
+
+        std::string input =
+          b64UrlEncodeStr(toCompactJson(hdr)) + "." + b64UrlEncodeStr(toCompactJson(payload));
+        EVP_MD_CTX *mctx = EVP_MD_CTX_new();
+        EVP_DigestSignInit(mctx, nullptr, EVP_sha256(), nullptr, pkey.get());
+        size_t sigLen = 0;
+        EVP_DigestSign(
+          mctx,
+          nullptr,
+          &sigLen,
+          reinterpret_cast<const unsigned char *>(input.data()),
+          input.size()
+        );
+        std::vector<unsigned char> sig(sigLen);
+        EVP_DigestSign(
+          mctx,
+          sig.data(),
+          &sigLen,
+          reinterpret_cast<const unsigned char *>(input.data()),
+          input.size()
+        );
+        EVP_MD_CTX_free(mctx);
+        return input + "." + b64UrlEncode(sig.data(), sigLen);
+    }
+};
+
+std::unique_ptr<::OAuth2Plugin> makeEnterpriseMemoryPlugin(const TestRsaKeyPair &keyPair)
+{
+    Json::Value cfg;
+    cfg["storage_type"] = "memory";
+    cfg["issuer"] = "http://localhost:5555";
+    cfg["access_token_ttl"] = 3600;
+    cfg["refresh_token_ttl"] = 7200;
+
+    Json::Value jwtClient;
+    jwtClient["client_type"] = "CONFIDENTIAL";
+    jwtClient["token_endpoint_auth_method"] = "private_key_jwt";
+    jwtClient["jwks"] = keyPair.jwksObj;
+    jwtClient["redirect_uri"] = "https://enterprise.example.com/callback";
+    jwtClient["allowed_scopes"] = Json::Value(Json::arrayValue);
+    jwtClient["allowed_scopes"].append("openid");
+    jwtClient["allowed_scopes"].append("profile");
+    jwtClient["allowed_grant_types"] = Json::Value(Json::arrayValue);
+    jwtClient["allowed_grant_types"].append("authorization_code");
+    jwtClient["allowed_grant_types"].append("client_credentials");
+    jwtClient["require_pushed_authorization_requests"] = true;
+
+    cfg["clients"]["enterprise-jwt-client"] = jwtClient;
+
+    auto plugin = std::make_unique<::OAuth2Plugin>();
+    plugin->initAndStart(cfg);
+    return plugin;
+}
+
+bool jsonArrayContains(const Json::Value &arr, const std::string &needle)
+{
+    if (!arr.isArray())
+        return false;
+    for (const auto &v : arr)
+    {
+        if (v.isString() && v.asString() == needle)
+            return true;
+    }
+    return false;
+}
+
+}  // namespace
+
+DROGON_TEST(Integration_P0_Discovery_AdvertisesParAndPrivateKeyJwt)
+{
+    TestRsaKeyPair keyPair("disc-kid-1");
+    auto plugin = makeEnterpriseMemoryPlugin(keyPair);
+
+    fulla::drogon::controllers::DiscoveryController ctrl;
+    ctrl.setPlugin(plugin.get());
+
+    // 1. RFC 8414 Authorization Server Metadata
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        auto prom = std::make_shared<std::promise<drogon::HttpResponsePtr>>();
+        auto fut = prom->get_future();
+        ctrl.metadata(req, [prom](const drogon::HttpResponsePtr &r) { prom->set_value(r); });
+        REQUIRE(fut.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+        auto captured = fut.get();
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK(jsonArrayContains((*json)["token_endpoint_auth_methods_supported"], "private_key_jwt"));
+        CHECK(jsonArrayContains(
+          (*json)["introspection_endpoint_auth_methods_supported"], "private_key_jwt"
+        ));
+        CHECK(jsonArrayContains(
+          (*json)["revocation_endpoint_auth_methods_supported"], "private_key_jwt"
+        ));
+        CHECK(jsonArrayContains(
+          (*json)["token_endpoint_auth_signing_alg_values_supported"], "RS256"
+        ));
+        CHECK(jsonArrayContains(
+          (*json)["token_endpoint_auth_signing_alg_values_supported"], "ES256"
+        ));
+        CHECK((*json)["pushed_authorization_request_endpoint"].asString().find("/oauth2/par") !=
+              std::string::npos);
+        CHECK((*json)["require_pushed_authorization_requests"].asBool() == false);
+    }
+
+    // 2. OIDC Discovery Metadata
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        auto prom = std::make_shared<std::promise<drogon::HttpResponsePtr>>();
+        auto fut = prom->get_future();
+        ctrl.oidcDiscovery(req, [prom](const drogon::HttpResponsePtr &r) { prom->set_value(r); });
+        REQUIRE(fut.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+        auto captured = fut.get();
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK(jsonArrayContains((*json)["token_endpoint_auth_methods_supported"], "private_key_jwt"));
+        CHECK(jsonArrayContains(
+          (*json)["token_endpoint_auth_signing_alg_values_supported"], "RS256"
+        ));
+        CHECK((*json)["pushed_authorization_request_endpoint"].asString().find("/oauth2/par") !=
+              std::string::npos);
+    }
+
+    plugin->shutdown();
+}
+
+DROGON_TEST(Integration_P0_PrivateKeyJwt_TokenIntrospectRevokeAndReplay)
+{
+    TestRsaKeyPair keyPair("jwt-kid-1");
+    auto plugin = makeEnterpriseMemoryPlugin(keyPair);
+
+    fulla::drogon::controllers::TokenEndpointController ctrl;
+    ctrl.setPlugin(plugin.get());
+
+    const std::string tokenAud = "http://localhost:5555/oauth2/token";
+    const std::string assertion1 =
+      keyPair.signAssertion("enterprise-jwt-client", tokenAud, "jti-cc-001");
+
+    // 1. Valid private_key_jwt client_credentials (client_id omitted per RFC 7523 section 2.2)
+    std::string issuedAccessToken;
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setParameter("grant_type", "client_credentials");
+        req->setParameter("scope", "openid");
+        req->setParameter(
+          "client_assertion_type", fulla::oauth2::protocol::kJwtBearerClientAssertionType
+        );
+        req->setParameter("client_assertion", assertion1);
+
+        drogon::HttpResponsePtr captured;
+        ctrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        issuedAccessToken = (*json)["access_token"].asString();
+        CHECK(!issuedAccessToken.empty());
+    }
+
+    // 2. Replaying exact same assertion (same jti) MUST fail with 401 invalid_client
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setParameter("grant_type", "client_credentials");
+        req->setParameter(
+          "client_assertion_type", fulla::oauth2::protocol::kJwtBearerClientAssertionType
+        );
+        req->setParameter("client_assertion", assertion1);
+
+        drogon::HttpResponsePtr captured;
+        ctrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k401Unauthorized);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_client");
+    }
+
+    // 3. Attempting client_secret on a private_key_jwt client MUST fail with 401
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setParameter("grant_type", "client_credentials");
+        req->setParameter("client_id", "enterprise-jwt-client");
+        req->setParameter("client_secret", "some-secret");
+
+        drogon::HttpResponsePtr captured;
+        ctrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k401Unauthorized);
+    }
+
+    // 4. Introspect using a fresh private_key_jwt assertion succeeds (active=true)
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setParameter("token", issuedAccessToken);
+        req->setParameter(
+          "client_assertion_type", fulla::oauth2::protocol::kJwtBearerClientAssertionType
+        );
+        req->setParameter(
+          "client_assertion",
+          keyPair.signAssertion(
+            "enterprise-jwt-client", "http://localhost:5555/oauth2/introspect", "jti-intro-001"
+          )
+        );
+
+        drogon::HttpResponsePtr captured;
+        ctrl.introspect(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["active"].asBool() == true);
+    }
+
+    // 5. Revoke using a fresh private_key_jwt assertion succeeds (200)
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setParameter("token", issuedAccessToken);
+        req->setParameter(
+          "client_assertion_type", fulla::oauth2::protocol::kJwtBearerClientAssertionType
+        );
+        req->setParameter(
+          "client_assertion",
+          keyPair.signAssertion(
+            "enterprise-jwt-client", "http://localhost:5555/oauth2/revoke", "jti-rev-001"
+          )
+        );
+
+        drogon::HttpResponsePtr captured;
+        ctrl.revoke(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+    }
+
+    plugin->shutdown();
+}
+
+DROGON_TEST(Integration_P0_Par_PushConsumeReplayAndRequireEnforced)
+{
+    TestRsaKeyPair keyPair("par-kid-1");
+    auto plugin = makeEnterpriseMemoryPlugin(keyPair);
+
+    fulla::drogon::controllers::AuthorizationEndpointController ctrl;
+    ctrl.setPlugin(plugin.get());
+
+    // 1. Direct /oauth2/authorize without PAR MUST be rejected when
+    // require_pushed_authorization_requests=true
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setParameter("client_id", "enterprise-jwt-client");
+        req->setParameter("response_type", "code");
+        req->setParameter("redirect_uri", "https://enterprise.example.com/callback");
+        req->setParameter("scope", "openid");
+        req->setParameter("state", "direct-state-123456");
+
+        drogon::HttpResponsePtr captured;
+        ctrl.authorize(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k400BadRequest);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_request");
+    }
+
+    // 2. Push authorization request via PAR with private_key_jwt -> 201 Created
+    std::string requestUri;
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setParameter("response_type", "code");
+        req->setParameter("redirect_uri", "https://enterprise.example.com/callback");
+        req->setParameter("scope", "openid profile");
+        req->setParameter("state", "par-state-987654321");
+        req->setParameter("code_challenge", "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+        req->setParameter("code_challenge_method", "S256");
+        req->setParameter(
+          "client_assertion_type", fulla::oauth2::protocol::kJwtBearerClientAssertionType
+        );
+        req->setParameter(
+          "client_assertion",
+          keyPair.signAssertion(
+            "enterprise-jwt-client", "http://localhost:5555/oauth2/par", "jti-par-001"
+          )
+        );
+
+        drogon::HttpResponsePtr captured;
+        ctrl.pushedAuthorizationRequest(req, [&](const drogon::HttpResponsePtr &r) {
+            captured = r;
+        });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k201Created);
+        CHECK(captured->getHeader("Cache-Control") == "no-store");
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        requestUri = (*json)["request_uri"].asString();
+        CHECK(requestUri.rfind(fulla::oauth2::protocol::kParRequestUriPrefix, 0) == 0u);
+        CHECK((*json)["expires_in"].asInt64() == 60);
+    }
+
+    // 3. Consume request_uri at /oauth2/authorize -> 302 redirect to login with hydrated params
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setParameter("client_id", "enterprise-jwt-client");
+        req->setParameter("request_uri", requestUri);
+
+        drogon::HttpResponsePtr captured;
+        ctrl.authorize(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k302Found);
+        std::string loc = captured->getHeader("Location");
+        CHECK(loc.find("par-state-987654321") != std::string::npos);
+    }
+
+    // 4. Replaying the same request_uri MUST fail with 400 invalid_request_uri
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setParameter("client_id", "enterprise-jwt-client");
+        req->setParameter("request_uri", requestUri);
+
+        drogon::HttpResponsePtr captured;
+        ctrl.authorize(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k400BadRequest);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_request_uri");
+    }
+
+    plugin->shutdown();
+}

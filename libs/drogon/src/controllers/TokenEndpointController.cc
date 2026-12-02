@@ -14,6 +14,7 @@
 #include <fulla/drogon/utils/ScopeChecker.h>
 #include <fulla/oauth2/model/Client.h>
 #include <fulla/common/ports/IFailureRateLimiter.h>
+#include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
 #include <fulla/common/utils/RateLimiter.h>
 #include <drogon/drogon.h>
 #include <drogon/utils/Utilities.h>
@@ -28,6 +29,95 @@
 using namespace fulla::drogon::controllers;
 using namespace fulla::drogon::observability::openapi;
 using namespace ::drogon::orm;
+
+namespace
+{
+
+// RFC 7523 section 2.2: when client_id is omitted on a private_key_jwt
+// request, extract the unverified `sub` claim from the JWT payload as the
+// candidate client_id; ClientAssertionVerifier::verify subsequently enforces
+// signature validity and iss == sub == expectedClientId.
+std::string extractCandidateClientIdFromJwt(const std::string &assertion)
+{
+    size_t dot1 = assertion.find('.');
+    if (dot1 == std::string::npos)
+        return "";
+    size_t dot2 = assertion.find('.', dot1 + 1);
+    if (dot2 == std::string::npos || dot2 <= dot1 + 1)
+        return "";
+    std::string payloadB64 = assertion.substr(dot1 + 1, dot2 - dot1 - 1);
+    for (char &c : payloadB64)
+    {
+        if (c == '-')
+            c = '+';
+        else if (c == '_')
+            c = '/';
+    }
+    while (payloadB64.size() % 4 != 0)
+        payloadB64.push_back('=');
+    try
+    {
+        std::string decoded = ::drogon::utils::base64Decode(payloadB64);
+        Json::Value payload;
+        Json::CharReaderBuilder rb;
+        std::string errs;
+        std::istringstream iss(decoded);
+        if (!Json::parseFromStream(rb, iss, &payload, &errs) || !payload.isObject())
+            return "";
+        if (payload.isMember("sub") && payload["sub"].isString())
+            return payload["sub"].asString();
+    }
+    catch (...)
+    {
+        return "";
+    }
+    return "";
+}
+
+std::string verifyPrivateKeyJwtForEndpoint(
+  ::OAuth2Plugin *plugin,
+  const ::drogon::HttpRequestPtr &req,
+  const fulla::oauth2::model::OAuth2Client &client,
+  const std::string &endpointPath
+)
+{
+    auto verifier = plugin ? plugin->getClientAssertionVerifier() : nullptr;
+    if (!verifier)
+        return "Client assertion verifier unavailable";
+
+    const std::string assertionType = req->getParameter("client_assertion_type");
+    const std::string assertion = req->getParameter("client_assertion");
+    if (assertionType.empty() || assertion.empty())
+        return "client_assertion_type and client_assertion are required for private_key_jwt";
+
+    std::string issuer = plugin->getIssuer();
+    while (issuer.size() > 1 && issuer.back() == '/')
+        issuer.pop_back();
+
+    std::vector<std::string> allowedAudiences;
+    if (!issuer.empty())
+    {
+        allowedAudiences.push_back(issuer);
+        allowedAudiences.push_back(issuer + endpointPath);
+        if (endpointPath != "/oauth2/token")
+            allowedAudiences.push_back(issuer + "/oauth2/token");
+    }
+
+    const int64_t nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
+                              std::chrono::system_clock::now().time_since_epoch())
+                              .count();
+    auto res = verifier->verify(
+      assertionType, assertion, client.clientId, client.jwksJson, allowedAudiences, nowSecs
+    );
+    if (res != fulla::oauth2::protocol::ClientAssertionResult::Ok)
+    {
+        return std::string("private_key_jwt verification failed: ") +
+               fulla::oauth2::protocol::clientAssertionResultName(res);
+    }
+    return "";
+}
+
+}  // namespace
 
 namespace fulla::drogon::controllers
 {
@@ -539,6 +629,14 @@ std::string TokenEndpointController::enforceClientAuthMethod(
             return "client requires token_endpoint_auth_method=client_secret_post (body)";
         return "";
     }
+    if (declaredMethod == "private_key_jwt")
+    {
+        // RFC 7523: private_key_jwt clients must not authenticate with HTTP
+        // Basic or a shared client_secret in the body.
+        if (creds.authScheme == "Basic" || secretInBody || !creds.clientSecret.empty())
+            return "client requires token_endpoint_auth_method=private_key_jwt (client_assertion)";
+        return "";
+    }
     // P2-14 audit fix: an UNRECOGNIZED declared value previously fell
     // through leniently, so a malformed DB row (e.g. "none " with trailing
     // space) silently disabled the whole method-binding policy. Fail
@@ -553,13 +651,21 @@ void TokenEndpointController::introspect(
 {
     LOG_DEBUG << "Token introspection requested";
 
-    // Extract client credentials
+    // Extract client credentials (HTTP Basic, POST body, or RFC 7523 client_assertion)
     auto credentials = extractClientCredentials(req);
     auto clientId = credentials.clientId;
     auto clientSecret = credentials.clientSecret;
     auto authScheme = credentials.authScheme;
+    const std::string clientAssertion = req->getParameter("client_assertion");
+    const std::string clientAssertionType = req->getParameter("client_assertion_type");
+    if (clientId.empty() && !clientAssertion.empty())
+    {
+        clientId = extractCandidateClientIdFromJwt(clientAssertion);
+        credentials.clientId = clientId;
+    }
 
-    if (clientId.empty() || clientSecret.empty())
+    const bool hasAssertion = !clientAssertion.empty() && !clientAssertionType.empty();
+    if (clientId.empty() || (clientSecret.empty() && !hasAssertion))
     {
         fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
           std::move(callback), "invalid_client", "Client authentication required", "", authScheme
@@ -609,20 +715,28 @@ void TokenEndpointController::introspect(
     bool secretInBody = req->getParameters().count("client_secret") > 0;
     plugin->getClient(
       clientId,
-      [plugin, token, clientId, clientSecret, authScheme, secretInBody, credentials, callback = std::move(rateAwareCallback)](
+      [plugin, req, token, clientId, clientSecret, authScheme, secretInBody, credentials, callback = std::move(rateAwareCallback)](
         std::optional<fulla::oauth2::model::OAuth2Client> client
       ) mutable {
           // F-017: enforce the declared auth method. Only enforce when the
           // client was found and has an explicit method (NULL/empty preserves
           // the legacy lenient fallback).
+          bool authenticatedByJwt = false;
           if (client)
           {
               std::string methodErr = enforceClientAuthMethod(
                 client->tokenEndpointAuthMethod, credentials, secretInBody
               );
+              if (methodErr.empty() && client->tokenEndpointAuthMethod == "private_key_jwt")
+              {
+                  methodErr =
+                    verifyPrivateKeyJwtForEndpoint(plugin, req, *client, "/oauth2/introspect");
+                  if (methodErr.empty())
+                      authenticatedByJwt = true;
+              }
               if (!methodErr.empty())
               {
-                  if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
+                  if (auto m = plugin->getMetrics())
                       m->incrementCounter(
                         "oauth2_introspect_errors_total",
                         fulla::common::ports::MetricLabels{
@@ -639,10 +753,7 @@ void TokenEndpointController::introspect(
                   return;
               }
           }
-          // Authenticate client
-          plugin->validateClient(
-            clientId,
-            clientSecret,
+          auto onIntrospectAuth =
             [plugin, token, clientId, authScheme, callback = std::move(callback)](bool valid) mutable {
                 if (!valid)
                 {
@@ -797,8 +908,15 @@ void TokenEndpointController::introspect(
                 }
             }
           );
-          }  // close validateClient callback
-      );  // close validateClient call
+          };  // close onIntrospectAuth
+          if (authenticatedByJwt)
+          {
+              onIntrospectAuth(true);
+          }
+          else
+          {
+              plugin->validateClient(clientId, clientSecret, std::move(onIntrospectAuth));
+          }
       }  // close getClient callback
     );  // close getClient call
       }
@@ -812,11 +930,17 @@ void TokenEndpointController::revoke(
 {
     LOG_DEBUG << "Token revocation requested";
 
-    // Extract client credentials
+    // Extract client credentials (HTTP Basic, POST body, or RFC 7523 client_assertion)
     auto credentials = extractClientCredentials(req);
     auto clientId = credentials.clientId;
     auto clientSecret = credentials.clientSecret;
     auto authScheme = credentials.authScheme;
+    const std::string clientAssertion = req->getParameter("client_assertion");
+    if (clientId.empty() && !clientAssertion.empty())
+    {
+        clientId = extractCandidateClientIdFromJwt(clientAssertion);
+        credentials.clientId = clientId;
+    }
 
     // RFC 7009 §2.1: a client_id is always required so the server can identify
     // the caller and enforce token ownership. A client_secret is required ONLY
@@ -873,17 +997,25 @@ void TokenEndpointController::revoke(
     bool secretInBody = req->getParameters().count("client_secret") > 0;
     plugin->getClient(
       clientId,
-      [plugin, token, clientId, clientSecret, authScheme, secretInBody, credentials, callback = std::move(rateAwareCallback)](
+      [plugin, req, token, clientId, clientSecret, authScheme, secretInBody, credentials, callback = std::move(rateAwareCallback)](
         std::optional<fulla::oauth2::model::OAuth2Client> client
       ) mutable {
+          bool authenticatedByJwt = false;
           if (client)
           {
               std::string methodErr = enforceClientAuthMethod(
                 client->tokenEndpointAuthMethod, credentials, secretInBody
               );
+              if (methodErr.empty() && client->tokenEndpointAuthMethod == "private_key_jwt")
+              {
+                  methodErr =
+                    verifyPrivateKeyJwtForEndpoint(plugin, req, *client, "/oauth2/revoke");
+                  if (methodErr.empty())
+                      authenticatedByJwt = true;
+              }
               if (!methodErr.empty())
               {
-                  if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
+                  if (auto m = plugin->getMetrics())
                       m->incrementCounter(
                         "oauth2_revocation_errors_total",
                         fulla::common::ports::MetricLabels{
@@ -900,10 +1032,7 @@ void TokenEndpointController::revoke(
                   return;
               }
           }
-          // Authenticate client
-          plugin->validateClient(
-            clientId,
-            clientSecret,
+          auto onRevokeAuth =
             [plugin, token, clientId, authScheme, callback = std::move(callback)](bool valid) mutable {
                 if (!valid)
                 {
@@ -995,8 +1124,15 @@ void TokenEndpointController::revoke(
                 );
             }
           );
-          }  // close validateClient callback
-      );  // close validateClient call
+          };  // close onRevokeAuth
+          if (authenticatedByJwt)
+          {
+              onRevokeAuth(true);
+          }
+          else
+          {
+              plugin->validateClient(clientId, clientSecret, std::move(onRevokeAuth));
+          }
       }  // close getClient callback
     );  // close getClient call
       }
@@ -1093,6 +1229,14 @@ void TokenEndpointController::token(
         codeVerifier = req->getParameter("code_verifier");
     }
 
+    // RFC 7523 section 2.2: allow omitting client_id when client_assertion is supplied.
+    if (clientId.empty())
+    {
+        const std::string assertion = req->getParameter("client_assertion");
+        if (!assertion.empty())
+            clientId = extractCandidateClientIdFromJwt(assertion);
+    }
+
     // F-017 (RFC 7591 §2 / RFC 6749 §3.2.1): enforce the client's declared
     // token-endpoint auth method before dispatching any grant. The whole
     // grant-type dispatch below is wrapped in a std::function so the getClient
@@ -1131,6 +1275,7 @@ void TokenEndpointController::token(
     // callback inline (synchronously) -- assigning it after would leave an
     // empty std::function that the inline callback dereferences, aborting.
     auto dispatchGrant = std::make_shared<std::function<void()>>();
+    auto privateKeyJwtVerified = std::make_shared<bool>(false);
 
     *dispatchGrant = [plugin,
                      req,
@@ -1142,27 +1287,33 @@ void TokenEndpointController::token(
                      refreshToken,
                      codeVerifier,
                      dispatchCb,
-                     authHeader]() mutable {
+                     authHeader,
+                     privateKeyJwtVerified]() mutable {
         // Re-bind `callback` for the existing dispatch body (unchanged below).
         std::function<void(const ::drogon::HttpResponsePtr &)> callback =
           [dispatchCb](const ::drogon::HttpResponsePtr &r) { (*dispatchCb)(r); };
 
         if (grantType == "authorization_code")
         {
-        plugin->exchangeCodeForToken(
-          code,
-          clientId,
-          clientSecret,
-          redirectUri,
-          codeVerifier,
-          [callback = std::move(callback)](const Json::Value &result) {
-              callback(detail::buildTokenGrantResponse(
-                result,
-                detail::TokenGrantResponseKind::AuthorizationCode,
-                ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics()
-              ));
-          }
-        );
+        auto onExchangeDone = [plugin, callback = std::move(callback)](const Json::Value &result) {
+            callback(detail::buildTokenGrantResponse(
+              result,
+              detail::TokenGrantResponseKind::AuthorizationCode,
+              plugin ? plugin->getMetrics() : nullptr
+            ));
+        };
+        if (*privateKeyJwtVerified)
+        {
+            plugin->exchangeCodeForAuthenticatedClient(
+              code, clientId, redirectUri, codeVerifier, std::move(onExchangeDone)
+            );
+        }
+        else
+        {
+            plugin->exchangeCodeForToken(
+              code, clientId, clientSecret, redirectUri, codeVerifier, std::move(onExchangeDone)
+            );
+        }
     }
     else if (grantType == "refresh_token")
     {
@@ -1181,7 +1332,7 @@ void TokenEndpointController::token(
 
         plugin->getClient(
           clientId,
-          [plugin, clientId, clientSecret, refreshToken, authScheme, refreshCb](
+          [plugin, clientId, clientSecret, refreshToken, authScheme, refreshCb, privateKeyJwtVerified](
             std::optional<fulla::oauth2::model::OAuth2Client> client
           ) {
               auto respondInvalidClient = [refreshCb, authScheme](const std::string &desc) {
@@ -1214,6 +1365,11 @@ void TokenEndpointController::token(
 
               if (client->clientType == fulla::oauth2::model::ClientType::CONFIDENTIAL)
               {
+                  if (*privateKeyJwtVerified)
+                  {
+                      proceedRefresh();
+                      return;
+                  }
                   if (clientSecret.empty())
                   {
                       respondInvalidClient(
@@ -1247,7 +1403,7 @@ void TokenEndpointController::token(
         // Only CONFIDENTIAL clients can use this grant type
         std::string authScheme =
           (!authHeader.empty() && authHeader.substr(0, 6) == "Basic ") ? "Basic" : "";
-        if (clientId.empty() || clientSecret.empty())
+        if (clientId.empty() || (clientSecret.empty() && !*privateKeyJwtVerified))
         {
             fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
               std::move(callback),
@@ -1263,8 +1419,7 @@ void TokenEndpointController::token(
           std::move(callback)
         );
 
-        plugin
-          ->validateClient(clientId, clientSecret, [plugin, clientId, authScheme, req, sharedCb](bool valid) {
+        auto onClientCredsAuth = [plugin, clientId, authScheme, req, sharedCb](bool valid) {
               if (!valid)
               {
                   fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
@@ -1461,7 +1616,15 @@ void TokenEndpointController::token(
                     );
                 }
               );
-          });
+          };
+        if (*privateKeyJwtVerified)
+        {
+            onClientCredsAuth(true);
+        }
+        else
+        {
+            plugin->validateClient(clientId, clientSecret, std::move(onClientCredsAuth));
+        }
     }
     else if (grantType == "urn:ietf:params:oauth:grant-type:device_code")
     {
@@ -1915,6 +2078,7 @@ void TokenEndpointController::token(
            sharedCb,
            clientId,
            clientSecret,
+           privateKeyJwtVerified,
            runDeviceCodeLookup = std::move(runDeviceCodeLookup)](
             std::optional<fulla::oauth2::model::OAuth2Client> client
           ) mutable {
@@ -1929,9 +2093,12 @@ void TokenEndpointController::token(
                   return;
               }
 
-              // PUBLIC clients: client_id alone suffices (RFC 8628 §3.4 / RFC
-              // 6749 §3.2.1). Proceed straight to the device-code lookup.
-              if (client->clientType == fulla::oauth2::model::ClientType::PUBLIC)
+              // PUBLIC clients (or confidential clients already verified via
+              // private_key_jwt): proceed straight to the device-code lookup.
+              if (
+                client->clientType == fulla::oauth2::model::ClientType::PUBLIC ||
+                *privateKeyJwtVerified
+              )
               {
                   runDeviceCodeLookup();
                   return;
@@ -1985,7 +2152,15 @@ void TokenEndpointController::token(
     // leave dispatchGrant empty when the inline callback dereferences it.
     plugin->getClient(
       clientId,
-      [plugin, req, clientId, clientSecret, authHeader, grantType, dispatchCb, dispatchGrant](
+      [plugin,
+       req,
+       clientId,
+       clientSecret,
+       authHeader,
+       grantType,
+       dispatchCb,
+       dispatchGrant,
+       privateKeyJwtVerified](
         std::optional<fulla::oauth2::model::OAuth2Client> client
       ) mutable {
           if (client)
@@ -1998,6 +2173,13 @@ void TokenEndpointController::token(
               bool secretInBody = req->getParameters().count("client_secret") > 0;
               std::string methodErr =
                 enforceClientAuthMethod(client->tokenEndpointAuthMethod, creds, secretInBody);
+              if (methodErr.empty() && client->tokenEndpointAuthMethod == "private_key_jwt")
+              {
+                  methodErr =
+                    verifyPrivateKeyJwtForEndpoint(plugin, req, *client, "/oauth2/token");
+                  if (methodErr.empty())
+                      *privateKeyJwtVerified = true;
+              }
               if (!methodErr.empty())
               {
                   fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(

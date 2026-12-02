@@ -845,6 +845,60 @@ type PasswordChangeRequiredResponse struct {
 	PasswordChangeRequired bool    `json:"password_change_required"`
 }
 
+// PushedAuthorizationRequest RFC 9126 Pushed Authorization Request (form-encoded). Authenticates the client (HTTP Basic, client_secret_post, private_key_jwt, or none for PUBLIC clients) and registers authorization request parameters.
+type PushedAuthorizationRequest struct {
+	// ClientAssertion RFC 7523 signed JWT client assertion (RS256 or ES256).
+	ClientAssertion *string `json:"client_assertion,omitempty"`
+
+	// ClientAssertionType RFC 7523 client assertion type (urn:ietf:params:oauth:client-assertion-type:jwt-bearer).
+	ClientAssertionType *string `json:"client_assertion_type,omitempty"`
+
+	// ClientId Client identifier (may be omitted when using HTTP Basic or private_key_jwt).
+	ClientId *string `json:"client_id,omitempty"`
+
+	// ClientSecret Client secret for client_secret_post clients.
+	ClientSecret *string `json:"client_secret,omitempty"`
+
+	// CodeChallenge PKCE code challenge (S256).
+	CodeChallenge *string `json:"code_challenge,omitempty"`
+
+	// CodeChallengeMethod PKCE code challenge method (must be S256).
+	CodeChallengeMethod *string `json:"code_challenge_method,omitempty"`
+
+	// MaxAge Maximum authentication age in seconds.
+	MaxAge *string `json:"max_age,omitempty"`
+
+	// Nonce OIDC nonce.
+	Nonce *string `json:"nonce,omitempty"`
+
+	// OrgId Optional organization context hint.
+	OrgId *string `json:"org_id,omitempty"`
+
+	// Prompt Space-separated prompt values (none, login, consent).
+	Prompt *string `json:"prompt,omitempty"`
+
+	// RedirectUri Registered redirect URI.
+	RedirectUri string `json:"redirect_uri"`
+
+	// ResponseType Response type, must be 'code'.
+	ResponseType string `json:"response_type"`
+
+	// Scope Space-separated requested scopes.
+	Scope *string `json:"scope,omitempty"`
+
+	// State Opaque CSRF state value (8-512 chars).
+	State *string `json:"state,omitempty"`
+}
+
+// PushedAuthorizationResponse RFC 9126 section 2.2 successful PAR response.
+type PushedAuthorizationResponse struct {
+	// ExpiresIn Lifetime of request_uri in seconds.
+	ExpiresIn int64 `json:"expires_in"`
+
+	// RequestUri Single-use opaque request URI (urn:ietf:params:oauth:request_uri:...).
+	RequestUri string `json:"request_uri"`
+}
+
 // RevokeAllSessionsResponse defines model for RevokeAllSessionsResponse.
 type RevokeAllSessionsResponse struct {
 	RevokedCount int    `json:"revoked_count"`
@@ -2091,6 +2145,9 @@ type PostOauth2MfaVerifyJSONRequestBody = MfaVerifyRequest
 
 // PostOauth2MfaVerifyFormdataRequestBody defines body for PostOauth2MfaVerify for application/x-www-form-urlencoded ContentType.
 type PostOauth2MfaVerifyFormdataRequestBody = MfaVerifyRequest
+
+// PostOauth2ParFormdataRequestBody defines body for PostOauth2Par for application/x-www-form-urlencoded ContentType.
+type PostOauth2ParFormdataRequestBody = PushedAuthorizationRequest
 
 // PostOauth2PasswordChangeJSONRequestBody defines body for PostOauth2PasswordChange for application/json ContentType.
 type PostOauth2PasswordChangeJSONRequestBody PostOauth2PasswordChangeJSONBody
@@ -4130,6 +4187,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /oauth2/mfa/verify (the `PostOauth2MfaVerify` operationId).
 	PostOauth2MfaVerifyWithFormdataBody(ctx context.Context, body PostOauth2MfaVerifyFormdataRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostOauth2ParWithBody Pushed Authorization Request (PAR)
+	//
+	// RFC 9126 Pushed Authorization Request (PAR) endpoint. Authenticates the client via its registered token_endpoint_auth_method (client_secret_basic, client_secret_post, private_key_jwt, or none for PUBLIC clients), validates the authorization parameters, and returns a short-lived single-use request_uri for use at /oauth2/authorize.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /oauth2/par (the `PostOauth2Par` operationId).
+	PostOauth2ParWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostOauth2ParWithFormdataBody Pushed Authorization Request (PAR)
+	//
+	// RFC 9126 Pushed Authorization Request (PAR) endpoint. Authenticates the client via its registered token_endpoint_auth_method (client_secret_basic, client_secret_post, private_key_jwt, or none for PUBLIC clients), validates the authorization parameters, and returns a short-lived single-use request_uri for use at /oauth2/authorize.
+	//
+	// Takes a body of the `application/x-www-form-urlencoded` content type.
+	//
+	// Corresponds with POST /oauth2/par (the `PostOauth2Par` operationId).
+	PostOauth2ParWithFormdataBody(ctx context.Context, body PostOauth2ParFormdataRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostOauth2PasswordChangeWithBody Change Password (Forced First-Login Flow)
 	//
@@ -8328,6 +8403,44 @@ func (c *Client) PostOauth2MfaVerify(ctx context.Context, body PostOauth2MfaVeri
 // Corresponds with POST /oauth2/mfa/verify (the `PostOauth2MfaVerify` operationId).
 func (c *Client) PostOauth2MfaVerifyWithFormdataBody(ctx context.Context, body PostOauth2MfaVerifyFormdataRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostOauth2MfaVerifyRequestWithFormdataBody(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostOauth2ParWithBody Pushed Authorization Request (PAR)
+//
+// RFC 9126 Pushed Authorization Request (PAR) endpoint. Authenticates the client via its registered token_endpoint_auth_method (client_secret_basic, client_secret_post, private_key_jwt, or none for PUBLIC clients), validates the authorization parameters, and returns a short-lived single-use request_uri for use at /oauth2/authorize.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /oauth2/par (the `PostOauth2Par` operationId).
+func (c *Client) PostOauth2ParWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostOauth2ParRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostOauth2ParWithFormdataBody Pushed Authorization Request (PAR)
+//
+// RFC 9126 Pushed Authorization Request (PAR) endpoint. Authenticates the client via its registered token_endpoint_auth_method (client_secret_basic, client_secret_post, private_key_jwt, or none for PUBLIC clients), validates the authorization parameters, and returns a short-lived single-use request_uri for use at /oauth2/authorize.
+//
+// Takes a body of the `application/x-www-form-urlencoded` content type.
+//
+// Corresponds with POST /oauth2/par (the `PostOauth2Par` operationId).
+func (c *Client) PostOauth2ParWithFormdataBody(ctx context.Context, body PostOauth2ParFormdataRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostOauth2ParRequestWithFormdataBody(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -14825,6 +14938,46 @@ func NewPostOauth2MfaVerifyRequestWithBody(server string, contentType string, bo
 	return req, nil
 }
 
+// NewPostOauth2ParRequestWithFormdataBody calls the generic PostOauth2Par builder with application/x-www-form-urlencoded body
+func NewPostOauth2ParRequestWithFormdataBody(server string, body PostOauth2ParFormdataRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	bodyStr, err := runtime.MarshalForm(body, nil)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = strings.NewReader(bodyStr.Encode())
+	return NewPostOauth2ParRequestWithBody(server, "application/x-www-form-urlencoded", bodyReader)
+}
+
+// NewPostOauth2ParRequestWithBody constructs an http.Request for the PostOauth2Par method, with any body, and a specified content type
+func NewPostOauth2ParRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/oauth2/par")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewPostOauth2PasswordChangeRequest calls the generic PostOauth2PasswordChange builder with application/json body
 func NewPostOauth2PasswordChangeRequest(server string, body PostOauth2PasswordChangeJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -17138,6 +17291,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /oauth2/mfa/verify (the `PostOauth2MfaVerify` operationId).
 	PostOauth2MfaVerifyWithFormdataBodyWithResponse(ctx context.Context, body PostOauth2MfaVerifyFormdataRequestBody, reqEditors ...RequestEditorFn) (*PostOauth2MfaVerifyResponse, error)
+
+	// PostOauth2ParWithBodyWithResponse Pushed Authorization Request (PAR)
+	//
+	// RFC 9126 Pushed Authorization Request (PAR) endpoint. Authenticates the client via its registered token_endpoint_auth_method (client_secret_basic, client_secret_post, private_key_jwt, or none for PUBLIC clients), validates the authorization parameters, and returns a short-lived single-use request_uri for use at /oauth2/authorize.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /oauth2/par (the `PostOauth2Par` operationId).
+	PostOauth2ParWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostOauth2ParResponse, error)
+
+	// PostOauth2ParWithFormdataBodyWithResponse Pushed Authorization Request (PAR)
+	//
+	// RFC 9126 Pushed Authorization Request (PAR) endpoint. Authenticates the client via its registered token_endpoint_auth_method (client_secret_basic, client_secret_post, private_key_jwt, or none for PUBLIC clients), validates the authorization parameters, and returns a short-lived single-use request_uri for use at /oauth2/authorize.
+	//
+	// Takes a body of the `application/x-www-form-urlencoded` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /oauth2/par (the `PostOauth2Par` operationId).
+	PostOauth2ParWithFormdataBodyWithResponse(ctx context.Context, body PostOauth2ParFormdataRequestBody, reqEditors ...RequestEditorFn) (*PostOauth2ParResponse, error)
 
 	// PostOauth2PasswordChangeWithBodyWithResponse Change Password (Forced First-Login Flow)
 	//
@@ -24694,6 +24865,76 @@ func (r PostOauth2MfaVerifyResponse) ContentType() string {
 	return ""
 }
 
+// PostOauth2ParResponse201Headers the declared response headers of an HTTP 201 response for PostOauth2Par
+type PostOauth2ParResponse201Headers struct {
+	CacheControl *string
+	Pragma       *string
+}
+
+// PostOauth2ParResponse401Headers the declared response headers of an HTTP 401 response for PostOauth2Par
+type PostOauth2ParResponse401Headers struct {
+	WWWAuthenticate *string
+}
+
+type PostOauth2ParResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *PushedAuthorizationResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *OAuth2Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *OAuth2Error
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *PostOauth2ParResponse201Headers
+	// Headers401 the parsed response headers for an HTTP 401 response
+	Headers401 *PostOauth2ParResponse401Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PostOauth2ParResponse) GetJSON201() *PushedAuthorizationResponse {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PostOauth2ParResponse) GetJSON400() *OAuth2Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PostOauth2ParResponse) GetJSON401() *OAuth2Error {
+	return r.JSON401
+}
+
+// GetBody returns the raw response body bytes
+func (r PostOauth2ParResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostOauth2ParResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostOauth2ParResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostOauth2ParResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PostOauth2PasswordChangeResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -28417,6 +28658,36 @@ func (c *ClientWithResponses) PostOauth2MfaVerifyWithFormdataBodyWithResponse(ct
 		return nil, err
 	}
 	return ParsePostOauth2MfaVerifyResponse(rsp)
+}
+
+// PostOauth2ParWithBodyWithResponse Pushed Authorization Request (PAR)
+//
+// RFC 9126 Pushed Authorization Request (PAR) endpoint. Authenticates the client via its registered token_endpoint_auth_method (client_secret_basic, client_secret_post, private_key_jwt, or none for PUBLIC clients), validates the authorization parameters, and returns a short-lived single-use request_uri for use at /oauth2/authorize.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /oauth2/par (the `PostOauth2Par` operationId).
+func (c *ClientWithResponses) PostOauth2ParWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostOauth2ParResponse, error) {
+	rsp, err := c.PostOauth2ParWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostOauth2ParResponse(rsp)
+}
+
+// PostOauth2ParWithFormdataBodyWithResponse Pushed Authorization Request (PAR)
+//
+// RFC 9126 Pushed Authorization Request (PAR) endpoint. Authenticates the client via its registered token_endpoint_auth_method (client_secret_basic, client_secret_post, private_key_jwt, or none for PUBLIC clients), validates the authorization parameters, and returns a short-lived single-use request_uri for use at /oauth2/authorize.
+//
+// Takes a body of the `application/x-www-form-urlencoded` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /oauth2/par (the `PostOauth2Par` operationId).
+func (c *ClientWithResponses) PostOauth2ParWithFormdataBodyWithResponse(ctx context.Context, body PostOauth2ParFormdataRequestBody, reqEditors ...RequestEditorFn) (*PostOauth2ParResponse, error) {
+	rsp, err := c.PostOauth2ParWithFormdataBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostOauth2ParResponse(rsp)
 }
 
 // PostOauth2PasswordChangeWithBodyWithResponse Change Password (Forced First-Login Flow)
@@ -33510,6 +33781,76 @@ func ParsePostOauth2MfaVerifyResponse(rsp *http.Response) (*PostOauth2MfaVerifyR
 		}
 		response.JSON401 = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParsePostOauth2ParResponse parses an HTTP response from a PostOauth2ParWithResponse call
+func ParsePostOauth2ParResponse(rsp *http.Response) (*PostOauth2ParResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostOauth2ParResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest PushedAuthorizationResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest OAuth2Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest OAuth2Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers PostOauth2ParResponse201Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("Pragma"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Pragma", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Pragma = &value
+		}
+		response.Headers201 = &headers
+	case rsp.StatusCode == 401:
+		var headers PostOauth2ParResponse401Headers
+		if values := rsp.Header.Values("WWW-Authenticate"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "WWW-Authenticate", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.WWWAuthenticate = &value
+		}
+		response.Headers401 = &headers
 	}
 
 	return response, nil

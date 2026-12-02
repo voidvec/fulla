@@ -375,6 +375,29 @@ void TokenService::exchangeCodeForToken(
               return;
           }
 
+          self->exchangeCodeForAuthenticatedClient(
+            code, clientId, redirectUri, codeVerifier, std::move(callback)
+          );
+      }
+    );
+}
+
+void TokenService::exchangeCodeForAuthenticatedClient(
+  const std::string &code,
+  const std::string &clientId,
+  const std::string &redirectUri,
+  const std::string &codeVerifier,
+  std::function<void(const Json::Value &)> &&callback
+)
+{
+    if (!clients_ || !grants_ || !tokens_ || !crypto_)
+    {
+        callback(makeError("server_error"));
+        return;
+    }
+
+    auto self = shared_from_this();
+    {
           self->grants_->consumeAuthCode(
             hashToken(*self->crypto_, code),
             redirectUri,
@@ -651,8 +674,7 @@ void TokenService::exchangeCodeForToken(
                 );  // resolveOrgContextForClaims (v1.4.0 M1 org_ctx hop)
             }
           );
-      }
-    );
+    }
 }
 
 void TokenService::refreshAccessToken(

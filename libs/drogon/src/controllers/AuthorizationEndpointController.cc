@@ -3,6 +3,8 @@
 #include <fulla/oauth2/access/ScopeDecision.h>
 #include <fulla/drogon/authz/OrgContextGate.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
+#include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
+#include <fulla/oauth2/protocol/ParService.h>
 #include <fulla/drogon/utils/OrgContextSlots.h>
 #include <fulla/drogon/validation/RuleSet.h>
 #include <fulla/drogon/validation/HttpResponder.h>
@@ -51,6 +53,43 @@ namespace
         location += "&iss=" + ::drogon::utils::urlEncodeComponent(issuer);
     return ::drogon::HttpResponse::newRedirectionResponse(location);
 }
+std::string extractCandidateClientIdFromAssertion(const std::string &assertion)
+{
+    size_t dot1 = assertion.find('.');
+    if (dot1 == std::string::npos)
+        return "";
+    size_t dot2 = assertion.find('.', dot1 + 1);
+    if (dot2 == std::string::npos || dot2 <= dot1 + 1)
+        return "";
+    std::string payloadB64 = assertion.substr(dot1 + 1, dot2 - dot1 - 1);
+    for (char &c : payloadB64)
+    {
+        if (c == '-')
+            c = '+';
+        else if (c == '_')
+            c = '/';
+    }
+    while (payloadB64.size() % 4 != 0)
+        payloadB64.push_back('=');
+    try
+    {
+        std::string decoded = ::drogon::utils::base64Decode(payloadB64);
+        Json::Value payload;
+        Json::CharReaderBuilder rb;
+        std::string errs;
+        std::istringstream iss(decoded);
+        if (!Json::parseFromStream(rb, iss, &payload, &errs) || !payload.isObject())
+            return "";
+        if (payload.isMember("sub") && payload["sub"].isString())
+            return payload["sub"].asString();
+    }
+    catch (...)
+    {
+        return "";
+    }
+    return "";
+}
+
 }  // namespace
 
 namespace fulla::drogon::controllers
@@ -129,6 +168,22 @@ void AuthorizationEndpointController::initApiDocsImpl()
       .responses = {{302, "Redirect to client with authorization code"}, {400, "Invalid request"}};
     authorizeEndpoint.requiresAuth = false;
     OpenApiGenerator::addEndpoint(authorizeEndpoint);
+
+    // RFC 9126 Pushed Authorization Request (PAR) endpoint
+    fulla::drogon::observability::openapi::EndpointInfo parEndpoint;
+    parEndpoint.path = "/oauth2/par";
+    parEndpoint.method = "POST";
+    parEndpoint.summary = "Pushed Authorization Request (PAR)";
+    parEndpoint.description =
+      "RFC 9126 Pushed Authorization Request endpoint. Authenticates the client "
+      "and stores authorization parameters, returning a single-use request_uri.";
+    parEndpoint.tags = {"OAuth2", "Authorization"};
+    parEndpoint.responses =
+      {{201, "Pushed authorization request accepted"},
+       {400, "Invalid request"},
+       {401, "Client authentication failed"}};
+    parEndpoint.requiresAuth = false;
+    OpenApiGenerator::addEndpoint(parEndpoint);
 }
 
 void AuthorizationEndpointController::authorize(
@@ -136,45 +191,119 @@ void AuthorizationEndpointController::authorize(
   std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 )
 {
-    // Use ValidatorHelper for consistent validation
-    auto errors = fulla::drogon::validation::RuleSet::oauth2Authorize(req);
-
-    // Return validation errors if any
-    if (fulla::drogon::validation::HttpResponder::respondIfErrors(errors, std::move(callback)))
+    auto plugin = resolvePlugin();
+    if (!plugin)
     {
-        if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
-            m->incrementCounter(
-              "oauth2_requests_total",
-              fulla::common::ports::MetricLabels{{"endpoint", "authorize"}, {"status", "400"}}
-            );
+        auto resp = ::drogon::HttpResponse::newHttpResponse();
+        resp->setStatusCode(::drogon::k500InternalServerError);
+        resp->setBody("OAuth2 Plugin not loaded");
+        callback(resp);
         return;
     }
 
     auto params = req->getParameters();
-    std::string responseType = params["response_type"];
+    std::string responseType;
     std::string clientId = params["client_id"];
-    std::string redirectUri = params["redirect_uri"];
-    std::string scope = params["scope"];
-    std::string state = params["state"];
-    // Review finding #1 (评审问题点 P0): this endpoint used to read only the
-    // five parameters above and silently dropped code_challenge/
-    // code_challenge_method/nonce, so the silent re-authorization path
-    // (logged-in + prior consent) issued codes with an empty challenge --
-    // TokenService's PKCE check is conditional on a stored challenge
-    // (RFC 7636 §4.4), so the whole PKCE line of defense was bypassed and
-    // the id_token lost its nonce claim (OIDC Core §3.1.3.7). Extract and
-    // thread all three through every branch below, matching the
-    // SessionController login/consent issuance paths.
-    std::string codeChallenge = params["code_challenge"];
-    std::string codeChallengeMethod = params["code_challenge_method"];
-    std::string nonce = params["nonce"];
-    // F-022 (OIDC Core §3.1.2.1): prompt and max_age drive whether the
-    // authorization server may reuse an existing session or must force
-    // re-authentication / consent. prompt is a space-separated list of
-    // none|login|consent|select_account; max_age is the max acceptable
-    // age of the user's auth_time in seconds.
-    std::string promptParam = params["prompt"];
-    std::string maxAgeParam = params["max_age"];
+    std::string redirectUri;
+    std::string scope;
+    std::string state;
+    std::string codeChallenge;
+    std::string codeChallengeMethod;
+    std::string nonce;
+    std::string promptParam;
+    std::string maxAgeParam;
+    bool usedPar = false;
+
+    const std::string requestUri = params["request_uri"];
+    if (!requestUri.empty())
+    {
+        // RFC 9126 section 4: consume single-use PAR request_uri bound to client_id.
+        if (clientId.empty())
+        {
+            fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+              std::move(callback),
+              "invalid_request",
+              "client_id is required when using request_uri"
+            );
+            return;
+        }
+        auto parService = plugin->getParService();
+        if (!parService)
+        {
+            fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+              std::move(callback), "server_error", "PAR service not available"
+            );
+            return;
+        }
+        const int64_t nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
+                                  std::chrono::system_clock::now().time_since_epoch())
+                                  .count();
+        auto consumed = parService->consumeRequest(requestUri, clientId, nowSecs);
+        if (consumed.status != fulla::oauth2::protocol::ParConsumeStatus::Ok || !consumed.request)
+        {
+            fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+              std::move(callback),
+              "invalid_request_uri",
+              "request_uri is invalid, expired, already used, or bound to another client"
+            );
+            return;
+        }
+        const auto &pushed = *consumed.request;
+        responseType = pushed.responseType;
+        redirectUri = pushed.redirectUri;
+        scope = pushed.scope;
+        state = pushed.state;
+        codeChallenge = pushed.codeChallenge;
+        codeChallengeMethod = pushed.codeChallengeMethod;
+        nonce = pushed.nonce;
+        promptParam = pushed.prompt;
+        maxAgeParam = pushed.maxAge;
+        usedPar = true;
+
+        std::vector<std::string> parErrors;
+        if (auto e = fulla::drogon::validation::RuleSet::validateRedirectUri(redirectUri))
+            parErrors.push_back(*e);
+        if (auto e = fulla::drogon::validation::RuleSet::validateResponseType(responseType))
+            parErrors.push_back(*e);
+        if (!scope.empty())
+        {
+            if (auto e = fulla::drogon::validation::RuleSet::validateScope(scope))
+                parErrors.push_back(*e);
+        }
+        if (!parErrors.empty())
+        {
+            fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+              std::move(callback), "invalid_request", parErrors[0]
+            );
+            return;
+        }
+    }
+    else
+    {
+        // Use ValidatorHelper for consistent validation
+        auto errors = fulla::drogon::validation::RuleSet::oauth2Authorize(req);
+
+        // Return validation errors if any
+        if (fulla::drogon::validation::HttpResponder::respondIfErrors(errors, std::move(callback)))
+        {
+            if (auto m = plugin->getMetrics())
+                m->incrementCounter(
+                  "oauth2_requests_total",
+                  fulla::common::ports::MetricLabels{{"endpoint", "authorize"}, {"status", "400"}}
+                );
+            return;
+        }
+
+        responseType = params["response_type"];
+        redirectUri = params["redirect_uri"];
+        scope = params["scope"];
+        state = params["state"];
+        codeChallenge = params["code_challenge"];
+        codeChallengeMethod = params["code_challenge_method"];
+        nonce = params["nonce"];
+        promptParam = params["prompt"];
+        maxAgeParam = params["max_age"];
+    }
 
     // Parse the prompt values once (space-separated).
     std::vector<std::string> promptValues;
@@ -260,16 +389,6 @@ void AuthorizationEndpointController::authorize(
     LOG_DEBUG << "Authorization request with valid state parameter for client: " << clientId
               << ", state: " << state.substr(0, 8) << "...";
 
-    auto plugin = resolvePlugin();
-    if (!plugin)
-    {
-        auto resp = ::drogon::HttpResponse::newHttpResponse();
-        resp->setStatusCode(::drogon::k500InternalServerError);
-        resp->setBody("OAuth2 Plugin not loaded");
-        callback(resp);
-        return;
-    }
-
     // F-022: collapse the parsed prompt/max_age into the booleans the
     // downstream branches act on, so the async chain only needs to thread a
     // few flags (not the raw strings).
@@ -317,6 +436,7 @@ void AuthorizationEndpointController::authorize(
        promptLogin,
        promptConsent,
        maxAgeSeconds,
+       usedPar,
        callback = std::move(callback)](bool validClient) mutable {
           if (!validClient)
           {
@@ -338,6 +458,30 @@ void AuthorizationEndpointController::authorize(
               return;
           }
 
+          auto sharedAuthCb =
+            std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
+              std::move(callback)
+            );
+          auto continueWithRedirectValidation =
+            [this,
+             plugin,
+             consentStore,
+             clientId,
+             redirectUri,
+             scope,
+             state,
+             responseType,
+             codeChallenge,
+             codeChallengeMethod,
+             nonce,
+             req,
+             promptNone,
+             promptLogin,
+             promptConsent,
+             maxAgeSeconds,
+             sharedAuthCb]() mutable {
+                std::function<void(const ::drogon::HttpResponsePtr &)> callback =
+                  [sharedAuthCb](const ::drogon::HttpResponsePtr &r) { (*sharedAuthCb)(r); };
           // Validate Redirect URI (Async)
           plugin->validateRedirectUri(
             clientId,
@@ -1144,6 +1288,359 @@ void AuthorizationEndpointController::authorize(
                   }
                 );
                 }
+          );
+            };  // close continueWithRedirectValidation
+
+          if (usedPar)
+          {
+              continueWithRedirectValidation();
+              return;
+          }
+
+          // RFC 9126 section 4: reject non-PAR authorize requests when the
+          // client requires pushed authorization requests.
+          plugin->getClient(
+            clientId,
+            [sharedAuthCb,
+             continueWithRedirectValidation = std::move(continueWithRedirectValidation)](
+              std::optional<fulla::oauth2::model::OAuth2Client> client
+            ) mutable {
+                if (client && client->requirePushedAuthorizationRequests)
+                {
+                    fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                      [sharedAuthCb](const ::drogon::HttpResponsePtr &r) { (*sharedAuthCb)(r); },
+                      "invalid_request",
+                      "Client requires Pushed Authorization Requests (RFC 9126)"
+                    );
+                    return;
+                }
+                continueWithRedirectValidation();
+            }
+          );
+      }
+    );
+}
+
+void AuthorizationEndpointController::pushedAuthorizationRequest(
+  const ::drogon::HttpRequestPtr &req,
+  std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+)
+{
+    auto sendParError = [](
+                          std::shared_ptr<std::function<void(const ::drogon::HttpResponsePtr &)>> cb,
+                          ::drogon::HttpStatusCode status,
+                          const std::string &error,
+                          const std::string &description,
+                          const std::string &wwwAuth = ""
+                        ) {
+        Json::Value body;
+        body["error"] = error;
+        if (!description.empty())
+            body["error_description"] = description;
+        auto resp = ::drogon::HttpResponse::newHttpJsonResponse(body);
+        resp->setStatusCode(status);
+        resp->addHeader("Cache-Control", "no-store");
+        resp->addHeader("Pragma", "no-cache");
+        if (!wwwAuth.empty())
+            resp->addHeader("WWW-Authenticate", wwwAuth);
+        (*cb)(resp);
+    };
+
+    auto sharedCb =
+      std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
+        std::move(callback)
+      );
+
+    if (req->method() != ::drogon::Post)
+    {
+        sendParError(
+          sharedCb,
+          ::drogon::k405MethodNotAllowed,
+          "invalid_request",
+          "Pushed Authorization Request endpoint requires HTTP POST"
+        );
+        return;
+    }
+
+    auto plugin = resolvePlugin();
+    if (!plugin || !plugin->getParService())
+    {
+        sendParError(
+          sharedCb,
+          ::drogon::k500InternalServerError,
+          "server_error",
+          "OAuth2 PAR service not available"
+        );
+        return;
+    }
+
+    // RFC 9126 section 2.1: nested request_uri is forbidden on PAR.
+    if (!req->getParameter("request_uri").empty())
+    {
+        sendParError(
+          sharedCb,
+          ::drogon::k400BadRequest,
+          "invalid_request",
+          "request_uri parameter is not allowed at the PAR endpoint"
+        );
+        return;
+    }
+
+    // Extract client credentials (HTTP Basic, POST body, or RFC 7523 private_key_jwt).
+    std::string clientId;
+    std::string clientSecret;
+    std::string authScheme;
+    const std::string authHeader = req->getHeader("Authorization");
+    if (!authHeader.empty() && authHeader.rfind("Basic ", 0) == 0)
+    {
+        authScheme = "Basic";
+        try
+        {
+            const std::string decoded = ::drogon::utils::base64Decode(authHeader.substr(6));
+            const size_t colonPos = decoded.find(':');
+            if (colonPos != std::string::npos)
+            {
+                clientId = ::drogon::utils::urlDecode(decoded.substr(0, colonPos));
+                clientSecret = ::drogon::utils::urlDecode(decoded.substr(colonPos + 1));
+            }
+        }
+        catch (...)
+        {
+            clientId.clear();
+            clientSecret.clear();
+        }
+    }
+
+    const auto params = req->getParameters();
+    const bool secretInBody = params.count("client_secret") > 0;
+    if (clientId.empty())
+        clientId = req->getParameter("client_id");
+    if (clientSecret.empty())
+        clientSecret = req->getParameter("client_secret");
+
+    const std::string clientAssertion = req->getParameter("client_assertion");
+    const std::string clientAssertionType = req->getParameter("client_assertion_type");
+    if (clientId.empty() && !clientAssertion.empty())
+        clientId = extractCandidateClientIdFromAssertion(clientAssertion);
+
+    if (clientId.empty())
+    {
+        sendParError(
+          sharedCb,
+          ::drogon::k401Unauthorized,
+          "invalid_client",
+          "Client authentication required",
+          authScheme == "Basic" ? "Basic realm=\"oauth2\"" : ""
+        );
+        return;
+    }
+
+    plugin->getClient(
+      clientId,
+      [plugin,
+       req,
+       clientId,
+       clientSecret,
+       authScheme,
+       secretInBody,
+       clientAssertion,
+       clientAssertionType,
+       sharedCb,
+       sendParError](std::optional<fulla::oauth2::model::OAuth2Client> client) mutable {
+          const std::string wwwAuth = authScheme == "Basic" ? "Basic realm=\"oauth2\"" : "";
+          if (!client)
+          {
+              sendParError(
+                sharedCb, ::drogon::k401Unauthorized, "invalid_client", "Unknown client_id", wwwAuth
+              );
+              return;
+          }
+
+          auto proceedPush = [plugin, req, client = *client, sharedCb, sendParError]() mutable {
+              auto parParams = req->getParameters();
+              fulla::oauth2::protocol::ParRequest parReq;
+              parReq.clientId = client.clientId;
+              parReq.responseType = parParams["response_type"];
+              parReq.redirectUri = parParams["redirect_uri"];
+              parReq.scope = parParams["scope"];
+              parReq.state = parParams["state"];
+              parReq.codeChallenge = parParams["code_challenge"];
+              parReq.codeChallengeMethod = parParams["code_challenge_method"];
+              parReq.nonce = parParams["nonce"];
+              parReq.prompt = parParams["prompt"];
+              parReq.maxAge = parParams["max_age"];
+              parReq.orgId = parParams["org_id"];
+
+              if (auto uriErr =
+                    fulla::drogon::validation::RuleSet::validateRedirectUri(parReq.redirectUri))
+              {
+                  sendParError(sharedCb, ::drogon::k400BadRequest, "invalid_request", *uriErr);
+                  return;
+              }
+
+              const bool requirePkce =
+                client.clientType == fulla::oauth2::model::ClientType::PUBLIC;
+              const int64_t nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
+                                        std::chrono::system_clock::now().time_since_epoch())
+                                        .count();
+              auto res =
+                plugin->getParService()->createRequest(parReq, client, requirePkce, nowSecs);
+              if (!res.ok)
+              {
+                  sendParError(
+                    sharedCb,
+                    ::drogon::k400BadRequest,
+                    res.error.empty() ? "invalid_request" : res.error,
+                    res.errorDescription
+                  );
+                  return;
+              }
+
+              Json::Value body;
+              body["request_uri"] = res.requestUri;
+              body["expires_in"] = static_cast<Json::Int64>(res.expiresIn);
+              auto resp = ::drogon::HttpResponse::newHttpJsonResponse(body);
+              resp->setStatusCode(::drogon::k201Created);
+              resp->addHeader("Cache-Control", "no-store");
+              resp->addHeader("Pragma", "no-cache");
+              (*sharedCb)(resp);
+          };
+
+          const std::string &method = client->tokenEndpointAuthMethod;
+          if (method == "none")
+          {
+              if (!clientSecret.empty() || authScheme == "Basic")
+              {
+                  sendParError(
+                    sharedCb,
+                    ::drogon::k401Unauthorized,
+                    "invalid_client",
+                    "PUBLIC client with method=none must not supply client_secret",
+                    wwwAuth
+                  );
+                  return;
+              }
+              proceedPush();
+              return;
+          }
+
+          if (method == "private_key_jwt")
+          {
+              if (authScheme == "Basic" || secretInBody || !clientSecret.empty())
+              {
+                  sendParError(
+                    sharedCb,
+                    ::drogon::k401Unauthorized,
+                    "invalid_client",
+                    "client requires token_endpoint_auth_method=private_key_jwt",
+                    wwwAuth
+                  );
+                  return;
+              }
+              auto verifier = plugin->getClientAssertionVerifier();
+              if (!verifier || clientAssertion.empty() || clientAssertionType.empty())
+              {
+                  sendParError(
+                    sharedCb,
+                    ::drogon::k401Unauthorized,
+                    "invalid_client",
+                    "client_assertion and client_assertion_type required for private_key_jwt"
+                  );
+                  return;
+              }
+              std::string issuer = plugin->getIssuer();
+              while (issuer.size() > 1 && issuer.back() == '/')
+                  issuer.pop_back();
+              std::vector<std::string> allowedAudiences;
+              if (!issuer.empty())
+              {
+                  allowedAudiences.push_back(issuer);
+                  allowedAudiences.push_back(issuer + "/oauth2/par");
+                  allowedAudiences.push_back(issuer + "/oauth2/token");
+              }
+              const int64_t nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
+                                        std::chrono::system_clock::now().time_since_epoch())
+                                        .count();
+              auto verifyRes = verifier->verify(
+                clientAssertionType,
+                clientAssertion,
+                client->clientId,
+                client->jwksJson,
+                allowedAudiences,
+                nowSecs
+              );
+              if (verifyRes != fulla::oauth2::protocol::ClientAssertionResult::Ok)
+              {
+                  sendParError(
+                    sharedCb,
+                    ::drogon::k401Unauthorized,
+                    "invalid_client",
+                    std::string("private_key_jwt verification failed: ") +
+                      fulla::oauth2::protocol::clientAssertionResultName(verifyRes)
+                  );
+                  return;
+              }
+              proceedPush();
+              return;
+          }
+
+          if (method == "client_secret_basic")
+          {
+              if (authScheme != "Basic" || secretInBody)
+              {
+                  sendParError(
+                    sharedCb,
+                    ::drogon::k401Unauthorized,
+                    "invalid_client",
+                    "client requires token_endpoint_auth_method=client_secret_basic",
+                    "Basic realm=\"oauth2\""
+                  );
+                  return;
+              }
+          }
+          else if (method == "client_secret_post")
+          {
+              if (authScheme == "Basic")
+              {
+                  sendParError(
+                    sharedCb,
+                    ::drogon::k401Unauthorized,
+                    "invalid_client",
+                    "client requires token_endpoint_auth_method=client_secret_post"
+                  );
+                  return;
+              }
+          }
+          else if (!method.empty())
+          {
+              sendParError(
+                sharedCb,
+                ::drogon::k401Unauthorized,
+                "invalid_client",
+                "Unsupported token_endpoint_auth_method"
+              );
+              return;
+          }
+
+          plugin->validateClient(
+            clientId,
+            clientSecret,
+            [sharedCb, wwwAuth, sendParError, proceedPush = std::move(proceedPush)](
+              bool valid
+            ) mutable {
+                if (!valid)
+                {
+                    sendParError(
+                      sharedCb,
+                      ::drogon::k401Unauthorized,
+                      "invalid_client",
+                      "Client authentication failed",
+                      wwwAuth
+                    );
+                    return;
+                }
+                proceedPush();
+            }
           );
       }
     );
