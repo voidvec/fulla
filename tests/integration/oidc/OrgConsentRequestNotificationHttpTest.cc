@@ -98,7 +98,9 @@ std::optional<Rows> sqlRows(const std::string &sql, Args &&...args)
         {
             std::vector<std::string> cells;
             for (const auto &c : r)
-                cells.push_back(c.isNull() ? std::string() : c.as<std::string>());
+                // `template` keyword: GCC two-phase lookup requires it on a
+                // dependent name (MSVC accepts the bare form).
+                cells.push_back(c.isNull() ? std::string() : c.template as<std::string>());
             out.push_back(std::move(cells));
         }
         return out;
