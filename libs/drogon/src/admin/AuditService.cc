@@ -275,37 +275,64 @@ void AuditService::getDashboardStats(const ::drogon::HttpRequestPtr &req, Respon
                       );
                       Mapper<AuditLogs>(db).count(
                         logsToday,
-                        [cb, req, db, stats](const size_t n4) {
+                        [cb, req, db, stats, dayAgo](const size_t n4) {
                             stats->logsToday = n4;
                             Criteria failuresToday =
-                              Criteria(AuditLogs::Cols::_outcome, CompareOperator::EQ, "failure");
-                            Mapper<AuditLogs>(db).count(
-                              failuresToday,
-                              [cb, stats](const size_t n5) {
-                                  stats->failuresToday = n5;
-                                  Json::Value json;
-                                  json["status"] = "success";
-                                  json["total_users"] =
-                                    static_cast<Json::UInt64>(stats->totalUsers);
-                                  json["total_clients"] =
-                                    static_cast<Json::UInt64>(stats->totalClients);
-                                  json["active_tokens"] =
-                                    static_cast<Json::UInt64>(stats->activeTokens);
-                                  json["logs_today"] = static_cast<Json::UInt64>(stats->logsToday);
-                                  json["failures_today"] =
-                                    static_cast<Json::UInt64>(stats->failuresToday);
-                                  (*cb)(::drogon::HttpResponse::newHttpJsonResponse(json));
-                              },
-                              [req, cb](const ::drogon::orm::DrogonDbException &e) {
-                                  respondError(
-                                    req,
-                                    cb,
-                                    "DB_QUERY_ERROR",
-                                    std::string("Failed to fetch dashboard stats: ") +
-                                      e.base().what()
-                                  );
-                              }
-                            );
+                              Criteria(AuditLogs::Cols::_outcome, CompareOperator::EQ, "failure") &&
+                              Criteria(
+                                AuditLogs::Cols::_timestamp,
+                                CompareOperator::GT,
+                                ::trantor::Date(dayAgo * 1000000)
+                              );
+                            try
+                            {
+                                Mapper<AuditLogs>(db).count(
+                                  failuresToday,
+                                  [cb, stats](const size_t n5) {
+                                      stats->failuresToday = n5;
+                                      Json::Value json;
+                                      json["status"] = "success";
+                                      json["total_users"] =
+                                        static_cast<Json::UInt64>(stats->totalUsers);
+                                      json["total_clients"] =
+                                        static_cast<Json::UInt64>(stats->totalClients);
+                                      json["active_tokens"] =
+                                        static_cast<Json::UInt64>(stats->activeTokens);
+                                      json["logs_today"] =
+                                        static_cast<Json::UInt64>(stats->logsToday);
+                                      json["failures_today"] =
+                                        static_cast<Json::UInt64>(stats->failuresToday);
+                                      (*cb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+                                  },
+                                  [req, cb](const ::drogon::orm::DrogonDbException &e) {
+                                      respondError(
+                                        req,
+                                        cb,
+                                        "DB_QUERY_ERROR",
+                                        std::string("Failed to fetch dashboard stats: ") +
+                                          e.base().what()
+                                      );
+                                  }
+                                );
+                            }
+                            catch (const std::exception &e)
+                            {
+                                respondError(
+                                  req,
+                                  cb,
+                                  "DB_QUERY_ERROR",
+                                  std::string("Failed to fetch dashboard stats: ") + e.what()
+                                );
+                            }
+                            catch (...)
+                            {
+                                respondError(
+                                  req,
+                                  cb,
+                                  "DB_QUERY_ERROR",
+                                  "Failed to fetch dashboard stats: unknown error"
+                                );
+                            }
                         },
                         [req, cb](const ::drogon::orm::DrogonDbException &e) {
                             respondError(
