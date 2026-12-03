@@ -350,7 +350,8 @@ void TokenService::exchangeCodeForToken(
   const std::string &clientSecret,
   const std::string &redirectUri,
   const std::string &codeVerifier,
-  std::function<void(const Json::Value &)> &&callback
+  std::function<void(const Json::Value &)> &&callback,
+  const std::string &resource
 )
 {
     if (!clients_ || !grants_ || !tokens_ || !crypto_)
@@ -366,7 +367,7 @@ void TokenService::exchangeCodeForToken(
     clients_->validateClient(
       clientId,
       clientSecret,
-      [self, code, clientId, redirectUri, codeVerifier, callback = std::move(callback)](
+      [self, code, clientId, redirectUri, codeVerifier, resource, callback = std::move(callback)](
         bool isValid
       ) mutable {
           if (!isValid)
@@ -376,7 +377,7 @@ void TokenService::exchangeCodeForToken(
           }
 
           self->exchangeCodeForAuthenticatedClient(
-            code, clientId, redirectUri, codeVerifier, std::move(callback)
+            code, clientId, redirectUri, codeVerifier, std::move(callback), resource
           );
       }
     );
@@ -387,7 +388,8 @@ void TokenService::exchangeCodeForAuthenticatedClient(
   const std::string &clientId,
   const std::string &redirectUri,
   const std::string &codeVerifier,
-  std::function<void(const Json::Value &)> &&callback
+  std::function<void(const Json::Value &)> &&callback,
+  const std::string &resource
 )
 {
     if (!clients_ || !grants_ || !tokens_ || !crypto_)
@@ -401,7 +403,7 @@ void TokenService::exchangeCodeForAuthenticatedClient(
           self->grants_->consumeAuthCode(
             hashToken(*self->crypto_, code),
             redirectUri,
-            [self, callback = std::move(callback), clientId, codeVerifier](
+            [self, callback = std::move(callback), clientId, codeVerifier, resource](
               std::optional<fulla::oauth2::model::OAuth2AuthCode> authCodeOpt
             ) {
                 if (!authCodeOpt)
@@ -453,12 +455,12 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                   authCode.userId,
                   authCode.orgId,
                   authCode.scope,
-                  [self, callback, authCode, now](
+                  [self, callback, authCode, now, resource](
                     std::optional<fulla::common::ports::OrgContextInfo> orgCtx
                   ) {
                       self->resolveRoles(
                         authCode.userId,
-                        [self, callback, authCode, now, orgCtx](std::vector<std::string> roles) {
+                        [self, callback, authCode, now, orgCtx, resource](std::vector<std::string> roles) {
                             Json::Value rolesJson(Json::arrayValue);
                             for (const auto &r : roles)
                                 rolesJson.append(r);
@@ -496,7 +498,9 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                             // P0-4 (#258): the audience column finally earns its
                             // keep — aud = the client the token was issued to, so
                             // introspection's aud stops being permanently empty.
-                            token.audience = authCode.clientId;
+                            // RFC 8707 §2: an explicit resource indicator at the
+                            // token request overrides the client default.
+                            token.audience = resource.empty() ? authCode.clientId : resource;
 
                             fulla::oauth2::model::OAuth2RefreshToken refreshToken;
                             refreshToken.token = hashToken(*self->crypto_, refreshTokenStr);
@@ -680,7 +684,8 @@ void TokenService::exchangeCodeForAuthenticatedClient(
 void TokenService::refreshAccessToken(
   const std::string &refreshTokenStr,
   const std::string &clientId,
-  std::function<void(const Json::Value &)> &&callback
+  std::function<void(const Json::Value &)> &&callback,
+  const std::string &resource
 )
 {
     if (!tokens_ || !crypto_)
@@ -737,7 +742,7 @@ void TokenService::refreshAccessToken(
         callback(makeError("invalid_grant", "Invalid or revoked refresh token"));
     };
     tokens_->inspectRefreshToken(
-      hashedRt, clientId, [self, callback, clientId, reject](RefreshTokenResult result) mutable {
+      hashedRt, clientId, [self, callback, clientId, reject, resource](RefreshTokenResult result) mutable {
           if (result.status != RefreshTokenStatus::Ready || !result.token)
           {
               reject(std::move(result));
@@ -769,7 +774,7 @@ void TokenService::refreshAccessToken(
             !storedRt->userId.empty() &&
             storedRt->userId.find_first_not_of("0123456789") == std::string::npos;
           auto withSubject = std::make_shared<std::function<void(std::string)>>(
-            [self, callback, storedRt, now, expected, reject](std::string subject) mutable {
+            [self, callback, storedRt, now, expected, reject, resource](std::string subject) mutable {
                 storedRt->userId = std::move(subject);
                 // v1.4.0 M1 (design §2.1 item 4): refresh preserves the org
                 // binding along the family and re-resolves org_ctx (O7: a
@@ -780,7 +785,7 @@ void TokenService::refreshAccessToken(
                   storedRt->userId,
                   storedRt->orgId,
                   storedRt->scope,
-                  [self, callback, storedRt, now, expected, reject](
+                  [self, callback, storedRt, now, expected, reject, resource](
                     std::optional<fulla::common::ports::OrgContextInfo> orgCtx
                   ) {
                       auto newTokenStr = generateSecureToken(*self->crypto_);
@@ -804,8 +809,9 @@ void TokenService::refreshAccessToken(
                       // v1.4.0 M1: the org binding survives rotation.
                       token.orgId = storedRt->orgId;
                       // P0-4 (#258): audience survives rotation with the same value
-                      // (aud = issuing client).
-                      token.audience = storedRt->clientId;
+                      // (aud = issuing client). RFC 8707 §2.1: an explicit resource
+                      // indicator on the refresh request rebinds the audience.
+                      token.audience = resource.empty() ? storedRt->clientId : resource;
 
                       fulla::oauth2::model::OAuth2RefreshToken newRt;
                       newRt.token = hashToken(*self->crypto_, newRefreshTokenStr);

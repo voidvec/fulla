@@ -112,3 +112,54 @@ DROGON_TEST(Unit_P1_Validation_RuleSet_ValidateField_AllConstraintsPass_ReturnsN
     auto err = RuleSet::validateField("alice", "username", r);
     CHECK(!err.has_value());
 }
+
+// --- RFC 8707 §2.1 resource indicator (RuleSet::validateResourceIndicator). ---
+
+DROGON_TEST(Unit_P1_Validation_RuleSet_ResourceIndicator_AbsoluteUri_ReturnsNullopt)
+{
+    CHECK(!RuleSet::validateResourceIndicator("https://mcp.example.com/mcp").has_value());
+    CHECK(!RuleSet::validateResourceIndicator("urn:ietf:params:oauth:resource:x").has_value());
+}
+
+DROGON_TEST(Unit_P1_Validation_RuleSet_ResourceIndicator_EmptyMeansAbsent_ReturnsNullopt)
+{
+    CHECK(!RuleSet::validateResourceIndicator("").has_value());
+}
+
+DROGON_TEST(Unit_P1_Validation_RuleSet_ResourceIndicator_RelativeUri_ReturnsError)
+{
+    auto err = RuleSet::validateResourceIndicator("not-a-uri");
+    REQUIRE(err.has_value());
+    CHECK(err->find("absolute URI") != std::string::npos);
+}
+
+DROGON_TEST(Unit_P1_Validation_RuleSet_ResourceIndicator_Fragment_ReturnsError)
+{
+    auto err = RuleSet::validateResourceIndicator("https://mcp.example.com/mcp#frag");
+    REQUIRE(err.has_value());
+    CHECK(err->find("fragment") != std::string::npos);
+}
+
+DROGON_TEST(Unit_P1_Validation_RuleSet_ResourceIndicator_Whitespace_ReturnsError)
+{
+    auto err = RuleSet::validateResourceIndicator("https://mcp.example.com/a b");
+    REQUIRE(err.has_value());
+    CHECK(err->find("whitespace") != std::string::npos);
+}
+
+DROGON_TEST(Unit_P1_Validation_RuleSet_ResourceIndicator_TooLong_ReturnsError)
+{
+    // 256 chars past the scheme delimiter -> exceeds the audience column (255).
+    std::string longResource = "https://example.com/";
+    longResource += std::string(256, 'a');
+    auto err = RuleSet::validateResourceIndicator(longResource);
+    REQUIRE(err.has_value());
+    CHECK(err->find("255") != std::string::npos);
+}
+
+DROGON_TEST(Unit_P1_Validation_RuleSet_ResourceIndicator_BadSchemeChar_ReturnsError)
+{
+    auto err = RuleSet::validateResourceIndicator("ht tp://mcp.example.com");
+    REQUIRE(err.has_value());
+    CHECK(err->find("scheme") != std::string::npos);
+}

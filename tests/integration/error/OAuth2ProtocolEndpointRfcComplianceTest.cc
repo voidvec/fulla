@@ -347,3 +347,22 @@ DROGON_TEST(Integration_P1_OAuth2TokenEndpoint_DeviceCodeMissingParams_Rfc6749In
 
     assertLiveRfcError(TEST_CTX, resp, allowed, "invalid_request", k400BadRequest);
 }
+
+// --- B3: malformed RFC 8707 resource indicator -> invalid_target (400).
+DROGON_TEST(Integration_P1_OAuth2TokenEndpoint_MalformedResourceIndicator_Rfc8707InvalidTarget)
+{
+    const std::unordered_set<std::string> allowed = allowedProtocolCodes();
+
+    // A relative "resource" value fails the RFC 8707 §2 absolute-URI rule; the
+    // gate runs before any grant dispatch, so this never touches the database.
+    const HttpResponsePtr resp =
+      postForm("/oauth2/token", "grant_type=client_credentials&resource=not-a-uri");
+    if (resp == nullptr)
+    {
+        LOG_WARN << "Skipping live /oauth2/token check: test server not reachable on " << kBaseUrl;
+        CHECK(true);
+        return;
+    }
+
+    assertLiveRfcError(TEST_CTX, resp, allowed, "invalid_target", k400BadRequest);
+}

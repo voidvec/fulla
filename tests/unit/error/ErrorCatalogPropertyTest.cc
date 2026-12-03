@@ -139,17 +139,19 @@ bool checkApplicationEntryInvariants(const CatalogEntry &e)
     return true;
 }
 
-// RFC 6749 §5.2 base set plus RFC 7009/8628 codes that must each be registered
-// exactly once (Requirement 2.6).
-const std::array<std::string_view, 13> &requiredOAuthCodes()
+// RFC 6749 §5.2 base set plus RFC 7009/8628 codes and the RFC 8707 §2.1
+// resource-indicator code that must each be registered exactly once
+// (Requirement 2.6).
+const std::array<std::string_view, 14> &requiredOAuthCodes()
 {
-    static const std::array<std::string_view, 13> kCodes = {{
+    static const std::array<std::string_view, 14> kCodes = {{
       "invalid_request",
       "invalid_client",
       "invalid_grant",
       "unauthorized_client",
       "unsupported_grant_type",
       "invalid_scope",
+      "invalid_target",
       "server_error",
       "temporarily_unavailable",
       "access_denied",

@@ -70,6 +70,7 @@ export const zhCN: Record<string, string> = {
   unauthorized_client: '客户端无权使用该授权类型',
   unsupported_grant_type: '不支持的授权类型',
   invalid_scope: '请求的 scope 无效',
+  invalid_target: '请求的 resource 目标无效',
   server_error: '服务器内部错误',
   temporarily_unavailable: '服务暂时不可用',
   access_denied: '授权请求被拒绝',

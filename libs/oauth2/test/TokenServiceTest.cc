@@ -505,6 +505,81 @@ TEST(TokenServiceTest, ExchangeCode_HappyPath_ReturnsFrozenShape)
     EXPECT_EQ(validated->audience, "test-client");
 }
 
+TEST(TokenServiceTest, ExchangeCode_ResourceIndicator_BindsAudienceOverride)
+{
+    auto clients = makeSeededClients();
+    auto grants = std::make_shared<FakeGrantRepo>();
+    auto tokens = std::make_shared<FakeTokenRepo>();
+    auto svc = makeService(clients, grants, tokens);
+
+    const std::string redirectUri = "https://example.test/cb";
+    const std::string resource = "https://mcp.example.test/mcp";
+    std::string rawCode = issueAuthCode(*svc, "test-client", "alice", "profile", redirectUri);
+    ASSERT_FALSE(rawCode.empty());
+
+    Json::Value result;
+    bool called = false;
+    // RFC 8707 §2: the resource indicator rides the token request; the issued
+    // access token's audience must be the resource, not the client default.
+    svc->exchangeCodeForToken(
+      rawCode, "test-client", "secret", redirectUri, "", [&](const Json::Value &json) {
+          result = json;
+          called = true;
+      },
+      resource
+    );
+
+    ASSERT_TRUE(called);
+    EXPECT_FALSE(result.isMember("error"));
+
+    std::shared_ptr<OAuth2AccessToken> validated;
+    svc->validateAccessToken(result["access_token"].asString(), [&](auto at) { validated = at; });
+    ASSERT_NE(validated, nullptr);
+    EXPECT_EQ(validated->audience, resource);
+    // The client-facing fields are unaffected by the audience override.
+    EXPECT_EQ(validated->clientId, "test-client");
+    EXPECT_EQ(validated->userId, "alice");
+}
+
+TEST(TokenServiceTest, RefreshToken_ResourceIndicator_RebindsAudience)
+{
+    auto clients = makeSeededClients();
+    auto grants = std::make_shared<FakeGrantRepo>();
+    auto tokens = std::make_shared<FakeTokenRepo>();
+    auto svc = makeService(clients, grants, tokens);
+
+    const std::string redirectUri = "https://example.test/cb";
+    std::string rawCode = issueAuthCode(*svc, "test-client", "alice", "profile", redirectUri);
+    ASSERT_FALSE(rawCode.empty());
+
+    Json::Value first;
+    svc->exchangeCodeForToken(
+      rawCode, "test-client", "secret", redirectUri, "", [&](const Json::Value &j) { first = j; }
+    );
+    ASSERT_TRUE(first.isMember("refresh_token"));
+
+    // RFC 8707 §2.1: a resource on the refresh request rebinds the rotated
+    // access token's audience.
+    const std::string resource = "https://mcp.example.test/mcp";
+    Json::Value rotated;
+    bool called = false;
+    svc->refreshAccessToken(
+      first["refresh_token"].asString(), "test-client", [&](const Json::Value &j) {
+          rotated = j;
+          called = true;
+      },
+      resource
+    );
+
+    ASSERT_TRUE(called);
+    EXPECT_FALSE(rotated.isMember("error"));
+
+    std::shared_ptr<OAuth2AccessToken> validated;
+    svc->validateAccessToken(rotated["access_token"].asString(), [&](auto at) { validated = at; });
+    ASSERT_NE(validated, nullptr);
+    EXPECT_EQ(validated->audience, resource);
+}
+
 TEST(TokenServiceTest, ExchangeCode_WrongSecret_ReturnsInvalidClient)
 {
     auto clients = makeSeededClients();

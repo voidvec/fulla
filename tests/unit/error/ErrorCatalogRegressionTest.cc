@@ -144,7 +144,8 @@ DROGON_TEST(Unit_P0_ErrorCatalog_Regression_NumericCodesWithinCategorySegment)
 // --- Requirement 11.5 / 3.6: OAuth2 protocol code set present with no omissions.
 DROGON_TEST(Unit_P0_ErrorCatalog_Regression_OAuthProtocolCodeSetComplete)
 {
-    // RFC 6749 §5.2 base set plus RFC 7009/8628 codes that must all be registered.
+    // RFC 6749 §5.2 base set plus RFC 7009/8628 codes and the RFC 8707 §2.1
+    // resource-indicator code that must all be registered.
     const std::vector<std::string> kRequiredOAuthCodes = {
       "invalid_request",
       "invalid_client",
@@ -152,6 +153,7 @@ DROGON_TEST(Unit_P0_ErrorCatalog_Regression_OAuthProtocolCodeSetComplete)
       "unauthorized_client",
       "unsupported_grant_type",
       "invalid_scope",
+      "invalid_target",
       "server_error",
       "temporarily_unavailable",
       "access_denied",

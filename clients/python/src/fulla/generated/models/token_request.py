@@ -32,6 +32,9 @@ class TokenRequest:
                 token_endpoint_auth_method=client_secret_post; FORBIDDEN for PUBLIC clients whose method is 'none' (F-017).
             scope (str | Unset): Space-separated scopes (client_credentials grant only).
             device_code (str | Unset): Required for the device_code grant (from /oauth2/device_authorization).
+            resource (str | Unset): RFC 8707 §2.1 resource indicator (optional, all grants): an absolute URI (scheme
+                required, no fragment, max 255 chars) that the issued access token's audience (introspection `aud`) is bound to,
+                overriding the default aud = client id. A malformed indicator is rejected with invalid_target.
     """
 
     grant_type: TokenRequestGrantType
@@ -43,6 +46,7 @@ class TokenRequest:
     client_secret: str | Unset = UNSET
     scope: str | Unset = UNSET
     device_code: str | Unset = UNSET
+    resource: str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -63,6 +67,8 @@ class TokenRequest:
         scope = self.scope
 
         device_code = self.device_code
+
+        resource = self.resource
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
@@ -87,6 +93,8 @@ class TokenRequest:
             field_dict["scope"] = scope
         if device_code is not UNSET:
             field_dict["device_code"] = device_code
+        if resource is not UNSET:
+            field_dict["resource"] = resource
 
         return field_dict
 
@@ -111,6 +119,8 @@ class TokenRequest:
 
         device_code = d.pop("device_code", UNSET)
 
+        resource = d.pop("resource", UNSET)
+
         token_request = cls(
             grant_type=grant_type,
             code=code,
@@ -121,6 +131,7 @@ class TokenRequest:
             client_secret=client_secret,
             scope=scope,
             device_code=device_code,
+            resource=resource,
         )
 
         token_request.additional_properties = d

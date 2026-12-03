@@ -282,7 +282,8 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
       const std::string &clientSecret,
       const std::string &redirectUri,
       const std::string &codeVerifier,  // P0-3: PKCE code verifier
-      std::function<void(const Json::Value &)> &&callback
+      std::function<void(const Json::Value &)> &&callback,
+      const std::string &resource = ""  // RFC 8707 §2 audience override
     );
 
     void exchangeCodeForAuthenticatedClient(
@@ -290,17 +291,21 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
       const std::string &clientId,
       const std::string &redirectUri,
       const std::string &codeVerifier,
-      std::function<void(const Json::Value &)> &&callback
+      std::function<void(const Json::Value &)> &&callback,
+      const std::string &resource = ""  // RFC 8707 §2 audience override
     );
 
     /**
      * @brief Refresh Access Token (Async)
      * Returns JSON with {access_token, refresh_token, expires_in} or {error}
+     * `resource` (RFC 8707 §2.1) rebinds the rotated token's audience when
+     * non-empty.
      */
     void refreshAccessToken(
       const std::string &refreshToken,
       const std::string &clientId,
-      std::function<void(const Json::Value &)> &&callback
+      std::function<void(const Json::Value &)> &&callback,
+      const std::string &resource = ""
     );
 
     /**

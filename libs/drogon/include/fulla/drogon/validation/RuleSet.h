@@ -41,6 +41,12 @@ class RuleSet
     static std::optional<std::string> validateResponseType(const std::string &type);
     static std::optional<std::string> validateGrantType(const std::string &type);
     static std::optional<std::string> validateToken(const std::string &token);
+    /// RFC 8707 §2.1 resource indicator: must be an absolute URI (scheme
+    /// required), carry no fragment and no whitespace, and fit the
+    /// oauth2_access_tokens.audience column (255). Empty is valid ==
+    /// "no audience binding requested" (callers gate on emptiness first).
+    /// Returns an error message or nullopt.
+    static std::optional<std::string> validateResourceIndicator(const std::string &resource);
 
     static std::vector<std::string> oauth2Authorize(const ::drogon::HttpRequestPtr &req);
     static std::vector<std::string> oauth2Token(const ::drogon::HttpRequestPtr &req);
