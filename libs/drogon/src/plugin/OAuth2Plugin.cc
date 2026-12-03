@@ -290,8 +290,8 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
         }
 
         const bool cacheEnabled =
-          config.isMember("cache") && config["cache"].isMember("enabled") &&
-          config["cache"]["enabled"].asBool();
+          storageType_ != "memory" && config.isMember("cache") &&
+          config["cache"].isMember("enabled") && config["cache"]["enabled"].asBool();
         if (cacheEnabled)
         {
             const std::string redisName =
