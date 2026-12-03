@@ -103,11 +103,20 @@ inline constexpr char kOrgSuccessorAccepted[] = "org_successor_accepted";
 inline constexpr char kOrgSuccessorNominationWithdrawn[] = "org_successor_nomination_withdrawn";
 inline constexpr char kOrgSuccessorAutoEffected[] = "org_successor_auto_effected";
 
+// ---- SCIM 2.0 provisioning (P2-6) ----------------------------------------
+inline constexpr char kScimUserProvisioned[] = "scim_user_provisioned";
+inline constexpr char kScimUserUpdated[] = "scim_user_updated";
+inline constexpr char kScimUserDeprovisioned[] = "scim_user_deprovisioned";
+inline constexpr char kScimUserDeleted[] = "scim_user_deleted";
+inline constexpr char kScimGroupCreated[] = "scim_group_created";
+inline constexpr char kScimGroupUpdated[] = "scim_group_updated";
+inline constexpr char kScimGroupDeleted[] = "scim_group_deleted";
+
 // The closed set: every declared constant, no more and no less. Byte-sorted
 // by VALUE (uppercase SOCIAL_LOGIN_TOKEN_ISSUED sorts first); AuditActionsTest
 // and the arch-guard both enforce membership and ordering, so binary-search
 // validation stays available.
-inline constexpr std::array<std::string_view, 67> kAllEvents{
+inline constexpr std::array<std::string_view, 74> kAllEvents{
   kSocialLoginTokenIssued,
   kAccountDeleted,
   kAppAuthorizationRevoked,
@@ -159,6 +168,13 @@ inline constexpr std::array<std::string_view, 67> kAllEvents{
   kRegistrationInvitationRevoked,
   kRegistrationInvitationUsed,
   kRolePermissionsUpdated,
+  kScimGroupCreated,
+  kScimGroupDeleted,
+  kScimGroupUpdated,
+  kScimUserDeleted,
+  kScimUserDeprovisioned,
+  kScimUserProvisioned,
+  kScimUserUpdated,
   kScopeUpdated,
   kSocialAccountLinkFailed,
   kSocialAccountLinked,
@@ -177,7 +193,7 @@ inline constexpr std::array<std::string_view, 67> kAllEvents{
   kWebauthnRegistered,
 };
 
-static_assert(kAllEvents.size() == 67, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 74, "register new audit events in kAllEvents");
 
 // True iff `name` is a registered event value. No production caller yet;
 // emitters should use the constants directly instead of validating strings.

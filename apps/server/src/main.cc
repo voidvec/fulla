@@ -26,6 +26,7 @@
 #include <fulla/drogon/controllers/EmailTemplateAdminController.h>
 #include <fulla/drogon/controllers/AuditController.h>
 #include <fulla/drogon/controllers/WebhookAdminController.h>
+#include <fulla/drogon/controllers/ScimController.h>
 #include <fulla/drogon/controllers/AuthProvidersController.h>
 #ifdef WITH_SOCIAL
 // P2-1: OIDC-in upstream federation endpoints (login exchange + admin).
@@ -393,6 +394,8 @@ int main(int argc, char *argv[])
     fulla::drogon::controllers::EmailTemplateAdminController::initApiDocs();
     fulla::drogon::controllers::AuditController::initApiDocs();
     fulla::drogon::controllers::WebhookAdminController::initApiDocs();
+    // P2-6: SCIM 2.0 provisioning endpoints (/scim/v2/Users & /scim/v2/Groups).
+    fulla::drogon::controllers::ScimController::initApiDocs();
     // P2-5c: invite-only registration console.
     fulla::drogon::controllers::RegistrationInvitationController::initApiDocs();
     fulla::drogon::controllers::UserSelfServiceController::initApiDocs();

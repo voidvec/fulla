@@ -19,10 +19,10 @@ const STRINGS = {
   en: {
     title: 'fulla — Commercial Licensing',
     description:
-      'fulla is open source under AGPL-3.0. Commercial licenses for closed-source integration and OEM redistribution; enterprise subscriptions (directory sync, policy management, audit compliance — planned). Login protocols stay free forever.',
+      'fulla is open source under AGPL-3.0. Commercial licenses for closed-source integration and OEM redistribution; enterprise subscriptions (policy management, audit compliance, SLA & support — planned). Login protocols and SCIM 2.0 provisioning stay free forever.',
     heroTitle: 'Commercial Licensing',
     heroSubtitle:
-      'fulla is an open-source IAM core under AGPL-3.0. Everything you need to run a complete identity system is — and stays — free. A commercial license covers non-AGPL distribution terms; enterprise operational capabilities (directory sync, policy management, audit compliance) are planned.',
+      'fulla is an open-source IAM core under AGPL-3.0. Everything you need to run a complete identity system — including OIDC federation and SCIM 2.0 provisioning — is and stays free. A commercial license covers non-AGPL distribution terms; enterprise policy management, audit compliance, and support are planned.',
     heroCtaIssue: 'Open an issue (commercial label)',
     heroCtaEmail: 'Email us',
     commitTitle: 'The open-core commitment',
@@ -30,7 +30,7 @@ const STRINGS = {
     commitCards: [
       {
         title: 'Protocol semantics are free forever',
-        body: 'The complete OAuth2/OIDC surface — including organization claims, organization-level admin consent, org-scoped tokens, and federated login via OIDC-in (next on the core roadmap) — is part of the open-source core, delivered under AGPL-3.0. It will never move behind a paywall.',
+        body: 'The complete OAuth2/OIDC and SCIM 2.0 surface — including organization claims, organization-level admin consent, org-scoped tokens, federated login via OIDC-in, and SCIM 2.0 user/group provisioning — is part of the open-source core, delivered under AGPL-3.0. It will never move behind a paywall.',
       },
       {
         title: 'Core never moves down',
@@ -38,7 +38,7 @@ const STRINGS = {
       },
       {
         title: 'No SSO tax',
-        body: 'Login and authorization protocols are never something you pay for. The paid tier covers operations — directory sync, policy management, audit compliance, support — not the protocols your users authenticate with.',
+        body: 'Login, federation, and provisioning protocols are never something you pay for. The paid tier covers enterprise operations — policy management, audit compliance, SLA, and support — not the protocols your users authenticate or provision with.',
       },
     ],
     optionsTitle: 'Licensing options',
@@ -88,10 +88,6 @@ const STRINGS = {
         body: 'The subscription proof: an offline-friendly signed key that binds update releases and support to your subscription. An entitlement, not DRM — the source stays in the AGPL repository.',
       },
       {
-        title: 'SCIM 2.0 directory sync',
-        body: 'Automated user and group provisioning from your IdP (Entra ID, Okta) into fulla organizations. Federated login itself stays in the free core — SCIM is directory operations, not a login protocol.',
-      },
-      {
         title: 'Organization policy pack',
         body: 'Password policies, session lifetimes, lockout thresholds, and mandatory WebAuthn — enforced per organization, overriding the global defaults.',
       },
@@ -115,10 +111,10 @@ const STRINGS = {
   'zh-CN': {
     title: 'fulla — 商业授权',
     description:
-      'fulla 以 AGPL-3.0 开源。为闭源集成/OEM 再分发提供商业许可；企业订阅（目录同步、策略管理、审计合规——规划中）。登录协议永久免费。',
+      'fulla 以 AGPL-3.0 开源。为闭源集成/OEM 再分发提供商业许可；企业订阅（策略管理、审计合规、SLA 与企业支持——规划中）。登录协议与 SCIM 2.0 供给永久免费。',
     heroTitle: '商业授权',
     heroSubtitle:
-      'fulla 是 AGPL-3.0 开源的 IAM 内核。运行一套完整身份系统所需的一切，现在且永远免费。商业许可覆盖非 AGPL 分发条款；企业运营能力（目录同步、策略管理、审计合规）为规划项。',
+      'fulla 是 AGPL-3.0 开源的 IAM 内核。运行一套完整身份系统所需的一切（含 OIDC 联邦登录与 SCIM 2.0 供给），现在且永远免费。商业许可覆盖非 AGPL 分发条款；企业策略管理、审计合规与支持为规划项。',
     heroCtaIssue: '提 issue（commercial 标签）',
     heroCtaEmail: '邮件联系',
     commitTitle: '开源核心承诺',
@@ -126,7 +122,7 @@ const STRINGS = {
     commitCards: [
       {
         title: '协议语义永久免费',
-        body: '完整的 OAuth2/OIDC 协议面——包括组织 claims、组织级管理员授权（admin consent）、组织作用域令牌，以及 OIDC-in 联邦登录（core 路线图下一站）——属于开源核心，以 AGPL-3.0 交付，永远不会移到付费墙之后。',
+        body: '完整的 OAuth2/OIDC 与 SCIM 2.0 协议面——包括组织 claims、组织级管理员授权（admin consent）、组织作用域令牌、OIDC-in 联邦登录以及 SCIM 2.0 用户与组供给——属于开源核心，以 AGPL-3.0 交付，永远不会移到付费墙之后。',
       },
       {
         title: 'Core 功能永不下放',
@@ -180,10 +176,6 @@ const STRINGS = {
       {
         title: 'License-key 订阅凭证',
         body: '订阅证明：一把离线友好的签名 key，把更新发布与支持绑定到你的订阅。这是权益凭证而非 DRM——源码留在 AGPL 仓库内。',
-      },
-      {
-        title: 'SCIM 2.0 目录同步',
-        body: '从你的 IdP（Entra ID、Okta）向 fulla 组织自动供给用户与组。联邦登录本身留在免费 core——SCIM 是目录运营，不是登录协议。',
       },
       {
         title: '组织策略包',

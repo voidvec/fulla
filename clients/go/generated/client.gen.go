@@ -1915,6 +1915,48 @@ type PostOauth2RevokeFormdataBody struct {
 	TokenTypeHint *string `form:"token_type_hint,omitempty" json:"token_type_hint,omitempty"`
 }
 
+// ListScimV2GroupsParams defines parameters for ListScimV2Groups.
+type ListScimV2GroupsParams struct {
+	// Filter RFC 7644 filter expression
+	Filter *string `form:"filter,omitempty" json:"filter,omitempty"`
+
+	// StartIndex 1-based start index
+	StartIndex *int `form:"startIndex,omitempty" json:"startIndex,omitempty"`
+
+	// Count Maximum results per page (max 200)
+	Count *int `form:"count,omitempty" json:"count,omitempty"`
+}
+
+// CreateScimV2GroupJSONBody defines parameters for CreateScimV2Group.
+type CreateScimV2GroupJSONBody = map[string]interface{}
+
+// PatchScimV2GroupJSONBody defines parameters for PatchScimV2Group.
+type PatchScimV2GroupJSONBody = map[string]interface{}
+
+// ReplaceScimV2GroupJSONBody defines parameters for ReplaceScimV2Group.
+type ReplaceScimV2GroupJSONBody = map[string]interface{}
+
+// ListScimV2UsersParams defines parameters for ListScimV2Users.
+type ListScimV2UsersParams struct {
+	// Filter RFC 7644 filter expression
+	Filter *string `form:"filter,omitempty" json:"filter,omitempty"`
+
+	// StartIndex 1-based start index
+	StartIndex *int `form:"startIndex,omitempty" json:"startIndex,omitempty"`
+
+	// Count Maximum results per page (max 200)
+	Count *int `form:"count,omitempty" json:"count,omitempty"`
+}
+
+// CreateScimV2UserJSONBody defines parameters for CreateScimV2User.
+type CreateScimV2UserJSONBody = map[string]interface{}
+
+// PatchScimV2UserJSONBody defines parameters for PatchScimV2User.
+type PatchScimV2UserJSONBody = map[string]interface{}
+
+// ReplaceScimV2UserJSONBody defines parameters for ReplaceScimV2User.
+type ReplaceScimV2UserJSONBody = map[string]interface{}
+
 // PostApiAdminClaimMappingsJSONRequestBody defines body for PostApiAdminClaimMappings for application/json ContentType.
 type PostApiAdminClaimMappingsJSONRequestBody PostApiAdminClaimMappingsJSONBody
 
@@ -2163,6 +2205,24 @@ type PostOauth2TokenFormdataRequestBody = TokenRequest
 
 // PostOauth2WebauthnAuthenticateFinishJSONRequestBody defines body for PostOauth2WebauthnAuthenticateFinish for application/json ContentType.
 type PostOauth2WebauthnAuthenticateFinishJSONRequestBody = WebAuthnAssertionCredential
+
+// CreateScimV2GroupJSONRequestBody defines body for CreateScimV2Group for application/json ContentType.
+type CreateScimV2GroupJSONRequestBody = CreateScimV2GroupJSONBody
+
+// PatchScimV2GroupJSONRequestBody defines body for PatchScimV2Group for application/json ContentType.
+type PatchScimV2GroupJSONRequestBody = PatchScimV2GroupJSONBody
+
+// ReplaceScimV2GroupJSONRequestBody defines body for ReplaceScimV2Group for application/json ContentType.
+type ReplaceScimV2GroupJSONRequestBody = ReplaceScimV2GroupJSONBody
+
+// CreateScimV2UserJSONRequestBody defines body for CreateScimV2User for application/json ContentType.
+type CreateScimV2UserJSONRequestBody = CreateScimV2UserJSONBody
+
+// PatchScimV2UserJSONRequestBody defines body for PatchScimV2User for application/json ContentType.
+type PatchScimV2UserJSONRequestBody = PatchScimV2UserJSONBody
+
+// ReplaceScimV2UserJSONRequestBody defines body for ReplaceScimV2User for application/json ContentType.
+type ReplaceScimV2UserJSONRequestBody = ReplaceScimV2UserJSONBody
 
 // AsLoginSuccessResponse returns the union data inside the PostOauth2Login200JSONResponseBody as a LoginSuccessResponse
 func (t PostOauth2Login200JSONResponseBody) AsLoginSuccessResponse() (LoginSuccessResponse, error) {
@@ -4309,6 +4369,177 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /oauth2/webauthn/authenticate/finish (the `PostOauth2WebauthnAuthenticateFinish` operationId).
 	PostOauth2WebauthnAuthenticateFinish(ctx context.Context, body PostOauth2WebauthnAuthenticateFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListScimV2Groups List SCIM Groups
+	//
+	// List and filter SCIM 2.0 Group resources (requires scim:read, scim:write, or admin scope)
+	//
+	// Corresponds with GET /scim/v2/Groups (the `ListScimV2Groups` operationId).
+	ListScimV2Groups(ctx context.Context, params *ListScimV2GroupsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateScimV2GroupWithBody Create SCIM Group
+	//
+	// Create a new SCIM 2.0 Group resource (requires scim:write or admin scope)
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /scim/v2/Groups (the `CreateScimV2Group` operationId).
+	CreateScimV2GroupWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateScimV2Group Create SCIM Group
+	//
+	// Create a new SCIM 2.0 Group resource (requires scim:write or admin scope)
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /scim/v2/Groups (the `CreateScimV2Group` operationId).
+	CreateScimV2Group(ctx context.Context, body CreateScimV2GroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteScimV2Group Delete SCIM Group
+	//
+	// Delete a SCIM 2.0 Group resource
+	//
+	// Corresponds with DELETE /scim/v2/Groups/{id} (the `DeleteScimV2Group` operationId).
+	DeleteScimV2Group(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetScimV2Group Get SCIM Group
+	//
+	// Retrieve a SCIM 2.0 Group resource by public UUID
+	//
+	// Corresponds with GET /scim/v2/Groups/{id} (the `GetScimV2Group` operationId).
+	GetScimV2Group(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PatchScimV2GroupWithBody Patch SCIM Group
+	//
+	// Apply RFC 7644 PatchOp operations to a SCIM 2.0 Group
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /scim/v2/Groups/{id} (the `PatchScimV2Group` operationId).
+	PatchScimV2GroupWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PatchScimV2Group Patch SCIM Group
+	//
+	// Apply RFC 7644 PatchOp operations to a SCIM 2.0 Group
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /scim/v2/Groups/{id} (the `PatchScimV2Group` operationId).
+	PatchScimV2Group(ctx context.Context, id string, body PatchScimV2GroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceScimV2GroupWithBody Replace SCIM Group
+	//
+	// Replace a SCIM 2.0 Group resource and its members
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /scim/v2/Groups/{id} (the `ReplaceScimV2Group` operationId).
+	ReplaceScimV2GroupWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceScimV2Group Replace SCIM Group
+	//
+	// Replace a SCIM 2.0 Group resource and its members
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /scim/v2/Groups/{id} (the `ReplaceScimV2Group` operationId).
+	ReplaceScimV2Group(ctx context.Context, id string, body ReplaceScimV2GroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetScimV2ResourceTypes SCIM Resource Types
+	//
+	// RFC 7644 Section 4 supported SCIM resource types (User, Group)
+	//
+	// Corresponds with GET /scim/v2/ResourceTypes (the `GetScimV2ResourceTypes` operationId).
+	GetScimV2ResourceTypes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetScimV2Schemas SCIM Schemas
+	//
+	// RFC 7644 Section 4 supported SCIM 2.0 core schemas
+	//
+	// Corresponds with GET /scim/v2/Schemas (the `GetScimV2Schemas` operationId).
+	GetScimV2Schemas(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetScimV2ServiceProviderConfig SCIM Service Provider Config
+	//
+	// RFC 7644 Section 4 service provider configuration metadata.
+	//
+	// Corresponds with GET /scim/v2/ServiceProviderConfig (the `GetScimV2ServiceProviderConfig` operationId).
+	GetScimV2ServiceProviderConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListScimV2Users List SCIM Users
+	//
+	// List and filter SCIM 2.0 User resources (requires scim:read, scim:write, or admin scope)
+	//
+	// Corresponds with GET /scim/v2/Users (the `ListScimV2Users` operationId).
+	ListScimV2Users(ctx context.Context, params *ListScimV2UsersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateScimV2UserWithBody Create SCIM User
+	//
+	// Provision a new user via SCIM 2.0 (Joiner; requires scim:write or admin scope)
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /scim/v2/Users (the `CreateScimV2User` operationId).
+	CreateScimV2UserWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateScimV2User Create SCIM User
+	//
+	// Provision a new user via SCIM 2.0 (Joiner; requires scim:write or admin scope)
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /scim/v2/Users (the `CreateScimV2User` operationId).
+	CreateScimV2User(ctx context.Context, body CreateScimV2UserJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteScimV2User Delete SCIM User
+	//
+	// Soft-delete a SCIM 2.0 User and revoke active tokens/sessions (Leaver)
+	//
+	// Corresponds with DELETE /scim/v2/Users/{id} (the `DeleteScimV2User` operationId).
+	DeleteScimV2User(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetScimV2User Get SCIM User
+	//
+	// Retrieve a SCIM 2.0 User resource by public subject UUID
+	//
+	// Corresponds with GET /scim/v2/Users/{id} (the `GetScimV2User` operationId).
+	GetScimV2User(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PatchScimV2UserWithBody Patch SCIM User
+	//
+	// Apply RFC 7644 PatchOp operations to a SCIM 2.0 User (Mover/Leaver)
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /scim/v2/Users/{id} (the `PatchScimV2User` operationId).
+	PatchScimV2UserWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PatchScimV2User Patch SCIM User
+	//
+	// Apply RFC 7644 PatchOp operations to a SCIM 2.0 User (Mover/Leaver)
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /scim/v2/Users/{id} (the `PatchScimV2User` operationId).
+	PatchScimV2User(ctx context.Context, id string, body PatchScimV2UserJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceScimV2UserWithBody Replace SCIM User
+	//
+	// Replace a SCIM 2.0 User resource (Mover/Leaver)
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /scim/v2/Users/{id} (the `ReplaceScimV2User` operationId).
+	ReplaceScimV2UserWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReplaceScimV2User Replace SCIM User
+	//
+	// Replace a SCIM 2.0 User resource (Mover/Leaver)
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /scim/v2/Users/{id} (the `ReplaceScimV2User` operationId).
+	ReplaceScimV2User(ctx context.Context, id string, body ReplaceScimV2UserJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // GetWellKnownJwksJson JSON Web Key Set
@@ -8665,6 +8896,387 @@ func (c *Client) PostOauth2WebauthnAuthenticateFinishWithBody(ctx context.Contex
 // Corresponds with POST /oauth2/webauthn/authenticate/finish (the `PostOauth2WebauthnAuthenticateFinish` operationId).
 func (c *Client) PostOauth2WebauthnAuthenticateFinish(ctx context.Context, body PostOauth2WebauthnAuthenticateFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostOauth2WebauthnAuthenticateFinishRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListScimV2Groups List SCIM Groups
+//
+// List and filter SCIM 2.0 Group resources (requires scim:read, scim:write, or admin scope)
+//
+// Corresponds with GET /scim/v2/Groups (the `ListScimV2Groups` operationId).
+func (c *Client) ListScimV2Groups(ctx context.Context, params *ListScimV2GroupsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListScimV2GroupsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateScimV2GroupWithBody Create SCIM Group
+//
+// Create a new SCIM 2.0 Group resource (requires scim:write or admin scope)
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /scim/v2/Groups (the `CreateScimV2Group` operationId).
+func (c *Client) CreateScimV2GroupWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateScimV2GroupRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateScimV2Group Create SCIM Group
+//
+// Create a new SCIM 2.0 Group resource (requires scim:write or admin scope)
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /scim/v2/Groups (the `CreateScimV2Group` operationId).
+func (c *Client) CreateScimV2Group(ctx context.Context, body CreateScimV2GroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateScimV2GroupRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteScimV2Group Delete SCIM Group
+//
+// # Delete a SCIM 2.0 Group resource
+//
+// Corresponds with DELETE /scim/v2/Groups/{id} (the `DeleteScimV2Group` operationId).
+func (c *Client) DeleteScimV2Group(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteScimV2GroupRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetScimV2Group Get SCIM Group
+//
+// # Retrieve a SCIM 2.0 Group resource by public UUID
+//
+// Corresponds with GET /scim/v2/Groups/{id} (the `GetScimV2Group` operationId).
+func (c *Client) GetScimV2Group(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetScimV2GroupRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PatchScimV2GroupWithBody Patch SCIM Group
+//
+// # Apply RFC 7644 PatchOp operations to a SCIM 2.0 Group
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /scim/v2/Groups/{id} (the `PatchScimV2Group` operationId).
+func (c *Client) PatchScimV2GroupWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPatchScimV2GroupRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PatchScimV2Group Patch SCIM Group
+//
+// # Apply RFC 7644 PatchOp operations to a SCIM 2.0 Group
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /scim/v2/Groups/{id} (the `PatchScimV2Group` operationId).
+func (c *Client) PatchScimV2Group(ctx context.Context, id string, body PatchScimV2GroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPatchScimV2GroupRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceScimV2GroupWithBody Replace SCIM Group
+//
+// # Replace a SCIM 2.0 Group resource and its members
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /scim/v2/Groups/{id} (the `ReplaceScimV2Group` operationId).
+func (c *Client) ReplaceScimV2GroupWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceScimV2GroupRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceScimV2Group Replace SCIM Group
+//
+// # Replace a SCIM 2.0 Group resource and its members
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /scim/v2/Groups/{id} (the `ReplaceScimV2Group` operationId).
+func (c *Client) ReplaceScimV2Group(ctx context.Context, id string, body ReplaceScimV2GroupJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceScimV2GroupRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetScimV2ResourceTypes SCIM Resource Types
+//
+// RFC 7644 Section 4 supported SCIM resource types (User, Group)
+//
+// Corresponds with GET /scim/v2/ResourceTypes (the `GetScimV2ResourceTypes` operationId).
+func (c *Client) GetScimV2ResourceTypes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetScimV2ResourceTypesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetScimV2Schemas SCIM Schemas
+//
+// # RFC 7644 Section 4 supported SCIM 2.0 core schemas
+//
+// Corresponds with GET /scim/v2/Schemas (the `GetScimV2Schemas` operationId).
+func (c *Client) GetScimV2Schemas(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetScimV2SchemasRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetScimV2ServiceProviderConfig SCIM Service Provider Config
+//
+// RFC 7644 Section 4 service provider configuration metadata.
+//
+// Corresponds with GET /scim/v2/ServiceProviderConfig (the `GetScimV2ServiceProviderConfig` operationId).
+func (c *Client) GetScimV2ServiceProviderConfig(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetScimV2ServiceProviderConfigRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListScimV2Users List SCIM Users
+//
+// List and filter SCIM 2.0 User resources (requires scim:read, scim:write, or admin scope)
+//
+// Corresponds with GET /scim/v2/Users (the `ListScimV2Users` operationId).
+func (c *Client) ListScimV2Users(ctx context.Context, params *ListScimV2UsersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListScimV2UsersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateScimV2UserWithBody Create SCIM User
+//
+// Provision a new user via SCIM 2.0 (Joiner; requires scim:write or admin scope)
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /scim/v2/Users (the `CreateScimV2User` operationId).
+func (c *Client) CreateScimV2UserWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateScimV2UserRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateScimV2User Create SCIM User
+//
+// Provision a new user via SCIM 2.0 (Joiner; requires scim:write or admin scope)
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /scim/v2/Users (the `CreateScimV2User` operationId).
+func (c *Client) CreateScimV2User(ctx context.Context, body CreateScimV2UserJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateScimV2UserRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteScimV2User Delete SCIM User
+//
+// Soft-delete a SCIM 2.0 User and revoke active tokens/sessions (Leaver)
+//
+// Corresponds with DELETE /scim/v2/Users/{id} (the `DeleteScimV2User` operationId).
+func (c *Client) DeleteScimV2User(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteScimV2UserRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetScimV2User Get SCIM User
+//
+// # Retrieve a SCIM 2.0 User resource by public subject UUID
+//
+// Corresponds with GET /scim/v2/Users/{id} (the `GetScimV2User` operationId).
+func (c *Client) GetScimV2User(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetScimV2UserRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PatchScimV2UserWithBody Patch SCIM User
+//
+// Apply RFC 7644 PatchOp operations to a SCIM 2.0 User (Mover/Leaver)
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /scim/v2/Users/{id} (the `PatchScimV2User` operationId).
+func (c *Client) PatchScimV2UserWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPatchScimV2UserRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PatchScimV2User Patch SCIM User
+//
+// Apply RFC 7644 PatchOp operations to a SCIM 2.0 User (Mover/Leaver)
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /scim/v2/Users/{id} (the `PatchScimV2User` operationId).
+func (c *Client) PatchScimV2User(ctx context.Context, id string, body PatchScimV2UserJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPatchScimV2UserRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceScimV2UserWithBody Replace SCIM User
+//
+// Replace a SCIM 2.0 User resource (Mover/Leaver)
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /scim/v2/Users/{id} (the `ReplaceScimV2User` operationId).
+func (c *Client) ReplaceScimV2UserWithBody(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceScimV2UserRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReplaceScimV2User Replace SCIM User
+//
+// Replace a SCIM 2.0 User resource (Mover/Leaver)
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /scim/v2/Users/{id} (the `ReplaceScimV2User` operationId).
+func (c *Client) ReplaceScimV2User(ctx context.Context, id string, body ReplaceScimV2UserJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReplaceScimV2UserRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -15232,6 +15844,647 @@ func NewPostOauth2WebauthnAuthenticateFinishRequestWithBody(server string, conte
 	return req, nil
 }
 
+// NewListScimV2GroupsRequest constructs an http.Request for the ListScimV2Groups method
+func NewListScimV2GroupsRequest(server string, params *ListScimV2GroupsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/Groups")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Filter != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "filter", *params.Filter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.StartIndex != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "startIndex", *params.StartIndex, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Count != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "count", *params.Count, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateScimV2GroupRequest calls the generic CreateScimV2Group builder with application/json body
+func NewCreateScimV2GroupRequest(server string, body CreateScimV2GroupJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateScimV2GroupRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateScimV2GroupRequestWithBody constructs an http.Request for the CreateScimV2Group method, with any body, and a specified content type
+func NewCreateScimV2GroupRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/Groups")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteScimV2GroupRequest constructs an http.Request for the DeleteScimV2Group method
+func NewDeleteScimV2GroupRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/Groups/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetScimV2GroupRequest constructs an http.Request for the GetScimV2Group method
+func NewGetScimV2GroupRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/Groups/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPatchScimV2GroupRequest calls the generic PatchScimV2Group builder with application/json body
+func NewPatchScimV2GroupRequest(server string, id string, body PatchScimV2GroupJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPatchScimV2GroupRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPatchScimV2GroupRequestWithBody constructs an http.Request for the PatchScimV2Group method, with any body, and a specified content type
+func NewPatchScimV2GroupRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/Groups/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReplaceScimV2GroupRequest calls the generic ReplaceScimV2Group builder with application/json body
+func NewReplaceScimV2GroupRequest(server string, id string, body ReplaceScimV2GroupJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReplaceScimV2GroupRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewReplaceScimV2GroupRequestWithBody constructs an http.Request for the ReplaceScimV2Group method, with any body, and a specified content type
+func NewReplaceScimV2GroupRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/Groups/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetScimV2ResourceTypesRequest constructs an http.Request for the GetScimV2ResourceTypes method
+func NewGetScimV2ResourceTypesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/ResourceTypes")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetScimV2SchemasRequest constructs an http.Request for the GetScimV2Schemas method
+func NewGetScimV2SchemasRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/Schemas")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetScimV2ServiceProviderConfigRequest constructs an http.Request for the GetScimV2ServiceProviderConfig method
+func NewGetScimV2ServiceProviderConfigRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/ServiceProviderConfig")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListScimV2UsersRequest constructs an http.Request for the ListScimV2Users method
+func NewListScimV2UsersRequest(server string, params *ListScimV2UsersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/Users")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Filter != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "filter", *params.Filter, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.StartIndex != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "startIndex", *params.StartIndex, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Count != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "count", *params.Count, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateScimV2UserRequest calls the generic CreateScimV2User builder with application/json body
+func NewCreateScimV2UserRequest(server string, body CreateScimV2UserJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateScimV2UserRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateScimV2UserRequestWithBody constructs an http.Request for the CreateScimV2User method, with any body, and a specified content type
+func NewCreateScimV2UserRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/Users")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteScimV2UserRequest constructs an http.Request for the DeleteScimV2User method
+func NewDeleteScimV2UserRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/Users/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetScimV2UserRequest constructs an http.Request for the GetScimV2User method
+func NewGetScimV2UserRequest(server string, id string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/Users/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPatchScimV2UserRequest calls the generic PatchScimV2User builder with application/json body
+func NewPatchScimV2UserRequest(server string, id string, body PatchScimV2UserJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPatchScimV2UserRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPatchScimV2UserRequestWithBody constructs an http.Request for the PatchScimV2User method, with any body, and a specified content type
+func NewPatchScimV2UserRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/Users/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewReplaceScimV2UserRequest calls the generic ReplaceScimV2User builder with application/json body
+func NewReplaceScimV2UserRequest(server string, id string, body ReplaceScimV2UserJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReplaceScimV2UserRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewReplaceScimV2UserRequestWithBody constructs an http.Request for the ReplaceScimV2User method, with any body, and a specified content type
+func NewReplaceScimV2UserRequestWithBody(server string, id string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/scim/v2/Users/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -17417,6 +18670,195 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /oauth2/webauthn/authenticate/finish (the `PostOauth2WebauthnAuthenticateFinish` operationId).
 	PostOauth2WebauthnAuthenticateFinishWithResponse(ctx context.Context, body PostOauth2WebauthnAuthenticateFinishJSONRequestBody, reqEditors ...RequestEditorFn) (*PostOauth2WebauthnAuthenticateFinishResponse, error)
+
+	// ListScimV2GroupsWithResponse List SCIM Groups
+	//
+	// List and filter SCIM 2.0 Group resources (requires scim:read, scim:write, or admin scope)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /scim/v2/Groups (the `ListScimV2Groups` operationId).
+	ListScimV2GroupsWithResponse(ctx context.Context, params *ListScimV2GroupsParams, reqEditors ...RequestEditorFn) (*ListScimV2GroupsResponse, error)
+
+	// CreateScimV2GroupWithBodyWithResponse Create SCIM Group
+	//
+	// Create a new SCIM 2.0 Group resource (requires scim:write or admin scope)
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /scim/v2/Groups (the `CreateScimV2Group` operationId).
+	CreateScimV2GroupWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateScimV2GroupResponse, error)
+
+	// CreateScimV2GroupWithResponse Create SCIM Group
+	//
+	// Create a new SCIM 2.0 Group resource (requires scim:write or admin scope)
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /scim/v2/Groups (the `CreateScimV2Group` operationId).
+	CreateScimV2GroupWithResponse(ctx context.Context, body CreateScimV2GroupJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateScimV2GroupResponse, error)
+
+	// DeleteScimV2GroupWithResponse Delete SCIM Group
+	//
+	// Delete a SCIM 2.0 Group resource
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /scim/v2/Groups/{id} (the `DeleteScimV2Group` operationId).
+	DeleteScimV2GroupWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteScimV2GroupResponse, error)
+
+	// GetScimV2GroupWithResponse Get SCIM Group
+	//
+	// Retrieve a SCIM 2.0 Group resource by public UUID
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /scim/v2/Groups/{id} (the `GetScimV2Group` operationId).
+	GetScimV2GroupWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetScimV2GroupResponse, error)
+
+	// PatchScimV2GroupWithBodyWithResponse Patch SCIM Group
+	//
+	// Apply RFC 7644 PatchOp operations to a SCIM 2.0 Group
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /scim/v2/Groups/{id} (the `PatchScimV2Group` operationId).
+	PatchScimV2GroupWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchScimV2GroupResponse, error)
+
+	// PatchScimV2GroupWithResponse Patch SCIM Group
+	//
+	// Apply RFC 7644 PatchOp operations to a SCIM 2.0 Group
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /scim/v2/Groups/{id} (the `PatchScimV2Group` operationId).
+	PatchScimV2GroupWithResponse(ctx context.Context, id string, body PatchScimV2GroupJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchScimV2GroupResponse, error)
+
+	// ReplaceScimV2GroupWithBodyWithResponse Replace SCIM Group
+	//
+	// Replace a SCIM 2.0 Group resource and its members
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /scim/v2/Groups/{id} (the `ReplaceScimV2Group` operationId).
+	ReplaceScimV2GroupWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceScimV2GroupResponse, error)
+
+	// ReplaceScimV2GroupWithResponse Replace SCIM Group
+	//
+	// Replace a SCIM 2.0 Group resource and its members
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /scim/v2/Groups/{id} (the `ReplaceScimV2Group` operationId).
+	ReplaceScimV2GroupWithResponse(ctx context.Context, id string, body ReplaceScimV2GroupJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceScimV2GroupResponse, error)
+
+	// GetScimV2ResourceTypesWithResponse SCIM Resource Types
+	//
+	// RFC 7644 Section 4 supported SCIM resource types (User, Group)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /scim/v2/ResourceTypes (the `GetScimV2ResourceTypes` operationId).
+	GetScimV2ResourceTypesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetScimV2ResourceTypesResponse, error)
+
+	// GetScimV2SchemasWithResponse SCIM Schemas
+	//
+	// RFC 7644 Section 4 supported SCIM 2.0 core schemas
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /scim/v2/Schemas (the `GetScimV2Schemas` operationId).
+	GetScimV2SchemasWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetScimV2SchemasResponse, error)
+
+	// GetScimV2ServiceProviderConfigWithResponse SCIM Service Provider Config
+	//
+	// RFC 7644 Section 4 service provider configuration metadata.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /scim/v2/ServiceProviderConfig (the `GetScimV2ServiceProviderConfig` operationId).
+	GetScimV2ServiceProviderConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetScimV2ServiceProviderConfigResponse, error)
+
+	// ListScimV2UsersWithResponse List SCIM Users
+	//
+	// List and filter SCIM 2.0 User resources (requires scim:read, scim:write, or admin scope)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /scim/v2/Users (the `ListScimV2Users` operationId).
+	ListScimV2UsersWithResponse(ctx context.Context, params *ListScimV2UsersParams, reqEditors ...RequestEditorFn) (*ListScimV2UsersResponse, error)
+
+	// CreateScimV2UserWithBodyWithResponse Create SCIM User
+	//
+	// Provision a new user via SCIM 2.0 (Joiner; requires scim:write or admin scope)
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /scim/v2/Users (the `CreateScimV2User` operationId).
+	CreateScimV2UserWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateScimV2UserResponse, error)
+
+	// CreateScimV2UserWithResponse Create SCIM User
+	//
+	// Provision a new user via SCIM 2.0 (Joiner; requires scim:write or admin scope)
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /scim/v2/Users (the `CreateScimV2User` operationId).
+	CreateScimV2UserWithResponse(ctx context.Context, body CreateScimV2UserJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateScimV2UserResponse, error)
+
+	// DeleteScimV2UserWithResponse Delete SCIM User
+	//
+	// Soft-delete a SCIM 2.0 User and revoke active tokens/sessions (Leaver)
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /scim/v2/Users/{id} (the `DeleteScimV2User` operationId).
+	DeleteScimV2UserWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteScimV2UserResponse, error)
+
+	// GetScimV2UserWithResponse Get SCIM User
+	//
+	// Retrieve a SCIM 2.0 User resource by public subject UUID
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /scim/v2/Users/{id} (the `GetScimV2User` operationId).
+	GetScimV2UserWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetScimV2UserResponse, error)
+
+	// PatchScimV2UserWithBodyWithResponse Patch SCIM User
+	//
+	// Apply RFC 7644 PatchOp operations to a SCIM 2.0 User (Mover/Leaver)
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /scim/v2/Users/{id} (the `PatchScimV2User` operationId).
+	PatchScimV2UserWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchScimV2UserResponse, error)
+
+	// PatchScimV2UserWithResponse Patch SCIM User
+	//
+	// Apply RFC 7644 PatchOp operations to a SCIM 2.0 User (Mover/Leaver)
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /scim/v2/Users/{id} (the `PatchScimV2User` operationId).
+	PatchScimV2UserWithResponse(ctx context.Context, id string, body PatchScimV2UserJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchScimV2UserResponse, error)
+
+	// ReplaceScimV2UserWithBodyWithResponse Replace SCIM User
+	//
+	// Replace a SCIM 2.0 User resource (Mover/Leaver)
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /scim/v2/Users/{id} (the `ReplaceScimV2User` operationId).
+	ReplaceScimV2UserWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceScimV2UserResponse, error)
+
+	// ReplaceScimV2UserWithResponse Replace SCIM User
+	//
+	// Replace a SCIM 2.0 User resource (Mover/Leaver)
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /scim/v2/Users/{id} (the `ReplaceScimV2User` operationId).
+	ReplaceScimV2UserWithResponse(ctx context.Context, id string, body ReplaceScimV2UserJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceScimV2UserResponse, error)
 }
 
 type GetWellKnownJwksJsonResponse struct {
@@ -25300,6 +26742,516 @@ func (r PostOauth2WebauthnAuthenticateFinishResponse) ContentType() string {
 	return ""
 }
 
+type ListScimV2GroupsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r ListScimV2GroupsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListScimV2GroupsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListScimV2GroupsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListScimV2GroupsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateScimV2GroupResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateScimV2GroupResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateScimV2GroupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateScimV2GroupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateScimV2GroupResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteScimV2GroupResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteScimV2GroupResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteScimV2GroupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteScimV2GroupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteScimV2GroupResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetScimV2GroupResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r GetScimV2GroupResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetScimV2GroupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetScimV2GroupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetScimV2GroupResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PatchScimV2GroupResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r PatchScimV2GroupResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PatchScimV2GroupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PatchScimV2GroupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PatchScimV2GroupResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReplaceScimV2GroupResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r ReplaceScimV2GroupResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplaceScimV2GroupResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplaceScimV2GroupResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReplaceScimV2GroupResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetScimV2ResourceTypesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r GetScimV2ResourceTypesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetScimV2ResourceTypesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetScimV2ResourceTypesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetScimV2ResourceTypesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetScimV2SchemasResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r GetScimV2SchemasResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetScimV2SchemasResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetScimV2SchemasResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetScimV2SchemasResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetScimV2ServiceProviderConfigResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r GetScimV2ServiceProviderConfigResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetScimV2ServiceProviderConfigResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetScimV2ServiceProviderConfigResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetScimV2ServiceProviderConfigResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListScimV2UsersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r ListScimV2UsersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListScimV2UsersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListScimV2UsersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListScimV2UsersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateScimV2UserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateScimV2UserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateScimV2UserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateScimV2UserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateScimV2UserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteScimV2UserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteScimV2UserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteScimV2UserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteScimV2UserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteScimV2UserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetScimV2UserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r GetScimV2UserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetScimV2UserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetScimV2UserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetScimV2UserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PatchScimV2UserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r PatchScimV2UserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PatchScimV2UserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PatchScimV2UserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PatchScimV2UserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReplaceScimV2UserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r ReplaceScimV2UserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReplaceScimV2UserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReplaceScimV2UserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReplaceScimV2UserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // GetWellKnownJwksJsonWithResponse JSON Web Key Set
 //
 // Returns the public keys used by this server to sign JWTs. With a signing keystore configured (#110) EVERY loaded key is published so tokens keep verifying across the rotation grace window; the active signer is the kid the issued JWT headers carry.
@@ -28868,6 +30820,321 @@ func (c *ClientWithResponses) PostOauth2WebauthnAuthenticateFinishWithResponse(c
 		return nil, err
 	}
 	return ParsePostOauth2WebauthnAuthenticateFinishResponse(rsp)
+}
+
+// ListScimV2GroupsWithResponse List SCIM Groups
+//
+// List and filter SCIM 2.0 Group resources (requires scim:read, scim:write, or admin scope)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /scim/v2/Groups (the `ListScimV2Groups` operationId).
+func (c *ClientWithResponses) ListScimV2GroupsWithResponse(ctx context.Context, params *ListScimV2GroupsParams, reqEditors ...RequestEditorFn) (*ListScimV2GroupsResponse, error) {
+	rsp, err := c.ListScimV2Groups(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListScimV2GroupsResponse(rsp)
+}
+
+// CreateScimV2GroupWithBodyWithResponse Create SCIM Group
+//
+// Create a new SCIM 2.0 Group resource (requires scim:write or admin scope)
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /scim/v2/Groups (the `CreateScimV2Group` operationId).
+func (c *ClientWithResponses) CreateScimV2GroupWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateScimV2GroupResponse, error) {
+	rsp, err := c.CreateScimV2GroupWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateScimV2GroupResponse(rsp)
+}
+
+// CreateScimV2GroupWithResponse Create SCIM Group
+//
+// Create a new SCIM 2.0 Group resource (requires scim:write or admin scope)
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /scim/v2/Groups (the `CreateScimV2Group` operationId).
+func (c *ClientWithResponses) CreateScimV2GroupWithResponse(ctx context.Context, body CreateScimV2GroupJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateScimV2GroupResponse, error) {
+	rsp, err := c.CreateScimV2Group(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateScimV2GroupResponse(rsp)
+}
+
+// DeleteScimV2GroupWithResponse Delete SCIM Group
+//
+// # Delete a SCIM 2.0 Group resource
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /scim/v2/Groups/{id} (the `DeleteScimV2Group` operationId).
+func (c *ClientWithResponses) DeleteScimV2GroupWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteScimV2GroupResponse, error) {
+	rsp, err := c.DeleteScimV2Group(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteScimV2GroupResponse(rsp)
+}
+
+// GetScimV2GroupWithResponse Get SCIM Group
+//
+// # Retrieve a SCIM 2.0 Group resource by public UUID
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /scim/v2/Groups/{id} (the `GetScimV2Group` operationId).
+func (c *ClientWithResponses) GetScimV2GroupWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetScimV2GroupResponse, error) {
+	rsp, err := c.GetScimV2Group(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetScimV2GroupResponse(rsp)
+}
+
+// PatchScimV2GroupWithBodyWithResponse Patch SCIM Group
+//
+// # Apply RFC 7644 PatchOp operations to a SCIM 2.0 Group
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /scim/v2/Groups/{id} (the `PatchScimV2Group` operationId).
+func (c *ClientWithResponses) PatchScimV2GroupWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchScimV2GroupResponse, error) {
+	rsp, err := c.PatchScimV2GroupWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePatchScimV2GroupResponse(rsp)
+}
+
+// PatchScimV2GroupWithResponse Patch SCIM Group
+//
+// # Apply RFC 7644 PatchOp operations to a SCIM 2.0 Group
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /scim/v2/Groups/{id} (the `PatchScimV2Group` operationId).
+func (c *ClientWithResponses) PatchScimV2GroupWithResponse(ctx context.Context, id string, body PatchScimV2GroupJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchScimV2GroupResponse, error) {
+	rsp, err := c.PatchScimV2Group(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePatchScimV2GroupResponse(rsp)
+}
+
+// ReplaceScimV2GroupWithBodyWithResponse Replace SCIM Group
+//
+// # Replace a SCIM 2.0 Group resource and its members
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /scim/v2/Groups/{id} (the `ReplaceScimV2Group` operationId).
+func (c *ClientWithResponses) ReplaceScimV2GroupWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceScimV2GroupResponse, error) {
+	rsp, err := c.ReplaceScimV2GroupWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceScimV2GroupResponse(rsp)
+}
+
+// ReplaceScimV2GroupWithResponse Replace SCIM Group
+//
+// # Replace a SCIM 2.0 Group resource and its members
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /scim/v2/Groups/{id} (the `ReplaceScimV2Group` operationId).
+func (c *ClientWithResponses) ReplaceScimV2GroupWithResponse(ctx context.Context, id string, body ReplaceScimV2GroupJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceScimV2GroupResponse, error) {
+	rsp, err := c.ReplaceScimV2Group(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceScimV2GroupResponse(rsp)
+}
+
+// GetScimV2ResourceTypesWithResponse SCIM Resource Types
+//
+// RFC 7644 Section 4 supported SCIM resource types (User, Group)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /scim/v2/ResourceTypes (the `GetScimV2ResourceTypes` operationId).
+func (c *ClientWithResponses) GetScimV2ResourceTypesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetScimV2ResourceTypesResponse, error) {
+	rsp, err := c.GetScimV2ResourceTypes(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetScimV2ResourceTypesResponse(rsp)
+}
+
+// GetScimV2SchemasWithResponse SCIM Schemas
+//
+// # RFC 7644 Section 4 supported SCIM 2.0 core schemas
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /scim/v2/Schemas (the `GetScimV2Schemas` operationId).
+func (c *ClientWithResponses) GetScimV2SchemasWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetScimV2SchemasResponse, error) {
+	rsp, err := c.GetScimV2Schemas(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetScimV2SchemasResponse(rsp)
+}
+
+// GetScimV2ServiceProviderConfigWithResponse SCIM Service Provider Config
+//
+// RFC 7644 Section 4 service provider configuration metadata.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /scim/v2/ServiceProviderConfig (the `GetScimV2ServiceProviderConfig` operationId).
+func (c *ClientWithResponses) GetScimV2ServiceProviderConfigWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetScimV2ServiceProviderConfigResponse, error) {
+	rsp, err := c.GetScimV2ServiceProviderConfig(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetScimV2ServiceProviderConfigResponse(rsp)
+}
+
+// ListScimV2UsersWithResponse List SCIM Users
+//
+// List and filter SCIM 2.0 User resources (requires scim:read, scim:write, or admin scope)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /scim/v2/Users (the `ListScimV2Users` operationId).
+func (c *ClientWithResponses) ListScimV2UsersWithResponse(ctx context.Context, params *ListScimV2UsersParams, reqEditors ...RequestEditorFn) (*ListScimV2UsersResponse, error) {
+	rsp, err := c.ListScimV2Users(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListScimV2UsersResponse(rsp)
+}
+
+// CreateScimV2UserWithBodyWithResponse Create SCIM User
+//
+// Provision a new user via SCIM 2.0 (Joiner; requires scim:write or admin scope)
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /scim/v2/Users (the `CreateScimV2User` operationId).
+func (c *ClientWithResponses) CreateScimV2UserWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateScimV2UserResponse, error) {
+	rsp, err := c.CreateScimV2UserWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateScimV2UserResponse(rsp)
+}
+
+// CreateScimV2UserWithResponse Create SCIM User
+//
+// Provision a new user via SCIM 2.0 (Joiner; requires scim:write or admin scope)
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /scim/v2/Users (the `CreateScimV2User` operationId).
+func (c *ClientWithResponses) CreateScimV2UserWithResponse(ctx context.Context, body CreateScimV2UserJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateScimV2UserResponse, error) {
+	rsp, err := c.CreateScimV2User(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateScimV2UserResponse(rsp)
+}
+
+// DeleteScimV2UserWithResponse Delete SCIM User
+//
+// Soft-delete a SCIM 2.0 User and revoke active tokens/sessions (Leaver)
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /scim/v2/Users/{id} (the `DeleteScimV2User` operationId).
+func (c *ClientWithResponses) DeleteScimV2UserWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*DeleteScimV2UserResponse, error) {
+	rsp, err := c.DeleteScimV2User(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteScimV2UserResponse(rsp)
+}
+
+// GetScimV2UserWithResponse Get SCIM User
+//
+// # Retrieve a SCIM 2.0 User resource by public subject UUID
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /scim/v2/Users/{id} (the `GetScimV2User` operationId).
+func (c *ClientWithResponses) GetScimV2UserWithResponse(ctx context.Context, id string, reqEditors ...RequestEditorFn) (*GetScimV2UserResponse, error) {
+	rsp, err := c.GetScimV2User(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetScimV2UserResponse(rsp)
+}
+
+// PatchScimV2UserWithBodyWithResponse Patch SCIM User
+//
+// Apply RFC 7644 PatchOp operations to a SCIM 2.0 User (Mover/Leaver)
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /scim/v2/Users/{id} (the `PatchScimV2User` operationId).
+func (c *ClientWithResponses) PatchScimV2UserWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PatchScimV2UserResponse, error) {
+	rsp, err := c.PatchScimV2UserWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePatchScimV2UserResponse(rsp)
+}
+
+// PatchScimV2UserWithResponse Patch SCIM User
+//
+// Apply RFC 7644 PatchOp operations to a SCIM 2.0 User (Mover/Leaver)
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /scim/v2/Users/{id} (the `PatchScimV2User` operationId).
+func (c *ClientWithResponses) PatchScimV2UserWithResponse(ctx context.Context, id string, body PatchScimV2UserJSONRequestBody, reqEditors ...RequestEditorFn) (*PatchScimV2UserResponse, error) {
+	rsp, err := c.PatchScimV2User(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePatchScimV2UserResponse(rsp)
+}
+
+// ReplaceScimV2UserWithBodyWithResponse Replace SCIM User
+//
+// Replace a SCIM 2.0 User resource (Mover/Leaver)
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /scim/v2/Users/{id} (the `ReplaceScimV2User` operationId).
+func (c *ClientWithResponses) ReplaceScimV2UserWithBodyWithResponse(ctx context.Context, id string, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReplaceScimV2UserResponse, error) {
+	rsp, err := c.ReplaceScimV2UserWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceScimV2UserResponse(rsp)
+}
+
+// ReplaceScimV2UserWithResponse Replace SCIM User
+//
+// Replace a SCIM 2.0 User resource (Mover/Leaver)
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /scim/v2/Users/{id} (the `ReplaceScimV2User` operationId).
+func (c *ClientWithResponses) ReplaceScimV2UserWithResponse(ctx context.Context, id string, body ReplaceScimV2UserJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplaceScimV2UserResponse, error) {
+	rsp, err := c.ReplaceScimV2User(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReplaceScimV2UserResponse(rsp)
 }
 
 // ParseGetWellKnownJwksJsonResponse parses an HTTP response from a GetWellKnownJwksJsonWithResponse call
@@ -34145,6 +36412,246 @@ func ParsePostOauth2WebauthnAuthenticateFinishResponse(rsp *http.Response) (*Pos
 	}
 
 	response := &PostOauth2WebauthnAuthenticateFinishResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseListScimV2GroupsResponse parses an HTTP response from a ListScimV2GroupsWithResponse call
+func ParseListScimV2GroupsResponse(rsp *http.Response) (*ListScimV2GroupsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListScimV2GroupsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseCreateScimV2GroupResponse parses an HTTP response from a CreateScimV2GroupWithResponse call
+func ParseCreateScimV2GroupResponse(rsp *http.Response) (*CreateScimV2GroupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateScimV2GroupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseDeleteScimV2GroupResponse parses an HTTP response from a DeleteScimV2GroupWithResponse call
+func ParseDeleteScimV2GroupResponse(rsp *http.Response) (*DeleteScimV2GroupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteScimV2GroupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetScimV2GroupResponse parses an HTTP response from a GetScimV2GroupWithResponse call
+func ParseGetScimV2GroupResponse(rsp *http.Response) (*GetScimV2GroupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetScimV2GroupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParsePatchScimV2GroupResponse parses an HTTP response from a PatchScimV2GroupWithResponse call
+func ParsePatchScimV2GroupResponse(rsp *http.Response) (*PatchScimV2GroupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PatchScimV2GroupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseReplaceScimV2GroupResponse parses an HTTP response from a ReplaceScimV2GroupWithResponse call
+func ParseReplaceScimV2GroupResponse(rsp *http.Response) (*ReplaceScimV2GroupResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplaceScimV2GroupResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetScimV2ResourceTypesResponse parses an HTTP response from a GetScimV2ResourceTypesWithResponse call
+func ParseGetScimV2ResourceTypesResponse(rsp *http.Response) (*GetScimV2ResourceTypesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetScimV2ResourceTypesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetScimV2SchemasResponse parses an HTTP response from a GetScimV2SchemasWithResponse call
+func ParseGetScimV2SchemasResponse(rsp *http.Response) (*GetScimV2SchemasResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetScimV2SchemasResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetScimV2ServiceProviderConfigResponse parses an HTTP response from a GetScimV2ServiceProviderConfigWithResponse call
+func ParseGetScimV2ServiceProviderConfigResponse(rsp *http.Response) (*GetScimV2ServiceProviderConfigResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetScimV2ServiceProviderConfigResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseListScimV2UsersResponse parses an HTTP response from a ListScimV2UsersWithResponse call
+func ParseListScimV2UsersResponse(rsp *http.Response) (*ListScimV2UsersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListScimV2UsersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseCreateScimV2UserResponse parses an HTTP response from a CreateScimV2UserWithResponse call
+func ParseCreateScimV2UserResponse(rsp *http.Response) (*CreateScimV2UserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateScimV2UserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseDeleteScimV2UserResponse parses an HTTP response from a DeleteScimV2UserWithResponse call
+func ParseDeleteScimV2UserResponse(rsp *http.Response) (*DeleteScimV2UserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteScimV2UserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetScimV2UserResponse parses an HTTP response from a GetScimV2UserWithResponse call
+func ParseGetScimV2UserResponse(rsp *http.Response) (*GetScimV2UserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetScimV2UserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParsePatchScimV2UserResponse parses an HTTP response from a PatchScimV2UserWithResponse call
+func ParsePatchScimV2UserResponse(rsp *http.Response) (*PatchScimV2UserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PatchScimV2UserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseReplaceScimV2UserResponse parses an HTTP response from a ReplaceScimV2UserWithResponse call
+func ParseReplaceScimV2UserResponse(rsp *http.Response) (*ReplaceScimV2UserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReplaceScimV2UserResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

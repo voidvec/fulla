@@ -36,7 +36,9 @@
   "webhook_subscriptions",
   "webhook_deliveries",
   "upstream_providers",
-  "registration_invitations"
+  "registration_invitations",
+  "scim_groups",
+  "scim_group_members"
  ],
  "relationships": {
   "enabled": true,

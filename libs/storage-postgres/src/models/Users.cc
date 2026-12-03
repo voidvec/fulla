@@ -44,6 +44,8 @@ const std::string Users::Cols::_must_change_password = "\"must_change_password\"
 const std::string Users::Cols::_display_name = "\"display_name\"";
 const std::string Users::Cols::_avatar_url = "\"avatar_url\"";
 const std::string Users::Cols::_custom_attributes = "\"custom_attributes\"";
+const std::string Users::Cols::_scim_external_id = "\"scim_external_id\"";
+const std::string Users::Cols::_updated_at = "\"updated_at\"";
 const std::string Users::primaryKeyName = "id";
 const bool Users::hasPrimaryKey = true;
 const std::string Users::tableName = "\"users\"";
@@ -70,7 +72,9 @@ const std::vector<typename Users::MetaData> Users::metaData_={
 {"must_change_password","bool","boolean",1,0,0,1},
 {"display_name","std::string","character varying",100,0,0,0},
 {"avatar_url","std::string","text",0,0,0,0},
-{"custom_attributes","std::string","jsonb",0,0,0,1}
+{"custom_attributes","std::string","jsonb",0,0,0,1},
+{"scim_external_id","std::string","character varying",255,0,0,0},
+{"updated_at","::trantor::Date","timestamp with time zone",0,0,0,1}
 };
 const std::string &Users::getColumnName(size_t index) noexcept(false)
 {
@@ -205,11 +209,37 @@ Users::Users(const Row &r, const ssize_t indexOffset) noexcept
         {
             customAttributes_=std::make_shared<std::string>(r["custom_attributes"].as<std::string>());
         }
+        if(!r["scim_external_id"].isNull())
+        {
+            scimExternalId_=std::make_shared<std::string>(r["scim_external_id"].as<std::string>());
+        }
+        if(!r["updated_at"].isNull())
+        {
+            auto timeStr = r["updated_at"].as<std::string>();
+            struct tm stm;
+            memset(&stm,0,sizeof(stm));
+            auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
+            time_t t = mktime(&stm);
+            size_t decimalNum = 0;
+            if(p)
+            {
+                if(*p=='.')
+                {
+                    std::string decimals(p+1,&timeStr[timeStr.length()]);
+                    while(decimals.length()<6)
+                    {
+                        decimals += "0";
+                    }
+                    decimalNum = (size_t)atol(decimals.c_str());
+                }
+                updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
+            }
+        }
     }
     else
     {
         size_t offset = (size_t)indexOffset;
-        if(offset + 22 > r.size())
+        if(offset + 24 > r.size())
         {
             LOG_FATAL << "Invalid SQL result for this model";
             return;
@@ -361,13 +391,41 @@ Users::Users(const Row &r, const ssize_t indexOffset) noexcept
         {
             customAttributes_=std::make_shared<std::string>(r[index].as<std::string>());
         }
+        index = offset + 22;
+        if(!r[index].isNull())
+        {
+            scimExternalId_=std::make_shared<std::string>(r[index].as<std::string>());
+        }
+        index = offset + 23;
+        if(!r[index].isNull())
+        {
+            auto timeStr = r[index].as<std::string>();
+            struct tm stm;
+            memset(&stm,0,sizeof(stm));
+            auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
+            time_t t = mktime(&stm);
+            size_t decimalNum = 0;
+            if(p)
+            {
+                if(*p=='.')
+                {
+                    std::string decimals(p+1,&timeStr[timeStr.length()]);
+                    while(decimals.length()<6)
+                    {
+                        decimals += "0";
+                    }
+                    decimalNum = (size_t)atol(decimals.c_str());
+                }
+                updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
+            }
+        }
     }
 
 }
 
 Users::Users(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 22)
+    if(pMasqueradingVector.size() != 24)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -582,6 +640,40 @@ Users::Users(const Json::Value &pJson, const std::vector<std::string> &pMasquera
         if(!pJson[pMasqueradingVector[21]].isNull())
         {
             customAttributes_=std::make_shared<std::string>(pJson[pMasqueradingVector[21]].asString());
+        }
+    }
+    if(!pMasqueradingVector[22].empty() && pJson.isMember(pMasqueradingVector[22]))
+    {
+        dirtyFlag_[22] = true;
+        if(!pJson[pMasqueradingVector[22]].isNull())
+        {
+            scimExternalId_=std::make_shared<std::string>(pJson[pMasqueradingVector[22]].asString());
+        }
+    }
+    if(!pMasqueradingVector[23].empty() && pJson.isMember(pMasqueradingVector[23]))
+    {
+        dirtyFlag_[23] = true;
+        if(!pJson[pMasqueradingVector[23]].isNull())
+        {
+            auto timeStr = pJson[pMasqueradingVector[23]].asString();
+            struct tm stm;
+            memset(&stm,0,sizeof(stm));
+            auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
+            time_t t = mktime(&stm);
+            size_t decimalNum = 0;
+            if(p)
+            {
+                if(*p=='.')
+                {
+                    std::string decimals(p+1,&timeStr[timeStr.length()]);
+                    while(decimals.length()<6)
+                    {
+                        decimals += "0";
+                    }
+                    decimalNum = (size_t)atol(decimals.c_str());
+                }
+                updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
+            }
         }
     }
 }
@@ -800,12 +892,46 @@ Users::Users(const Json::Value &pJson) noexcept(false)
             customAttributes_=std::make_shared<std::string>(pJson["custom_attributes"].asString());
         }
     }
+    if(pJson.isMember("scim_external_id"))
+    {
+        dirtyFlag_[22]=true;
+        if(!pJson["scim_external_id"].isNull())
+        {
+            scimExternalId_=std::make_shared<std::string>(pJson["scim_external_id"].asString());
+        }
+    }
+    if(pJson.isMember("updated_at"))
+    {
+        dirtyFlag_[23]=true;
+        if(!pJson["updated_at"].isNull())
+        {
+            auto timeStr = pJson["updated_at"].asString();
+            struct tm stm;
+            memset(&stm,0,sizeof(stm));
+            auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
+            time_t t = mktime(&stm);
+            size_t decimalNum = 0;
+            if(p)
+            {
+                if(*p=='.')
+                {
+                    std::string decimals(p+1,&timeStr[timeStr.length()]);
+                    while(decimals.length()<6)
+                    {
+                        decimals += "0";
+                    }
+                    decimalNum = (size_t)atol(decimals.c_str());
+                }
+                updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
+            }
+        }
+    }
 }
 
 void Users::updateByMasqueradedJson(const Json::Value &pJson,
                                             const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 22)
+    if(pMasqueradingVector.size() != 24)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -1021,6 +1147,40 @@ void Users::updateByMasqueradedJson(const Json::Value &pJson,
             customAttributes_=std::make_shared<std::string>(pJson[pMasqueradingVector[21]].asString());
         }
     }
+    if(!pMasqueradingVector[22].empty() && pJson.isMember(pMasqueradingVector[22]))
+    {
+        dirtyFlag_[22] = true;
+        if(!pJson[pMasqueradingVector[22]].isNull())
+        {
+            scimExternalId_=std::make_shared<std::string>(pJson[pMasqueradingVector[22]].asString());
+        }
+    }
+    if(!pMasqueradingVector[23].empty() && pJson.isMember(pMasqueradingVector[23]))
+    {
+        dirtyFlag_[23] = true;
+        if(!pJson[pMasqueradingVector[23]].isNull())
+        {
+            auto timeStr = pJson[pMasqueradingVector[23]].asString();
+            struct tm stm;
+            memset(&stm,0,sizeof(stm));
+            auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
+            time_t t = mktime(&stm);
+            size_t decimalNum = 0;
+            if(p)
+            {
+                if(*p=='.')
+                {
+                    std::string decimals(p+1,&timeStr[timeStr.length()]);
+                    while(decimals.length()<6)
+                    {
+                        decimals += "0";
+                    }
+                    decimalNum = (size_t)atol(decimals.c_str());
+                }
+                updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
+            }
+        }
+    }
 }
 
 void Users::updateByJson(const Json::Value &pJson) noexcept(false)
@@ -1234,6 +1394,40 @@ void Users::updateByJson(const Json::Value &pJson) noexcept(false)
         if(!pJson["custom_attributes"].isNull())
         {
             customAttributes_=std::make_shared<std::string>(pJson["custom_attributes"].asString());
+        }
+    }
+    if(pJson.isMember("scim_external_id"))
+    {
+        dirtyFlag_[22] = true;
+        if(!pJson["scim_external_id"].isNull())
+        {
+            scimExternalId_=std::make_shared<std::string>(pJson["scim_external_id"].asString());
+        }
+    }
+    if(pJson.isMember("updated_at"))
+    {
+        dirtyFlag_[23] = true;
+        if(!pJson["updated_at"].isNull())
+        {
+            auto timeStr = pJson["updated_at"].asString();
+            struct tm stm;
+            memset(&stm,0,sizeof(stm));
+            auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
+            time_t t = mktime(&stm);
+            size_t decimalNum = 0;
+            if(p)
+            {
+                if(*p=='.')
+                {
+                    std::string decimals(p+1,&timeStr[timeStr.length()]);
+                    while(decimals.length()<6)
+                    {
+                        decimals += "0";
+                    }
+                    decimalNum = (size_t)atol(decimals.c_str());
+                }
+                updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
+            }
         }
     }
 }
@@ -1757,6 +1951,50 @@ void Users::setCustomAttributes(std::string &&pCustomAttributes) noexcept
     dirtyFlag_[21] = true;
 }
 
+const std::string &Users::getValueOfScimExternalId() const noexcept
+{
+    static const std::string defaultValue = std::string();
+    if(scimExternalId_)
+        return *scimExternalId_;
+    return defaultValue;
+}
+const std::shared_ptr<std::string> &Users::getScimExternalId() const noexcept
+{
+    return scimExternalId_;
+}
+void Users::setScimExternalId(const std::string &pScimExternalId) noexcept
+{
+    scimExternalId_ = std::make_shared<std::string>(pScimExternalId);
+    dirtyFlag_[22] = true;
+}
+void Users::setScimExternalId(std::string &&pScimExternalId) noexcept
+{
+    scimExternalId_ = std::make_shared<std::string>(std::move(pScimExternalId));
+    dirtyFlag_[22] = true;
+}
+void Users::setScimExternalIdToNull() noexcept
+{
+    scimExternalId_.reset();
+    dirtyFlag_[22] = true;
+}
+
+const ::trantor::Date &Users::getValueOfUpdatedAt() const noexcept
+{
+    static const ::trantor::Date defaultValue = ::trantor::Date();
+    if(updatedAt_)
+        return *updatedAt_;
+    return defaultValue;
+}
+const std::shared_ptr<::trantor::Date> &Users::getUpdatedAt() const noexcept
+{
+    return updatedAt_;
+}
+void Users::setUpdatedAt(const ::trantor::Date &pUpdatedAt) noexcept
+{
+    updatedAt_ = std::make_shared<::trantor::Date>(pUpdatedAt);
+    dirtyFlag_[23] = true;
+}
+
 void Users::updateId(const uint64_t id)
 {
 }
@@ -1784,7 +2022,9 @@ const std::vector<std::string> &Users::insertColumns() noexcept
         "must_change_password",
         "display_name",
         "avatar_url",
-        "custom_attributes"
+        "custom_attributes",
+        "scim_external_id",
+        "updated_at"
     };
     return inCols;
 }
@@ -2022,6 +2262,28 @@ void Users::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[22])
+    {
+        if(getScimExternalId())
+        {
+            binder << getValueOfScimExternalId();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
+    if(dirtyFlag_[23])
+    {
+        if(getUpdatedAt())
+        {
+            binder << getValueOfUpdatedAt();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 
 const std::vector<std::string> Users::updateColumns() const
@@ -2110,6 +2372,14 @@ const std::vector<std::string> Users::updateColumns() const
     if(dirtyFlag_[21])
     {
         ret.push_back(getColumnName(21));
+    }
+    if(dirtyFlag_[22])
+    {
+        ret.push_back(getColumnName(22));
+    }
+    if(dirtyFlag_[23])
+    {
+        ret.push_back(getColumnName(23));
     }
     return ret;
 }
@@ -2347,6 +2617,28 @@ void Users::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[22])
+    {
+        if(getScimExternalId())
+        {
+            binder << getValueOfScimExternalId();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
+    if(dirtyFlag_[23])
+    {
+        if(getUpdatedAt())
+        {
+            binder << getValueOfUpdatedAt();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 Json::Value Users::toJson() const
 {
@@ -2527,6 +2819,22 @@ Json::Value Users::toJson() const
     {
         ret["custom_attributes"]=Json::Value();
     }
+    if(getScimExternalId())
+    {
+        ret["scim_external_id"]=getValueOfScimExternalId();
+    }
+    else
+    {
+        ret["scim_external_id"]=Json::Value();
+    }
+    if(getUpdatedAt())
+    {
+        ret["updated_at"]=getUpdatedAt()->toDbStringLocal();
+    }
+    else
+    {
+        ret["updated_at"]=Json::Value();
+    }
     return ret;
 }
 
@@ -2539,7 +2847,7 @@ Json::Value Users::toMasqueradedJson(
     const std::vector<std::string> &pMasqueradingVector) const
 {
     Json::Value ret;
-    if(pMasqueradingVector.size() == 22)
+    if(pMasqueradingVector.size() == 24)
     {
         if(!pMasqueradingVector[0].empty())
         {
@@ -2783,6 +3091,28 @@ Json::Value Users::toMasqueradedJson(
                 ret[pMasqueradingVector[21]]=Json::Value();
             }
         }
+        if(!pMasqueradingVector[22].empty())
+        {
+            if(getScimExternalId())
+            {
+                ret[pMasqueradingVector[22]]=getValueOfScimExternalId();
+            }
+            else
+            {
+                ret[pMasqueradingVector[22]]=Json::Value();
+            }
+        }
+        if(!pMasqueradingVector[23].empty())
+        {
+            if(getUpdatedAt())
+            {
+                ret[pMasqueradingVector[23]]=getUpdatedAt()->toDbStringLocal();
+            }
+            else
+            {
+                ret[pMasqueradingVector[23]]=Json::Value();
+            }
+        }
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
@@ -2962,6 +3292,22 @@ Json::Value Users::toMasqueradedJson(
     {
         ret["custom_attributes"]=Json::Value();
     }
+    if(getScimExternalId())
+    {
+        ret["scim_external_id"]=getValueOfScimExternalId();
+    }
+    else
+    {
+        ret["scim_external_id"]=Json::Value();
+    }
+    if(getUpdatedAt())
+    {
+        ret["updated_at"]=getUpdatedAt()->toDbStringLocal();
+    }
+    else
+    {
+        ret["updated_at"]=Json::Value();
+    }
     return ret;
 }
 
@@ -3087,13 +3433,23 @@ bool Users::validateJsonForCreation(const Json::Value &pJson, std::string &err)
         if(!validJsonOfField(21, "custom_attributes", pJson["custom_attributes"], err, true))
             return false;
     }
+    if(pJson.isMember("scim_external_id"))
+    {
+        if(!validJsonOfField(22, "scim_external_id", pJson["scim_external_id"], err, true))
+            return false;
+    }
+    if(pJson.isMember("updated_at"))
+    {
+        if(!validJsonOfField(23, "updated_at", pJson["updated_at"], err, true))
+            return false;
+    }
     return true;
 }
 bool Users::validateMasqueradedJsonForCreation(const Json::Value &pJson,
                                                const std::vector<std::string> &pMasqueradingVector,
                                                std::string &err)
 {
-    if(pMasqueradingVector.size() != 22)
+    if(pMasqueradingVector.size() != 24)
     {
         err = "Bad masquerading vector";
         return false;
@@ -3285,6 +3641,22 @@ bool Users::validateMasqueradedJsonForCreation(const Json::Value &pJson,
                   return false;
           }
       }
+      if(!pMasqueradingVector[22].empty())
+      {
+          if(pJson.isMember(pMasqueradingVector[22]))
+          {
+              if(!validJsonOfField(22, pMasqueradingVector[22], pJson[pMasqueradingVector[22]], err, true))
+                  return false;
+          }
+      }
+      if(!pMasqueradingVector[23].empty())
+      {
+          if(pJson.isMember(pMasqueradingVector[23]))
+          {
+              if(!validJsonOfField(23, pMasqueradingVector[23], pJson[pMasqueradingVector[23]], err, true))
+                  return false;
+          }
+      }
     }
     catch(const Json::LogicError &e)
     {
@@ -3410,13 +3782,23 @@ bool Users::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
         if(!validJsonOfField(21, "custom_attributes", pJson["custom_attributes"], err, false))
             return false;
     }
+    if(pJson.isMember("scim_external_id"))
+    {
+        if(!validJsonOfField(22, "scim_external_id", pJson["scim_external_id"], err, false))
+            return false;
+    }
+    if(pJson.isMember("updated_at"))
+    {
+        if(!validJsonOfField(23, "updated_at", pJson["updated_at"], err, false))
+            return false;
+    }
     return true;
 }
 bool Users::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
                                              const std::vector<std::string> &pMasqueradingVector,
                                              std::string &err)
 {
-    if(pMasqueradingVector.size() != 22)
+    if(pMasqueradingVector.size() != 24)
     {
         err = "Bad masquerading vector";
         return false;
@@ -3535,6 +3917,16 @@ bool Users::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
       if(!pMasqueradingVector[21].empty() && pJson.isMember(pMasqueradingVector[21]))
       {
           if(!validJsonOfField(21, pMasqueradingVector[21], pJson[pMasqueradingVector[21]], err, false))
+              return false;
+      }
+      if(!pMasqueradingVector[22].empty() && pJson.isMember(pMasqueradingVector[22]))
+      {
+          if(!validJsonOfField(22, pMasqueradingVector[22], pJson[pMasqueradingVector[22]], err, false))
+              return false;
+      }
+      if(!pMasqueradingVector[23].empty() && pJson.isMember(pMasqueradingVector[23]))
+      {
+          if(!validJsonOfField(23, pMasqueradingVector[23], pJson[pMasqueradingVector[23]], err, false))
               return false;
       }
     }
@@ -3851,6 +4243,37 @@ bool Users::validJsonOfField(size_t index,
             }
             break;
         case 21:
+            if(pJson.isNull())
+            {
+                err="The " + fieldName + " column cannot be null";
+                return false;
+            }
+            if(!pJson.isString())
+            {
+                err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            break;
+        case 22:
+            if(pJson.isNull())
+            {
+                return true;
+            }
+            if(!pJson.isString())
+            {
+                err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
+                .from_bytes(pJson.asCString()).size() > 255)
+            {
+                err="String length exceeds limit for the " +
+                    fieldName +
+                    " field (the maximum value is 255)";
+                return false;
+            }
+            break;
+        case 23:
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";

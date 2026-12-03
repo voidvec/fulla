@@ -433,7 +433,14 @@ inline constexpr char kOrgSuccessorNominated[] = "org_successor_nominated";
 inline constexpr char kOrgSuccessorAccepted[] = "org_successor_accepted";
 inline constexpr char kOrgSuccessorNominationWithdrawn[] = "org_successor_nomination_withdrawn";
 inline constexpr char kOrgSuccessorAutoEffected[] = "org_successor_auto_effected";
-inline constexpr std::array<std::string_view, 67> kAllEvents{
+inline constexpr char kScimUserProvisioned[] = "scim_user_provisioned";
+inline constexpr char kScimUserUpdated[] = "scim_user_updated";
+inline constexpr char kScimUserDeprovisioned[] = "scim_user_deprovisioned";
+inline constexpr char kScimUserDeleted[] = "scim_user_deleted";
+inline constexpr char kScimGroupCreated[] = "scim_group_created";
+inline constexpr char kScimGroupUpdated[] = "scim_group_updated";
+inline constexpr char kScimGroupDeleted[] = "scim_group_deleted";
+inline constexpr std::array<std::string_view, 74> kAllEvents{
 kSocialLoginTokenIssued,
 kAccountDeleted,
 kAppAuthorizationRevoked,
@@ -485,6 +492,13 @@ kRegistrationInvitationCreated,
 kRegistrationInvitationRevoked,
 kRegistrationInvitationUsed,
 kRolePermissionsUpdated,
+kScimGroupCreated,
+kScimGroupDeleted,
+kScimGroupUpdated,
+kScimUserDeleted,
+kScimUserDeprovisioned,
+kScimUserProvisioned,
+kScimUserUpdated,
 kScopeUpdated,
 kSocialAccountLinkFailed,
 kSocialAccountLinked,
@@ -502,7 +516,7 @@ kWebauthnCloneDetected,
 kWebauthnCredentialDeleted,
 kWebauthnRegistered,
 };
-static_assert(kAllEvents.size() == 67, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 74, "register new audit events in kAllEvents");
 inline constexpr bool isKnownEvent(std::string_view name)
 ;
 }
@@ -3231,6 +3245,142 @@ std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 static void initApiDocs();
 private:
 static void initApiDocsImpl();
+};
+}
+=== libs/drogon/include/fulla/drogon/controllers/ScimController.h
+#pragma once
+#include <drogon/HttpController.h>
+#include <functional>
+#include <memory>
+#include <string>
+namespace fulla::identity
+{
+class ScimService;
+}
+namespace fulla::drogon::controllers
+{
+class ScimController : public ::drogon::HttpController<ScimController, false>
+{
+public:
+static void initApiDocs();
+static void invalidateUserCache(int32_t internalUserId, const std::string &publicSub);
+void setService(std::shared_ptr<fulla::identity::ScimService> service)
+;
+METHOD_LIST_BEGIN
+ADD_METHOD_TO(
+ScimController::serviceProviderConfig,
+"/scim/v2/ServiceProviderConfig", ::drogon::Get);
+ADD_METHOD_TO(
+ScimController::resourceTypes,
+"/scim/v2/ResourceTypes", ::drogon::Get);
+ADD_METHOD_TO(
+ScimController::schemas,
+"/scim/v2/Schemas", ::drogon::Get);
+ADD_METHOD_TO(
+ScimController::listUsers,
+"/scim/v2/Users", ::drogon::Get,
+"fulla::drogon::filters::OAuth2AuthFilter");
+ADD_METHOD_TO(
+ScimController::createUser,
+"/scim/v2/Users", ::drogon::Post,
+"fulla::drogon::filters::OAuth2AuthFilter");
+ADD_METHOD_TO(
+ScimController::getUser,
+"/scim/v2/Users/{id}", ::drogon::Get,
+"fulla::drogon::filters::OAuth2AuthFilter");
+ADD_METHOD_TO(
+ScimController::replaceUser,
+"/scim/v2/Users/{id}", ::drogon::Put,
+"fulla::drogon::filters::OAuth2AuthFilter");
+ADD_METHOD_TO(
+ScimController::patchUser,
+"/scim/v2/Users/{id}", ::drogon::Patch,
+"fulla::drogon::filters::OAuth2AuthFilter");
+ADD_METHOD_TO(
+ScimController::deleteUser,
+"/scim/v2/Users/{id}", ::drogon::Delete,
+"fulla::drogon::filters::OAuth2AuthFilter");
+ADD_METHOD_TO(
+ScimController::listGroups,
+"/scim/v2/Groups", ::drogon::Get,
+"fulla::drogon::filters::OAuth2AuthFilter");
+ADD_METHOD_TO(
+ScimController::createGroup,
+"/scim/v2/Groups", ::drogon::Post,
+"fulla::drogon::filters::OAuth2AuthFilter");
+ADD_METHOD_TO(
+ScimController::getGroup,
+"/scim/v2/Groups/{id}", ::drogon::Get,
+"fulla::drogon::filters::OAuth2AuthFilter");
+ADD_METHOD_TO(
+ScimController::replaceGroup,
+"/scim/v2/Groups/{id}", ::drogon::Put,
+"fulla::drogon::filters::OAuth2AuthFilter");
+ADD_METHOD_TO(
+ScimController::patchGroup,
+"/scim/v2/Groups/{id}", ::drogon::Patch,
+"fulla::drogon::filters::OAuth2AuthFilter");
+ADD_METHOD_TO(
+ScimController::deleteGroup,
+"/scim/v2/Groups/{id}", ::drogon::Delete,
+"fulla::drogon::filters::OAuth2AuthFilter");
+METHOD_LIST_END
+void serviceProviderConfig(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback);
+void resourceTypes(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback);
+void schemas(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback);
+void listUsers(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback);
+void createUser(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback);
+void getUser(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &id);
+void replaceUser(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &id);
+void patchUser(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &id);
+void deleteUser(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &id);
+void listGroups(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback);
+void createGroup(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback);
+void getGroup(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &id);
+void replaceGroup(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &id);
+void patchGroup(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &id);
+void deleteGroup(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &id);
+private:
+static void initApiDocsImpl();
+std::shared_ptr<fulla::identity::ScimService> service_;
 };
 }
 === libs/drogon/include/fulla/drogon/controllers/SessionController.h
@@ -6038,6 +6188,126 @@ virtual void getRoles(int32_t internalUserId, RolesCallback &&cb) = 0;
 virtual void getRoles(const std::string &subject, RolesCallback &&cb) = 0;
 };
 }
+=== libs/identity/include/fulla/identity/IScimRepository.h
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+namespace fulla::identity
+{
+inline constexpr int64_t kScimLockedForeverSentinel = 9999999999LL;
+enum class ScimRepoError
+{
+None,
+NotFound,
+Conflict,
+InvalidReference,
+Internal
+};
+struct ScimGroupRef
+{
+std::string publicId;
+std::string displayName;
+};
+struct ScimMemberRef
+{
+int32_t internalUserId = 0;
+std::string userPublicSub;
+std::string displayName;
+std::string username;
+};
+struct ScimUserRecord
+{
+int32_t internalId = 0;
+std::string publicSub;
+std::string username;
+std::string email;
+std::string displayName;
+std::string externalId;
+std::string passwordHash;
+std::string salt;
+bool active = true;
+int64_t lockedUntil = 0;
+bool emailVerified = false;
+std::string createdAt;
+std::string updatedAt;
+std::vector<ScimGroupRef> groups;
+};
+struct ScimGroupRecord
+{
+int32_t internalId = 0;
+std::string publicId;
+std::string displayName;
+std::string externalId;
+std::optional<int32_t> orgId;
+std::string createdAt;
+std::string updatedAt;
+std::vector<ScimMemberRef> members;
+};
+struct ScimUserResult
+{
+ScimRepoError error = ScimRepoError::None;
+std::string detail;
+std::optional<ScimUserRecord> user;
+};
+struct ScimUserListResult
+{
+ScimRepoError error = ScimRepoError::None;
+std::string detail;
+std::vector<ScimUserRecord> users;
+};
+struct ScimGroupResult
+{
+ScimRepoError error = ScimRepoError::None;
+std::string detail;
+std::optional<ScimGroupRecord> group;
+};
+struct ScimGroupListResult
+{
+ScimRepoError error = ScimRepoError::None;
+std::string detail;
+std::vector<ScimGroupRecord> groups;
+};
+struct ScimVoidResult
+{
+ScimRepoError error = ScimRepoError::None;
+std::string detail;
+};
+class IScimRepository
+{
+public:
+virtual ~IScimRepository() = default;
+using UserCallback = std::function<void(ScimUserResult)>;
+using UserListCallback = std::function<void(ScimUserListResult)>;
+using GroupCallback = std::function<void(ScimGroupResult)>;
+using GroupListCallback = std::function<void(ScimGroupListResult)>;
+using VoidCallback = std::function<void(ScimVoidResult)>;
+using BoolCallback = std::function<void(bool ok, bool value)>;
+virtual void findUserByPublicSub(const std::string &publicSub, UserCallback &&cb) = 0;
+virtual void listUsers(UserListCallback &&cb) = 0;
+virtual void createUser(const ScimUserRecord &record, UserCallback &&cb) = 0;
+virtual void updateUser(const ScimUserRecord &record, UserCallback &&cb) = 0;
+virtual void softDeleteUser(int32_t internalUserId, VoidCallback &&cb) = 0;
+virtual void isLastActiveAdmin(int32_t internalUserId, BoolCallback &&cb) = 0;
+virtual void findGroupByPublicId(const std::string &publicId, GroupCallback &&cb) = 0;
+virtual void listGroups(GroupListCallback &&cb) = 0;
+virtual void createGroup(const ScimGroupRecord &record,
+const std::vector<std::string> &memberPublicSubs,
+GroupCallback &&cb) = 0;
+virtual void updateGroup(const ScimGroupRecord &record,
+const std::optional<std::vector<std::string>> &replaceMemberPublicSubs,
+GroupCallback &&cb) = 0;
+virtual void addGroupMembers(int32_t groupId,
+const std::vector<std::string> &memberPublicSubs,
+VoidCallback &&cb) = 0;
+virtual void removeGroupMembers(int32_t groupId,
+const std::vector<std::string> &memberPublicSubs,
+VoidCallback &&cb) = 0;
+virtual void deleteGroup(int32_t groupId, VoidCallback &&cb) = 0;
+};
+}
 === libs/identity/include/fulla/identity/ISessionStore.h
 #pragma once
 #include <cstddef>
@@ -6770,6 +7040,233 @@ void getRoles(int32_t internalUserId, RolesCallback &&cb) override
 ;
 private:
 std::shared_ptr<IRoleRepository> repo_;
+};
+}
+=== libs/identity/include/fulla/identity/ScimFilter.h
+#pragma once
+#include <fulla/identity/IScimRepository.h>
+#include <memory>
+#include <string>
+#include <vector>
+namespace fulla::identity
+{
+class ScimFilter
+{
+public:
+struct Node;
+ScimFilter() = default;
+static bool parse(const std::string &expression,
+ScimFilter &outFilter,
+std::string &errorOut);
+bool empty() const
+;
+bool matchesUser(const ScimUserRecord &user) const;
+bool matchesGroup(const ScimGroupRecord &group) const;
+private:
+std::shared_ptr<Node> root_;
+};
+}
+=== libs/identity/include/fulla/identity/ScimPatch.h
+#pragma once
+#include <fulla/identity/IScimRepository.h>
+#include <json/json.h>
+#include <optional>
+#include <string>
+#include <vector>
+namespace fulla::identity
+{
+struct ScimPatchOp
+{
+std::string op;
+std::string path;
+Json::Value value;
+};
+struct ScimGroupPatchPlan
+{
+std::optional<std::string> displayName;
+std::optional<std::string> externalId;
+bool clearExternalId = false;
+bool replaceMembers = false;
+std::vector<std::string> replacedMemberSubs;
+std::vector<std::string> addMemberSubs;
+std::vector<std::string> removeMemberSubs;
+};
+class ScimPatch
+{
+public:
+static bool parseOperations(const Json::Value &body,
+std::vector<ScimPatchOp> &opsOut,
+std::string &errorOut);
+static bool applyUserPatch(const std::vector<ScimPatchOp> &ops,
+ScimUserRecord &userInOut,
+std::string &errorOut);
+static bool buildGroupPatchPlan(const std::vector<ScimPatchOp> &ops,
+ScimGroupPatchPlan &planOut,
+std::string &errorOut);
+};
+}
+=== libs/identity/include/fulla/identity/ScimSchema.h
+#pragma once
+#include <fulla/identity/IScimRepository.h>
+#include <json/json.h>
+#include <optional>
+#include <string>
+#include <vector>
+namespace fulla::identity
+{
+inline constexpr char kScimSchemaUser[] = "urn:ietf:params:scim:schemas:core:2.0:User";
+inline constexpr char kScimSchemaGroup[] = "urn:ietf:params:scim:schemas:core:2.0:Group";
+inline constexpr char kScimSchemaListResponse[] =
+"urn:ietf:params:scim:api:messages:2.0:ListResponse";
+inline constexpr char kScimSchemaPatchOp[] = "urn:ietf:params:scim:api:messages:2.0:PatchOp";
+inline constexpr char kScimSchemaError[] = "urn:ietf:params:scim:api:messages:2.0:Error";
+inline constexpr char kScimSchemaServiceProviderConfig[] =
+"urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig";
+inline constexpr char kScimSchemaResourceType[] =
+"urn:ietf:params:scim:schemas:core:2.0:ResourceType";
+inline constexpr char kScimSchemaSchema[] = "urn:ietf:params:scim:schemas:core:2.0:Schema";
+struct ScimParsedUserInput
+{
+std::string username;
+std::string email;
+std::string displayName;
+std::string externalId;
+bool active = true;
+};
+struct ScimParsedGroupInput
+{
+std::string displayName;
+std::string externalId;
+std::vector<std::string> memberPublicSubs;
+bool hasMembersField = false;
+};
+class ScimSchema
+{
+public:
+static Json::Value buildServiceProviderConfig(const std::string &baseUrl);
+static Json::Value buildResourceTypes(const std::string &baseUrl);
+static Json::Value buildSchemas();
+static Json::Value serializeUser(const ScimUserRecord &user, const std::string &baseUrl);
+static Json::Value serializeGroup(const ScimGroupRecord &group, const std::string &baseUrl);
+static Json::Value serializeListResponse(const std::vector<Json::Value> &resources,
+size_t totalResults,
+size_t startIndex);
+static Json::Value serializeError(int httpStatus,
+const std::string &detail,
+const std::string &scimType = "");
+static bool parseUserPayload(const Json::Value &body,
+ScimParsedUserInput &out,
+std::string &errorOut);
+static bool parseGroupPayload(const Json::Value &body,
+ScimParsedGroupInput &out,
+std::string &errorOut);
+};
+}
+=== libs/identity/include/fulla/identity/ScimService.h
+#pragma once
+#include <fulla/common/observability/AuditEvent.h>
+#include <fulla/common/ports/ICryptoProvider.h>
+#include <fulla/common/ports/IUuidGenerator.h>
+#include <fulla/identity/IScimRepository.h>
+#include <json/json.h>
+#include <functional>
+#include <memory>
+#include <string>
+namespace fulla::identity
+{
+struct ScimActorContext
+{
+std::string actorType;
+std::string actorId;
+std::string ip;
+std::string userAgent;
+std::string requestId;
+};
+struct ScimHttpResult
+{
+int statusCode = 200;
+Json::Value body;
+std::string location;
+bool noContent = false;
+};
+class ScimService : public std::enable_shared_from_this<ScimService>
+{
+public:
+using ResultCallback = std::function<void(ScimHttpResult)>;
+using DeprovisionHook =
+std::function<void(int32_t internalUserId, const std::string &publicSub)>;
+using AuditHook = std::function<void(const fulla::common::observability::AuditEvent &)>;
+ScimService(std::shared_ptr<IScimRepository> repo,
+std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto,
+std::shared_ptr<fulla::common::ports::IUuidGenerator> uuidGen,
+DeprovisionHook onUserDeprovisioned = nullptr,
+AuditHook onAudit = nullptr);
+void listUsers(const std::string &filterExpr,
+int startIndex,
+int count,
+const std::string &baseUrl,
+ResultCallback &&cb);
+void getUser(const std::string &publicSub,
+const std::string &baseUrl,
+ResultCallback &&cb);
+void createUser(const Json::Value &body,
+const std::string &baseUrl,
+const ScimActorContext &actor,
+ResultCallback &&cb);
+void replaceUser(const std::string &publicSub,
+const Json::Value &body,
+const std::string &baseUrl,
+const ScimActorContext &actor,
+ResultCallback &&cb);
+void patchUser(const std::string &publicSub,
+const Json::Value &body,
+const std::string &baseUrl,
+const ScimActorContext &actor,
+ResultCallback &&cb);
+void deleteUser(const std::string &publicSub,
+const ScimActorContext &actor,
+ResultCallback &&cb);
+void listGroups(const std::string &filterExpr,
+int startIndex,
+int count,
+const std::string &baseUrl,
+ResultCallback &&cb);
+void getGroup(const std::string &publicId,
+const std::string &baseUrl,
+ResultCallback &&cb);
+void createGroup(const Json::Value &body,
+const std::string &baseUrl,
+const ScimActorContext &actor,
+ResultCallback &&cb);
+void replaceGroup(const std::string &publicId,
+const Json::Value &body,
+const std::string &baseUrl,
+const ScimActorContext &actor,
+ResultCallback &&cb);
+void patchGroup(const std::string &publicId,
+const Json::Value &body,
+const std::string &baseUrl,
+const ScimActorContext &actor,
+ResultCallback &&cb);
+void deleteGroup(const std::string &publicId,
+const ScimActorContext &actor,
+ResultCallback &&cb);
+private:
+void emitAudit(const ScimActorContext &actor,
+const char *action,
+const std::string &targetType,
+const std::string &targetId,
+const Json::Value &details);
+void applyUserUpdateWithGuard(ScimUserRecord current,
+ScimUserRecord updated,
+const std::string &baseUrl,
+const ScimActorContext &actor,
+std::shared_ptr<ResultCallback> sharedCb);
+std::shared_ptr<IScimRepository> repo_;
+std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto_;
+std::shared_ptr<fulla::common::ports::IUuidGenerator> uuidGen_;
+DeprovisionHook onUserDeprovisioned_;
+AuditHook onAudit_;
 };
 }
 === libs/identity/include/fulla/identity/SessionManager.h
@@ -8951,6 +9448,56 @@ std::shared_ptr<MemoryTokenRepository> tokenRepository_;
 std::shared_ptr<MemoryConsentRepository> consentRepository_;
 };
 }
+=== libs/storage-memory/include/fulla/storage/memory/MemoryScimRepository.h
+#pragma once
+#include <fulla/identity/IScimRepository.h>
+#include <map>
+#include <mutex>
+#include <set>
+#include <string>
+#include <vector>
+namespace fulla::storage::memory
+{
+class MemoryScimRepository : public fulla::identity::IScimRepository
+{
+public:
+MemoryScimRepository() = default;
+void setAdminUserIds(std::set<int32_t> adminUserIds);
+void findUserByPublicSub(const std::string &publicSub, UserCallback &&cb) override;
+void listUsers(UserListCallback &&cb) override;
+void createUser(const fulla::identity::ScimUserRecord &record, UserCallback &&cb) override;
+void updateUser(const fulla::identity::ScimUserRecord &record, UserCallback &&cb) override;
+void softDeleteUser(int32_t internalUserId, VoidCallback &&cb) override;
+void isLastActiveAdmin(int32_t internalUserId, BoolCallback &&cb) override;
+void findGroupByPublicId(const std::string &publicId, GroupCallback &&cb) override;
+void listGroups(GroupListCallback &&cb) override;
+void createGroup(const fulla::identity::ScimGroupRecord &record,
+const std::vector<std::string> &memberPublicSubs,
+GroupCallback &&cb) override;
+void updateGroup(const fulla::identity::ScimGroupRecord &record,
+const std::optional<std::vector<std::string>> &replaceMemberPublicSubs,
+GroupCallback &&cb) override;
+void addGroupMembers(int32_t groupId,
+const std::vector<std::string> &memberPublicSubs,
+VoidCallback &&cb) override;
+void removeGroupMembers(int32_t groupId,
+const std::vector<std::string> &memberPublicSubs,
+VoidCallback &&cb) override;
+void deleteGroup(int32_t groupId, VoidCallback &&cb) override;
+private:
+fulla::identity::ScimUserRecord hydrateUserLocked(const fulla::identity::ScimUserRecord &u) const;
+fulla::identity::ScimGroupRecord hydrateGroupLocked(
+const fulla::identity::ScimGroupRecord &g) const;
+mutable std::mutex mutex_;
+int32_t nextUserId_ = 1;
+int32_t nextGroupId_ = 1;
+std::map<int32_t, fulla::identity::ScimUserRecord> users_;
+std::set<int32_t> deletedUsers_;
+std::set<int32_t> adminUsers_;
+std::map<int32_t, fulla::identity::ScimGroupRecord> groups_;
+std::map<int32_t, std::set<int32_t>> groupMembers_;
+};
+}
 === libs/storage-memory/include/fulla/storage/memory/MemoryTokenRepository.h
 #pragma once
 #include <fulla/oauth2/repository/ITokenRepository.h>
@@ -9571,6 +10118,53 @@ std::shared_ptr<PostgresClientRepository> clientRepository_;
 std::shared_ptr<PostgresGrantRepository> grantRepository_;
 std::shared_ptr<PostgresTokenRepository> tokenRepository_;
 std::shared_ptr<PostgresConsentRepository> consentRepository_;
+};
+}
+=== libs/storage-postgres/include/fulla/storage/postgres/PostgresScimRepository.h
+#pragma once
+#include <fulla/identity/IScimRepository.h>
+#include <drogon/orm/DbClient.h>
+#include <memory>
+namespace fulla::storage::postgres
+{
+class PostgresScimRepository
+: public fulla::identity::IScimRepository,
+public std::enable_shared_from_this<PostgresScimRepository>
+{
+public:
+explicit PostgresScimRepository(::drogon::orm::DbClientPtr dbClient);
+void findUserByPublicSub(const std::string &publicSub, UserCallback &&cb) override;
+void listUsers(UserListCallback &&cb) override;
+void createUser(const fulla::identity::ScimUserRecord &record, UserCallback &&cb) override;
+void updateUser(const fulla::identity::ScimUserRecord &record, UserCallback &&cb) override;
+void softDeleteUser(int32_t internalUserId, VoidCallback &&cb) override;
+void isLastActiveAdmin(int32_t internalUserId, BoolCallback &&cb) override;
+void findGroupByPublicId(const std::string &publicId, GroupCallback &&cb) override;
+void listGroups(GroupListCallback &&cb) override;
+void createGroup(const fulla::identity::ScimGroupRecord &record,
+const std::vector<std::string> &memberPublicSubs,
+GroupCallback &&cb) override;
+void updateGroup(const fulla::identity::ScimGroupRecord &record,
+const std::optional<std::vector<std::string>> &replaceMemberPublicSubs,
+GroupCallback &&cb) override;
+void addGroupMembers(int32_t groupId,
+const std::vector<std::string> &memberPublicSubs,
+VoidCallback &&cb) override;
+void removeGroupMembers(int32_t groupId,
+const std::vector<std::string> &memberPublicSubs,
+VoidCallback &&cb) override;
+void deleteGroup(int32_t groupId, VoidCallback &&cb) override;
+private:
+void resolveUsersByPublicSubs(
+const std::vector<std::string> &publicSubs,
+std::function<void(fulla::identity::ScimRepoError,
+std::string,
+std::vector<int32_t>)> &&cb);
+void attachGroupsToUsers(std::vector<fulla::identity::ScimUserRecord> users,
+std::shared_ptr<UserListCallback> sharedCb);
+void attachMembersToGroups(std::vector<fulla::identity::ScimGroupRecord> groups,
+std::shared_ptr<GroupListCallback> sharedCb);
+::drogon::orm::DbClientPtr db_;
 };
 }
 === libs/storage-postgres/include/fulla/storage/postgres/PostgresSocialAccountRepository.h
@@ -13807,6 +14401,293 @@ std::string sqlForInserting(bool &needSelection) const
 };
 }
 }
+=== libs/storage-postgres/include/fulla/storage/postgres/models/ScimGroupMembers.h
+#pragma once
+#include <drogon/orm/Result.h>
+#include <drogon/orm/Row.h>
+#include <drogon/orm/Field.h>
+#include <drogon/orm/SqlBinder.h>
+#include <drogon/orm/Mapper.h>
+#include <drogon/orm/BaseBuilder.h>
+#ifdef __cpp_impl_coroutine
+#include <drogon/orm/CoroMapper.h>
+#endif
+#include <trantor/utils/Date.h>
+#include <trantor/utils/Logger.h>
+#include <json/json.h>
+#include <string>
+#include <string_view>
+#include <memory>
+#include <vector>
+#include <tuple>
+#include <stdint.h>
+#include <iostream>
+namespace drogon
+{
+namespace orm
+{
+class DbClient;
+using DbClientPtr = std::shared_ptr<DbClient>;
+}
+}
+namespace drogon_model
+{
+namespace fulla_db
+{
+class ScimGroups;
+class Users;
+class ScimGroupMembers
+{
+public:
+struct Cols
+{
+static const std::string _id;
+static const std::string _group_id;
+static const std::string _user_id;
+static const std::string _created_at;
+};
+static const int primaryKeyNumber;
+static const std::string tableName;
+static const bool hasPrimaryKey;
+static const std::string primaryKeyName;
+using PrimaryKeyType = int32_t;
+const PrimaryKeyType &getPrimaryKey() const;
+explicit ScimGroupMembers(const drogon::orm::Row &r, const ssize_t indexOffset = 0) noexcept;
+explicit ScimGroupMembers(const Json::Value &pJson) noexcept(false);
+ScimGroupMembers(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+ScimGroupMembers() = default;
+void updateByJson(const Json::Value &pJson) noexcept(false);
+void updateByMasqueradedJson(const Json::Value &pJson,
+const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+static bool validateJsonForCreation(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForCreation(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validateJsonForUpdate(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForUpdate(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validJsonOfField(size_t index,
+const std::string &fieldName,
+const Json::Value &pJson,
+std::string &err,
+bool isForCreation);
+const int32_t &getValueOfId() const noexcept;
+const std::shared_ptr<int32_t> &getId() const noexcept;
+void setId(const int32_t &pId) noexcept;
+const int32_t &getValueOfGroupId() const noexcept;
+const std::shared_ptr<int32_t> &getGroupId() const noexcept;
+void setGroupId(const int32_t &pGroupId) noexcept;
+const int32_t &getValueOfUserId() const noexcept;
+const std::shared_ptr<int32_t> &getUserId() const noexcept;
+void setUserId(const int32_t &pUserId) noexcept;
+const ::trantor::Date &getValueOfCreatedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getCreatedAt() const noexcept;
+void setCreatedAt(const ::trantor::Date &pCreatedAt) noexcept;
+static size_t getColumnNumber() noexcept ;
+static const std::string &getColumnName(size_t index) noexcept(false);
+Json::Value toJson() const;
+std::string toString() const;
+Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
+ScimGroups getScimGroups(const drogon::orm::DbClientPtr &clientPtr) const;
+void getScimGroups(const drogon::orm::DbClientPtr &clientPtr,
+const std::function<void(ScimGroups)> &rcb,
+const drogon::orm::ExceptionCallback &ecb) const;
+Users getUsers(const drogon::orm::DbClientPtr &clientPtr) const;
+void getUsers(const drogon::orm::DbClientPtr &clientPtr,
+const std::function<void(Users)> &rcb,
+const drogon::orm::ExceptionCallback &ecb) const;
+private:
+friend drogon::orm::Mapper<ScimGroupMembers>;
+friend drogon::orm::BaseBuilder<ScimGroupMembers, true, true>;
+friend drogon::orm::BaseBuilder<ScimGroupMembers, true, false>;
+friend drogon::orm::BaseBuilder<ScimGroupMembers, false, true>;
+friend drogon::orm::BaseBuilder<ScimGroupMembers, false, false>;
+#ifdef __cpp_impl_coroutine
+friend drogon::orm::CoroMapper<ScimGroupMembers>;
+#endif
+static const std::vector<std::string> &insertColumns() noexcept;
+void outputArgs(drogon::orm::internal::SqlBinder &binder) const;
+const std::vector<std::string> updateColumns() const;
+void updateArgs(drogon::orm::internal::SqlBinder &binder) const;
+void updateId(const uint64_t id);
+std::shared_ptr<int32_t> id_;
+std::shared_ptr<int32_t> groupId_;
+std::shared_ptr<int32_t> userId_;
+std::shared_ptr<::trantor::Date> createdAt_;
+struct MetaData
+{
+const std::string colName_;
+const std::string colType_;
+const std::string colDatabaseType_;
+const ssize_t colLength_;
+const bool isAutoVal_;
+const bool isPrimaryKey_;
+const bool notNull_;
+};
+static const std::vector<MetaData> metaData_;
+bool dirtyFlag_[4]={ false };
+public:
+static const std::string &sqlForFindingByPrimaryKey()
+;
+static const std::string &sqlForDeletingByPrimaryKey()
+;
+std::string sqlForInserting(bool &needSelection) const
+;
+};
+}
+}
+=== libs/storage-postgres/include/fulla/storage/postgres/models/ScimGroups.h
+#pragma once
+#include <drogon/orm/Result.h>
+#include <drogon/orm/Row.h>
+#include <drogon/orm/Field.h>
+#include <drogon/orm/SqlBinder.h>
+#include <drogon/orm/Mapper.h>
+#include <drogon/orm/BaseBuilder.h>
+#ifdef __cpp_impl_coroutine
+#include <drogon/orm/CoroMapper.h>
+#endif
+#include <trantor/utils/Date.h>
+#include <trantor/utils/Logger.h>
+#include <json/json.h>
+#include <string>
+#include <string_view>
+#include <memory>
+#include <vector>
+#include <tuple>
+#include <stdint.h>
+#include <iostream>
+namespace drogon
+{
+namespace orm
+{
+class DbClient;
+using DbClientPtr = std::shared_ptr<DbClient>;
+}
+}
+namespace drogon_model
+{
+namespace fulla_db
+{
+class Organizations;
+class ScimGroups
+{
+public:
+struct Cols
+{
+static const std::string _id;
+static const std::string _public_id;
+static const std::string _display_name;
+static const std::string _external_id;
+static const std::string _org_id;
+static const std::string _created_at;
+static const std::string _updated_at;
+};
+static const int primaryKeyNumber;
+static const std::string tableName;
+static const bool hasPrimaryKey;
+static const std::string primaryKeyName;
+using PrimaryKeyType = int32_t;
+const PrimaryKeyType &getPrimaryKey() const;
+explicit ScimGroups(const drogon::orm::Row &r, const ssize_t indexOffset = 0) noexcept;
+explicit ScimGroups(const Json::Value &pJson) noexcept(false);
+ScimGroups(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+ScimGroups() = default;
+void updateByJson(const Json::Value &pJson) noexcept(false);
+void updateByMasqueradedJson(const Json::Value &pJson,
+const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+static bool validateJsonForCreation(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForCreation(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validateJsonForUpdate(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForUpdate(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validJsonOfField(size_t index,
+const std::string &fieldName,
+const Json::Value &pJson,
+std::string &err,
+bool isForCreation);
+const int32_t &getValueOfId() const noexcept;
+const std::shared_ptr<int32_t> &getId() const noexcept;
+void setId(const int32_t &pId) noexcept;
+const std::string &getValueOfPublicId() const noexcept;
+const std::shared_ptr<std::string> &getPublicId() const noexcept;
+void setPublicId(const std::string &pPublicId) noexcept;
+void setPublicId(std::string &&pPublicId) noexcept;
+const std::string &getValueOfDisplayName() const noexcept;
+const std::shared_ptr<std::string> &getDisplayName() const noexcept;
+void setDisplayName(const std::string &pDisplayName) noexcept;
+void setDisplayName(std::string &&pDisplayName) noexcept;
+const std::string &getValueOfExternalId() const noexcept;
+const std::shared_ptr<std::string> &getExternalId() const noexcept;
+void setExternalId(const std::string &pExternalId) noexcept;
+void setExternalId(std::string &&pExternalId) noexcept;
+void setExternalIdToNull() noexcept;
+const int32_t &getValueOfOrgId() const noexcept;
+const std::shared_ptr<int32_t> &getOrgId() const noexcept;
+void setOrgId(const int32_t &pOrgId) noexcept;
+void setOrgIdToNull() noexcept;
+const ::trantor::Date &getValueOfCreatedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getCreatedAt() const noexcept;
+void setCreatedAt(const ::trantor::Date &pCreatedAt) noexcept;
+const ::trantor::Date &getValueOfUpdatedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getUpdatedAt() const noexcept;
+void setUpdatedAt(const ::trantor::Date &pUpdatedAt) noexcept;
+static size_t getColumnNumber() noexcept ;
+static const std::string &getColumnName(size_t index) noexcept(false);
+Json::Value toJson() const;
+std::string toString() const;
+Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
+Organizations getOrganizations(const drogon::orm::DbClientPtr &clientPtr) const;
+void getOrganizations(const drogon::orm::DbClientPtr &clientPtr,
+const std::function<void(Organizations)> &rcb,
+const drogon::orm::ExceptionCallback &ecb) const;
+private:
+friend drogon::orm::Mapper<ScimGroups>;
+friend drogon::orm::BaseBuilder<ScimGroups, true, true>;
+friend drogon::orm::BaseBuilder<ScimGroups, true, false>;
+friend drogon::orm::BaseBuilder<ScimGroups, false, true>;
+friend drogon::orm::BaseBuilder<ScimGroups, false, false>;
+#ifdef __cpp_impl_coroutine
+friend drogon::orm::CoroMapper<ScimGroups>;
+#endif
+static const std::vector<std::string> &insertColumns() noexcept;
+void outputArgs(drogon::orm::internal::SqlBinder &binder) const;
+const std::vector<std::string> updateColumns() const;
+void updateArgs(drogon::orm::internal::SqlBinder &binder) const;
+void updateId(const uint64_t id);
+std::shared_ptr<int32_t> id_;
+std::shared_ptr<std::string> publicId_;
+std::shared_ptr<std::string> displayName_;
+std::shared_ptr<std::string> externalId_;
+std::shared_ptr<int32_t> orgId_;
+std::shared_ptr<::trantor::Date> createdAt_;
+std::shared_ptr<::trantor::Date> updatedAt_;
+struct MetaData
+{
+const std::string colName_;
+const std::string colType_;
+const std::string colDatabaseType_;
+const ssize_t colLength_;
+const bool isAutoVal_;
+const bool isPrimaryKey_;
+const bool notNull_;
+};
+static const std::vector<MetaData> metaData_;
+bool dirtyFlag_[7]={ false };
+public:
+static const std::string &sqlForFindingByPrimaryKey()
+;
+static const std::string &sqlForDeletingByPrimaryKey()
+;
+std::string sqlForInserting(bool &needSelection) const
+;
+};
+}
+}
 === libs/storage-postgres/include/fulla/storage/postgres/models/UpstreamProviders.h
 #pragma once
 #include <drogon/orm/Result.h>
@@ -14182,6 +15063,8 @@ static const std::string _must_change_password;
 static const std::string _display_name;
 static const std::string _avatar_url;
 static const std::string _custom_attributes;
+static const std::string _scim_external_id;
+static const std::string _updated_at;
 };
 static const int primaryKeyNumber;
 static const std::string tableName;
@@ -14303,6 +15186,14 @@ const std::string &getValueOfCustomAttributes() const noexcept;
 const std::shared_ptr<std::string> &getCustomAttributes() const noexcept;
 void setCustomAttributes(const std::string &pCustomAttributes) noexcept;
 void setCustomAttributes(std::string &&pCustomAttributes) noexcept;
+const std::string &getValueOfScimExternalId() const noexcept;
+const std::shared_ptr<std::string> &getScimExternalId() const noexcept;
+void setScimExternalId(const std::string &pScimExternalId) noexcept;
+void setScimExternalId(std::string &&pScimExternalId) noexcept;
+void setScimExternalIdToNull() noexcept;
+const ::trantor::Date &getValueOfUpdatedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getUpdatedAt() const noexcept;
+void setUpdatedAt(const ::trantor::Date &pUpdatedAt) noexcept;
 static size_t getColumnNumber() noexcept ;
 static const std::string &getColumnName(size_t index) noexcept(false);
 Json::Value toJson() const;
@@ -14376,6 +15267,8 @@ std::shared_ptr<bool> mustChangePassword_;
 std::shared_ptr<std::string> displayName_;
 std::shared_ptr<std::string> avatarUrl_;
 std::shared_ptr<std::string> customAttributes_;
+std::shared_ptr<std::string> scimExternalId_;
+std::shared_ptr<::trantor::Date> updatedAt_;
 struct MetaData
 {
 const std::string colName_;
@@ -14387,7 +15280,7 @@ const bool isPrimaryKey_;
 const bool notNull_;
 };
 static const std::vector<MetaData> metaData_;
-bool dirtyFlag_[22]={ false };
+bool dirtyFlag_[24]={ false };
 public:
 static const std::string &sqlForFindingByPrimaryKey()
 ;

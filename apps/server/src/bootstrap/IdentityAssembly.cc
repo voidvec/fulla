@@ -18,6 +18,7 @@
 #include <fulla/drogon/controllers/SessionController.h>
 #include <fulla/drogon/controllers/UserSelfServiceController.h>
 #include <fulla/drogon/controllers/WebhookAdminController.h>
+#include <fulla/drogon/controllers/ScimController.h>
 #ifdef WITH_WEBAUTHN
 #include <fulla/drogon/controllers/WebAuthnController.h>
 #endif  // WITH_WEBAUTHN
@@ -32,6 +33,7 @@
 #include <fulla/identity/SocialLinkService.h>
 #include <fulla/identity/WebAuthnService.h>
 #include <fulla/identity/WebhookDeliveryService.h>
+#include <fulla/identity/ScimService.h>
 #include <fulla/drogon/adapters/RedisSessionStore.h>
 #include <fulla/drogon/adapters/RedisSocialLinkStateStore.h>
 #include <fulla/drogon/adapters/RedisSocialLoginStateStore.h>
@@ -44,6 +46,9 @@
 #include <fulla/storage/postgres/PostgresUpstreamProviderRepository.h>
 #include <fulla/storage/postgres/PostgresWebAuthnRepository.h>
 #include <fulla/storage/postgres/PostgresWebhookRepository.h>
+#include <fulla/storage/postgres/PostgresScimRepository.h>
+#include <fulla/storage/postgres/models/Oauth2AccessTokens.h>
+#include <fulla/storage/postgres/models/Oauth2RefreshTokens.h>
 #include <drogon/DrClassMap.h>
 #include <drogon/drogon.h>
 #ifdef WITH_SOCIAL
@@ -518,6 +523,7 @@ struct IdentityState
     std::shared_ptr<fulla::identity::ISessionStore> sessionStore;
     std::shared_ptr<fulla::identity::MfaService> mfaService;
     std::shared_ptr<fulla::identity::WebhookDeliveryService> webhookService;
+    std::shared_ptr<fulla::identity::ScimService> scimService;
     trantor::TimerId webhookRefreshTimerId = 0;
     trantor::TimerId webhookRetryTimerId = 0;
     trantor::TimerId webhookRetentionTimerId = 0;
@@ -1631,6 +1637,73 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
         }
     }
 
+    // P2-6: SCIM 2.0 provisioning service (/scim/v2/Users & /scim/v2/Groups).
+    {
+        auto scimRepo =
+          std::make_shared<fulla::storage::postgres::PostgresScimRepository>(dbClient);
+        auto sessionStoreWeak = std::weak_ptr<fulla::identity::ISessionStore>(state.sessionStore);
+        auto onDeprovision =
+          [dbClient, sessionStoreWeak](int32_t internalUserId, const std::string &publicSub) {
+              fulla::drogon::controllers::ScimController::invalidateUserCache(
+                internalUserId, publicSub);
+              if (auto ss = sessionStoreWeak.lock())
+              {
+                  ss->revokeAllForUser(
+                    publicSub, "", [](fulla::identity::SessionStoreStatus, size_t) {});
+              }
+              try
+              {
+                  ::drogon::orm::Mapper<drogon_model::fulla_db::Oauth2AccessTokens> atMapper(
+                    dbClient);
+                  atMapper.deleteBy(
+                    ::drogon::orm::Criteria(
+                      drogon_model::fulla_db::Oauth2AccessTokens::Cols::_user_id,
+                      ::drogon::orm::CompareOperator::EQ, publicSub),
+                    [](const size_t) {},
+                    [publicSub](const ::drogon::orm::DrogonDbException &e) {
+                        LOG_WARN << "SCIM deprovision: access token revocation failed for "
+                                 << publicSub << ": " << e.base().what();
+                    });
+              }
+              catch (...)
+              {
+                  LOG_WARN << "SCIM deprovision: access token Mapper failed for " << publicSub;
+              }
+              try
+              {
+                  ::drogon::orm::Mapper<drogon_model::fulla_db::Oauth2RefreshTokens> rtMapper(
+                    dbClient);
+                  rtMapper.deleteBy(
+                    ::drogon::orm::Criteria(
+                      drogon_model::fulla_db::Oauth2RefreshTokens::Cols::_user_id,
+                      ::drogon::orm::CompareOperator::EQ, publicSub),
+                    [](const size_t) {},
+                    [publicSub](const ::drogon::orm::DrogonDbException &e) {
+                        LOG_WARN << "SCIM deprovision: refresh token revocation failed for "
+                                 << publicSub << ": " << e.base().what();
+                    });
+              }
+              catch (...)
+              {
+                  LOG_WARN << "SCIM deprovision: refresh token Mapper failed for " << publicSub;
+              }
+          };
+
+        auto onAudit = [](const fulla::common::observability::AuditEvent &ev) {
+            ::fulla::drogon::observability::AuditLogger::log(ev);
+        };
+
+        auto scimUuidGen = std::make_shared<fulla::drogon::adapters::OpenSslUuidGenerator>();
+        state.scimService = std::make_shared<fulla::identity::ScimService>(
+          scimRepo, crypto, scimUuidGen, std::move(onDeprovision), std::move(onAudit));
+
+        if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+              fulla::drogon::controllers::ScimController>())
+        {
+            ctrl->setService(state.scimService);
+        }
+    }
+
     LOG_INFO << "Identity services wired into SessionController/MfaController/"
                 "WebAuthnController/Google|WeChat|GitHubController "
                 "(fulla::identity::AuthService + SessionManager + MfaService + "
@@ -1668,6 +1741,11 @@ void shutdownIdentityServices()
     }
     if (auto ctrl = drogon::DrClassMap::getSingleInstance<
           fulla::drogon::controllers::WebhookAdminController>())
+    {
+        ctrl->setService(nullptr);
+    }
+    if (auto ctrl = drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::ScimController>())
     {
         ctrl->setService(nullptr);
     }
@@ -1805,6 +1883,7 @@ void shutdownIdentityServices()
     state.failureRateLimiter.reset();
     state.mfaService.reset();
     state.webhookService.reset();
+    state.scimService.reset();
     state.sessionStore.reset();
     state.sessionManager.reset();
     state.notifier.reset();

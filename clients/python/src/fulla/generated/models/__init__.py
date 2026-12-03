@@ -3,6 +3,8 @@
 from .auth_provider import AuthProvider
 from .auth_provider_type import AuthProviderType
 from .auth_providers_response import AuthProvidersResponse
+from .create_scim_v2_group_body import CreateScimV2GroupBody
+from .create_scim_v2_user_body import CreateScimV2UserBody
 from .delete_api_me_applications_client_id_response_200 import DeleteApiMeApplicationsClientIdResponse200
 from .delete_api_me_organizations_slug_consent_requests_request_id_response_200 import (
     DeleteApiMeOrganizationsSlugConsentRequestsRequestIdResponse200,
@@ -130,6 +132,8 @@ from .patch_api_me_applications_client_id_body import PatchApiMeApplicationsClie
 from .patch_api_me_applications_client_id_response_200 import PatchApiMeApplicationsClientIdResponse200
 from .patch_api_me_profile_body import PatchApiMeProfileBody
 from .patch_api_me_profile_response_200 import PatchApiMeProfileResponse200
+from .patch_scim_v2_group_body import PatchScimV2GroupBody
+from .patch_scim_v2_user_body import PatchScimV2UserBody
 from .post_api_admin_claim_mappings_body import PostApiAdminClaimMappingsBody
 from .post_api_admin_claim_mappings_body_include_in import PostApiAdminClaimMappingsBodyIncludeIn
 from .post_api_admin_clients_body import PostApiAdminClientsBody
@@ -249,6 +253,8 @@ from .put_api_admin_users_user_id_disable_body import PutApiAdminUsersUserIdDisa
 from .put_api_admin_users_user_id_roles_body import PutApiAdminUsersUserIdRolesBody
 from .put_api_me_password_body import PutApiMePasswordBody
 from .put_api_me_profile_custom_attributes_body import PutApiMeProfileCustomAttributesBody
+from .replace_scim_v2_group_body import ReplaceScimV2GroupBody
+from .replace_scim_v2_user_body import ReplaceScimV2UserBody
 from .revoke_all_sessions_response import RevokeAllSessionsResponse
 from .revoke_session_response import RevokeSessionResponse
 from .social_link_entry import SocialLinkEntry
@@ -288,6 +294,8 @@ __all__ = (
     "AuthProvider",
     "AuthProvidersResponse",
     "AuthProviderType",
+    "CreateScimV2GroupBody",
+    "CreateScimV2UserBody",
     "DeleteApiMeApplicationsClientIdResponse200",
     "DeleteApiMeOrganizationsSlugConsentRequestsRequestIdResponse200",
     "DeleteApiMeOrganizationsSlugConsentsClientIdResponse200",
@@ -371,6 +379,8 @@ __all__ = (
     "PatchApiMeApplicationsClientIdResponse200",
     "PatchApiMeProfileBody",
     "PatchApiMeProfileResponse200",
+    "PatchScimV2GroupBody",
+    "PatchScimV2UserBody",
     "PostApiAdminClaimMappingsBody",
     "PostApiAdminClaimMappingsBodyIncludeIn",
     "PostApiAdminClientsBody",
@@ -466,6 +476,8 @@ __all__ = (
     "PutApiAdminUsersUserIdRolesBody",
     "PutApiMePasswordBody",
     "PutApiMeProfileCustomAttributesBody",
+    "ReplaceScimV2GroupBody",
+    "ReplaceScimV2UserBody",
     "RevokeAllSessionsResponse",
     "RevokeSessionResponse",
     "SocialLinkEntry",

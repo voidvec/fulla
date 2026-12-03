@@ -6422,3 +6422,519 @@ export type PostOauth2WebauthnAuthenticateFinishResponses = {
      */
     200: unknown;
 };
+
+export type GetScimV2ServiceProviderConfigData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/scim/v2/ServiceProviderConfig';
+};
+
+export type GetScimV2ServiceProviderConfigResponses = {
+    /**
+     * SCIM ServiceProviderConfig resource
+     */
+    200: unknown;
+};
+
+export type GetScimV2ResourceTypesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/scim/v2/ResourceTypes';
+};
+
+export type GetScimV2ResourceTypesResponses = {
+    /**
+     * SCIM ResourceTypes ListResponse
+     */
+    200: unknown;
+};
+
+export type GetScimV2SchemasData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/scim/v2/Schemas';
+};
+
+export type GetScimV2SchemasResponses = {
+    /**
+     * SCIM Schemas ListResponse
+     */
+    200: unknown;
+};
+
+export type ListScimV2UsersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * RFC 7644 filter expression
+         */
+        filter?: string;
+        /**
+         * 1-based start index
+         */
+        startIndex?: number;
+        /**
+         * Maximum results per page (max 200)
+         */
+        count?: number;
+    };
+    url: '/scim/v2/Users';
+};
+
+export type ListScimV2UsersErrors = {
+    /**
+     * Invalid SCIM filter expression
+     */
+    400: unknown;
+    /**
+     * Missing or invalid Bearer token
+     */
+    401: unknown;
+    /**
+     * Insufficient scope (requires scim:read)
+     */
+    403: unknown;
+};
+
+export type ListScimV2UsersResponses = {
+    /**
+     * SCIM ListResponse of User resources
+     */
+    200: unknown;
+};
+
+export type CreateScimV2UserData = {
+    body: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/scim/v2/Users';
+};
+
+export type CreateScimV2UserErrors = {
+    /**
+     * Invalid SCIM User payload
+     */
+    400: unknown;
+    /**
+     * Missing or invalid Bearer token
+     */
+    401: unknown;
+    /**
+     * Insufficient scope (requires scim:write)
+     */
+    403: unknown;
+    /**
+     * User uniqueness conflict
+     */
+    409: unknown;
+};
+
+export type CreateScimV2UserResponses = {
+    /**
+     * Created SCIM User resource
+     */
+    201: unknown;
+};
+
+export type DeleteScimV2UserData = {
+    body?: never;
+    path: {
+        /**
+         * User public subject UUID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scim/v2/Users/{id}';
+};
+
+export type DeleteScimV2UserErrors = {
+    /**
+     * Missing or invalid Bearer token
+     */
+    401: unknown;
+    /**
+     * Insufficient scope (requires scim:write)
+     */
+    403: unknown;
+    /**
+     * User not found
+     */
+    404: unknown;
+    /**
+     * Cannot delete the last active admin
+     */
+    409: unknown;
+};
+
+export type DeleteScimV2UserResponses = {
+    /**
+     * User soft-deleted
+     */
+    204: void;
+};
+
+export type DeleteScimV2UserResponse = DeleteScimV2UserResponses[keyof DeleteScimV2UserResponses];
+
+export type GetScimV2UserData = {
+    body?: never;
+    path: {
+        /**
+         * User public subject UUID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scim/v2/Users/{id}';
+};
+
+export type GetScimV2UserErrors = {
+    /**
+     * Missing or invalid Bearer token
+     */
+    401: unknown;
+    /**
+     * Insufficient scope (requires scim:read)
+     */
+    403: unknown;
+    /**
+     * User not found
+     */
+    404: unknown;
+};
+
+export type GetScimV2UserResponses = {
+    /**
+     * SCIM User resource
+     */
+    200: unknown;
+};
+
+export type PatchScimV2UserData = {
+    body: {
+        [key: string]: unknown;
+    };
+    path: {
+        /**
+         * User public subject UUID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scim/v2/Users/{id}';
+};
+
+export type PatchScimV2UserErrors = {
+    /**
+     * Invalid PatchOp payload
+     */
+    400: unknown;
+    /**
+     * Missing or invalid Bearer token
+     */
+    401: unknown;
+    /**
+     * Insufficient scope (requires scim:write)
+     */
+    403: unknown;
+    /**
+     * User not found
+     */
+    404: unknown;
+    /**
+     * Conflict or last-active-admin guard
+     */
+    409: unknown;
+};
+
+export type PatchScimV2UserResponses = {
+    /**
+     * Updated SCIM User resource
+     */
+    200: unknown;
+};
+
+export type ReplaceScimV2UserData = {
+    body: {
+        [key: string]: unknown;
+    };
+    path: {
+        /**
+         * User public subject UUID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scim/v2/Users/{id}';
+};
+
+export type ReplaceScimV2UserErrors = {
+    /**
+     * Invalid User payload
+     */
+    400: unknown;
+    /**
+     * Missing or invalid Bearer token
+     */
+    401: unknown;
+    /**
+     * Insufficient scope (requires scim:write)
+     */
+    403: unknown;
+    /**
+     * User not found
+     */
+    404: unknown;
+    /**
+     * Conflict or last-active-admin guard
+     */
+    409: unknown;
+};
+
+export type ReplaceScimV2UserResponses = {
+    /**
+     * Replaced SCIM User resource
+     */
+    200: unknown;
+};
+
+export type ListScimV2GroupsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * RFC 7644 filter expression
+         */
+        filter?: string;
+        /**
+         * 1-based start index
+         */
+        startIndex?: number;
+        /**
+         * Maximum results per page (max 200)
+         */
+        count?: number;
+    };
+    url: '/scim/v2/Groups';
+};
+
+export type ListScimV2GroupsErrors = {
+    /**
+     * Invalid SCIM filter expression
+     */
+    400: unknown;
+    /**
+     * Missing or invalid Bearer token
+     */
+    401: unknown;
+    /**
+     * Insufficient scope (requires scim:read)
+     */
+    403: unknown;
+};
+
+export type ListScimV2GroupsResponses = {
+    /**
+     * SCIM ListResponse of Group resources
+     */
+    200: unknown;
+};
+
+export type CreateScimV2GroupData = {
+    body: {
+        [key: string]: unknown;
+    };
+    path?: never;
+    query?: never;
+    url: '/scim/v2/Groups';
+};
+
+export type CreateScimV2GroupErrors = {
+    /**
+     * Invalid SCIM Group payload or member reference
+     */
+    400: unknown;
+    /**
+     * Missing or invalid Bearer token
+     */
+    401: unknown;
+    /**
+     * Insufficient scope (requires scim:write)
+     */
+    403: unknown;
+    /**
+     * Group displayName or externalId conflict
+     */
+    409: unknown;
+};
+
+export type CreateScimV2GroupResponses = {
+    /**
+     * Created SCIM Group resource
+     */
+    201: unknown;
+};
+
+export type DeleteScimV2GroupData = {
+    body?: never;
+    path: {
+        /**
+         * Group public UUID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scim/v2/Groups/{id}';
+};
+
+export type DeleteScimV2GroupErrors = {
+    /**
+     * Missing or invalid Bearer token
+     */
+    401: unknown;
+    /**
+     * Insufficient scope (requires scim:write)
+     */
+    403: unknown;
+    /**
+     * Group not found
+     */
+    404: unknown;
+};
+
+export type DeleteScimV2GroupResponses = {
+    /**
+     * Group deleted
+     */
+    204: void;
+};
+
+export type DeleteScimV2GroupResponse = DeleteScimV2GroupResponses[keyof DeleteScimV2GroupResponses];
+
+export type GetScimV2GroupData = {
+    body?: never;
+    path: {
+        /**
+         * Group public UUID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scim/v2/Groups/{id}';
+};
+
+export type GetScimV2GroupErrors = {
+    /**
+     * Missing or invalid Bearer token
+     */
+    401: unknown;
+    /**
+     * Insufficient scope (requires scim:read)
+     */
+    403: unknown;
+    /**
+     * Group not found
+     */
+    404: unknown;
+};
+
+export type GetScimV2GroupResponses = {
+    /**
+     * SCIM Group resource
+     */
+    200: unknown;
+};
+
+export type PatchScimV2GroupData = {
+    body: {
+        [key: string]: unknown;
+    };
+    path: {
+        /**
+         * Group public UUID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scim/v2/Groups/{id}';
+};
+
+export type PatchScimV2GroupErrors = {
+    /**
+     * Invalid PatchOp payload or member reference
+     */
+    400: unknown;
+    /**
+     * Missing or invalid Bearer token
+     */
+    401: unknown;
+    /**
+     * Insufficient scope (requires scim:write)
+     */
+    403: unknown;
+    /**
+     * Group not found
+     */
+    404: unknown;
+    /**
+     * Group uniqueness conflict
+     */
+    409: unknown;
+};
+
+export type PatchScimV2GroupResponses = {
+    /**
+     * Updated SCIM Group resource
+     */
+    200: unknown;
+};
+
+export type ReplaceScimV2GroupData = {
+    body: {
+        [key: string]: unknown;
+    };
+    path: {
+        /**
+         * Group public UUID
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/scim/v2/Groups/{id}';
+};
+
+export type ReplaceScimV2GroupErrors = {
+    /**
+     * Invalid Group payload or member reference
+     */
+    400: unknown;
+    /**
+     * Missing or invalid Bearer token
+     */
+    401: unknown;
+    /**
+     * Insufficient scope (requires scim:write)
+     */
+    403: unknown;
+    /**
+     * Group not found
+     */
+    404: unknown;
+    /**
+     * Group uniqueness conflict
+     */
+    409: unknown;
+};
+
+export type ReplaceScimV2GroupResponses = {
+    /**
+     * Replaced SCIM Group resource
+     */
+    200: unknown;
+};

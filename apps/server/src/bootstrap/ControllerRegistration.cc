@@ -41,6 +41,7 @@
 #include <fulla/drogon/controllers/TokenAdminController.h>
 #include <fulla/drogon/controllers/AuditController.h>
 #include <fulla/drogon/controllers/WebhookAdminController.h>
+#include <fulla/drogon/controllers/ScimController.h>
 #include <fulla/drogon/controllers/RegistrationInvitationController.h>
 #include <fulla/drogon/filters/AuthorizationFilter.h>
 #include <fulla/drogon/filters/OAuth2AuthFilter.h>
@@ -138,6 +139,9 @@ void registerAllControllers()
     );
     drogon::app().registerController(
       std::make_shared<fulla::drogon::controllers::WebhookAdminController>()
+    );
+    drogon::app().registerController(
+      std::make_shared<fulla::drogon::controllers::ScimController>()
     );
     // P2-5c: invite-only registration console (create / list / revoke).
     drogon::app().registerController(
