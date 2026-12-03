@@ -993,6 +993,9 @@ type TokenRequest struct {
 	// RefreshToken Required for grant_type=refresh_token (rotated on use).
 	RefreshToken *string `json:"refresh_token,omitempty"`
 
+	// Resource RFC 8707 §2.1 resource indicator (optional, all grants): an absolute URI (scheme required, no fragment, max 255 chars) that the issued access token's audience (introspection `aud`) is bound to, overriding the default aud = client id. A malformed indicator is rejected with invalid_target.
+	Resource *string `json:"resource,omitempty"`
+
 	// Scope Space-separated scopes (client_credentials grant only).
 	Scope *string `json:"scope,omitempty"`
 }

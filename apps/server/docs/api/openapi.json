@@ -5167,6 +5167,16 @@
             {
               "type" : "string"
             }
+          },
+          {
+            "description" : "RFC 8707 resource indicator (optional, all grants): binds the issued access token's audience (introspection aud) to this absolute URI, overriding the default aud = client id. Malformed values are rejected with invalid_target.",
+            "in" : "query",
+            "name" : "resource",
+            "required" : false,
+            "schema" : 
+            {
+              "type" : "string"
+            }
           }
         ],
         "responses" : 

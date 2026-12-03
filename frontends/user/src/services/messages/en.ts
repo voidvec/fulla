@@ -66,6 +66,7 @@ export const en: Record<string, string> = {
   unauthorized_client: 'The client is not allowed to use this grant type',
   unsupported_grant_type: 'Unsupported grant type',
   invalid_scope: 'The requested scope is invalid',
+  invalid_target: 'The requested resource target is invalid',
   server_error: 'Internal server error',
   temporarily_unavailable: 'The service is temporarily unavailable',
   access_denied: 'The authorization request was denied',

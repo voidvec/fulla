@@ -736,6 +736,10 @@ export type TokenRequest = {
      * Required for the device_code grant (from /oauth2/device_authorization).
      */
     device_code?: string;
+    /**
+     * RFC 8707 §2.1 resource indicator (optional, all grants): an absolute URI (scheme required, no fragment, max 255 chars) that the issued access token's audience (introspection `aud`) is bound to, overriding the default aud = client id. A malformed indicator is rejected with invalid_target.
+     */
+    resource?: string;
 };
 
 /**
@@ -6323,7 +6327,7 @@ export type PostOauth2TokenData = {
 
 export type PostOauth2TokenErrors = {
     /**
-     * invalid_request / invalid_grant / unsupported_grant_type / invalid_scope; device grant also returns authorization_pending, slow_down (plus non-standard interval field), expired_token, or access_denied here.
+     * invalid_request / invalid_grant / unsupported_grant_type / invalid_scope / invalid_target (malformed RFC 8707 resource indicator); device grant also returns authorization_pending, slow_down (plus non-standard interval field), expired_token, or access_denied here.
      */
     400: OAuth2Error;
     /**

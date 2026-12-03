@@ -66,6 +66,10 @@ void PostgresTokenRepository::saveAccessToken(const OAuth2AccessToken &token, Vo
         // F-016: persist the issuer stamped at issuance (previously never
         // written, so every row carried the schema's hardcoded default).
         newToken.setIssuer(token.issuer);
+        // RFC 8707: persist the audience stamped at issuance. The pair insert
+        // (insertPair) already carries it; keep the single-token path
+        // consistent so introspection's aud never silently differs by path.
+        newToken.setAudience(token.audience);
         // v1.4.0 M1 (design §2.1 item 4): the org binding inherited from
         // the code. V036 column; absent -> NULL.
         if (token.orgId.has_value())

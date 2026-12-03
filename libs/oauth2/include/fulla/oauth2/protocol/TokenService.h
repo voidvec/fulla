@@ -166,31 +166,40 @@ class TokenService : public std::enable_shared_from_this<TokenService>
 
     /// Exchange an authorization code for an access/refresh token pair.
     /// Original: oauth2::TokenService::exchangeCodeForToken.
+    /// RFC 8707 §2: a non-empty `resource` overrides the P0-4 default
+    /// audience (aud = issuing client) on the issued access token.
     void exchangeCodeForToken(
       const std::string &code,
       const std::string &clientId,
       const std::string &clientSecret,
       const std::string &redirectUri,
       const std::string &codeVerifier,
-      std::function<void(const Json::Value &)> &&callback
+      std::function<void(const Json::Value &)> &&callback,
+      const std::string &resource = ""
     );
 
     /// Exchange an authorization code when the client has already been
     /// authenticated out-of-band (e.g. RFC 7523 private_key_jwt).
+    /// RFC 8707 §2: a non-empty `resource` overrides the P0-4 default
+    /// audience (aud = issuing client) on the issued access token.
     void exchangeCodeForAuthenticatedClient(
       const std::string &code,
       const std::string &clientId,
       const std::string &redirectUri,
       const std::string &codeVerifier,
-      std::function<void(const Json::Value &)> &&callback
+      std::function<void(const Json::Value &)> &&callback,
+      const std::string &resource = ""
     );
 
     /// Refresh an access token (with reuse-detection cascade revocation).
     /// Original: oauth2::TokenService::refreshAccessToken.
+    /// RFC 8707 §2.1: a non-empty `resource` rebinds the rotated access
+    /// token's audience; absent keeps the P0-4 default (aud = client).
     void refreshAccessToken(
       const std::string &refreshToken,
       const std::string &clientId,
-      std::function<void(const Json::Value &)> &&callback
+      std::function<void(const Json::Value &)> &&callback,
+      const std::string &resource = ""
     );
 
     /// Validate an access token (not expired, not revoked). Original:

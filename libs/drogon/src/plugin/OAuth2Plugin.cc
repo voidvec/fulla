@@ -1063,11 +1063,12 @@ void OAuth2Plugin::exchangeCodeForToken(
   const std::string &clientSecret,
   const std::string &redirectUri,
   const std::string &codeVerifier,
-  std::function<void(const Json::Value &)> &&callback
+  std::function<void(const Json::Value &)> &&callback,
+  const std::string &resource
 )
 {
     tokenService_->exchangeCodeForToken(
-      code, clientId, clientSecret, redirectUri, codeVerifier, std::move(callback)
+      code, clientId, clientSecret, redirectUri, codeVerifier, std::move(callback), resource
     );
 }
 
@@ -1076,18 +1077,20 @@ void OAuth2Plugin::exchangeCodeForAuthenticatedClient(
   const std::string &clientId,
   const std::string &redirectUri,
   const std::string &codeVerifier,
-  std::function<void(const Json::Value &)> &&callback
+  std::function<void(const Json::Value &)> &&callback,
+  const std::string &resource
 )
 {
     tokenService_->exchangeCodeForAuthenticatedClient(
-      code, clientId, redirectUri, codeVerifier, std::move(callback)
+      code, clientId, redirectUri, codeVerifier, std::move(callback), resource
     );
 }
 
 void OAuth2Plugin::refreshAccessToken(
   const std::string &refreshToken,
   const std::string &clientId,
-  std::function<void(const Json::Value &)> &&callback
+  std::function<void(const Json::Value &)> &&callback,
+  const std::string &resource
 )
 {
     // F-005: the standalone Redis backend never persisted refresh tokens
@@ -1107,7 +1110,7 @@ void OAuth2Plugin::refreshAccessToken(
             callback(err);
         return;
     }
-    tokenService_->refreshAccessToken(refreshToken, clientId, std::move(callback));
+    tokenService_->refreshAccessToken(refreshToken, clientId, std::move(callback), resource);
 }
 
 void OAuth2Plugin::validateAccessToken(

@@ -589,6 +589,54 @@ std::optional<std::string> RuleSet::validateToken(const std::string &token)
     return std::nullopt;
 }
 
+std::optional<std::string> RuleSet::validateResourceIndicator(const std::string &resource)
+{
+    if (resource.empty())
+    {
+        // Absent (or empty) == "no audience binding requested"; callers gate
+        // on emptiness before invoking this validator.
+        return std::nullopt;
+    }
+
+    if (resource.length() > 255)
+    {
+        return "resource exceeds maximum length of 255 characters";
+    }
+
+    // RFC 8707 §2: the indicator MUST be an absolute URI (RFC 3986): its
+    // scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) followed by ":".
+    // This accepts https://, urn:, mailto: style absolute URIs alike and
+    // rejects relative references (no scheme). A fragment is forbidden.
+    const auto colon = resource.find(':');
+    if (colon == std::string::npos || colon == 0)
+    {
+        return "resource must be an absolute URI with a scheme";
+    }
+    const auto scheme = resource.substr(0, colon);
+    if (!std::isalpha(static_cast<unsigned char>(scheme[0])))
+    {
+        return "resource must be an absolute URI with a scheme";
+    }
+    for (const char c : scheme)
+    {
+        const auto uc = static_cast<unsigned char>(c);
+        if (!std::isalpha(uc) && !std::isdigit(uc) && c != '+' && c != '-' && c != '.')
+        {
+            return "resource scheme contains invalid characters";
+        }
+    }
+    if (resource.find('#') != std::string::npos)
+    {
+        return "resource must not contain a fragment";
+    }
+    if (resource.find_first_of(" \t\r\n") != std::string::npos)
+    {
+        return "resource must not contain whitespace";
+    }
+
+    return std::nullopt;
+}
+
 // 便捷验证组合方法
 
 std::vector<std::string> RuleSet::oauth2Authorize(const ::drogon::HttpRequestPtr &req)

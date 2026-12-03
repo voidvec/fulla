@@ -363,16 +363,18 @@ const std::array<RawEntry, 47> &rawEntries()
     return kEntries;
 }
 
-// OAuth2 protocol error codes (RFC 6749 §5.2 base set + RFC 7009/8628 codes).
-const std::array<OAuthCatalogEntry, 13> &rawOAuthEntries()
+// OAuth2 protocol error codes (RFC 6749 §5.2 base set + RFC 7009/8628 codes
+// + RFC 8707 §2.1 invalid_target for resource-indicator audience binding).
+const std::array<OAuthCatalogEntry, 14> &rawOAuthEntries()
 {
-    static const std::array<OAuthCatalogEntry, 13> kEntries = {{
+    static const std::array<OAuthCatalogEntry, 14> kEntries = {{
       {"invalid_request", 400, "请求参数缺失或无效", ""},
       {"invalid_client", 401, "客户端认证失败", ""},
       {"invalid_grant", 400, "授权许可无效或已过期", ""},
       {"unauthorized_client", 400, "客户端无权使用该授权类型", ""},
       {"unsupported_grant_type", 400, "不支持的授权类型", ""},
       {"invalid_scope", 400, "请求的 scope 无效", ""},
+      {"invalid_target", 400, "请求的 resource 目标无效", ""},
       {"server_error", 500, "服务器内部错误", ""},
       {"temporarily_unavailable", 503, "服务暂时不可用", ""},
       {"access_denied", 403, "授权请求被拒绝（用户无权或拒绝授权）", ""},
@@ -617,13 +619,14 @@ void ErrorCatalog::validateInvariants()
         ++oauthCounts[o.error];
     }
 
-    static constexpr std::array<std::string_view, 13> kRequiredOAuthCodes = {{
+    static constexpr std::array<std::string_view, 14> kRequiredOAuthCodes = {{
       "invalid_request",
       "invalid_client",
       "invalid_grant",
       "unauthorized_client",
       "unsupported_grant_type",
       "invalid_scope",
+      "invalid_target",
       "server_error",
       "temporarily_unavailable",
       "access_denied",

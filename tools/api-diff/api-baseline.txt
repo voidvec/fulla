@@ -4833,19 +4833,22 @@ const std::string &clientId,
 const std::string &clientSecret,
 const std::string &redirectUri,
 const std::string &codeVerifier,
-std::function<void(const Json::Value &)> &&callback
+std::function<void(const Json::Value &)> &&callback,
+const std::string &resource = ""
 );
 void exchangeCodeForAuthenticatedClient(
 const std::string &code,
 const std::string &clientId,
 const std::string &redirectUri,
 const std::string &codeVerifier,
-std::function<void(const Json::Value &)> &&callback
+std::function<void(const Json::Value &)> &&callback,
+const std::string &resource = ""
 );
 void refreshAccessToken(
 const std::string &refreshToken,
 const std::string &clientId,
-std::function<void(const Json::Value &)> &&callback
+std::function<void(const Json::Value &)> &&callback,
+const std::string &resource = ""
 );
 void validateAccessToken(
 const std::string &token,
@@ -6008,6 +6011,7 @@ static std::optional<std::string> validateScope(const std::string &scope);
 static std::optional<std::string> validateResponseType(const std::string &type);
 static std::optional<std::string> validateGrantType(const std::string &type);
 static std::optional<std::string> validateToken(const std::string &token);
+static std::optional<std::string> validateResourceIndicator(const std::string &resource);
 static std::vector<std::string> oauth2Authorize(const ::drogon::HttpRequestPtr &req);
 static std::vector<std::string> oauth2Token(const ::drogon::HttpRequestPtr &req);
 static std::vector<std::string> login(const ::drogon::HttpRequestPtr &req);
@@ -8960,19 +8964,22 @@ const std::string &clientId,
 const std::string &clientSecret,
 const std::string &redirectUri,
 const std::string &codeVerifier,
-std::function<void(const Json::Value &)> &&callback
+std::function<void(const Json::Value &)> &&callback,
+const std::string &resource = ""
 );
 void exchangeCodeForAuthenticatedClient(
 const std::string &code,
 const std::string &clientId,
 const std::string &redirectUri,
 const std::string &codeVerifier,
-std::function<void(const Json::Value &)> &&callback
+std::function<void(const Json::Value &)> &&callback,
+const std::string &resource = ""
 );
 void refreshAccessToken(
 const std::string &refreshToken,
 const std::string &clientId,
-std::function<void(const Json::Value &)> &&callback
+std::function<void(const Json::Value &)> &&callback,
+const std::string &resource = ""
 );
 void validateAccessToken(
 const std::string &token,

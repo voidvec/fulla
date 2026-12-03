@@ -72,6 +72,7 @@ const FULLA_PROTOCOL_CODES = [
   'unauthorized_client',
   'unsupported_grant_type',
   'invalid_scope',
+  'invalid_target',
   'server_error',
   'temporarily_unavailable',
   'access_denied',
