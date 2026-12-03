@@ -21,6 +21,8 @@ DELETE /api/me/sessions
 DELETE /api/me/sessions/{sessionId}
 DELETE /api/me/social/links/{provider}
 DELETE /api/me/webauthn/credentials/{credentialId}
+DELETE /scim/v2/Groups/{id}
+DELETE /scim/v2/Users/{id}
 GET /.well-known/jwks.json
 GET /.well-known/oauth-authorization-server
 GET /.well-known/openid-configuration
@@ -79,6 +81,13 @@ GET /oauth2/authorize-context
 GET /oauth2/consent/context
 GET /oauth2/end_session
 GET /oauth2/userinfo
+GET /scim/v2/Groups
+GET /scim/v2/Groups/{id}
+GET /scim/v2/ResourceTypes
+GET /scim/v2/Schemas
+GET /scim/v2/ServiceProviderConfig
+GET /scim/v2/Users
+GET /scim/v2/Users/{id}
 OPTIONS /api/auth/oidc/{provider}/login
 OPTIONS /api/github/login
 OPTIONS /api/google/login
@@ -87,6 +96,8 @@ OPTIONS /metrics
 PATCH /api/admin/organizations/{slug}
 PATCH /api/me/applications/{clientId}
 PATCH /api/me/profile
+PATCH /scim/v2/Groups/{id}
+PATCH /scim/v2/Users/{id}
 POST /api/admin/claim-mappings
 POST /api/admin/clients
 POST /api/admin/clients/{clientId}/reset-secret
@@ -149,6 +160,8 @@ POST /oauth2/revoke
 POST /oauth2/token
 POST /oauth2/webauthn/authenticate/begin
 POST /oauth2/webauthn/authenticate/finish
+POST /scim/v2/Groups
+POST /scim/v2/Users
 PUT /api/admin/claim-mappings/{mappingId}
 PUT /api/admin/clients/{clientId}
 PUT /api/admin/clients/{clientId}/scopes
@@ -163,3 +176,5 @@ PUT /api/admin/users/{userId}/roles
 PUT /api/admin/webhooks/{webhookId}
 PUT /api/me/password
 PUT /api/me/profile/custom-attributes
+PUT /scim/v2/Groups/{id}
+PUT /scim/v2/Users/{id}

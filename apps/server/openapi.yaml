@@ -7920,6 +7920,396 @@ paths:
       summary: WebAuthn Authenticate Finish
       tags:
       - WebAuthn
+  /scim/v2/ServiceProviderConfig:
+    get:
+      description: RFC 7644 Section 4 service provider configuration metadata
+      operationId: get_scim_v2_service_provider_config
+      responses:
+        '200':
+          description: SCIM ServiceProviderConfig resource
+      summary: SCIM Service Provider Config
+      tags:
+      - SCIM
+  /scim/v2/ResourceTypes:
+    get:
+      description: RFC 7644 Section 4 supported SCIM resource types (User, Group)
+      operationId: get_scim_v2_resource_types
+      responses:
+        '200':
+          description: SCIM ResourceTypes ListResponse
+      summary: SCIM Resource Types
+      tags:
+      - SCIM
+  /scim/v2/Schemas:
+    get:
+      description: RFC 7644 Section 4 supported SCIM 2.0 core schemas
+      operationId: get_scim_v2_schemas
+      responses:
+        '200':
+          description: SCIM Schemas ListResponse
+      summary: SCIM Schemas
+      tags:
+      - SCIM
+  /scim/v2/Users:
+    get:
+      description: List and filter SCIM 2.0 User resources (requires scim:read, scim:write, or admin scope)
+      operationId: list_scim_v2_users
+      parameters:
+      - description: RFC 7644 filter expression
+        in: query
+        name: filter
+        required: false
+        schema:
+          type: string
+      - description: 1-based start index
+        in: query
+        name: startIndex
+        required: false
+        schema:
+          type: integer
+      - description: Maximum results per page (max 200)
+        in: query
+        name: count
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: SCIM ListResponse of User resources
+        '400':
+          description: Invalid SCIM filter expression
+        '401':
+          description: Missing or invalid Bearer token
+        '403':
+          description: Insufficient scope (requires scim:read)
+      security:
+      - bearerAuth: []
+      summary: List SCIM Users
+      tags:
+      - SCIM
+    post:
+      description: Provision a new user via SCIM 2.0 (Joiner; requires scim:write or admin scope)
+      operationId: create_scim_v2_user
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        required: true
+      responses:
+        '201':
+          description: Created SCIM User resource
+        '400':
+          description: Invalid SCIM User payload
+        '401':
+          description: Missing or invalid Bearer token
+        '403':
+          description: Insufficient scope (requires scim:write)
+        '409':
+          description: User uniqueness conflict
+      security:
+      - bearerAuth: []
+      summary: Create SCIM User
+      tags:
+      - SCIM
+  /scim/v2/Users/{id}:
+    delete:
+      description: Soft-delete a SCIM 2.0 User and revoke active tokens/sessions (Leaver)
+      operationId: delete_scim_v2_user
+      parameters:
+      - description: User public subject UUID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: User soft-deleted
+        '401':
+          description: Missing or invalid Bearer token
+        '403':
+          description: Insufficient scope (requires scim:write)
+        '404':
+          description: User not found
+        '409':
+          description: Cannot delete the last active admin
+      security:
+      - bearerAuth: []
+      summary: Delete SCIM User
+      tags:
+      - SCIM
+    get:
+      description: Retrieve a SCIM 2.0 User resource by public subject UUID
+      operationId: get_scim_v2_user
+      parameters:
+      - description: User public subject UUID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: SCIM User resource
+        '401':
+          description: Missing or invalid Bearer token
+        '403':
+          description: Insufficient scope (requires scim:read)
+        '404':
+          description: User not found
+      security:
+      - bearerAuth: []
+      summary: Get SCIM User
+      tags:
+      - SCIM
+    patch:
+      description: Apply RFC 7644 PatchOp operations to a SCIM 2.0 User (Mover/Leaver)
+      operationId: patch_scim_v2_user
+      parameters:
+      - description: User public subject UUID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        required: true
+      responses:
+        '200':
+          description: Updated SCIM User resource
+        '400':
+          description: Invalid PatchOp payload
+        '401':
+          description: Missing or invalid Bearer token
+        '403':
+          description: Insufficient scope (requires scim:write)
+        '404':
+          description: User not found
+        '409':
+          description: Conflict or last-active-admin guard
+      security:
+      - bearerAuth: []
+      summary: Patch SCIM User
+      tags:
+      - SCIM
+    put:
+      description: Replace a SCIM 2.0 User resource (Mover/Leaver)
+      operationId: replace_scim_v2_user
+      parameters:
+      - description: User public subject UUID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        required: true
+      responses:
+        '200':
+          description: Replaced SCIM User resource
+        '400':
+          description: Invalid User payload
+        '401':
+          description: Missing or invalid Bearer token
+        '403':
+          description: Insufficient scope (requires scim:write)
+        '404':
+          description: User not found
+        '409':
+          description: Conflict or last-active-admin guard
+      security:
+      - bearerAuth: []
+      summary: Replace SCIM User
+      tags:
+      - SCIM
+  /scim/v2/Groups:
+    get:
+      description: List and filter SCIM 2.0 Group resources (requires scim:read, scim:write, or admin scope)
+      operationId: list_scim_v2_groups
+      parameters:
+      - description: RFC 7644 filter expression
+        in: query
+        name: filter
+        required: false
+        schema:
+          type: string
+      - description: 1-based start index
+        in: query
+        name: startIndex
+        required: false
+        schema:
+          type: integer
+      - description: Maximum results per page (max 200)
+        in: query
+        name: count
+        required: false
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: SCIM ListResponse of Group resources
+        '400':
+          description: Invalid SCIM filter expression
+        '401':
+          description: Missing or invalid Bearer token
+        '403':
+          description: Insufficient scope (requires scim:read)
+      security:
+      - bearerAuth: []
+      summary: List SCIM Groups
+      tags:
+      - SCIM
+    post:
+      description: Create a new SCIM 2.0 Group resource (requires scim:write or admin scope)
+      operationId: create_scim_v2_group
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        required: true
+      responses:
+        '201':
+          description: Created SCIM Group resource
+        '400':
+          description: Invalid SCIM Group payload or member reference
+        '401':
+          description: Missing or invalid Bearer token
+        '403':
+          description: Insufficient scope (requires scim:write)
+        '409':
+          description: Group displayName or externalId conflict
+      security:
+      - bearerAuth: []
+      summary: Create SCIM Group
+      tags:
+      - SCIM
+  /scim/v2/Groups/{id}:
+    delete:
+      description: Delete a SCIM 2.0 Group resource
+      operationId: delete_scim_v2_group
+      parameters:
+      - description: Group public UUID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '204':
+          description: Group deleted
+        '401':
+          description: Missing or invalid Bearer token
+        '403':
+          description: Insufficient scope (requires scim:write)
+        '404':
+          description: Group not found
+      security:
+      - bearerAuth: []
+      summary: Delete SCIM Group
+      tags:
+      - SCIM
+    get:
+      description: Retrieve a SCIM 2.0 Group resource by public UUID
+      operationId: get_scim_v2_group
+      parameters:
+      - description: Group public UUID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: SCIM Group resource
+        '401':
+          description: Missing or invalid Bearer token
+        '403':
+          description: Insufficient scope (requires scim:read)
+        '404':
+          description: Group not found
+      security:
+      - bearerAuth: []
+      summary: Get SCIM Group
+      tags:
+      - SCIM
+    patch:
+      description: Apply RFC 7644 PatchOp operations to a SCIM 2.0 Group
+      operationId: patch_scim_v2_group
+      parameters:
+      - description: Group public UUID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        required: true
+      responses:
+        '200':
+          description: Updated SCIM Group resource
+        '400':
+          description: Invalid PatchOp payload or member reference
+        '401':
+          description: Missing or invalid Bearer token
+        '403':
+          description: Insufficient scope (requires scim:write)
+        '404':
+          description: Group not found
+        '409':
+          description: Group uniqueness conflict
+      security:
+      - bearerAuth: []
+      summary: Patch SCIM Group
+      tags:
+      - SCIM
+    put:
+      description: Replace a SCIM 2.0 Group resource and its members
+      operationId: replace_scim_v2_group
+      parameters:
+      - description: Group public UUID
+        in: path
+        name: id
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+        required: true
+      responses:
+        '200':
+          description: Replaced SCIM Group resource
+        '400':
+          description: Invalid Group payload or member reference
+        '401':
+          description: Missing or invalid Bearer token
+        '403':
+          description: Insufficient scope (requires scim:write)
+        '404':
+          description: Group not found
+        '409':
+          description: Group uniqueness conflict
+      security:
+      - bearerAuth: []
+      summary: Replace SCIM Group
+      tags:
+      - SCIM
 servers:
 - description: Default server (relative path)
   url: /

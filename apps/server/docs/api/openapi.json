@@ -4914,6 +4914,35 @@
         ]
       }
     },
+    "/oauth2/par" : 
+    {
+      "post" : 
+      {
+        "description" : "RFC 9126 Pushed Authorization Request endpoint. Authenticates the client and stores authorization parameters, returning a single-use request_uri.",
+        "operationId" : "post_oauth2_par",
+        "responses" : 
+        {
+          "201" : 
+          {
+            "description" : "Pushed authorization request accepted"
+          },
+          "400" : 
+          {
+            "description" : "Invalid request"
+          },
+          "401" : 
+          {
+            "description" : "Client authentication failed"
+          }
+        },
+        "summary" : "Pushed Authorization Request (PAR)",
+        "tags" : 
+        [
+          "OAuth2",
+          "Authorization"
+        ]
+      }
+    },
     "/oauth2/password/change" : 
     {
       "post" : 
@@ -5279,6 +5308,364 @@
         "tags" : 
         [
           "WebAuthn"
+        ]
+      }
+    },
+    "/scim/v2/Groups" : 
+    {
+      "get" : 
+      {
+        "description" : "List and filter SCIM 2.0 Group resources",
+        "operationId" : "get_scim_v2_Groups",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "List SCIM Groups",
+        "tags" : 
+        [
+          "SCIM"
+        ],
+        "x-required-scopes" : 
+        [
+          "scim:read"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin",
+          "scim:write"
+        ]
+      },
+      "post" : 
+      {
+        "description" : "Create a new SCIM 2.0 Group resource",
+        "operationId" : "post_scim_v2_Groups",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Create SCIM Group",
+        "tags" : 
+        [
+          "SCIM"
+        ],
+        "x-required-scopes" : 
+        [
+          "scim:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      }
+    },
+    "/scim/v2/Groups/{id}" : 
+    {
+      "delete" : 
+      {
+        "description" : "Delete a SCIM 2.0 Group resource",
+        "operationId" : "delete_scim_v2_Groups_{id}",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Delete SCIM Group",
+        "tags" : 
+        [
+          "SCIM"
+        ],
+        "x-required-scopes" : 
+        [
+          "scim:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      },
+      "get" : 
+      {
+        "description" : "Retrieve a SCIM 2.0 Group resource by public UUID",
+        "operationId" : "get_scim_v2_Groups_{id}",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Get SCIM Group",
+        "tags" : 
+        [
+          "SCIM"
+        ],
+        "x-required-scopes" : 
+        [
+          "scim:read"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin",
+          "scim:write"
+        ]
+      },
+      "patch" : 
+      {
+        "description" : "Apply RFC 7644 PatchOp operations to a SCIM 2.0 Group",
+        "operationId" : "patch_scim_v2_Groups_{id}",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Patch SCIM Group",
+        "tags" : 
+        [
+          "SCIM"
+        ],
+        "x-required-scopes" : 
+        [
+          "scim:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      },
+      "put" : 
+      {
+        "description" : "Replace a SCIM 2.0 Group resource and its members",
+        "operationId" : "put_scim_v2_Groups_{id}",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Replace SCIM Group",
+        "tags" : 
+        [
+          "SCIM"
+        ],
+        "x-required-scopes" : 
+        [
+          "scim:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      }
+    },
+    "/scim/v2/ResourceTypes" : 
+    {
+      "get" : 
+      {
+        "description" : "RFC 7644 Section 4 supported SCIM resource types (User, Group)",
+        "operationId" : "get_scim_v2_ResourceTypes",
+        "responses" : null,
+        "summary" : "SCIM Resource Types",
+        "tags" : 
+        [
+          "SCIM"
+        ]
+      }
+    },
+    "/scim/v2/Schemas" : 
+    {
+      "get" : 
+      {
+        "description" : "RFC 7644 Section 4 supported SCIM 2.0 core schemas",
+        "operationId" : "get_scim_v2_Schemas",
+        "responses" : null,
+        "summary" : "SCIM Schemas",
+        "tags" : 
+        [
+          "SCIM"
+        ]
+      }
+    },
+    "/scim/v2/ServiceProviderConfig" : 
+    {
+      "get" : 
+      {
+        "description" : "RFC 7644 Section 4 service provider configuration metadata",
+        "operationId" : "get_scim_v2_ServiceProviderConfig",
+        "responses" : null,
+        "summary" : "SCIM Service Provider Config",
+        "tags" : 
+        [
+          "SCIM"
+        ]
+      }
+    },
+    "/scim/v2/Users" : 
+    {
+      "get" : 
+      {
+        "description" : "List and filter SCIM 2.0 User resources",
+        "operationId" : "get_scim_v2_Users",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "List SCIM Users",
+        "tags" : 
+        [
+          "SCIM"
+        ],
+        "x-required-scopes" : 
+        [
+          "scim:read"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin",
+          "scim:write"
+        ]
+      },
+      "post" : 
+      {
+        "description" : "Provision a new user via SCIM 2.0 (Joiner)",
+        "operationId" : "post_scim_v2_Users",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Create SCIM User",
+        "tags" : 
+        [
+          "SCIM"
+        ],
+        "x-required-scopes" : 
+        [
+          "scim:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      }
+    },
+    "/scim/v2/Users/{id}" : 
+    {
+      "delete" : 
+      {
+        "description" : "Soft-delete a SCIM 2.0 User and revoke active tokens/sessions (Leaver)",
+        "operationId" : "delete_scim_v2_Users_{id}",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Delete SCIM User",
+        "tags" : 
+        [
+          "SCIM"
+        ],
+        "x-required-scopes" : 
+        [
+          "scim:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      },
+      "get" : 
+      {
+        "description" : "Retrieve a SCIM 2.0 User resource by public subject UUID",
+        "operationId" : "get_scim_v2_Users_{id}",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Get SCIM User",
+        "tags" : 
+        [
+          "SCIM"
+        ],
+        "x-required-scopes" : 
+        [
+          "scim:read"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin",
+          "scim:write"
+        ]
+      },
+      "patch" : 
+      {
+        "description" : "Apply RFC 7644 PatchOp operations to a SCIM 2.0 User (Mover/Leaver)",
+        "operationId" : "patch_scim_v2_Users_{id}",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Patch SCIM User",
+        "tags" : 
+        [
+          "SCIM"
+        ],
+        "x-required-scopes" : 
+        [
+          "scim:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
+        ]
+      },
+      "put" : 
+      {
+        "description" : "Replace a SCIM 2.0 User resource (Mover/Leaver)",
+        "operationId" : "put_scim_v2_Users_{id}",
+        "responses" : null,
+        "security" : 
+        [
+          {
+            "bearerAuth" : []
+          }
+        ],
+        "summary" : "Replace SCIM User",
+        "tags" : 
+        [
+          "SCIM"
+        ],
+        "x-required-scopes" : 
+        [
+          "scim:write"
+        ],
+        "x-scope-implied-by" : 
+        [
+          "admin"
         ]
       }
     }

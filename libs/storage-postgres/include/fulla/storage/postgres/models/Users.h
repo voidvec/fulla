@@ -75,6 +75,8 @@ class Users
         static const std::string _display_name;
         static const std::string _avatar_url;
         static const std::string _custom_attributes;
+        static const std::string _scim_external_id;
+        static const std::string _updated_at;
     };
 
     static const int primaryKeyNumber;
@@ -330,8 +332,26 @@ class Users
     void setCustomAttributes(const std::string &pCustomAttributes) noexcept;
     void setCustomAttributes(std::string &&pCustomAttributes) noexcept;
 
+    /**  For column scim_external_id  */
+    ///Get the value of the column scim_external_id, returns the default value if the column is null
+    const std::string &getValueOfScimExternalId() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<std::string> &getScimExternalId() const noexcept;
+    ///Set the value of the column scim_external_id
+    void setScimExternalId(const std::string &pScimExternalId) noexcept;
+    void setScimExternalId(std::string &&pScimExternalId) noexcept;
+    void setScimExternalIdToNull() noexcept;
 
-    static size_t getColumnNumber() noexcept {  return 22;  }
+    /**  For column updated_at  */
+    ///Get the value of the column updated_at, returns the default value if the column is null
+    const ::trantor::Date &getValueOfUpdatedAt() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<::trantor::Date> &getUpdatedAt() const noexcept;
+    ///Set the value of the column updated_at
+    void setUpdatedAt(const ::trantor::Date &pUpdatedAt) noexcept;
+
+
+    static size_t getColumnNumber() noexcept {  return 24;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
     Json::Value toJson() const;
@@ -407,6 +427,8 @@ class Users
     std::shared_ptr<std::string> displayName_;
     std::shared_ptr<std::string> avatarUrl_;
     std::shared_ptr<std::string> customAttributes_;
+    std::shared_ptr<std::string> scimExternalId_;
+    std::shared_ptr<::trantor::Date> updatedAt_;
     struct MetaData
     {
         const std::string colName_;
@@ -418,7 +440,7 @@ class Users
         const bool notNull_;
     };
     static const std::vector<MetaData> metaData_;
-    bool dirtyFlag_[22]={ false };
+    bool dirtyFlag_[24]={ false };
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
@@ -549,6 +571,17 @@ class Users
         sql += "custom_attributes,";
         ++parametersCount;
         if(!dirtyFlag_[21])
+        {
+            needSelection=true;
+        }
+        if(dirtyFlag_[22])
+        {
+            sql += "scim_external_id,";
+            ++parametersCount;
+        }
+        sql += "updated_at,";
+        ++parametersCount;
+        if(!dirtyFlag_[23])
         {
             needSelection=true;
         }
@@ -698,6 +731,20 @@ class Users
             sql.append(placeholderStr, n);
         }
         if(dirtyFlag_[21])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        else
+        {
+            sql +="default,";
+        }
+        if(dirtyFlag_[22])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        if(dirtyFlag_[23])
         {
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);

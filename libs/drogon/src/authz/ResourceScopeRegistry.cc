@@ -168,6 +168,10 @@ bool isAuthGatedPath(std::string_view path)
         return true;
     if (startsWithBoundary(path, "/api/me"))
         return true;
+    if (startsWithBoundary(path, "/scim/v2/Users"))
+        return true;
+    if (startsWithBoundary(path, "/scim/v2/Groups"))
+        return true;
     // #43 M1: /oauth2/userinfo is intentionally NOT in the registry -- its
     // openid-scope + M2M-subject checks are handler-exclusive (OIDC Core
     // §5.3 401 vs 403 split). Excluding it here avoids a false LOG_FATAL.

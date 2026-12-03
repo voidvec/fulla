@@ -73,6 +73,11 @@ set(IDENTITY_SOURCES
     src/session/SessionManager.cc
     # Webhooks
     src/webhook/WebhookDeliveryService.cc
+    # SCIM 2.0 provisioning (P2-6)
+    src/scim/ScimFilter.cc
+    src/scim/ScimPatch.cc
+    src/scim/ScimSchema.cc
+    src/scim/ScimService.cc
 )
 
 # Headers
@@ -93,6 +98,11 @@ set(IDENTITY_HEADERS
     include/fulla/identity/TotpUtils.h
     include/fulla/identity/SessionManager.h
     include/fulla/identity/WebhookDeliveryService.h
+    include/fulla/identity/IScimRepository.h
+    include/fulla/identity/ScimFilter.h
+    include/fulla/identity/ScimPatch.h
+    include/fulla/identity/ScimSchema.h
+    include/fulla/identity/ScimService.h
     include/fulla/identity/IBackchannelLogoutNotifier.h
     include/fulla/identity/IOAuthHttpClient.h
     $<$<BOOL:${WITH_WEBAUTHN}>:include/fulla/identity/IWebAuthnChallengeStore.h>

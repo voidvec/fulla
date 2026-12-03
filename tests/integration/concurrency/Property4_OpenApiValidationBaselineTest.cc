@@ -132,6 +132,8 @@ const std::string &expectedFingerprint()
       "DELETE /api/me/sessions/{sessionId}\n"
       "DELETE /api/me/social/links/{provider}\n"
       "DELETE /api/me/webauthn/credentials/{credentialId}\n"
+      "DELETE /scim/v2/Groups/{id}\n"
+      "DELETE /scim/v2/Users/{id}\n"
       "GET /.well-known/jwks.json\n"
       "GET /.well-known/oauth-authorization-server\n"
       "GET /.well-known/openid-configuration\n"
@@ -187,9 +189,18 @@ const std::string &expectedFingerprint()
       "GET /oauth2/consent/context\n"
       "GET /oauth2/end_session\n"
       "GET /oauth2/userinfo\n"
+      "GET /scim/v2/Groups\n"
+      "GET /scim/v2/Groups/{id}\n"
+      "GET /scim/v2/ResourceTypes\n"
+      "GET /scim/v2/Schemas\n"
+      "GET /scim/v2/ServiceProviderConfig\n"
+      "GET /scim/v2/Users\n"
+      "GET /scim/v2/Users/{id}\n"
       "PATCH /api/admin/organizations/{slug}\n"
       "PATCH /api/me/applications/{clientId}\n"
       "PATCH /api/me/profile\n"
+      "PATCH /scim/v2/Groups/{id}\n"
+      "PATCH /scim/v2/Users/{id}\n"
       "POST /api/admin/claim-mappings\n"
       "POST /api/admin/clients\n"
       "POST /api/admin/clients/{clientId}/reset-secret\n"
@@ -252,6 +263,8 @@ const std::string &expectedFingerprint()
       "POST /oauth2/token\n"
       "POST /oauth2/webauthn/authenticate/begin\n"
       "POST /oauth2/webauthn/authenticate/finish\n"
+      "POST /scim/v2/Groups\n"
+      "POST /scim/v2/Users\n"
       "PUT /api/admin/claim-mappings/{mappingId}\n"
       "PUT /api/admin/clients/{clientId}\n"
       "PUT /api/admin/clients/{clientId}/scopes\n"
@@ -265,7 +278,9 @@ const std::string &expectedFingerprint()
       "PUT /api/admin/users/{userId}/roles\n"
       "PUT /api/admin/webhooks/{webhookId}\n"
       "PUT /api/me/password\n"
-      "PUT /api/me/profile/custom-attributes\n";
+      "PUT /api/me/profile/custom-attributes\n"
+      "PUT /scim/v2/Groups/{id}\n"
+      "PUT /scim/v2/Users/{id}\n";
     static const auto enabled = fulla::test::features::expectedRoutes(kFingerprint);
     return enabled;
 }

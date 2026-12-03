@@ -109,6 +109,8 @@ target_sources(${PROJECT_NAME} PRIVATE
     src/PostgresUpstreamProviderRepository.cc
     # P2-2b: Webhook subscriptions & deliveries
     src/PostgresWebhookRepository.cc
+    # P2-6: SCIM 2.0 provisioning (Users + Groups)
+    src/PostgresScimRepository.cc
     src/PostgresRepositoryBase.cc
     src/ClientOwnersRepository.cc
     src/OrgConsentRepository.cc
