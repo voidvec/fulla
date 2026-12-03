@@ -357,3 +357,352 @@ TEST(ClientAssertionVerifierTest, RejectsInvalidAlgClaimsAndTampering)
       ClientAssertionResult::MissingJti
     );
 }
+
+TEST(ClientAssertionVerifierTest, ResultNamesCoverAllEnumValues)
+{
+    EXPECT_STREQ(clientAssertionResultName(ClientAssertionResult::Ok), "ok");
+    EXPECT_STREQ(
+      clientAssertionResultName(ClientAssertionResult::UnsupportedAssertionType),
+      "unsupported_assertion_type"
+    );
+    EXPECT_STREQ(clientAssertionResultName(ClientAssertionResult::MalformedJwt), "malformed_jwt");
+    EXPECT_STREQ(
+      clientAssertionResultName(ClientAssertionResult::UnsupportedAlgorithm),
+      "unsupported_algorithm"
+    );
+    EXPECT_STREQ(
+      clientAssertionResultName(ClientAssertionResult::MissingClientKeys), "missing_client_keys"
+    );
+    EXPECT_STREQ(clientAssertionResultName(ClientAssertionResult::KeyNotFound), "key_not_found");
+    EXPECT_STREQ(
+      clientAssertionResultName(ClientAssertionResult::InvalidSignature), "invalid_signature"
+    );
+    EXPECT_STREQ(
+      clientAssertionResultName(ClientAssertionResult::IssuerMismatch), "issuer_mismatch"
+    );
+    EXPECT_STREQ(
+      clientAssertionResultName(ClientAssertionResult::SubjectMismatch), "subject_mismatch"
+    );
+    EXPECT_STREQ(
+      clientAssertionResultName(ClientAssertionResult::AudienceMismatch), "audience_mismatch"
+    );
+    EXPECT_STREQ(clientAssertionResultName(ClientAssertionResult::Expired), "expired");
+    EXPECT_STREQ(
+      clientAssertionResultName(ClientAssertionResult::LifetimeTooLong), "lifetime_too_long"
+    );
+    EXPECT_STREQ(clientAssertionResultName(ClientAssertionResult::NotYetValid), "not_yet_valid");
+    EXPECT_STREQ(
+      clientAssertionResultName(ClientAssertionResult::IssuedInFuture), "issued_in_future"
+    );
+    EXPECT_STREQ(clientAssertionResultName(ClientAssertionResult::MissingJti), "missing_jti");
+    EXPECT_STREQ(clientAssertionResultName(ClientAssertionResult::JtiReplayed), "jti_replayed");
+    EXPECT_STREQ(
+      clientAssertionResultName(static_cast<ClientAssertionResult>(999)), "unknown"
+    );
+}
+
+TEST(ClientAssertionVerifierTest, RejectsMalformedJwtsAndJwksAndEdgeClaims)
+{
+    RsaTestKey rsaKey("rsa-kid-edge");
+    EcTestKey ecKey("ec-kid-edge");
+    auto cache = std::make_shared<MemoryJtiReplayCache>();
+    ClientAssertionVerifier verifier(cache);
+    const int64_t now = 1700000000;
+    const std::vector<std::string> auds = {"https://auth.example.com/oauth2/token"};
+
+    Json::Value rsaHdr;
+    rsaHdr["alg"] = "RS256";
+    rsaHdr["kid"] = "rsa-kid-edge";
+
+    // Empty / invalid JWKS
+    std::string validRsaJwt = rsaKey.signJwt(rsaHdr, makeValidPayload("client-e", now, "jti-e0"));
+    EXPECT_EQ(
+      verifier.verify(kJwtBearerClientAssertionType, validRsaJwt, "client-e", "", auds, now),
+      ClientAssertionResult::MissingClientKeys
+    );
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType, validRsaJwt, "client-e", R"({"keys":[]})", auds, now
+      ),
+      ClientAssertionResult::MissingClientKeys
+    );
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType, validRsaJwt, "client-e", "not-json", auds, now
+      ),
+      ClientAssertionResult::MissingClientKeys
+    );
+
+    // Malformed JWT structure & base64url decoding
+    EXPECT_EQ(
+      verifier.verify(kJwtBearerClientAssertionType, "nodots", "client-e", rsaKey.jwksJson, auds, now),
+      ClientAssertionResult::MalformedJwt
+    );
+    EXPECT_EQ(
+      verifier.verify(kJwtBearerClientAssertionType, ".a.b", "client-e", rsaKey.jwksJson, auds, now),
+      ClientAssertionResult::MalformedJwt
+    );
+    EXPECT_EQ(
+      verifier.verify(kJwtBearerClientAssertionType, "a.b", "client-e", rsaKey.jwksJson, auds, now),
+      ClientAssertionResult::MalformedJwt
+    );
+    EXPECT_EQ(
+      verifier.verify(kJwtBearerClientAssertionType, "a.b.c.d", "client-e", rsaKey.jwksJson, auds, now),
+      ClientAssertionResult::MalformedJwt
+    );
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType, "!!!.abc.def", "client-e", rsaKey.jwksJson, auds, now
+      ),
+      ClientAssertionResult::MalformedJwt
+    );
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        base64UrlEncodeStr("not-json") + ".abc.def",
+        "client-e",
+        rsaKey.jwksJson,
+        auds,
+        now
+      ),
+      ClientAssertionResult::MalformedJwt
+    );
+
+    // Missing alg in header
+    Json::Value noAlgHdr;
+    noAlgHdr["typ"] = "JWT";
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        rsaKey.signJwt(noAlgHdr, makeValidPayload("client-e", now, "jti-noalg")),
+        "client-e",
+        rsaKey.jwksJson,
+        auds,
+        now
+      ),
+      ClientAssertionResult::UnsupportedAlgorithm
+    );
+
+    // Invalid base64url in signature
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        base64UrlEncodeStr(toCompactJson(rsaHdr)) + "." +
+          base64UrlEncodeStr(toCompactJson(makeValidPayload("client-e", now, "jti-badsig"))) +
+          ".!!!",
+        "client-e",
+        rsaKey.jwksJson,
+        auds,
+        now
+      ),
+      ClientAssertionResult::MalformedJwt
+    );
+
+    // Valid JWT without kid matches JWKS when iterating keys (including skipping non-object entries)
+    Json::Value noKidHdr;
+    noKidHdr["alg"] = "RS256";
+    Json::Value mixedJwks;
+    {
+        Json::CharReaderBuilder rb;
+        std::istringstream in(rsaKey.jwksJson);
+        std::string errs;
+        ASSERT_TRUE(Json::parseFromStream(rb, in, &mixedJwks, &errs));
+    }
+    Json::Value extendedJwks;
+    extendedJwks["keys"] = Json::Value(Json::arrayValue);
+    extendedJwks["keys"].append("not-an-object");
+    Json::Value encKey = mixedJwks["keys"][0];
+    encKey["use"] = "enc";
+    extendedJwks["keys"].append(encKey);
+    extendedJwks["keys"].append(mixedJwks["keys"][0]);
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        rsaKey.signJwt(noKidHdr, makeValidPayload("client-e", now, "jti-nokid")),
+        "client-e",
+        toCompactJson(extendedJwks),
+        auds,
+        now
+      ),
+      ClientAssertionResult::Ok
+    );
+
+    // Malformed JWK fields (RSA missing n/e, invalid base64; EC bad crv/len; mismatched alg/kty)
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        validRsaJwt,
+        "client-e",
+        R"({"keys":[{"kid":"rsa-kid-edge","kty":"RSA","n":"!!!","e":"AQAB"}]})",
+        auds,
+        now
+      ),
+      ClientAssertionResult::InvalidSignature
+    );
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        validRsaJwt,
+        "client-e",
+        R"({"keys":[{"kid":"rsa-kid-edge","kty":"RSA"}]})",
+        auds,
+        now
+      ),
+      ClientAssertionResult::InvalidSignature
+    );
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        validRsaJwt,
+        "client-e",
+        R"({"keys":[{"kid":"rsa-kid-edge","kty":"EC","crv":"P-256"}]})",
+        auds,
+        now
+      ),
+      ClientAssertionResult::InvalidSignature
+    );
+
+    Json::Value ecHdr;
+    ecHdr["alg"] = "ES256";
+    ecHdr["kid"] = "ec-kid-edge";
+    std::string validEcJwt = ecKey.signJwt(ecHdr, makeValidPayload("client-e", now, "jti-ec-e1"));
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        validEcJwt,
+        "client-e",
+        R"({"keys":[{"kid":"ec-kid-edge","kty":"EC","crv":"P-384","x":"AA","y":"AA"}]})",
+        auds,
+        now
+      ),
+      ClientAssertionResult::InvalidSignature
+    );
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        validEcJwt,
+        "client-e",
+        R"({"keys":[{"kid":"ec-kid-edge","kty":"EC","crv":"P-256","x":"AA","y":"AA"}]})",
+        auds,
+        now
+      ),
+      ClientAssertionResult::InvalidSignature
+    );
+    // ES256 signature with wrong length (!= 64 bytes)
+    std::string shortEcSigJwt =
+      base64UrlEncodeStr(toCompactJson(ecHdr)) + "." +
+      base64UrlEncodeStr(toCompactJson(makeValidPayload("client-e", now, "jti-ec-short"))) + "." +
+      base64UrlEncodeStr("short");
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType, shortEcSigJwt, "client-e", ecKey.jwksJson, auds, now
+      ),
+      ClientAssertionResult::InvalidSignature
+    );
+
+    // Issuer mismatch
+    Json::Value badIss = makeValidPayload("client-e", now, "jti-iss");
+    badIss["iss"] = "wrong-client";
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        rsaKey.signJwt(rsaHdr, badIss),
+        "client-e",
+        rsaKey.jwksJson,
+        auds,
+        now
+      ),
+      ClientAssertionResult::IssuerMismatch
+    );
+
+    // Subject mismatch
+    Json::Value badSub = makeValidPayload("client-e", now, "jti-sub");
+    badSub["sub"] = "wrong-sub";
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        rsaKey.signJwt(rsaHdr, badSub),
+        "client-e",
+        rsaKey.jwksJson,
+        auds,
+        now
+      ),
+      ClientAssertionResult::SubjectMismatch
+    );
+
+    // Missing exp
+    Json::Value noExp = makeValidPayload("client-e", now, "jti-noexp");
+    noExp.removeMember("exp");
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        rsaKey.signJwt(rsaHdr, noExp),
+        "client-e",
+        rsaKey.jwksJson,
+        auds,
+        now
+      ),
+      ClientAssertionResult::Expired
+    );
+
+    // nbf future / non-numeric
+    Json::Value futureNbf = makeValidPayload("client-e", now, "jti-nbf1");
+    futureNbf["nbf"] = static_cast<Json::Int64>(now + 30);
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        rsaKey.signJwt(rsaHdr, futureNbf),
+        "client-e",
+        rsaKey.jwksJson,
+        auds,
+        now
+      ),
+      ClientAssertionResult::NotYetValid
+    );
+    Json::Value badNbf = makeValidPayload("client-e", now, "jti-nbf2");
+    badNbf["nbf"] = "not-a-number";
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        rsaKey.signJwt(rsaHdr, badNbf),
+        "client-e",
+        rsaKey.jwksJson,
+        auds,
+        now
+      ),
+      ClientAssertionResult::MalformedJwt
+    );
+
+    // iat future / non-numeric
+    Json::Value futureIat = makeValidPayload("client-e", now, "jti-iat1");
+    futureIat["iat"] = static_cast<Json::Int64>(now + 120);
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        rsaKey.signJwt(rsaHdr, futureIat),
+        "client-e",
+        rsaKey.jwksJson,
+        auds,
+        now
+      ),
+      ClientAssertionResult::IssuedInFuture
+    );
+    Json::Value badIat = makeValidPayload("client-e", now, "jti-iat2");
+    badIat["iat"] = "not-a-number";
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        rsaKey.signJwt(rsaHdr, badIat),
+        "client-e",
+        rsaKey.jwksJson,
+        auds,
+        now
+      ),
+      ClientAssertionResult::MalformedJwt
+    );
+
+    // MemoryJtiReplayCache prunes expired entries on subsequent consume
+    EXPECT_TRUE(cache->consume("c1", "jti-expire", now + 10, now));
+    EXPECT_FALSE(cache->consume("c1", "jti-expire", now + 10, now + 5));
+    EXPECT_TRUE(cache->consume("c1", "jti-expire", now + 30, now + 15));
+}

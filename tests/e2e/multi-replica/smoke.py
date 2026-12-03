@@ -162,15 +162,19 @@ def decode_jwt_payload(jwt_str: str) -> dict[str, object]:
     return json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
 
 
-def totp_now(secret_b32: str, step: int = 30) -> str:
+def totp_at(secret_b32: str, ts: int, step: int = 30) -> str:
     norm = secret_b32.strip().replace(" ", "").upper()
     norm += "=" * ((8 - len(norm) % 8) % 8)
     key = base64.b32decode(norm)
-    counter = int(time.time()) // step
+    counter = int(ts) // step
     digest = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
     offset = digest[-1] & 0x0F
     code_int = (struct.unpack(">I", digest[offset : offset + 4])[0] & 0x7FFFFFFF) % 1_000_000
     return f"{code_int:06d}"
+
+
+def totp_now(secret_b32: str, step: int = 30) -> str:
+    return totp_at(secret_b32, int(time.time()), step=step)
 
 
 def extract_query_param(url_str: str, param: str) -> str:
@@ -587,11 +591,12 @@ def main() -> None:
         fail("mfa-setup", f"HTTP {st}: {setup_resp}")
     totp_secret = json.loads(setup_resp)["secret"]
 
+    mfa_base_time = int(time.time())
     st, _, enable_resp = request(
         anon,
         "POST",
         "/api/me/mfa/verify",
-        json_body={"code": totp_now(totp_secret)},
+        json_body={"code": totp_at(totp_secret, mfa_base_time)},
         headers={"Authorization": f"Bearer {mfa_user_bearer}"},
     )
     if st != 200:
@@ -600,7 +605,7 @@ def main() -> None:
 
     # Fresh session logs in -> MFA pending on Replica A.
     mfa_session = make_opener()
-    _, c_mfa = pkce_pair()
+    v_mfa, c_mfa = pkce_pair()
     st, mfa_login_hdrs, mfa_login_body = request(
         mfa_session,
         "POST",
@@ -656,16 +661,20 @@ def main() -> None:
     ok(f"cross-replica mfa_pending gate blocked authorize ({login_upstream} -> {sorted(blocked_upstreams)})")
 
     # Complete MFA and capture its actual responder.
+    # Use the next TOTP step (+30s, within ±1 step tolerance) so RFC 6238
+    # single-use replay tracking never rejects when enable and login land on
+    # the same replica, and pass code_verifier to satisfy PKCE enforcement.
     st, verify_hdrs, verify_body = request(
         mfa_session,
         "POST",
         "/oauth2/mfa/verify",
         form={
             "mfa_token": mfa_token,
-            "code": totp_now(totp_secret),
+            "code": totp_at(totp_secret, mfa_base_time + 30),
             "client_id": CLIENT_ID,
             "redirect_uri": REDIRECT_URI,
             "scope": "openid profile email",
+            "code_verifier": v_mfa,
         },
     )
     if st != 200:

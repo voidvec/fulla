@@ -76,7 +76,12 @@ try {
   ok('login (code issued)')
 
   // 4. Strict code exchange — this validates the id_token end to end.
-  const callbackUrl = new URL(`${REDIRECT_URI}?code=${encodeURIComponent(login.code)}&state=${encodeURIComponent(state)}`)
+  //    Prefer the server-returned `location` (which carries the RFC 9207 `iss`
+  //    parameter advertised by discovery) so openid-client v6 validates the
+  //    authorization response strictly without dropping `iss`.
+  const callbackUrl = login.location
+    ? new URL(login.location)
+    : new URL(`${REDIRECT_URI}?code=${encodeURIComponent(login.code)}&state=${encodeURIComponent(state)}`)
   let tokenSet
   try {
     tokenSet = await oidc.authorizationCodeGrant(server, callbackUrl, {
