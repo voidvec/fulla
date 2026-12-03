@@ -361,7 +361,7 @@ DROGON_TEST(Integration_P2_Sessions_ListKickAndRevokeAll)
 
 DROGON_TEST(Integration_P1_PasswordReset_RevokesTrackedBrowserSessionsByPublicSub)
 {
-    if (!fulla::test::http::serverReachable())
+    if (!fulla::test::http::postgresAvailable() || !fulla::test::http::serverReachable())
     {
         CHECK(true);
         return;
