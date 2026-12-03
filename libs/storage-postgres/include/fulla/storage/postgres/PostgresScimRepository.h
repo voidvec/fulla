@@ -44,6 +44,10 @@ class PostgresScimRepository
                             VoidCallback &&cb) override;
     void deleteGroup(int32_t groupId, VoidCallback &&cb) override;
 
+    // Best-effort revocation of all OAuth2 access & refresh tokens owned by
+    // the deprovisioned/deleted user (invoked by IdentityAssembly on Leaver).
+    void revokeTokensForUser(const std::string &publicSub);
+
   private:
     void resolveUsersByPublicSubs(
       const std::vector<std::string> &publicSubs,
