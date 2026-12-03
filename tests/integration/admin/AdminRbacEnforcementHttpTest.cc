@@ -454,7 +454,7 @@ DROGON_TEST(Integration_P0_AdminRbac_DelegatedUsersWriteCannotEscalateToAdmin)
 {
     RBAC_E2E_SKIP_GUARD;
 
-    const std::string suffix = ::fulla::drogon::utils::generateSecureToken(6);
+    const std::string suffix = uniqueSuffix();
     const std::string roleName = "qa_user_mgr_" + suffix;
     const std::string mgrUser = "qa_umgr_" + suffix;
     const std::string mgrPass = "qa-umgr-Zx9-" + suffix;

@@ -12,6 +12,10 @@
 
 #include <algorithm>
 #include <cctype>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <utility>
 #include <map>
 #include <set>
 #include <string>
@@ -629,4 +633,537 @@ TEST(ScimServiceTest, FullJoinerMoverLeaverLifecycleWithDeprovisionAndAuditHooks
               auditActions.end());
     EXPECT_NE(std::find(auditActions.begin(), auditActions.end(), ae::kScimGroupCreated),
               auditActions.end());
+}
+
+
+namespace
+{
+// Faults are local to one service and one repository operation invocation.
+class ScriptedScimRepository : public FakeScimRepository
+{
+  public:
+    std::string faultOperation;
+    int faultCall = 1;
+    ScimRepoError faultError = ScimRepoError::Internal;
+    std::vector<std::string> trace;
+    std::map<std::string, int> calls;
+    std::optional<std::vector<ScimUserRecord>> userRows;
+    std::optional<std::vector<ScimGroupRecord>> groupRows;
+    bool guardOk = true;
+    bool lastAdmin = false;
+    bool deferFind = false;
+    UserCallback pendingFind;
+    std::optional<std::vector<std::string>> lastReplacement;
+
+    bool hit(const std::string &operation)
+    {
+        trace.push_back(operation);
+        return ++calls[operation] == faultCall && faultOperation == operation;
+    }
+
+    void findUserByPublicSub(const std::string &id, UserCallback &&cb) override
+    {
+        if (hit("findUser")) { cb({faultError, "", std::nullopt}); return; }
+        if (deferFind) { pendingFind = std::move(cb); return; }
+        FakeScimRepository::findUserByPublicSub(id, std::move(cb));
+    }
+    void listUsers(UserListCallback &&cb) override
+    {
+        if (hit("listUsers")) { cb({faultError, "", {}}); return; }
+        if (userRows) { cb({ScimRepoError::None, "", *userRows}); return; }
+        FakeScimRepository::listUsers(std::move(cb));
+    }
+    void listGroups(GroupListCallback &&cb) override
+    {
+        if (hit("listGroups")) { cb({faultError, "", {}}); return; }
+        if (groupRows) { cb({ScimRepoError::None, "", *groupRows}); return; }
+        FakeScimRepository::listGroups(std::move(cb));
+    }
+    void isLastActiveAdmin(int32_t, BoolCallback &&cb) override
+    {
+        hit("guard");
+        cb(guardOk, lastAdmin);
+    }
+    void createUser(const ScimUserRecord &record, UserCallback &&cb) override
+    {
+        if (hit("createUser")) { cb({faultError, "", std::nullopt}); return; }
+        FakeScimRepository::createUser(record, std::move(cb));
+    }
+    void updateUser(const ScimUserRecord &record, UserCallback &&cb) override
+    {
+        if (hit("updateUser")) { cb({faultError, "", std::nullopt}); return; }
+        FakeScimRepository::updateUser(record, std::move(cb));
+    }
+    void softDeleteUser(int32_t id, VoidCallback &&cb) override
+    {
+        if (hit("deleteUser")) { cb({faultError, ""}); return; }
+        FakeScimRepository::softDeleteUser(id, std::move(cb));
+    }
+    void findGroupByPublicId(const std::string &id, GroupCallback &&cb) override
+    {
+        if (hit("findGroup")) { cb({faultError, "", std::nullopt}); return; }
+        FakeScimRepository::findGroupByPublicId(id, std::move(cb));
+    }
+    void createGroup(const ScimGroupRecord &record, const std::vector<std::string> &subs, GroupCallback &&cb) override
+    {
+        if (hit("createGroup")) { cb({faultError, "", std::nullopt}); return; }
+        FakeScimRepository::createGroup(record, subs, std::move(cb));
+    }
+    void updateGroup(const ScimGroupRecord &record, const std::optional<std::vector<std::string>> &subs, GroupCallback &&cb) override
+    {
+        lastReplacement = subs;
+        if (hit("updateGroup")) { cb({faultError, "", std::nullopt}); return; }
+        FakeScimRepository::updateGroup(record, subs, std::move(cb));
+    }
+    void addGroupMembers(int32_t id, const std::vector<std::string> &subs, VoidCallback &&cb) override
+    {
+        if (hit("addMembers")) { cb({faultError, ""}); return; }
+        FakeScimRepository::addGroupMembers(id, subs, std::move(cb));
+    }
+    void removeGroupMembers(int32_t id, const std::vector<std::string> &subs, VoidCallback &&cb) override
+    {
+        if (hit("removeMembers")) { cb({faultError, ""}); return; }
+        FakeScimRepository::removeGroupMembers(id, subs, std::move(cb));
+    }
+    void deleteGroup(int32_t id, VoidCallback &&cb) override
+    {
+        if (hit("deleteGroup")) { cb({faultError, ""}); return; }
+        FakeScimRepository::deleteGroup(id, std::move(cb));
+    }
+};
+
+struct ScimServiceProbe
+{
+    std::shared_ptr<ScriptedScimRepository> repo = std::make_shared<ScriptedScimRepository>();
+    std::vector<std::string> effects;
+    std::shared_ptr<ScimService> service;
+    ScimActorContext actor{"client", "coverage-client", "192.0.2.1", "coverage", "request-1"};
+    std::string userId = "coverage-user";
+    std::string groupId = "coverage-group";
+
+    ScimServiceProbe()
+    {
+        ScimUserRecord user;
+        user.publicSub = userId;
+        user.username = "coverage@example.invalid";
+        user.email = user.username;
+        repo->FakeScimRepository::createUser(user, [](ScimUserResult r) {
+            EXPECT_EQ(r.error, ScimRepoError::None);
+            EXPECT_TRUE(r.user.has_value());
+        });
+        ScimGroupRecord group;
+        group.publicId = groupId;
+        group.displayName = "Coverage";
+        repo->FakeScimRepository::createGroup(group, {userId}, [](ScimGroupResult r) {
+            EXPECT_EQ(r.error, ScimRepoError::None);
+            EXPECT_TRUE(r.group.has_value());
+        });
+        service = std::make_shared<ScimService>(
+          repo, std::make_shared<FakeCrypto>(), std::make_shared<FakeUuidGen>(),
+          [this](int32_t id, const std::string &sub) {
+              EXPECT_EQ(id, 1);
+              EXPECT_EQ(sub, userId);
+              effects.push_back("deprovision");
+              repo->trace.push_back("deprovision");
+          },
+          [this](const fulla::common::observability::AuditEvent &event) {
+              EXPECT_EQ(event.outcome, "success");
+              EXPECT_EQ(event.actorId, actor.actorId);
+              effects.push_back("audit");
+              repo->trace.push_back("audit");
+          });
+    }
+
+    template <typename Invoke>
+    ScimHttpResult call(Invoke invoke)
+    {
+        int completions = 0;
+        std::optional<ScimHttpResult> result;
+        invoke([&](ScimHttpResult value) {
+            ++completions;
+            result = std::move(value);
+            repo->trace.push_back("complete");
+        });
+        EXPECT_EQ(completions, 1);
+        EXPECT_TRUE(result.has_value());
+        if (!result) { ScimHttpResult missing; missing.statusCode = -1; return missing; }
+        return std::move(*result);
+    }
+};
+
+Json::Value coverageUserBody(bool active = true)
+{
+    Json::Value body(Json::objectValue);
+    body["schemas"].append("urn:ietf:params:scim:schemas:core:2.0:User");
+    body["userName"] = "coverage@example.invalid";
+    body["active"] = active;
+    body["displayName"] = "Updated";
+    return body;
+}
+Json::Value coverageGroupBody()
+{
+    Json::Value body(Json::objectValue);
+    body["schemas"].append("urn:ietf:params:scim:schemas:core:2.0:Group");
+    body["displayName"] = "Updated group";
+    return body;
+}
+Json::Value coveragePatch(const std::string &operation, const std::string &path,
+                          const Json::Value &value)
+{
+    Json::Value body(Json::objectValue), op(Json::objectValue);
+    op["op"] = operation;
+    op["path"] = path;
+    if (operation != "remove") op["value"] = value;
+    body["schemas"].append("urn:ietf:params:scim:api:messages:2.0:PatchOp");
+    body["Operations"].append(op);
+    return body;
+}
+Json::Value coverageMember(const std::string &id)
+{
+    Json::Value array(Json::arrayValue), member(Json::objectValue);
+    member["value"] = id;
+    array.append(member);
+    return array;
+}
+}  // namespace
+
+TEST(ScimServiceCoverageTest, ListsFilterBeforePagingAndClampOnlySupportedPositivePages)
+{
+    ScimServiceProbe p;
+    p.repo->userRows.emplace();
+    p.repo->groupRows.emplace();
+    for (int i = 0; i < 201; ++i)
+    {
+        ScimUserRecord user;
+        user.publicSub = "u-" + std::to_string(i);
+        user.username = (i < 2 ? "selected-" : "other-") + std::to_string(i);
+        p.repo->userRows->push_back(user);
+        ScimGroupRecord group;
+        group.publicId = "g-" + std::to_string(i);
+        group.displayName = user.username;
+        p.repo->groupRows->push_back(group);
+    }
+    for (bool groups : {false, true})
+    {
+        SCOPED_TRACE(groups);
+        auto list = [&](const std::string &filter, int start, int count) {
+            return p.call([&](ScimService::ResultCallback cb) {
+                if (groups) p.service->listGroups(filter, start, count, "https://issuer/", std::move(cb));
+                else p.service->listUsers(filter, start, count, "https://issuer/", std::move(cb));
+            });
+        };
+        auto result = list(groups ? "displayName sw \"selected\"" : "userName sw \"selected\"", 2, 1);
+        EXPECT_EQ(result.statusCode, 200);
+        EXPECT_EQ(result.body["totalResults"].asUInt64(), 2U);
+        ASSERT_EQ(result.body["Resources"].size(), 1U);
+        EXPECT_EQ(result.body["Resources"][0]["id"].asString(), groups ? "g-1" : "u-1");
+        result = list("", -1, 201);
+        EXPECT_EQ(result.body["startIndex"].asUInt64(), 1U);
+        EXPECT_EQ(result.body["itemsPerPage"].asUInt64(), 200U);
+        result = list("", 300, 1);
+        EXPECT_EQ(result.body["totalResults"].asUInt64(), 201U);
+        EXPECT_TRUE(result.body["Resources"].empty());
+        p.repo->trace.clear();
+        result = list("(", 1, 1);
+        EXPECT_EQ(result.statusCode, 400);
+        EXPECT_EQ(result.body["scimType"].asString(), "invalidFilter");
+        EXPECT_EQ(p.repo->trace, std::vector<std::string>{"complete"});
+    }
+}
+
+TEST(ScimServiceCoverageTest, RepositoryErrorsMapToProtocolErrorsWithoutSuccessEffects)
+{
+    const std::vector<std::pair<ScimRepoError, int>> errors = {
+      {ScimRepoError::NotFound, 404}, {ScimRepoError::Conflict, 409},
+      {ScimRepoError::InvalidReference, 400}, {ScimRepoError::Internal, 500}};
+    for (const auto &entry : errors)
+    {
+        for (const std::string operation : {"listUsers", "listGroups", "findUser", "findGroup",
+                                           "createUser", "createGroup"})
+        {
+            SCOPED_TRACE(operation + std::to_string(entry.second));
+            ScimServiceProbe p;
+            p.repo->faultOperation = operation;
+            p.repo->faultError = entry.first;
+            auto result = p.call([&](ScimService::ResultCallback cb) {
+                if (operation == "listUsers") p.service->listUsers("", 1, 1, "", std::move(cb));
+                else if (operation == "listGroups") p.service->listGroups("", 1, 1, "", std::move(cb));
+                else if (operation == "findUser") p.service->getUser(p.userId, "", std::move(cb));
+                else if (operation == "findGroup") p.service->getGroup(p.groupId, "", std::move(cb));
+                else if (operation == "createUser") p.service->createUser(coverageUserBody(), "", p.actor, std::move(cb));
+                else p.service->createGroup(coverageGroupBody(), "", p.actor, std::move(cb));
+            });
+            EXPECT_EQ(result.statusCode, entry.second);
+            EXPECT_EQ(result.body["status"].asString(), std::to_string(entry.second));
+            EXPECT_FALSE(result.body["detail"].asString().empty());
+            if (entry.second == 409)
+            {
+                EXPECT_EQ(result.body["scimType"].asString(), "uniqueness");
+            }
+            if (entry.second == 400)
+            {
+                EXPECT_EQ(result.body["scimType"].asString(), "invalidValue");
+            }
+            EXPECT_TRUE(p.effects.empty());
+            EXPECT_EQ(p.repo->trace, (std::vector<std::string>{operation, "complete"}));
+        }
+    }
+}
+
+TEST(ScimServiceCoverageTest, MissingRecordsAndInvalidBodiesCannotReachMutations)
+{
+    for (bool groups : {false, true})
+    {
+        for (const std::string action : {"get", "replace", "patch", "delete", "create"})
+        {
+            ScimServiceProbe p;
+            p.repo->faultOperation = groups ? "findGroup" : "findUser";
+            p.repo->faultError = ScimRepoError::None;
+            auto result = p.call([&](ScimService::ResultCallback cb) {
+                if (groups)
+                {
+                    if (action == "get") p.service->getGroup("", "", std::move(cb));
+                    else if (action == "replace") p.service->replaceGroup(p.groupId, coverageGroupBody(), "", p.actor, std::move(cb));
+                    else if (action == "patch") p.service->patchGroup(p.groupId, coveragePatch("replace", "displayName", "Updated"), "", p.actor, std::move(cb));
+                    else if (action == "delete") p.service->deleteGroup(p.groupId, p.actor, std::move(cb));
+                    else p.service->createGroup(Json::Value(), "", p.actor, std::move(cb));
+                }
+                else
+                {
+                    if (action == "get") p.service->getUser("", "", std::move(cb));
+                    else if (action == "replace") p.service->replaceUser(p.userId, coverageUserBody(), "", p.actor, std::move(cb));
+                    else if (action == "patch") p.service->patchUser(p.userId, coveragePatch("replace", "active", false), "", p.actor, std::move(cb));
+                    else if (action == "delete") p.service->deleteUser(p.userId, p.actor, std::move(cb));
+                    else p.service->createUser(Json::Value(), "", p.actor, std::move(cb));
+                }
+            });
+            EXPECT_EQ(result.statusCode, action == "create" ? 400 : 404);
+            EXPECT_TRUE(p.effects.empty());
+            EXPECT_EQ(p.repo->trace.back(), "complete");
+            EXPECT_LE(p.repo->trace.size(), 2U);
+        }
+    }
+}
+
+TEST(ScimServiceCoverageTest, UserGuardAndWriteFailuresHaveNoHooksOrAudit)
+{
+    for (const std::string action : {"replace", "patch", "delete"})
+    {
+        for (const std::string stage : {"guardFailure", "lastAdmin", "writeFailure", "missingWrite"})
+        {
+            if (action == "delete" && stage == "missingWrite") continue;
+            SCOPED_TRACE(action + stage);
+            ScimServiceProbe p;
+            if (stage == "guardFailure") p.repo->guardOk = false;
+            else if (stage == "lastAdmin") p.repo->lastAdmin = true;
+            else
+            {
+                p.repo->faultOperation = action == "delete" ? "deleteUser" : "updateUser";
+                p.repo->faultError = stage == "missingWrite" ? ScimRepoError::None : ScimRepoError::Internal;
+            }
+            auto result = p.call([&](ScimService::ResultCallback cb) {
+                if (action == "replace") p.service->replaceUser(p.userId, coverageUserBody(false), "", p.actor, std::move(cb));
+                else if (action == "patch") p.service->patchUser(p.userId, coveragePatch("replace", "active", false), "", p.actor, std::move(cb));
+                else p.service->deleteUser(p.userId, p.actor, std::move(cb));
+            });
+            EXPECT_EQ(result.statusCode, stage == "lastAdmin" ? 409 : 500);
+            if (stage == "lastAdmin")
+            {
+                EXPECT_EQ(result.body["scimType"].asString(), "mutability");
+            }
+            EXPECT_TRUE(p.effects.empty());
+            std::vector<std::string> expected{"findUser", "guard"};
+            if (stage == "writeFailure" || stage == "missingWrite") expected.push_back(action == "delete" ? "deleteUser" : "updateUser");
+            expected.push_back("complete");
+            EXPECT_EQ(p.repo->trace, expected);
+        }
+    }
+}
+
+TEST(ScimServiceCoverageTest, SuccessfulUserUpdateOrdersHooksAndDoesNotRepeatDeprovision)
+{
+    ScimServiceProbe p;
+    auto update = [&](bool active) {
+        return p.call([&](ScimService::ResultCallback cb) {
+            p.service->replaceUser(p.userId, coverageUserBody(active), "https://issuer/", p.actor, std::move(cb));
+        });
+    };
+    auto result = update(false);
+    EXPECT_EQ(result.statusCode, 200);
+    EXPECT_FALSE(result.body["active"].asBool());
+    EXPECT_EQ(p.repo->trace, (std::vector<std::string>{"findUser", "guard", "updateUser", "deprovision", "audit", "complete"}));
+    for (bool active : {false, true})
+    {
+        p.repo->trace.clear(); p.effects.clear();
+        result = update(active);
+        EXPECT_EQ(result.statusCode, 200);
+        EXPECT_EQ(result.body["active"].asBool(), active);
+        EXPECT_EQ(p.effects, std::vector<std::string>{"audit"});
+        EXPECT_EQ(p.repo->trace, (std::vector<std::string>{"findUser", "updateUser", "audit", "complete"}));
+    }
+}
+
+TEST(ScimServiceCoverageTest, GroupReplaceDistinguishesAbsentAndEmptyMembers)
+{
+    ScimServiceProbe p;
+    auto body = coverageGroupBody();
+    auto replace = [&] {
+        return p.call([&](ScimService::ResultCallback cb) {
+            p.service->replaceGroup(p.groupId, body, "https://issuer/", p.actor, std::move(cb));
+        });
+    };
+    auto result = replace();
+    EXPECT_EQ(result.statusCode, 200);
+    EXPECT_FALSE(p.repo->lastReplacement.has_value());
+    EXPECT_EQ(result.body["members"].size(), 1U);
+    body["members"] = Json::Value(Json::arrayValue);
+    result = replace();
+    EXPECT_EQ(result.statusCode, 200);
+    ASSERT_TRUE(p.repo->lastReplacement.has_value());
+    EXPECT_TRUE(p.repo->lastReplacement->empty());
+    EXPECT_TRUE(result.body["members"].isArray());
+    EXPECT_TRUE(result.body["members"].empty());
+}
+
+TEST(ScimServiceCoverageTest, SingleGroupPatchStopsAtTheFailingStage)
+{
+    for (const std::string stage : {"updateGroup", "addMembers", "removeMembers", "reload", "missingReload"})
+    {
+        SCOPED_TRACE(stage);
+        ScimServiceProbe p;
+        p.repo->faultOperation = stage == "reload" || stage == "missingReload" ? "findGroup" : stage;
+        if (stage == "reload" || stage == "missingReload") p.repo->faultCall = 2;
+        if (stage == "missingReload") p.repo->faultError = ScimRepoError::None;
+        auto body = stage == "removeMembers" ? coveragePatch("remove", "members[value eq \"coverage-user\"]", Json::Value())
+                                             : coveragePatch("add", "members", coverageMember(p.userId));
+        auto result = p.call([&](ScimService::ResultCallback cb) {
+            p.service->patchGroup(p.groupId, body, "", p.actor, std::move(cb));
+        });
+        EXPECT_EQ(result.statusCode, 500);
+        EXPECT_TRUE(p.effects.empty());
+        std::vector<std::string> expected{"findGroup", "updateGroup"};
+        if (stage == "removeMembers") expected.push_back("removeMembers");
+        else if (stage != "updateGroup") expected.push_back("addMembers");
+        if (stage == "reload" || stage == "missingReload") expected.push_back("findGroup");
+        expected.push_back("complete");
+        EXPECT_EQ(p.repo->trace, expected);
+    }
+}
+
+TEST(ScimServiceCoverageTest, GroupWriteAndDeleteFailuresCannotEmitSuccessAudit)
+{
+    for (const std::string action : {"create", "replace", "delete"})
+    {
+        for (bool missing : {false, true})
+        {
+            if (missing && action == "delete") continue;
+            ScimServiceProbe p;
+            p.repo->faultOperation = action == "create" ? "createGroup" : action == "replace" ? "updateGroup" : "deleteGroup";
+            p.repo->faultError = missing ? ScimRepoError::None : ScimRepoError::Internal;
+            auto result = p.call([&](ScimService::ResultCallback cb) {
+                if (action == "create") p.service->createGroup(coverageGroupBody(), "", p.actor, std::move(cb));
+                else if (action == "replace") p.service->replaceGroup(p.groupId, coverageGroupBody(), "", p.actor, std::move(cb));
+                else p.service->deleteGroup(p.groupId, p.actor, std::move(cb));
+            });
+            EXPECT_EQ(result.statusCode, 500);
+            EXPECT_TRUE(p.effects.empty());
+        }
+    }
+}
+
+TEST(ScimServiceCoverageTest, DeferredFindKeepsServiceAliveOnlyUntilCompletion)
+{
+    auto repo = std::make_shared<ScriptedScimRepository>();
+    repo->deferFind = true;
+    auto service = std::make_shared<ScimService>(repo, std::make_shared<FakeCrypto>(), std::make_shared<FakeUuidGen>());
+    std::weak_ptr<ScimService> weakService = service;
+    std::weak_ptr<ScriptedScimRepository> weakRepo = repo;
+    int completions = 0;
+    std::optional<ScimHttpResult> result;
+    service->getUser("deferred-user", "https://issuer", [&](ScimHttpResult value) {
+        ++completions;
+        result = std::move(value);
+    });
+    EXPECT_EQ(completions, 0);
+    EXPECT_FALSE(result.has_value());
+    service.reset();
+    EXPECT_FALSE(weakService.expired());
+    ASSERT_TRUE(static_cast<bool>(repo->pendingFind));
+    auto pending = std::move(repo->pendingFind);
+    repo->pendingFind = {};
+    ScimUserRecord user;
+    user.publicSub = "deferred-user";
+    user.username = "deferred@example.invalid";
+    pending({ScimRepoError::None, "", user});
+    EXPECT_EQ(completions, 1);
+    ASSERT_TRUE(result.has_value());
+    EXPECT_EQ(result->statusCode, 200);
+    EXPECT_EQ(result->body["id"].asString(), "deferred-user");
+    pending = {};
+    EXPECT_TRUE(weakService.expired());
+    repo.reset();
+    EXPECT_TRUE(weakRepo.expired());
+}
+
+TEST(ScimServiceCoverageTest, InvalidMutationInputsStopBeforeWrites)
+{
+    for (bool groups : {false, true})
+    {
+        for (const std::string action : {"replace", "patchSyntax", "patchValue"})
+        {
+            SCOPED_TRACE(action);
+            ScimServiceProbe p;
+            const auto body = action == "patchValue"
+              ? coveragePatch("replace", groups ? "displayName" : "active", 7)
+              : Json::Value();
+            auto result = p.call([&](ScimService::ResultCallback cb) {
+                if (groups)
+                {
+                    if (action == "replace") p.service->replaceGroup(p.groupId, body, "", p.actor, std::move(cb));
+                    else p.service->patchGroup(p.groupId, body, "", p.actor, std::move(cb));
+                }
+                else
+                {
+                    if (action == "replace") p.service->replaceUser(p.userId, body, "", p.actor, std::move(cb));
+                    else p.service->patchUser(p.userId, body, "", p.actor, std::move(cb));
+                }
+            });
+            EXPECT_EQ(result.statusCode, 400);
+            EXPECT_EQ(result.body["scimType"].asString(), action == "patchValue" ? "invalidValue" : "invalidSyntax");
+            EXPECT_TRUE(p.effects.empty());
+            std::vector<std::string> expected;
+            if (!groups && action == "patchValue") expected.push_back("findUser");
+            expected.push_back("complete");
+            EXPECT_EQ(p.repo->trace, expected);
+        }
+    }
+}
+
+TEST(ScimServiceCoverageTest, MissingReadRecordsAre404AndMissingCreateRecordsAre500)
+{
+    for (bool groups : {false, true})
+    {
+        for (bool create : {false, true})
+        {
+            ScimServiceProbe p;
+            p.repo->faultOperation = create ? (groups ? "createGroup" : "createUser")
+                                            : (groups ? "findGroup" : "findUser");
+            p.repo->faultError = ScimRepoError::None;
+            auto result = p.call([&](ScimService::ResultCallback cb) {
+                if (groups)
+                {
+                    if (create) p.service->createGroup(coverageGroupBody(), "", p.actor, std::move(cb));
+                    else p.service->getGroup(p.groupId, "", std::move(cb));
+                }
+                else
+                {
+                    if (create) p.service->createUser(coverageUserBody(), "", p.actor, std::move(cb));
+                    else p.service->getUser(p.userId, "", std::move(cb));
+                }
+            });
+            EXPECT_EQ(result.statusCode, create ? 500 : 404);
+            EXPECT_TRUE(p.effects.empty());
+            EXPECT_EQ(p.repo->trace, (std::vector<std::string>{p.repo->faultOperation, "complete"}));
+        }
+    }
 }
