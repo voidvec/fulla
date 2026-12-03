@@ -102,6 +102,9 @@ struct RecordingSink
     auto req = ::drogon::HttpRequest::newHttpRequest();
     req->setMethod(method);
     req->setPath(path);
+    // Simulate an AuthorizationFilter-authenticated admin request since this
+    // test invokes admin service methods directly (bypassing the filter).
+    (*req->getAttributes())["callerRoles"] = std::vector<std::string>{"admin"};
     if (!body.empty())
     {
         req->setBody(body);
