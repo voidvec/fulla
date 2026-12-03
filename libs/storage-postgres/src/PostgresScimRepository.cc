@@ -5,6 +5,8 @@
 // callbacks) has its own try/catch and reports failure via the shared callback.
 
 #include <fulla/storage/postgres/PostgresScimRepository.h>
+#include <fulla/storage/postgres/models/Oauth2AccessTokens.h>
+#include <fulla/storage/postgres/models/Oauth2RefreshTokens.h>
 #include <fulla/storage/postgres/models/Roles.h>
 #include <fulla/storage/postgres/models/ScimGroupMembers.h>
 #include <fulla/storage/postgres/models/ScimGroups.h>
@@ -1443,6 +1445,46 @@ void PostgresScimRepository::deleteGroup(int32_t groupId, VoidCallback &&cb)
     {
         LOG_ERROR << "PostgresScimRepository::deleteGroup Mapper unknown error";
         (*sharedCb)({ScimRepoError::Internal, "Database unavailable"});
+    }
+}
+
+void PostgresScimRepository::revokeTokensForUser(const std::string &publicSub)
+{
+    if (!db_ || publicSub.empty())
+    {
+        return;
+    }
+    try
+    {
+        Mapper<drogon_model::fulla_db::Oauth2AccessTokens> atMapper(db_);
+        atMapper.deleteBy(
+          Criteria(drogon_model::fulla_db::Oauth2AccessTokens::Cols::_user_id,
+                   CompareOperator::EQ, publicSub),
+          [](const size_t) {},
+          [publicSub](const DrogonDbException &e) {
+              LOG_WARN << "SCIM deprovision: access token revocation failed for " << publicSub
+                       << ": " << e.base().what();
+          });
+    }
+    catch (...)
+    {
+        LOG_WARN << "SCIM deprovision: access token Mapper failed for " << publicSub;
+    }
+    try
+    {
+        Mapper<drogon_model::fulla_db::Oauth2RefreshTokens> rtMapper(db_);
+        rtMapper.deleteBy(
+          Criteria(drogon_model::fulla_db::Oauth2RefreshTokens::Cols::_user_id,
+                   CompareOperator::EQ, publicSub),
+          [](const size_t) {},
+          [publicSub](const DrogonDbException &e) {
+              LOG_WARN << "SCIM deprovision: refresh token revocation failed for " << publicSub
+                       << ": " << e.base().what();
+          });
+    }
+    catch (...)
+    {
+        LOG_WARN << "SCIM deprovision: refresh token Mapper failed for " << publicSub;
     }
 }
 

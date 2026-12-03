@@ -47,8 +47,6 @@
 #include <fulla/storage/postgres/PostgresWebAuthnRepository.h>
 #include <fulla/storage/postgres/PostgresWebhookRepository.h>
 #include <fulla/storage/postgres/PostgresScimRepository.h>
-#include <fulla/storage/postgres/models/Oauth2AccessTokens.h>
-#include <fulla/storage/postgres/models/Oauth2RefreshTokens.h>
 #include <drogon/DrClassMap.h>
 #include <drogon/drogon.h>
 #ifdef WITH_SOCIAL
@@ -1642,8 +1640,10 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
         auto scimRepo =
           std::make_shared<fulla::storage::postgres::PostgresScimRepository>(dbClient);
         auto sessionStoreWeak = std::weak_ptr<fulla::identity::ISessionStore>(state.sessionStore);
+        auto scimRepoWeak =
+          std::weak_ptr<fulla::storage::postgres::PostgresScimRepository>(scimRepo);
         auto onDeprovision =
-          [dbClient, sessionStoreWeak](int32_t internalUserId, const std::string &publicSub) {
+          [scimRepoWeak, sessionStoreWeak](int32_t internalUserId, const std::string &publicSub) {
               fulla::drogon::controllers::ScimController::invalidateUserCache(
                 internalUserId, publicSub);
               if (auto ss = sessionStoreWeak.lock())
@@ -1651,41 +1651,9 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
                   ss->revokeAllForUser(
                     publicSub, "", [](fulla::identity::SessionStoreStatus, size_t) {});
               }
-              try
+              if (auto repo = scimRepoWeak.lock())
               {
-                  ::drogon::orm::Mapper<drogon_model::fulla_db::Oauth2AccessTokens> atMapper(
-                    dbClient);
-                  atMapper.deleteBy(
-                    ::drogon::orm::Criteria(
-                      drogon_model::fulla_db::Oauth2AccessTokens::Cols::_user_id,
-                      ::drogon::orm::CompareOperator::EQ, publicSub),
-                    [](const size_t) {},
-                    [publicSub](const ::drogon::orm::DrogonDbException &e) {
-                        LOG_WARN << "SCIM deprovision: access token revocation failed for "
-                                 << publicSub << ": " << e.base().what();
-                    });
-              }
-              catch (...)
-              {
-                  LOG_WARN << "SCIM deprovision: access token Mapper failed for " << publicSub;
-              }
-              try
-              {
-                  ::drogon::orm::Mapper<drogon_model::fulla_db::Oauth2RefreshTokens> rtMapper(
-                    dbClient);
-                  rtMapper.deleteBy(
-                    ::drogon::orm::Criteria(
-                      drogon_model::fulla_db::Oauth2RefreshTokens::Cols::_user_id,
-                      ::drogon::orm::CompareOperator::EQ, publicSub),
-                    [](const size_t) {},
-                    [publicSub](const ::drogon::orm::DrogonDbException &e) {
-                        LOG_WARN << "SCIM deprovision: refresh token revocation failed for "
-                                 << publicSub << ": " << e.base().what();
-                    });
-              }
-              catch (...)
-              {
-                  LOG_WARN << "SCIM deprovision: refresh token Mapper failed for " << publicSub;
+                  repo->revokeTokensForUser(publicSub);
               }
           };
 
