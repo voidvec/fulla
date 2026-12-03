@@ -517,7 +517,7 @@ DROGON_TEST(Integration_P0_Par_PushConsumeReplayAndRequireEnforced)
 
 DROGON_TEST(Integration_P1_Postgres_DynamicRegisterPrivateKeyJwtAndParPersistence)
 {
-    if (!fulla::test::http::serverReachable())
+    if (!fulla::test::http::postgresAvailable() || !fulla::test::http::serverReachable())
     {
         CHECK(true);
         return;

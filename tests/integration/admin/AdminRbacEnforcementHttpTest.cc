@@ -452,11 +452,7 @@ DROGON_TEST(Integration_P1_Rbac_NegativeLine_UserRoleGrantNoGateCollapse)
 
 DROGON_TEST(Integration_P0_AdminRbac_DelegatedUsersWriteCannotEscalateToAdmin)
 {
-    if (!fulla::test::http::serverReachable())
-    {
-        CHECK(true);
-        return;
-    }
+    RBAC_E2E_SKIP_GUARD;
 
     const std::string suffix = ::fulla::drogon::utils::generateSecureToken(6);
     const std::string roleName = "qa_user_mgr_" + suffix;
