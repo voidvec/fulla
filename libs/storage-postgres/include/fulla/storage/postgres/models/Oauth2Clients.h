@@ -63,6 +63,8 @@ class Oauth2Clients
         static const std::string _deleted_at;
         static const std::string _post_logout_redirect_uris;
         static const std::string _logo_uri;
+        static const std::string _jwks;
+        static const std::string _require_pushed_authorization_requests;
     };
 
     static const int primaryKeyNumber;
@@ -238,8 +240,26 @@ class Oauth2Clients
     void setLogoUri(std::string &&pLogoUri) noexcept;
     void setLogoUriToNull() noexcept;
 
+    /**  For column jwks  */
+    ///Get the value of the column jwks, returns the default value if the column is null
+    const std::string &getValueOfJwks() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<std::string> &getJwks() const noexcept;
+    ///Set the value of the column jwks
+    void setJwks(const std::string &pJwks) noexcept;
+    void setJwks(std::string &&pJwks) noexcept;
+    void setJwksToNull() noexcept;
 
-    static size_t getColumnNumber() noexcept {  return 13;  }
+    /**  For column require_pushed_authorization_requests  */
+    ///Get the value of the column require_pushed_authorization_requests, returns the default value if the column is null
+    const bool &getValueOfRequirePushedAuthorizationRequests() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<bool> &getRequirePushedAuthorizationRequests() const noexcept;
+    ///Set the value of the column require_pushed_authorization_requests
+    void setRequirePushedAuthorizationRequests(const bool &pRequirePushedAuthorizationRequests) noexcept;
+
+
+    static size_t getColumnNumber() noexcept {  return 15;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
     Json::Value toJson() const;
@@ -294,6 +314,8 @@ class Oauth2Clients
     std::shared_ptr<::trantor::Date> deletedAt_;
     std::shared_ptr<std::string> postLogoutRedirectUris_;
     std::shared_ptr<std::string> logoUri_;
+    std::shared_ptr<std::string> jwks_;
+    std::shared_ptr<bool> requirePushedAuthorizationRequests_;
     struct MetaData
     {
         const std::string colName_;
@@ -305,7 +327,7 @@ class Oauth2Clients
         const bool notNull_;
     };
     static const std::vector<MetaData> metaData_;
-    bool dirtyFlag_[13]={ false };
+    bool dirtyFlag_[15]={ false };
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
@@ -390,6 +412,17 @@ class Oauth2Clients
             sql += "logo_uri,";
             ++parametersCount;
         }
+        if(dirtyFlag_[13])
+        {
+            sql += "jwks,";
+            ++parametersCount;
+        }
+        sql += "require_pushed_authorization_requests,";
+        ++parametersCount;
+        if(!dirtyFlag_[14])
+        {
+            needSelection=true;
+        }
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -473,6 +506,20 @@ class Oauth2Clients
         {
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+        }
+        if(dirtyFlag_[13])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        if(dirtyFlag_[14])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        else
+        {
+            sql +="default,";
         }
         if(parametersCount > 0)
         {

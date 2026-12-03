@@ -40,6 +40,47 @@ bool parseJson(const std::string &body, Json::Value &out)
     return Json::parseFromStream(builder, stream, &out, &errs);
 }
 
+// N5 (P1) fix: safe string extraction that never throws Json::LogicError when
+// a remote IdP or config supplies an object/array/number/bool instead of string.
+std::string jsonStringField(
+  const Json::Value &obj,
+  const char *key,
+  const char *fallback = "")
+{
+    if (!obj.isObject() || !obj.isMember(key))
+        return fallback;
+    const Json::Value &v = obj[key];
+    return v.isString() ? v.asString() : std::string(fallback);
+}
+
+bool isValidEndpointUrl(const std::string &url, bool requireHttps)
+{
+    if (url.empty())
+        return false;
+    for (unsigned char c : url)
+    {
+        if (c <= 0x20 || c == 0x7f)
+            return false;
+    }
+    std::size_t hostStart = 0;
+    if (url.rfind("https://", 0) == 0)
+    {
+        hostStart = 8;
+    }
+    else if (!requireHttps && url.rfind("http://", 0) == 0)
+    {
+        hostStart = 7;
+    }
+    else
+    {
+        return false;
+    }
+    const std::size_t slashPos = url.find('/', hostStart);
+    const std::size_t hostLen =
+      (slashPos == std::string::npos) ? (url.size() - hostStart) : (slashPos - hostStart);
+    return hostLen > 0;
+}
+
 // Minimal application/x-www-form-urlencoded component escaping for URL
 // building (authorize URL + nothing else; the token exchange goes through
 // the transport seam as pre-encoded form fields).
@@ -89,9 +130,9 @@ void OidcUpstreamAuthService::resolveEndpoints(
     {
         parseJson(record.endpointOverrides, overrides);
     }
-    endpoints.authorize = overrides.get("authorize", "").asString();
-    endpoints.token = overrides.get("token", "").asString();
-    endpoints.userinfo = overrides.get("userinfo", "").asString();
+    endpoints.authorize = jsonStringField(overrides, "authorize");
+    endpoints.token = jsonStringField(overrides, "token");
+    endpoints.userinfo = jsonStringField(overrides, "userinfo");
     if (!endpoints.authorize.empty() && !endpoints.token.empty() && !endpoints.userinfo.empty())
     {
         cb(true, endpoints);
@@ -120,36 +161,52 @@ void OidcUpstreamAuthService::resolveEndpoints(
         }
     }
 
+    const bool requireHttps = issuer.rfind("https://", 0) == 0;
     auto self = shared_from_this();
     httpGet_(issuer + "/.well-known/openid-configuration", "",
-             [self, issuer, endpoints, cb = std::move(cb)](bool ok, int status, std::string body) mutable {
+             [self, issuer, requireHttps, endpoints, cb = std::move(cb)](
+               bool ok, int status, std::string body) mutable {
                  OidcEndpoints merged = endpoints;
-                 if (ok && status == 200)
+                 try
                  {
-                     Json::Value doc;
-                     if (parseJson(body, doc) &&
-                         doc.get("issuer", "").asString() == issuer)
+                     if (ok && status == 200)
                      {
-                         OidcEndpoints discovered;
-                         discovered.authorize = doc.get("authorization_endpoint", "").asString();
-                         discovered.token = doc.get("token_endpoint", "").asString();
-                         discovered.userinfo = doc.get("userinfo_endpoint", "").asString();
+                         Json::Value doc;
+                         if (parseJson(body, doc) &&
+                             jsonStringField(doc, "issuer") == issuer)
                          {
-                             std::lock_guard<std::mutex> lock(self->discoveryMutex_);
-                             CachedDiscovery &entry = self->discoveryCache_[issuer];
-                             entry.endpoints = discovered;
-                             entry.valid = !discovered.authorize.empty() &&
-                                           !discovered.token.empty() &&
-                                           !discovered.userinfo.empty();
-                             entry.fetchedAt = std::chrono::steady_clock::now();
+                             OidcEndpoints discovered;
+                             discovered.authorize = jsonStringField(doc, "authorization_endpoint");
+                             discovered.token = jsonStringField(doc, "token_endpoint");
+                             discovered.userinfo = jsonStringField(doc, "userinfo_endpoint");
+                             const bool validUrls =
+                               isValidEndpointUrl(discovered.authorize, requireHttps) &&
+                               isValidEndpointUrl(discovered.token, requireHttps) &&
+                               isValidEndpointUrl(discovered.userinfo, requireHttps);
+                             if (validUrls)
+                             {
+                                 {
+                                     std::lock_guard<std::mutex> lock(self->discoveryMutex_);
+                                     CachedDiscovery &entry = self->discoveryCache_[issuer];
+                                     entry.endpoints = discovered;
+                                     entry.valid = true;
+                                     entry.fetchedAt = std::chrono::steady_clock::now();
+                                 }
+                                 if (merged.authorize.empty())
+                                     merged.authorize = discovered.authorize;
+                                 if (merged.token.empty())
+                                     merged.token = discovered.token;
+                                 if (merged.userinfo.empty())
+                                     merged.userinfo = discovered.userinfo;
+                             }
                          }
-                         if (merged.authorize.empty())
-                             merged.authorize = discovered.authorize;
-                         if (merged.token.empty())
-                             merged.token = discovered.token;
-                         if (merged.userinfo.empty())
-                             merged.userinfo = discovered.userinfo;
                      }
+                 }
+                 catch (...)
+                 {
+                     // Never let JSON/parsing exceptions escape into the event loop.
+                     cb(false, OidcEndpoints{});
+                     return;
                  }
                  const bool complete = !merged.authorize.empty() && !merged.token.empty() &&
                                        !merged.userinfo.empty();
@@ -188,10 +245,8 @@ bool OidcUpstreamAuthService::mapClaims(const std::string &claimsMappingJson,
         parseJson(claimsMappingJson, mapping);  // invalid JSON falls back to defaults
     }
     const auto claim = [&](const char *slot, const char *defaultClaim) -> std::string {
-        const std::string source =
-          mapping.isMember(slot) ? mapping.get(slot, defaultClaim).asString() : defaultClaim;
-        const Json::Value &value = userinfo.get(source, Json::Value());
-        return value.isString() ? value.asString() : std::string();
+        const std::string source = jsonStringField(mapping, slot, defaultClaim);
+        return jsonStringField(userinfo, source.c_str());
     };
 
     out.subject = claim("sub", "sub");
@@ -226,30 +281,39 @@ void OidcUpstreamAuthService::login(const UpstreamProviderRecord &record,
                    {"client_id", record.clientId},
                    {"client_secret", record.clientSecret}},
                   [self, record, endpoints, sharedCb](bool ok, int status, std::string body) mutable {
-                      if (!ok || status != 200)
+                      try
+                      {
+                          if (!ok || status != 200)
+                          {
+                              LoginResult result;
+                              result.errorCode = "NET_CONNECTION_FAILED";
+                              (*sharedCb)(std::move(result));
+                              return;
+                          }
+                          Json::Value token;
+                          if (!parseJson(body, token))
+                          {
+                              LoginResult result;
+                              result.errorCode = "NET_CONNECTION_FAILED";
+                              (*sharedCb)(std::move(result));
+                              return;
+                          }
+                          const std::string accessToken = jsonStringField(token, "access_token");
+                          if (accessToken.empty())
+                          {
+                              LoginResult result;
+                              result.errorCode = "NET_CONNECTION_FAILED";
+                              (*sharedCb)(std::move(result));
+                              return;
+                          }
+                          self->fetchUserinfo(record, endpoints, accessToken, sharedCb);
+                      }
+                      catch (...)
                       {
                           LoginResult result;
                           result.errorCode = "NET_CONNECTION_FAILED";
                           (*sharedCb)(std::move(result));
-                          return;
                       }
-                      Json::Value token;
-                      if (!parseJson(body, token))
-                      {
-                          LoginResult result;
-                          result.errorCode = "NET_CONNECTION_FAILED";
-                          (*sharedCb)(std::move(result));
-                          return;
-                      }
-                      const std::string accessToken = token.get("access_token", "").asString();
-                      if (accessToken.empty())
-                      {
-                          LoginResult result;
-                          result.errorCode = "NET_CONNECTION_FAILED";
-                          (*sharedCb)(std::move(result));
-                          return;
-                      }
-                      self->fetchUserinfo(record, endpoints, accessToken, sharedCb);
                   });
 }
 
@@ -262,42 +326,51 @@ void OidcUpstreamAuthService::fetchUserinfo(
     auto self = shared_from_this();
     httpGet_(endpoints.userinfo, accessToken,
              [self, record, sharedCb](bool ok, int status, std::string body) mutable {
-                 if (!ok || status != 200)
+                 try
+                 {
+                     if (!ok || status != 200)
+                     {
+                         LoginResult result;
+                         result.errorCode = "NET_CONNECTION_FAILED";
+                         (*sharedCb)(std::move(result));
+                         return;
+                     }
+                     UpstreamIdentity identity;
+                     if (!mapClaims(record.claimsMapping, body, identity))
+                     {
+                         LoginResult result;
+                         result.errorCode = "VALIDATION_INVALID_INPUT";
+                         (*sharedCb)(std::move(result));
+                         return;
+                     }
+                     social_detail::resolveOrCreateAccount(
+                       self->accountRepo_,
+                       self->autoCreate_,
+                       record.providerKey,
+                       identity.subject,
+                       identity.username,
+                       identity.email,
+                       [sharedCb](int32_t userId, const std::string &username, bool isNewUser,
+                                  const std::string &publicSub) {
+                           LoginResult result;
+                           result.userId = userId;
+                           result.username = username;
+                           result.isNewUser = isNewUser;
+                           result.publicSub = publicSub;
+                           (*sharedCb)(std::move(result));
+                       },
+                       [sharedCb](std::string errorCode) {
+                           LoginResult result;
+                           result.errorCode = std::move(errorCode);
+                           (*sharedCb)(std::move(result));
+                       });
+                 }
+                 catch (...)
                  {
                      LoginResult result;
                      result.errorCode = "NET_CONNECTION_FAILED";
                      (*sharedCb)(std::move(result));
-                     return;
                  }
-                 UpstreamIdentity identity;
-                 if (!mapClaims(record.claimsMapping, body, identity))
-                 {
-                     LoginResult result;
-                     result.errorCode = "VALIDATION_INVALID_INPUT";
-                     (*sharedCb)(std::move(result));
-                     return;
-                 }
-                 social_detail::resolveOrCreateAccount(
-                   self->accountRepo_,
-                   self->autoCreate_,
-                   record.providerKey,
-                   identity.subject,
-                   identity.username,
-                   identity.email,
-                   [sharedCb](int32_t userId, const std::string &username, bool isNewUser,
-                              const std::string &publicSub) {
-                       LoginResult result;
-                       result.userId = userId;
-                       result.username = username;
-                       result.isNewUser = isNewUser;
-                       result.publicSub = publicSub;
-                       (*sharedCb)(std::move(result));
-                   },
-                   [sharedCb](std::string errorCode) {
-                       LoginResult result;
-                       result.errorCode = std::move(errorCode);
-                       (*sharedCb)(std::move(result));
-                   });
              });
 }
 

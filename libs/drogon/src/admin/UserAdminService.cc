@@ -49,6 +49,90 @@ void respondError(
     );
 }
 
+// R1 (P0) defense-in-depth: enforce privilege ceiling on role grants so a
+// delegated caller (e.g. users:write) can never grant 'admin', grant any role
+// whose permission set exceeds its own, or modify its own roles.
+void enforceRoleGrantCeiling(
+  const ::drogon::HttpRequestPtr &req,
+  const std::vector<std::string> &requestedRoles,
+  std::optional<int32_t> targetUserId,
+  const std::string &targetPublicSub,
+  std::function<void()> &&onAllowed,
+  std::function<void(const std::string &reason)> &&onDenied)
+{
+    auto allowCb = std::make_shared<std::function<void()>>(std::move(onAllowed));
+    auto denyCb = std::make_shared<std::function<void(const std::string &)>>(std::move(onDenied));
+
+    std::vector<std::string> callerRoles;
+    std::unordered_set<std::string> callerPermissions;
+    std::string callerUserId;
+    if (req && req->getAttributes())
+    {
+        auto attrs = req->getAttributes();
+        if (attrs->find("callerRoles"))
+            callerRoles = attrs->get<std::vector<std::string>>("callerRoles");
+        if (attrs->find("callerPermissions"))
+            callerPermissions = attrs->get<std::unordered_set<std::string>>("callerPermissions");
+        if (attrs->find("userId"))
+            callerUserId = attrs->get<std::string>("userId");
+    }
+
+    const bool callerIsAdmin =
+      std::find(callerRoles.begin(), callerRoles.end(), "admin") != callerRoles.end();
+    if (callerIsAdmin)
+    {
+        (*allowCb)();
+        return;
+    }
+
+    // Non-admin callers cannot modify their own roles.
+    if (targetUserId.has_value() && !callerUserId.empty())
+    {
+        if (callerUserId == std::to_string(*targetUserId) ||
+            (!targetPublicSub.empty() && callerUserId == targetPublicSub))
+        {
+            (*denyCb)("Non-admin callers cannot modify their own roles");
+            return;
+        }
+    }
+
+    // Non-admin callers cannot grant the 'admin' role.
+    if (std::find(requestedRoles.begin(), requestedRoles.end(), "admin") != requestedRoles.end())
+    {
+        (*denyCb)("Non-admin callers cannot grant the admin role");
+        return;
+    }
+
+    if (requestedRoles.empty())
+    {
+        (*allowCb)();
+        return;
+    }
+
+    auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>();
+    auto resolver = plugin ? plugin->getRolePermissionResolver() : nullptr;
+    if (!resolver)
+    {
+        (*denyCb)("Role permission resolver unavailable for privilege-ceiling check");
+        return;
+    }
+
+    resolver->resolveForRoles(
+      requestedRoles,
+      [allowCb, denyCb, callerPermissions = std::move(callerPermissions)](
+        std::unordered_set<std::string> grantedPermissions) {
+          for (const auto &perm : grantedPermissions)
+          {
+              if (callerPermissions.find(perm) == callerPermissions.end())
+              {
+                  (*denyCb)("Cannot grant roles with permissions exceeding caller's permissions");
+                  return;
+              }
+          }
+          (*allowCb)();
+      });
+}
+
 using namespace ::drogon::orm;
 using namespace ::drogon_model::fulla_db;
 
@@ -706,12 +790,29 @@ void UserAdminService::createUser(const ::drogon::HttpRequestPtr &req, ResponseC
     row.setMfaEnabled(mfaEnabled);
     row.setMustChangePassword(mustChangePassword);
 
-    try
+    // R1 (P0) fix: extract requested roles and enforce privilege ceiling BEFORE
+    // inserting the user row so a rejected grant never leaves an orphan user.
+    std::vector<std::string> requestedRoles;
+    if ((*jsonBody).isMember("roles") && (*jsonBody)["roles"].isArray())
     {
-        Mapper<Users> mapper(db);
-        mapper.insert(
-          row,
-          [cb, req, db, username](const Users &inserted) {
+        for (const auto &r : (*jsonBody)["roles"])
+        {
+            if (r.isString())
+                requestedRoles.push_back(r.asString());
+        }
+    }
+    if (requestedRoles.empty())
+    {
+        requestedRoles.push_back("user");
+    }
+
+    auto proceedInsert = [cb, req, db, row, username]() {
+        try
+        {
+            Mapper<Users> mapper(db);
+            mapper.insert(
+              row,
+              [cb, req, db, username](const Users &inserted) {
               int32_t newId = inserted.getValueOfId();
 
               // Role assignment bookkeeping (#60 item 1): the user row is
@@ -900,6 +1001,17 @@ void UserAdminService::createUser(const ::drogon::HttpRequestPtr &req, ResponseC
     {
         respondError(req, cb, "DB_QUERY_ERROR", "Failed to construct insert Mapper");
     }
+    };  // proceedInsert
+
+    enforceRoleGrantCeiling(
+      req,
+      requestedRoles,
+      std::nullopt,
+      "",
+      std::move(proceedInsert),
+      [req, cb](const std::string &reason) {
+          respondError(req, cb, "AUTHZ_INSUFFICIENT_PERMISSIONS", reason);
+      });
 }
 
 void UserAdminService::getUser(
@@ -1863,31 +1975,42 @@ void UserAdminService::assignUserRoles(
         usersMapper.findOne(
           Criteria(Users::Cols::_id, CompareOperator::EQ, id) &&
             Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull),
-          [cb, req, db, id, keepsAdmin, proceedWithAssign](Users row) {
+          [cb, req, db, id, roleNames, keepsAdmin, proceedWithAssign](Users row) {
               std::string publicSub = row.getValueOfPublicSub();
-              if (keepsAdmin)
-              {
-                  proceedWithAssign(publicSub);
-                  return;
-              }
-              isLastActiveAdmin(
-                db,
-                id,
-                [proceedWithAssign, publicSub, cb, req](bool lastAdmin) {
-                    if (lastAdmin)
-                    {
-                        respondError(
-                          req, cb, "VALIDATION_RESOURCE_CONFLICT",
-                          "Cannot remove the admin role from the last active admin"
-                        );
-                        return;
+              auto afterCeiling = [cb, req, db, id, keepsAdmin, proceedWithAssign, publicSub]() {
+                  if (keepsAdmin)
+                  {
+                      proceedWithAssign(publicSub);
+                      return;
+                  }
+                  isLastActiveAdmin(
+                    db,
+                    id,
+                    [proceedWithAssign, publicSub, cb, req](bool lastAdmin) {
+                        if (lastAdmin)
+                        {
+                            respondError(
+                              req, cb, "VALIDATION_RESOURCE_CONFLICT",
+                              "Cannot remove the admin role from the last active admin"
+                            );
+                            return;
+                        }
+                        proceedWithAssign(publicSub);
+                    },
+                    [cb, req]() {
+                        respondError(req, cb, "DB_QUERY_ERROR", "Failed to evaluate last-admin guard");
                     }
-                    proceedWithAssign(publicSub);
-                },
-                [cb, req]() {
-                    respondError(req, cb, "DB_QUERY_ERROR", "Failed to evaluate last-admin guard");
-                }
-              );
+                  );
+              };
+              enforceRoleGrantCeiling(
+                req,
+                roleNames,
+                id,
+                publicSub,
+                std::move(afterCeiling),
+                [req, cb](const std::string &reason) {
+                    respondError(req, cb, "AUTHZ_INSUFFICIENT_PERMISSIONS", reason);
+                });
           },
           [req, cb](const ::drogon::orm::DrogonDbException &) {
               respondError(req, cb, "VALIDATION_RESOURCE_NOT_FOUND", "User not found");

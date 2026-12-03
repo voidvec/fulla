@@ -332,14 +332,16 @@ ClientAssertionVerifier::ClientAssertionVerifier(std::shared_ptr<IJtiReplayCache
 {
 }
 
-ClientAssertionResult ClientAssertionVerifier::verify(
+ClientAssertionResult ClientAssertionVerifier::verifyWithoutReplay(
   const std::string &assertionType,
   const std::string &assertion,
   const std::string &expectedClientId,
   const std::string &clientJwksJson,
   const std::vector<std::string> &allowedAudiences,
   int64_t nowSecs,
-  int64_t maxLifetimeSecs
+  int64_t maxLifetimeSecs,
+  std::string &outJti,
+  int64_t &outExp
 ) const
 {
     if (assertionType != kJwtBearerClientAssertionType)
@@ -492,12 +494,95 @@ ClientAssertionResult ClientAssertionVerifier::verify(
 
     if (!payload.isMember("jti") || !payload["jti"].isString() || payload["jti"].asString().empty())
         return ClientAssertionResult::MissingJti;
-    const std::string jti = payload["jti"].asString();
+    outJti = payload["jti"].asString();
+    outExp = exp;
+    return ClientAssertionResult::Ok;
+}
+
+ClientAssertionResult ClientAssertionVerifier::verify(
+  const std::string &assertionType,
+  const std::string &assertion,
+  const std::string &expectedClientId,
+  const std::string &clientJwksJson,
+  const std::vector<std::string> &allowedAudiences,
+  int64_t nowSecs,
+  int64_t maxLifetimeSecs
+) const
+{
+    std::string jti;
+    int64_t exp = 0;
+    const auto pre = verifyWithoutReplay(
+      assertionType,
+      assertion,
+      expectedClientId,
+      clientJwksJson,
+      allowedAudiences,
+      nowSecs,
+      maxLifetimeSecs,
+      jti,
+      exp
+    );
+    if (pre != ClientAssertionResult::Ok)
+        return pre;
 
     if (replayCache_ && !replayCache_->consume(expectedClientId, jti, exp, nowSecs))
         return ClientAssertionResult::JtiReplayed;
 
     return ClientAssertionResult::Ok;
+}
+
+void ClientAssertionVerifier::verifyAsync(
+  const std::string &assertionType,
+  const std::string &assertion,
+  const std::string &expectedClientId,
+  const std::string &clientJwksJson,
+  const std::vector<std::string> &allowedAudiences,
+  int64_t nowSecs,
+  std::function<void(ClientAssertionResult)> &&cb,
+  int64_t maxLifetimeSecs
+) const
+{
+    auto sharedCb = std::make_shared<std::function<void(ClientAssertionResult)>>(std::move(cb));
+    std::string jti;
+    int64_t exp = 0;
+    const auto pre = verifyWithoutReplay(
+      assertionType,
+      assertion,
+      expectedClientId,
+      clientJwksJson,
+      allowedAudiences,
+      nowSecs,
+      maxLifetimeSecs,
+      jti,
+      exp
+    );
+    if (pre != ClientAssertionResult::Ok)
+    {
+        if (*sharedCb)
+            (*sharedCb)(pre);
+        return;
+    }
+
+    if (!replayCache_)
+    {
+        if (*sharedCb)
+            (*sharedCb)(ClientAssertionResult::Ok);
+        return;
+    }
+
+    replayCache_->consumeAsync(
+      expectedClientId,
+      jti,
+      exp,
+      nowSecs,
+      [sharedCb](bool fresh) {
+          if (!*sharedCb)
+              return;
+          (*sharedCb)(
+            fresh ? ClientAssertionResult::Ok : ClientAssertionResult::JtiReplayed
+          );
+      }
+    );
 }
 
 }  // namespace fulla::oauth2::protocol

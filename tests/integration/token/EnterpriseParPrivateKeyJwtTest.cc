@@ -3,7 +3,9 @@
 #include <drogon/HttpResponse.h>
 #include <fulla/drogon/controllers/AuthorizationEndpointController.h>
 #include <fulla/drogon/controllers/DiscoveryController.h>
+#include <fulla/drogon/controllers/SessionController.h>
 #include <fulla/drogon/controllers/TokenEndpointController.h>
+#include "../../common/HttpTestClient.h"
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
 #include <fulla/oauth2/protocol/ParService.h>
@@ -428,7 +430,27 @@ DROGON_TEST(Integration_P0_Par_PushConsumeReplayAndRequireEnforced)
         CHECK((*json)["expires_in"].asInt64() == 60);
     }
 
-    // 3. Consume request_uri at /oauth2/authorize -> 302 redirect to login with hydrated params
+    // 2b. Combining request_uri with extra authorization params (RFC 9126 §4 / N3) MUST fail
+    //     with 400 invalid_request WITHOUT consuming the request_uri.
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setParameter("client_id", "enterprise-jwt-client");
+        req->setParameter("request_uri", requestUri);
+        req->setParameter("org_id", "999");
+
+        drogon::HttpResponsePtr captured;
+        ctrl.authorize(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k400BadRequest);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_request");
+    }
+
+    // 3. Consume request_uri at /oauth2/authorize -> 302 redirect to login carrying ONLY opaque
+    //    par_tx + client_id (N3 fix: pushed params must NOT be echoed back via browser URL).
+    std::string parTx;
     {
         auto req = drogon::HttpRequest::newHttpRequest();
         req->setMethod(drogon::Get);
@@ -440,7 +462,38 @@ DROGON_TEST(Integration_P0_Par_PushConsumeReplayAndRequireEnforced)
         REQUIRE(captured != nullptr);
         CHECK(captured->getStatusCode() == drogon::k302Found);
         std::string loc = captured->getHeader("Location");
-        CHECK(loc.find("par-state-987654321") != std::string::npos);
+        CHECK(loc.find("par_tx=") != std::string::npos);
+        CHECK(loc.find("par-state-987654321") == std::string::npos);
+        CHECK(loc.find("code_challenge=") == std::string::npos);
+        CHECK(loc.find("redirect_uri=") == std::string::npos);
+        const auto pos = loc.find("par_tx=");
+        if (pos != std::string::npos)
+        {
+            const auto start = pos + 7;
+            const auto end = loc.find('&', start);
+            parTx = loc.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        }
+        CHECK(!parTx.empty());
+    }
+
+    // 3b. Direct POST /oauth2/login without par_tx for a require_par client MUST be rejected (N3).
+    {
+        fulla::drogon::controllers::SessionController sessionCtrl;
+        sessionCtrl.setPlugin(plugin.get());
+
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setParameter("username", "admin");
+        req->setParameter("password", "admin");
+        req->setParameter("client_id", "enterprise-jwt-client");
+        req->setParameter("redirect_uri", "https://enterprise.example.com/callback");
+        req->setParameter("scope", "openid");
+        req->setParameter("state", "bypass-state-123456");
+
+        drogon::HttpResponsePtr captured;
+        sessionCtrl.login(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k400BadRequest);
     }
 
     // 4. Replaying the same request_uri MUST fail with 400 invalid_request_uri
@@ -460,4 +513,94 @@ DROGON_TEST(Integration_P0_Par_PushConsumeReplayAndRequireEnforced)
     }
 
     plugin->shutdown();
+}
+
+DROGON_TEST(Integration_P1_Postgres_DynamicRegisterPrivateKeyJwtAndParPersistence)
+{
+    if (!fulla::test::http::serverReachable())
+    {
+        CHECK(true);
+        return;
+    }
+
+    auto adminLogin = fulla::test::http::loginAsAdminWithScope("openid profile admin");
+    REQUIRE(adminLogin.has_value());
+    const std::string &adminToken = *adminLogin;
+
+    TestRsaKeyPair keyPair("pg-jwt-kid-1");
+
+    // 1. Registering private_key_jwt WITHOUT jwks MUST be rejected with 400 (N2 fix).
+    {
+        Json::Value badBody;
+        badBody["client_name"] = "Missing JWKS Client";
+        badBody["client_type"] = "CONFIDENTIAL";
+        badBody["token_endpoint_auth_method"] = "private_key_jwt";
+        badBody["redirect_uris"] = Json::Value(Json::arrayValue);
+        badBody["redirect_uris"].append("https://pg-par.example.com/cb");
+        auto resp = fulla::test::http::sendPostJson("/oauth2/register", badBody, adminToken);
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == ::drogon::k400BadRequest);
+    }
+
+    // 2. Registering private_key_jwt WITH jwks + require_par succeeds (201) and omits client_secret.
+    std::string clientId;
+    {
+        Json::Value regBody;
+        regBody["client_name"] = "PG PAR JWT Client";
+        regBody["client_type"] = "CONFIDENTIAL";
+        regBody["token_endpoint_auth_method"] = "private_key_jwt";
+        regBody["jwks"] = keyPair.jwksObj;
+        regBody["require_pushed_authorization_requests"] = true;
+        regBody["redirect_uris"] = Json::Value(Json::arrayValue);
+        regBody["redirect_uris"].append("https://pg-par.example.com/cb");
+        regBody["grant_types"] = Json::Value(Json::arrayValue);
+        regBody["grant_types"].append("authorization_code");
+        regBody["grant_types"].append("client_credentials");
+        auto resp = fulla::test::http::sendPostJson("/oauth2/register", regBody, adminToken);
+        REQUIRE(resp != nullptr);
+        REQUIRE(resp->getStatusCode() == ::drogon::k201Created);
+        Json::Value regJson;
+        REQUIRE(fulla::test::http::parseJsonBody(resp, regJson));
+        clientId = regJson["client_id"].asString();
+        REQUIRE(!clientId.empty());
+        CHECK(!regJson.isMember("client_secret"));
+        CHECK(regJson["require_pushed_authorization_requests"].asBool() == true);
+        CHECK(regJson["jwks"]["keys"].isArray());
+    }
+
+    // 3. Push PAR using private_key_jwt against live Postgres-backed server -> 201 Created.
+    const std::string jti = "pg-jti-" + ::fulla::drogon::utils::generateSecureToken(12);
+    const std::string assertion =
+      keyPair.signAssertion(clientId, "http://localhost:5555/oauth2/par", jti);
+    const std::string parForm =
+      "response_type=code"
+      "&redirect_uri=" + ::drogon::utils::urlEncodeComponent("https://pg-par.example.com/cb") +
+      "&state=pg-par-state-123456"
+      "&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+      "&code_challenge_method=S256"
+      "&client_assertion_type=" +
+      ::drogon::utils::urlEncodeComponent(fulla::oauth2::protocol::kJwtBearerClientAssertionType) +
+      "&client_assertion=" + ::drogon::utils::urlEncodeComponent(assertion);
+
+    auto parResp = fulla::test::http::sendPostForm("/oauth2/par", parForm);
+    REQUIRE(parResp != nullptr);
+    REQUIRE(parResp->getStatusCode() == ::drogon::k201Created);
+    Json::Value parJson;
+    REQUIRE(fulla::test::http::parseJsonBody(parResp, parJson));
+    const std::string requestUri = parJson["request_uri"].asString();
+    CHECK(requestUri.rfind(fulla::oauth2::protocol::kParRequestUriPrefix, 0) == 0u);
+
+    // 4. Replaying the same JTI against live Postgres/Redis JTI cache MUST fail with 401.
+    auto replayResp = fulla::test::http::sendPostForm("/oauth2/par", parForm);
+    REQUIRE(replayResp != nullptr);
+    CHECK(replayResp->getStatusCode() == ::drogon::k401Unauthorized);
+
+    // 5. Direct /oauth2/authorize without PAR MUST fail with 400 (require_par persisted in PG).
+    auto directAuthResp = fulla::test::http::sendGet(
+      "/oauth2/authorize?client_id=" + ::drogon::utils::urlEncodeComponent(clientId) +
+      "&response_type=code&redirect_uri=" +
+      ::drogon::utils::urlEncodeComponent("https://pg-par.example.com/cb") +
+      "&state=direct-pg-123456");
+    REQUIRE(directAuthResp != nullptr);
+    CHECK(directAuthResp->getStatusCode() == ::drogon::k400BadRequest);
 }

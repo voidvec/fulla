@@ -35,6 +35,7 @@ const codeChallenge = route.query.code_challenge as string || ''
 // F1: server-minted CSRF nonce from the authorize->consent redirect; the
 // consent POST must echo it (one-shot, TTL-bounded server-side).
 const consentCsrf = route.query.consent_csrf as string || ''
+const parTx = route.query.par_tx as string || ''
 const codeChallengeMethod = route.query.code_challenge_method as string || ''
 const nonce = route.query.nonce as string || ''
 // v1.4.0 M1b (#223 second half): owner attribution and the org-membership
@@ -181,6 +182,9 @@ async function handleConsent(action: 'approve' | 'deny') {
   }
   if (consentCsrf) {
     fields.consent_csrf = consentCsrf
+  }
+  if (parTx) {
+    fields.par_tx = parTx
   }
   if (codeChallenge) {
     fields.code_challenge = codeChallenge

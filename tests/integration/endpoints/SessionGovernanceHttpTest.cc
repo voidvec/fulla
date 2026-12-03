@@ -8,7 +8,9 @@
 #include "../../common/HttpTestClient.h"
 
 #include <drogon/drogon_test.h>
+#include <fulla/drogon/utils/CryptoUtils.h>
 
+#include <chrono>
 #include <optional>
 #include <string>
 
@@ -42,14 +44,18 @@ std::string extractSessionCookie(const ::drogon::HttpResponsePtr &resp)
     return {};
 }
 
-std::optional<BrowserLoginSession> openBrowserSession(const std::string &userAgent)
+std::optional<BrowserLoginSession> openBrowserSessionForUser(
+  const std::string &username,
+  const std::string &password,
+  const std::string &userAgent)
 {
     const std::string verifier = ::fulla::drogon::utils::generateSecureToken(32);
     const std::string challenge =
       ::fulla::drogon::utils::computeCodeChallenge(verifier, "S256");
 
     const std::string form =
-      "username=admin&password=admin"
+      "username=" + ::drogon::utils::urlEncodeComponent(username) +
+      "&password=" + ::drogon::utils::urlEncodeComponent(password) +
       "&client_id=" +
       std::string(fulla::test::http::kAdminClientId) +
       "&redirect_uri=" + std::string(fulla::test::http::kAdminRedirectUri) +
@@ -82,6 +88,11 @@ std::optional<BrowserLoginSession> openBrowserSession(const std::string &userAge
     if (out.sessionCookie.empty() || out.authCode.empty())
         return std::nullopt;
     return out;
+}
+
+std::optional<BrowserLoginSession> openBrowserSession(const std::string &userAgent)
+{
+    return openBrowserSessionForUser("admin", "admin", userAgent);
 }
 
 std::string exchangeCodeForAccessToken(const BrowserLoginSession &session)
@@ -346,4 +357,77 @@ DROGON_TEST(Integration_P2_Sessions_ListKickAndRevokeAll)
     REQUIRE(authAResp != nullptr);
     CHECK(authAResp->getStatusCode() == ::drogon::k302Found);
     CHECK(authAResp->getHeader("location").find("error=login_required") != std::string::npos);
+}
+
+DROGON_TEST(Integration_P1_PasswordReset_RevokesTrackedBrowserSessionsByPublicSub)
+{
+    if (!fulla::test::http::serverReachable())
+    {
+        CHECK(true);
+        return;
+    }
+
+    auto adminLogin = fulla::test::http::loginAsAdminWithScope("openid profile admin users:write");
+    REQUIRE(adminLogin.has_value());
+    const std::string &adminToken = *adminLogin;
+
+    const std::string suffix = ::fulla::drogon::utils::generateSecureToken(8);
+    const std::string username = "pwreset_sess_" + suffix;
+    const std::string oldPassword = "OldPass-Zx9-" + suffix;
+    const std::string newPassword = "NewPass-Ab3-" + suffix;
+
+    // 1. Create a fresh verified user via admin API.
+    Json::Value createBody;
+    createBody["username"] = username;
+    createBody["email"] = username + "@example.test";
+    createBody["password"] = oldPassword;
+    createBody["email_verified"] = true;
+    auto createResp = fulla::test::http::sendPostJson(
+      "/api/admin/users", createBody, adminToken);
+    REQUIRE(createResp != nullptr);
+    REQUIRE(createResp->getStatusCode() == ::drogon::k201Created);
+    int userId = 0;
+    {
+        auto db = ::drogon::app().getDbClient();
+        auto r = db->execSqlAsyncFuture("SELECT id FROM users WHERE username = $1", username).get();
+        REQUIRE(!r.empty());
+        userId = r[0]["id"].as<int>();
+    }
+    REQUIRE(userId > 0);
+
+    // 2. Open a browser session for this user and verify it is currently active.
+    auto userSession = openBrowserSessionForUser(username, oldPassword, "FullaPwResetTest/1.0");
+    REQUIRE(userSession.has_value());
+
+    // 3. Seed a valid password reset token directly in DB, then confirm reset
+    //    from an unauthenticated request (different device — no session cookie).
+    const std::string rawResetToken = "reset-tok-" + ::fulla::drogon::utils::generateSecureToken(24);
+    const std::string tokenHash = ::fulla::drogon::utils::hashToken(rawResetToken);
+    const auto expiresAt =
+      std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch())
+        .count() +
+      3600;
+    {
+        auto db = ::drogon::app().getDbClient();
+        auto f = db->execSqlAsyncFuture(
+          "INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, used) "
+          "VALUES ($1, $2, $3, false)",
+          userId, tokenHash, static_cast<int64_t>(expiresAt));
+        f.get();
+    }
+
+    Json::Value resetBody;
+    resetBody["token"] = rawResetToken;
+    resetBody["new_password"] = newPassword;
+    auto resetResp = fulla::test::http::sendPostJson("/api/password-reset/confirm", resetBody);
+    REQUIRE(resetResp != nullptr);
+    REQUIRE(resetResp->getStatusCode() == ::drogon::k200OK);
+
+    // 4. The previously active browser session MUST now be revoked (N4 fix:
+    //    revokeAllForUser keyed by publicSub, not internal numeric userId).
+    auto afterResetResp = sendAuthorizePromptNone(userSession->sessionCookie);
+    REQUIRE(afterResetResp != nullptr);
+    CHECK(afterResetResp->getStatusCode() == ::drogon::k302Found);
+    CHECK(afterResetResp->getHeader("location").find("error=login_required") != std::string::npos);
 }

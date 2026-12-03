@@ -1,5 +1,6 @@
 #include <atomic>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
+#include "ParSharedStores.h"
 #include <fulla/common/config/ConfigManager.h>
 #include <fulla/drogon/filters/OAuth2AuthFilter.h>
 #include <fulla/oauth2/jwk/JwkManager.h>
@@ -264,8 +265,64 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
       issuer
     );
     tokenService_->setJwkManager(jwkManager_);
-    clientAssertionVerifier_ = std::make_shared<fulla::oauth2::protocol::ClientAssertionVerifier>();
-    parService_ = std::make_shared<fulla::oauth2::protocol::ParService>(cryptoProvider);
+    // N2 (P1) fix: wire shared persistent stores for PAR (V049 Postgres) and
+    // private_key_jwt JTI replay protection (Redis SET NX EX preferred,
+    // Postgres V051 fallback, memory only in storage_type=memory).
+    {
+        std::shared_ptr<fulla::oauth2::protocol::IParStore> parStore;
+        std::shared_ptr<fulla::oauth2::protocol::IJtiReplayCache> jtiCache;
+
+        ::drogon::orm::DbClientPtr sharedDb;
+        if (storageType_ != "memory")
+        {
+            try
+            {
+                sharedDb = ::drogon::app().getDbClient();
+            }
+            catch (...)
+            {
+                sharedDb = nullptr;
+            }
+        }
+        if (sharedDb)
+        {
+            parStore = std::make_shared<fulla::drogon::plugin_detail::PostgresParStore>(sharedDb);
+        }
+
+        const bool cacheEnabled =
+          config.isMember("cache") && config["cache"].isMember("enabled") &&
+          config["cache"]["enabled"].asBool();
+        if (cacheEnabled)
+        {
+            const std::string redisName =
+              config["cache"].get("redis_client_name", "default").asString();
+            try
+            {
+                auto redisClient = ::drogon::app().getRedisClient(redisName);
+                if (redisClient)
+                {
+                    jtiCache =
+                      std::make_shared<fulla::drogon::plugin_detail::RedisJtiReplayCache>(
+                        redisClient);
+                }
+            }
+            catch (const std::exception &e)
+            {
+                LOG_WARN << "OAuth2Plugin: Redis JTI replay cache unavailable (" << e.what()
+                         << "); falling back to Postgres/memory";
+            }
+        }
+        if (!jtiCache && sharedDb)
+        {
+            jtiCache =
+              std::make_shared<fulla::drogon::plugin_detail::PostgresJtiReplayCache>(sharedDb);
+        }
+
+        clientAssertionVerifier_ =
+          std::make_shared<fulla::oauth2::protocol::ClientAssertionVerifier>(std::move(jtiCache));
+        parService_ = std::make_shared<fulla::oauth2::protocol::ParService>(
+          cryptoProvider, std::move(parStore));
+    }
     // v1.4.0 M1 (design §2.1 item 3; review 1.4): the org_ctx claim
     // resolver for id_tokens issued in org context (org name + CURRENT
     // roles via the shared ClientOwnersRepository; O7 real-time

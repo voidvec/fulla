@@ -1,7 +1,7 @@
 #include "PasswordLoginSessionState.h"
 #include "ForcedPasswordChangeSessionState.h"
 #include "AuthorizationCodeResponse.h"
-
+#include "ParAuthTxStore.h"
 #include "SessionAuthority.h"
 
 #include <mutex>
@@ -644,6 +644,7 @@ void SessionController::showLoginPage(
     // P0 #1 (评审问题点 1): OIDC nonce must survive the login round-trip the
     // same way the PKCE pair does, or it is silently dropped on this path.
     std::string nonce = params["nonce"];
+    std::string parTx = params["par_tx"];
 
     LOG_INFO << "Showing login page with OAuth2 parameters: client_id=" << clientId
              << ", code_challenge=" << (codeChallenge.empty() ? "not provided" : "provided");
@@ -673,6 +674,7 @@ void SessionController::showLoginPage(
     data["code_challenge"] = ::drogon::HttpViewData::htmlTranslate(codeChallenge);
     data["code_challenge_method"] = ::drogon::HttpViewData::htmlTranslate(codeChallengeMethod);
     data["nonce"] = ::drogon::HttpViewData::htmlTranslate(nonce);
+    data["par_tx"] = ::drogon::HttpViewData::htmlTranslate(parTx);
     data["frontend_register_url"] = ::drogon::HttpViewData::htmlTranslate(frontendRegisterUrl);
 
     // Render login.csp template
@@ -722,6 +724,8 @@ void SessionController::login(
     // (authorize adds org_id to the login URL); validated by the
     // OrgContextGate below before the code is issued.
     std::string orgIdParam;
+    // N3 (P1) fix: opaque server-side PAR transaction handle.
+    std::string parTx;
 
     // Try JSON body first
     if (req->contentType() == ::drogon::CT_APPLICATION_JSON)
@@ -742,6 +746,8 @@ void SessionController::login(
             // Json::LogicError (social-auth isString precedent).
             if (json->isMember("org_id") && (*json)["org_id"].isString())
                 orgIdParam = (*json)["org_id"].asString();
+            if (json->isMember("par_tx") && (*json)["par_tx"].isString())
+                parTx = (*json)["par_tx"].asString();
         }
     }
     // Fallback to form data (Drogon automatically parses form-urlencoded)
@@ -758,7 +764,22 @@ void SessionController::login(
         codeChallengeMethod = params["code_challenge_method"];
         nonce = params["nonce"];
         orgIdParam = params["org_id"];
+        parTx = params["par_tx"];
     }
+
+    auto sharedLoginCb =
+      std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
+
+    auto runLoginWithParams = [this, req, username, password, sharedLoginCb](
+                                std::string clientId,
+                                std::string redirectUri,
+                                std::string scope,
+                                std::string state,
+                                std::string codeChallenge,
+                                std::string codeChallengeMethod,
+                                std::string nonce,
+                                std::string orgIdParam) mutable {
+    auto callback = [sharedLoginCb](const ::drogon::HttpResponsePtr &r) { (*sharedLoginCb)(r); };
 
     // Task 24 slice 4 (fulla-sdk-refactor): validateUser's continuation
     // is identical regardless of which AuthService implementation ran it.
@@ -1421,6 +1442,96 @@ void SessionController::login(
           }
         );
     }
+    };  // close runLoginWithParams
+
+    if (!parTx.empty())
+    {
+        // N3 (P1) fix: consume server-side PAR transaction and overwrite all
+        // OAuth2 parameters with the authoritative pushed values.
+        par_tx::ParAuthTxStore::instance().consume(
+          resolvePlugin(),
+          parTx,
+          [req, sharedLoginCb, runLoginWithParams = std::move(runLoginWithParams)](
+            std::optional<fulla::oauth2::protocol::ParRequest> pushed) mutable {
+              if (!pushed)
+              {
+                  respondError(
+                    req,
+                    *sharedLoginCb,
+                    "VALIDATION_INVALID_INPUT",
+                    "login: invalid or expired PAR authorization transaction"
+                  );
+                  return;
+              }
+              runLoginWithParams(
+                pushed->clientId,
+                pushed->redirectUri,
+                pushed->scope,
+                pushed->state,
+                pushed->codeChallenge,
+                pushed->codeChallengeMethod,
+                pushed->nonce,
+                pushed->orgId
+              );
+          });
+        return;
+    }
+
+    if (!clientId.empty())
+    {
+        // N3 (P1) fix: enforce require_pushed_authorization_requests on direct
+        // POST /oauth2/login submissions that did not originate from a PAR tx.
+        if (auto *plugin = resolvePlugin())
+        {
+            plugin->getClient(
+              clientId,
+              [req,
+               sharedLoginCb,
+               clientId,
+               redirectUri,
+               scope,
+               state,
+               codeChallenge,
+               codeChallengeMethod,
+               nonce,
+               orgIdParam,
+               runLoginWithParams = std::move(runLoginWithParams)](
+                std::optional<fulla::oauth2::model::OAuth2Client> client) mutable {
+                  if (client && client->requirePushedAuthorizationRequests)
+                  {
+                      respondError(
+                        req,
+                        *sharedLoginCb,
+                        "VALIDATION_INVALID_INPUT",
+                        "Client requires Pushed Authorization Requests (RFC 9126)"
+                      );
+                      return;
+                  }
+                  runLoginWithParams(
+                    std::move(clientId),
+                    std::move(redirectUri),
+                    std::move(scope),
+                    std::move(state),
+                    std::move(codeChallenge),
+                    std::move(codeChallengeMethod),
+                    std::move(nonce),
+                    std::move(orgIdParam)
+                  );
+              });
+            return;
+        }
+    }
+
+    runLoginWithParams(
+      std::move(clientId),
+      std::move(redirectUri),
+      std::move(scope),
+      std::move(state),
+      std::move(codeChallenge),
+      std::move(codeChallengeMethod),
+      std::move(nonce),
+      std::move(orgIdParam)
+    );
 }
 
 void SessionController::consent(
@@ -1451,6 +1562,7 @@ void SessionController::consent(
     std::string codeChallengeMethod = params["code_challenge_method"];
     std::string nonce = params["nonce"];
     std::string consentCsrf = params["consent_csrf"];
+    std::string parTx = params["par_tx"];
     // The SPA consent page submits via XHR with
     // json=true (see ConsentPage.vue). A native form POST + 302 to the RP is
     // blocked by Chrome's form-action enforcement, which -- contrary to the
@@ -1532,21 +1644,21 @@ void SessionController::consent(
     // One-shot per nonce: consumed here so replays fail; TTL 10 minutes.
     // #144: the nonce lives in a bounded multi-slot list
     auto consentStore = consentChallengeStore_;
-    auto afterCsrfGate3 =
+    auto runConsentWithParams =
       [this,
        req,
        cb,
        consentStore,
-       clientId,
        userId,
        action,
-       scope,
-       redirectUri,
-       state,
-       codeChallenge,
-       codeChallengeMethod,
-       nonce,
-       jsonMode]() mutable {
+       jsonMode](
+        std::string clientId,
+        std::string scope,
+        std::string redirectUri,
+        std::string state,
+        std::string codeChallenge,
+        std::string codeChallengeMethod,
+        std::string nonce) mutable {
 
     // F-022 (OIDC Core §3.1.3.7): read auth_time/amr from the session so the
     // consent-issued code carries them to the id_token. Consent always
@@ -2164,6 +2276,99 @@ void SessionController::consent(
       }
           );
         });
+      };  // runConsentWithParams
+
+    auto afterCsrfGate3 =
+      [this,
+       req,
+       cb,
+       parTx,
+       clientId,
+       scope,
+       redirectUri,
+       state,
+       codeChallenge,
+       codeChallengeMethod,
+       nonce,
+       runConsentWithParams = std::move(runConsentWithParams)]() mutable {
+          if (!parTx.empty())
+          {
+              par_tx::ParAuthTxStore::instance().consume(
+                resolvePlugin(),
+                parTx,
+                [req, cb, runConsentWithParams = std::move(runConsentWithParams)](
+                  std::optional<fulla::oauth2::protocol::ParRequest> pushed) mutable {
+                    if (!pushed)
+                    {
+                        respondError(
+                          req,
+                          *cb,
+                          "VALIDATION_INVALID_INPUT",
+                          "consent: invalid or expired PAR authorization transaction"
+                        );
+                        return;
+                    }
+                    runConsentWithParams(
+                      pushed->clientId,
+                      pushed->scope,
+                      pushed->redirectUri,
+                      pushed->state,
+                      pushed->codeChallenge,
+                      pushed->codeChallengeMethod,
+                      pushed->nonce
+                    );
+                });
+              return;
+          }
+          if (!clientId.empty())
+          {
+              if (auto *plugin = resolvePlugin())
+              {
+                  plugin->getClient(
+                    clientId,
+                    [req,
+                     cb,
+                     clientId,
+                     scope,
+                     redirectUri,
+                     state,
+                     codeChallenge,
+                     codeChallengeMethod,
+                     nonce,
+                     runConsentWithParams = std::move(runConsentWithParams)](
+                      std::optional<fulla::oauth2::model::OAuth2Client> client) mutable {
+                        if (client && client->requirePushedAuthorizationRequests)
+                        {
+                            respondError(
+                              req,
+                              *cb,
+                              "VALIDATION_INVALID_INPUT",
+                              "Client requires Pushed Authorization Requests (RFC 9126)"
+                            );
+                            return;
+                        }
+                        runConsentWithParams(
+                          std::move(clientId),
+                          std::move(scope),
+                          std::move(redirectUri),
+                          std::move(state),
+                          std::move(codeChallenge),
+                          std::move(codeChallengeMethod),
+                          std::move(nonce)
+                        );
+                    });
+                  return;
+              }
+          }
+          runConsentWithParams(
+            std::move(clientId),
+            std::move(scope),
+            std::move(redirectUri),
+            std::move(state),
+            std::move(codeChallenge),
+            std::move(codeChallengeMethod),
+            std::move(nonce)
+          );
       };  // afterCsrfGate3
 
     auto consumeCsrf = std::make_shared<std::function<void()>>(

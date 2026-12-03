@@ -104,6 +104,10 @@ void PostgresClientRepository::getClient(const std::string &clientId, ClientCall
                   // token/introspect/revoke endpoints can enforce it. Empty (NULL
                   // column) preserves the legacy lenient Basic->body fallback.
                   client.tokenEndpointAuthMethod = row.getValueOfTokenEndpointAuthMethod();
+                  // N2 (P1) fix: map V049 private_key_jwt JWKS and PAR policy columns.
+                  client.jwksJson = row.getValueOfJwks();
+                  client.requirePushedAuthorizationRequests =
+                    row.getValueOfRequirePushedAuthorizationRequests();
 
                   std::string uris = row.getValueOfRedirectUris();
                   LOG_DEBUG << "Postgres getClient: Redirect URIs -> " << uris;

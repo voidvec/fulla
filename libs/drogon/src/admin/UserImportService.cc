@@ -27,6 +27,7 @@
 #include <mutex>
 #include <set>
 #include <thread>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -1034,7 +1035,78 @@ void onPrecheck(const std::shared_ptr<ImportJob> &job, const std::shared_ptr<Pre
         finishImport(job);
         return;
     }
-    startHashing(job);
+
+    // R1 (P0) defense-in-depth: verify caller privilege ceiling over every role
+    // to be granted (default_roles + per-row roles) before hashing or DB writes.
+    std::vector<std::string> callerRoles;
+    std::unordered_set<std::string> callerPermissions;
+    if (job->req && job->req->getAttributes())
+    {
+        auto attrs = job->req->getAttributes();
+        if (attrs->find("callerRoles"))
+            callerRoles = attrs->get<std::vector<std::string>>("callerRoles");
+        if (attrs->find("callerPermissions"))
+            callerPermissions = attrs->get<std::unordered_set<std::string>>("callerPermissions");
+    }
+    const bool callerIsAdmin =
+      std::find(callerRoles.begin(), callerRoles.end(), "admin") != callerRoles.end();
+    if (callerIsAdmin)
+    {
+        startHashing(job);
+        return;
+    }
+
+    std::set<std::string> wantedRoleSet(job->defaultRoles.begin(), job->defaultRoles.end());
+    for (std::size_t idx : job->importable)
+    {
+        for (const auto &rn : job->prepared[idx].roleNames)
+            wantedRoleSet.insert(rn);
+    }
+    if (wantedRoleSet.count("admin") != 0)
+    {
+        job->abandoned.store(true);
+        respondError(
+          job->req, job->cb, "AUTHZ_INSUFFICIENT_PERMISSIONS",
+          "Non-admin callers cannot import users with the admin role");
+        return;
+    }
+    if (wantedRoleSet.empty())
+    {
+        startHashing(job);
+        return;
+    }
+
+    auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>();
+    auto resolver = plugin ? plugin->getRolePermissionResolver() : nullptr;
+    if (!resolver)
+    {
+        job->abandoned.store(true);
+        respondError(
+          job->req, job->cb, "AUTHZ_INSUFFICIENT_PERMISSIONS",
+          "Role permission resolver unavailable for privilege-ceiling check");
+        return;
+    }
+
+    std::vector<std::string> wantedRoles(wantedRoleSet.begin(), wantedRoleSet.end());
+    resolver->resolveForRoles(
+      wantedRoles,
+      [job, callerPermissions = std::move(callerPermissions)](
+        std::unordered_set<std::string> grantedPermissions) {
+          if (job->abandoned.load())
+              return;
+          for (const auto &perm : grantedPermissions)
+          {
+              if (callerPermissions.find(perm) == callerPermissions.end())
+              {
+                  job->abandoned.store(true);
+                  respondError(
+                    job->req, job->cb, "AUTHZ_INSUFFICIENT_PERMISSIONS",
+                    "Cannot import users with roles exceeding caller's permissions");
+                  return;
+              }
+          }
+          startHashing(job);
+      });
 }
 
 }  // namespace

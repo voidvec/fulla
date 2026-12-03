@@ -227,6 +227,15 @@
             "min_password_length": 8
         },
         "rbac_rules": {
+            "PUT /api/admin/users/.*/roles": [
+                "admin"
+            ],
+            "POST /api/admin/users/import": [
+                "admin"
+            ],
+            "POST /api/admin/users": [
+                "admin"
+            ],
             "/api/admin/users.*": {
                 "permissions": ["users:read"]
             },

@@ -74,21 +74,32 @@ std::string extractCandidateClientIdFromJwt(const std::string &assertion)
     return "";
 }
 
-std::string verifyPrivateKeyJwtForEndpoint(
+void verifyPrivateKeyJwtForEndpointAsync(
   ::OAuth2Plugin *plugin,
   const ::drogon::HttpRequestPtr &req,
   const fulla::oauth2::model::OAuth2Client &client,
-  const std::string &endpointPath
+  const std::string &endpointPath,
+  std::function<void(const std::string &errorDescription)> &&cb
 )
 {
+    auto sharedCb =
+      std::make_shared<std::function<void(const std::string &)>>(std::move(cb));
     auto verifier = plugin ? plugin->getClientAssertionVerifier() : nullptr;
     if (!verifier)
-        return "Client assertion verifier unavailable";
+    {
+        if (*sharedCb)
+            (*sharedCb)("Client assertion verifier unavailable");
+        return;
+    }
 
     const std::string assertionType = req->getParameter("client_assertion_type");
     const std::string assertion = req->getParameter("client_assertion");
     if (assertionType.empty() || assertion.empty())
-        return "client_assertion_type and client_assertion are required for private_key_jwt";
+    {
+        if (*sharedCb)
+            (*sharedCb)("client_assertion_type and client_assertion are required for private_key_jwt");
+        return;
+    }
 
     std::string issuer = plugin->getIssuer();
     while (issuer.size() > 1 && issuer.back() == '/')
@@ -106,15 +117,27 @@ std::string verifyPrivateKeyJwtForEndpoint(
     const int64_t nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
                               std::chrono::system_clock::now().time_since_epoch())
                               .count();
-    auto res = verifier->verify(
-      assertionType, assertion, client.clientId, client.jwksJson, allowedAudiences, nowSecs
+    verifier->verifyAsync(
+      assertionType,
+      assertion,
+      client.clientId,
+      client.jwksJson,
+      allowedAudiences,
+      nowSecs,
+      [sharedCb](fulla::oauth2::protocol::ClientAssertionResult res) {
+          if (!*sharedCb)
+              return;
+          if (res != fulla::oauth2::protocol::ClientAssertionResult::Ok)
+          {
+              (*sharedCb)(
+                std::string("private_key_jwt verification failed: ") +
+                fulla::oauth2::protocol::clientAssertionResultName(res)
+              );
+              return;
+          }
+          (*sharedCb)("");
+      }
     );
-    if (res != fulla::oauth2::protocol::ClientAssertionResult::Ok)
-    {
-        return std::string("private_key_jwt verification failed: ") +
-               fulla::oauth2::protocol::clientAssertionResultName(res);
-    }
-    return "";
 }
 
 }  // namespace
@@ -738,7 +761,7 @@ void TokenEndpointController::introspect(
           // F-017: enforce the declared auth method. Only enforce when the
           // client was found and has an explicit method (NULL/empty preserves
           // the legacy lenient fallback).
-          bool authenticatedByJwt = false;
+          bool needsJwtAuth = false;
           if (client)
           {
               std::string methodErr = enforceClientAuthMethod(
@@ -746,10 +769,7 @@ void TokenEndpointController::introspect(
               );
               if (methodErr.empty() && client->tokenEndpointAuthMethod == "private_key_jwt")
               {
-                  methodErr =
-                    verifyPrivateKeyJwtForEndpoint(plugin, req, *client, "/oauth2/introspect");
-                  if (methodErr.empty())
-                      authenticatedByJwt = true;
+                  needsJwtAuth = true;
               }
               if (!methodErr.empty())
               {
@@ -770,8 +790,11 @@ void TokenEndpointController::introspect(
                   return;
               }
           }
+          auto sharedIntrospectCb =
+            std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
+              std::move(callback));
           auto onIntrospectAuth =
-            [plugin, token, clientId, authScheme, callback = std::move(callback)](bool valid) mutable {
+            [plugin, token, clientId, authScheme, sharedIntrospectCb](bool valid) mutable {
                 if (!valid)
                 {
                     if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
@@ -782,14 +805,19 @@ void TokenEndpointController::introspect(
                           }
                         );
                     fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
-                      std::move(callback),
+                      [sharedIntrospectCb](const ::drogon::HttpResponsePtr &r) {
+                          (*sharedIntrospectCb)(r);
+                      },
                       "invalid_client",
                       "Client authentication failed",
                       "",
-                authScheme
-              );
-              return;
-          }
+                      authScheme
+                    );
+                    return;
+                }
+                auto callback = [sharedIntrospectCb](const ::drogon::HttpResponsePtr &r) {
+                    (*sharedIntrospectCb)(r);
+                };
 
           // Introspect token
           plugin->introspectToken(
@@ -926,9 +954,41 @@ void TokenEndpointController::introspect(
             }
           );
           };  // close onIntrospectAuth
-          if (authenticatedByJwt)
+          if (needsJwtAuth)
           {
-              onIntrospectAuth(true);
+              verifyPrivateKeyJwtForEndpointAsync(
+                plugin,
+                req,
+                *client,
+                "/oauth2/introspect",
+                [plugin,
+                 clientId,
+                 authScheme,
+                 sharedIntrospectCb,
+                 onIntrospectAuth = std::move(onIntrospectAuth)](const std::string &jwtErr) mutable {
+                    if (!jwtErr.empty())
+                    {
+                        if (auto m = plugin->getMetrics())
+                            m->incrementCounter(
+                              "oauth2_introspect_errors_total",
+                              fulla::common::ports::MetricLabels{
+                                {"client_id", clientId}, {"error", "invalid_client"}
+                              }
+                            );
+                        fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                          [sharedIntrospectCb](const ::drogon::HttpResponsePtr &r) {
+                              (*sharedIntrospectCb)(r);
+                          },
+                          "invalid_client",
+                          jwtErr,
+                          "",
+                          authScheme
+                        );
+                        return;
+                    }
+                    onIntrospectAuth(true);
+                }
+              );
           }
           else
           {
@@ -1017,7 +1077,7 @@ void TokenEndpointController::revoke(
       [plugin, req, token, clientId, clientSecret, authScheme, secretInBody, credentials, callback = std::move(rateAwareCallback)](
         std::optional<fulla::oauth2::model::OAuth2Client> client
       ) mutable {
-          bool authenticatedByJwt = false;
+          bool needsJwtAuth = false;
           if (client)
           {
               std::string methodErr = enforceClientAuthMethod(
@@ -1025,10 +1085,7 @@ void TokenEndpointController::revoke(
               );
               if (methodErr.empty() && client->tokenEndpointAuthMethod == "private_key_jwt")
               {
-                  methodErr =
-                    verifyPrivateKeyJwtForEndpoint(plugin, req, *client, "/oauth2/revoke");
-                  if (methodErr.empty())
-                      authenticatedByJwt = true;
+                  needsJwtAuth = true;
               }
               if (!methodErr.empty())
               {
@@ -1049,8 +1106,11 @@ void TokenEndpointController::revoke(
                   return;
               }
           }
+          auto sharedRevokeCb =
+            std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
+              std::move(callback));
           auto onRevokeAuth =
-            [plugin, token, clientId, authScheme, callback = std::move(callback)](bool valid) mutable {
+            [plugin, token, clientId, authScheme, sharedRevokeCb](bool valid) mutable {
                 if (!valid)
                 {
                     if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
@@ -1061,7 +1121,9 @@ void TokenEndpointController::revoke(
                           }
                         );
                     fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
-                      std::move(callback),
+                      [sharedRevokeCb](const ::drogon::HttpResponsePtr &r) {
+                          (*sharedRevokeCb)(r);
+                      },
                       "invalid_client",
                       "Client authentication failed",
                       "",
@@ -1069,6 +1131,9 @@ void TokenEndpointController::revoke(
                     );
                     return;
                 }
+                auto callback = [sharedRevokeCb](const ::drogon::HttpResponsePtr &r) {
+                    (*sharedRevokeCb)(r);
+                };
 
                 // Check token ownership (permission control)
                 plugin->introspectToken(
@@ -1142,9 +1207,41 @@ void TokenEndpointController::revoke(
             }
           );
           };  // close onRevokeAuth
-          if (authenticatedByJwt)
+          if (needsJwtAuth)
           {
-              onRevokeAuth(true);
+              verifyPrivateKeyJwtForEndpointAsync(
+                plugin,
+                req,
+                *client,
+                "/oauth2/revoke",
+                [plugin,
+                 clientId,
+                 authScheme,
+                 sharedRevokeCb,
+                 onRevokeAuth = std::move(onRevokeAuth)](const std::string &jwtErr) mutable {
+                    if (!jwtErr.empty())
+                    {
+                        if (auto m = plugin->getMetrics())
+                            m->incrementCounter(
+                              "oauth2_revocation_errors_total",
+                              fulla::common::ports::MetricLabels{
+                                {"client_id", clientId}, {"error", "invalid_client"}
+                              }
+                            );
+                        fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                          [sharedRevokeCb](const ::drogon::HttpResponsePtr &r) {
+                              (*sharedRevokeCb)(r);
+                          },
+                          "invalid_client",
+                          jwtErr,
+                          "",
+                          authScheme
+                        );
+                        return;
+                    }
+                    onRevokeAuth(true);
+                }
+              );
           }
           else
           {
@@ -2246,13 +2343,6 @@ void TokenEndpointController::token(
               bool secretInBody = req->getParameters().count("client_secret") > 0;
               std::string methodErr =
                 enforceClientAuthMethod(client->tokenEndpointAuthMethod, creds, secretInBody);
-              if (methodErr.empty() && client->tokenEndpointAuthMethod == "private_key_jwt")
-              {
-                  methodErr =
-                    verifyPrivateKeyJwtForEndpoint(plugin, req, *client, "/oauth2/token");
-                  if (methodErr.empty())
-                      *privateKeyJwtVerified = true;
-              }
               if (!methodErr.empty())
               {
                   fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
@@ -2265,53 +2355,89 @@ void TokenEndpointController::token(
                   return;
               }
 
-              // #220 (RFC 6749 §3.2.1): enforce the client's registered grant
-              // list before dispatching. Empty list = legacy row, unrestricted.
-              // refresh_token is implied by an authorization_code or device_code
-              // registration: those flows mint refresh tokens unconditionally
-              // at issuance, so rejecting the follow-up refresh would brick a
-              // legitimately issued token. client_credentials/device_code/
-              // authorization_code are matched strictly against the list.
-              if (!client->allowedGrantTypes.empty() && !grantType.empty())
-              {
-                  bool grantAllowed = false;
-                  for (const auto &registered : client->allowedGrantTypes)
+              auto continueAfterTokenAuth = [client, grantType, dispatchCb, dispatchGrant]() {
+                  // #220 (RFC 6749 §3.2.1): enforce the client's registered grant
+                  // list before dispatching. Empty list = legacy row, unrestricted.
+                  // refresh_token is implied by an authorization_code or device_code
+                  // registration: those flows mint refresh tokens unconditionally
+                  // at issuance, so rejecting the follow-up refresh would brick a
+                  // legitimately issued token. client_credentials/device_code/
+                  // authorization_code are matched strictly against the list.
+                  if (!client->allowedGrantTypes.empty() && !grantType.empty())
                   {
-                      if (registered == grantType ||
-                          (grantType == "refresh_token" &&
-                           (registered == "authorization_code" ||
-                            registered == "urn:ietf:params:oauth:grant-type:device_code")))
+                      bool grantAllowed = false;
+                      for (const auto &registered : client->allowedGrantTypes)
                       {
-                          grantAllowed = true;
-                          break;
+                          if (registered == grantType ||
+                              (grantType == "refresh_token" &&
+                               (registered == "authorization_code" ||
+                                registered == "urn:ietf:params:oauth:grant-type:device_code")))
+                          {
+                              grantAllowed = true;
+                              break;
+                          }
+                      }
+                      if (!grantAllowed)
+                      {
+                          Json::Value error;
+                          error["error"] = "unauthorized_client";
+                          error["error_description"] =
+                            "Client is not registered for grant_type: " + grantType;
+                          auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
+                          resp->setStatusCode(
+                            fulla::common::error::OAuth2ErrorHandler::getHttpStatusCode(
+                              "unauthorized_client"
+                            )
+                          );
+                          if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
+                              m->incrementCounter(
+                                "oauth2_requests_total",
+                                fulla::common::ports::MetricLabels{
+                                  {"endpoint", "token"},
+                                  {"status",
+                                   std::to_string(static_cast<int>(resp->getStatusCode()))}}
+                              );
+                          (*dispatchCb)(resp);
+                          return;
                       }
                   }
-                  if (!grantAllowed)
-                  {
-                      Json::Value error;
-                      error["error"] = "unauthorized_client";
-                      error["error_description"] =
-                        "Client is not registered for grant_type: " + grantType;
-                      auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
-                      resp->setStatusCode(
-                        fulla::common::error::OAuth2ErrorHandler::getHttpStatusCode(
-                          "unauthorized_client"
-                        )
-                      );
-                      if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
-                          m->incrementCounter(
-                            "oauth2_requests_total",
-                            fulla::common::ports::MetricLabels{
-                              {"endpoint", "token"},
-                              {"status", std::to_string(static_cast<int>(resp->getStatusCode()))}}
-                          );
-                      (*dispatchCb)(resp);
-                      return;
-                  }
+                  if (*dispatchGrant)
+                      (*dispatchGrant)();
+              };
+
+              if (client->tokenEndpointAuthMethod == "private_key_jwt")
+              {
+                  verifyPrivateKeyJwtForEndpointAsync(
+                    plugin,
+                    req,
+                    *client,
+                    "/oauth2/token",
+                    [dispatchCb,
+                     authScheme = creds.authScheme,
+                     privateKeyJwtVerified,
+                     continueAfterTokenAuth = std::move(continueAfterTokenAuth)](
+                      const std::string &jwtErr) mutable {
+                        if (!jwtErr.empty())
+                        {
+                            fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                              [dispatchCb](const ::drogon::HttpResponsePtr &r) { (*dispatchCb)(r); },
+                              "invalid_client",
+                              jwtErr,
+                              "",
+                              authScheme
+                            );
+                            return;
+                        }
+                        *privateKeyJwtVerified = true;
+                        continueAfterTokenAuth();
+                    }
+                  );
+                  return;
               }
+              continueAfterTokenAuth();
+              return;
           }
-          // Enforcement passed (or no client resolved / legacy NULL method):
-          // proceed with the grant dispatch.
+          // No client resolved: proceed with the grant dispatch.
           if (*dispatchGrant)
               (*dispatchGrant)();
       }

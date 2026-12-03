@@ -67,3 +67,27 @@ DROGON_TEST(Unit_P2_Webhook_AddressValidation_RejectsPrivateReservedAndMalformed
     CHECK(!bootstrap::webhook::isPublicAddress(std::string_view("8.8.8.8\0evil", 12)));
     CHECK(!bootstrap::webhook::isPublicAddress(""));
 }
+
+DROGON_TEST(Unit_P0_Webhook_CurlHeaders_BuildsMultipleHeadersWithoutSelfReset)
+{
+    std::vector<std::pair<std::string, std::string>> headers = {
+      {"X-Fulla-Event", "user.created"},
+      {"X-Fulla-Delivery", "deliv-123"},
+      {"X-Fulla-Timestamp", "1700000000"},
+      {"X-Fulla-Signature", "v1=deadbeef"},
+    };
+    std::vector<std::string> rendered;
+    REQUIRE(bootstrap::webhook::buildAndVerifyHeaderLines(headers, rendered));
+    REQUIRE(rendered.size() == 5u);
+    CHECK(rendered[0] == "Content-Type: application/json");
+    CHECK(rendered[1] == "X-Fulla-Event: user.created");
+    CHECK(rendered[2] == "X-Fulla-Delivery: deliv-123");
+    CHECK(rendered[3] == "X-Fulla-Timestamp: 1700000000");
+    CHECK(rendered[4] == "X-Fulla-Signature: v1=deadbeef");
+
+    // Rejects CRLF injection and frees partially-built list cleanly.
+    std::vector<std::string> badRendered;
+    CHECK(!bootstrap::webhook::buildAndVerifyHeaderLines(
+      {{"X-Good", "ok"}, {"X-Bad", "line1\r\nEvil: yes"}}, badRendered));
+    CHECK(badRendered.empty());
+}

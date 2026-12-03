@@ -370,6 +370,67 @@ bool appendCurlHeader(curl_slist **headers, const std::string &name,
     return true;
 }
 
+using CurlSlist = std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)>;
+
+bool buildWebhookCurlHeaders(
+  const std::vector<std::pair<std::string, std::string>> &headers,
+  CurlSlist &out)
+{
+    // N1 (P0) fix: accumulate into a raw curl_slist* and transfer ownership to
+    // unique_ptr ONCE at the end. curl_slist_append returns the same head
+    // pointer on non-empty lists, so calling unique_ptr::reset(head) per
+    // iteration freed the list on every step and caused UAF/double-free.
+    curl_slist *headerList = nullptr;
+    auto freeAndFail = [&headerList]() {
+        if (headerList)
+        {
+            curl_slist_free_all(headerList);
+            headerList = nullptr;
+        }
+        return false;
+    };
+    if (!appendCurlHeader(&headerList, "Content-Type", "application/json"))
+    {
+        return freeAndFail();
+    }
+    for (const auto &[name, value] : headers)
+    {
+        if (!appendCurlHeader(&headerList, name, value))
+        {
+            return freeAndFail();
+        }
+    }
+    out.reset(headerList);
+    return true;
+}
+
+}  // namespace
+
+namespace webhook
+{
+
+bool buildAndVerifyHeaderLines(
+  const std::vector<std::pair<std::string, std::string>> &headers,
+  std::vector<std::string> &outLines)
+{
+    outLines.clear();
+    CurlSlist list(nullptr, &curl_slist_free_all);
+    if (!buildWebhookCurlHeaders(headers, list))
+    {
+        return false;
+    }
+    for (const curl_slist *node = list.get(); node != nullptr; node = node->next)
+    {
+        outLines.emplace_back(node->data ? node->data : "");
+    }
+    return true;
+}
+
+}  // namespace webhook
+
+namespace
+{
+
 size_t discardCurlResponse(char *, size_t size, size_t count, void *)
 {
     return size * count;
@@ -421,7 +482,6 @@ WebhookHttpResult postWebhookJsonBlocking(
     }
 
     using CurlHandle = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
-    using CurlSlist = std::unique_ptr<curl_slist, decltype(&curl_slist_free_all)>;
     CurlHandle curl(curl_easy_init(), &curl_easy_cleanup);
     CurlSlist curlHeaders(nullptr, &curl_slist_free_all);
     CurlSlist curlResolve(nullptr, &curl_slist_free_all);
@@ -440,22 +500,10 @@ WebhookHttpResult postWebhookJsonBlocking(
         }
         curlResolve.reset(resolveList);
     }
-    curl_slist *headerList = curlHeaders.get();
-    if (!appendCurlHeader(&headerList, "Content-Type", "application/json"))
+    if (!buildWebhookCurlHeaders(headers, curlHeaders))
     {
         result.error = "webhook header configuration failed";
         return result;
-    }
-    curlHeaders.reset(headerList);
-    for (const auto &[name, value] : headers)
-    {
-        headerList = curlHeaders.get();
-        if (!appendCurlHeader(&headerList, name, value))
-        {
-            result.error = "webhook header configuration failed";
-            return result;
-        }
-        curlHeaders.reset(headerList);
     }
 
     const auto setOption = [&curl](auto option, auto value) {

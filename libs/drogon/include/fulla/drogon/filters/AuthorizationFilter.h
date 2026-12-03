@@ -59,6 +59,9 @@ class AuthorizationFilter : public HttpFilter<AuthorizationFilter>
         // administration (e.g. /api/admin/users.* -> {permissions:
         // [users:read]} listed BEFORE the /api/admin/.* catch-all).
         std::vector<std::string> requiredPermissions;
+        // R1 (P0) fix: optional HTTP method prefix (e.g. "PUT /api/admin/users/.*/roles").
+        // Empty means match all HTTP methods (backward compatible).
+        std::string method;
     };
 
     std::vector<RbacRule> rules_;
@@ -83,6 +86,12 @@ class AuthorizationFilter : public HttpFilter<AuthorizationFilter>
       const std::vector<std::string> &userRoles,
       const std::unordered_set<std::string> &userPermissions,
       const std::string &path
+    );
+    bool checkAccess(
+      const std::vector<std::string> &userRoles,
+      const std::unordered_set<std::string> &userPermissions,
+      const std::string &path,
+      const std::string &method
     );
 };
 
