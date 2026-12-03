@@ -17,6 +17,7 @@
 #include <trantor/utils/Logger.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <set>
 #include <unordered_map>
@@ -1013,8 +1014,8 @@ void PostgresScimRepository::createGroup(const ScimGroupRecord &record,
                         (*sharedCb)({ScimRepoError::None, "", toGroupRecord(inserted)});
                         return;
                     }
-                    auto remaining = std::make_shared<size_t>(memberIds.size());
-                    auto failed = std::make_shared<bool>(false);
+                    auto remaining = std::make_shared<std::atomic<size_t>>(memberIds.size());
+                    auto failed = std::make_shared<std::atomic<bool>>(false);
                     for (int32_t uid : memberIds)
                     {
                         ScimGroupMembers gm;
@@ -1026,19 +1027,18 @@ void PostgresScimRepository::createGroup(const ScimGroupRecord &record,
                             gmMapper.insert(
                               gm,
                               [self, pubId, remaining, failed, sharedCb](const ScimGroupMembers &) {
-                                  if (*failed)
+                                  if (failed->load(std::memory_order_acquire))
                                       return;
-                                  if (--(*remaining) == 0)
+                                  if (remaining->fetch_sub(1, std::memory_order_acq_rel) == 1)
                                   {
                                       self->findGroupByPublicId(
                                         pubId,
                                         [sharedCb](ScimGroupResult r) { (*sharedCb)(std::move(r)); });
                                   }
                               },
-                              [remaining, failed, sharedCb](const DrogonDbException &e) {
-                                  if (*failed)
+                              [failed, sharedCb](const DrogonDbException &e) {
+                                  if (failed->exchange(true, std::memory_order_acq_rel))
                                       return;
-                                  *failed = true;
                                   LOG_ERROR << "PostgresScimRepository::createGroup insert member: "
                                             << e.base().what();
                                   (*sharedCb)({ScimRepoError::Internal,
@@ -1047,9 +1047,8 @@ void PostgresScimRepository::createGroup(const ScimGroupRecord &record,
                         }
                         catch (...)
                         {
-                            if (!*failed)
+                            if (!failed->exchange(true, std::memory_order_acq_rel))
                             {
-                                *failed = true;
                                 (*sharedCb)({ScimRepoError::Internal, "Database unavailable",
                                              std::nullopt});
                             }
@@ -1154,8 +1153,9 @@ void PostgresScimRepository::updateGroup(
                                             });
                                           return;
                                       }
-                                      auto remaining = std::make_shared<size_t>(newMemberIds.size());
-                                      auto failed = std::make_shared<bool>(false);
+                                      auto remaining =
+                                        std::make_shared<std::atomic<size_t>>(newMemberIds.size());
+                                      auto failed = std::make_shared<std::atomic<bool>>(false);
                                       for (int32_t uid : newMemberIds)
                                       {
                                           ScimGroupMembers gm;
@@ -1168,9 +1168,10 @@ void PostgresScimRepository::updateGroup(
                                                 gm,
                                                 [self, pubId, remaining, failed,
                                                  sharedCb](const ScimGroupMembers &) {
-                                                    if (*failed)
+                                                    if (failed->load(std::memory_order_acquire))
                                                         return;
-                                                    if (--(*remaining) == 0)
+                                                    if (remaining->fetch_sub(
+                                                          1, std::memory_order_acq_rel) == 1)
                                                     {
                                                         self->findGroupByPublicId(
                                                           pubId, [sharedCb](ScimGroupResult r) {
@@ -1179,9 +1180,9 @@ void PostgresScimRepository::updateGroup(
                                                     }
                                                 },
                                                 [failed, sharedCb](const DrogonDbException &e) {
-                                                    if (*failed)
+                                                    if (failed->exchange(
+                                                          true, std::memory_order_acq_rel))
                                                         return;
-                                                    *failed = true;
                                                     LOG_ERROR
                                                       << "PostgresScimRepository::updateGroup "
                                                          "insert member: "
@@ -1193,9 +1194,9 @@ void PostgresScimRepository::updateGroup(
                                           }
                                           catch (...)
                                           {
-                                              if (!*failed)
+                                              if (!failed->exchange(
+                                                    true, std::memory_order_acq_rel))
                                               {
-                                                  *failed = true;
                                                   (*sharedCb)({ScimRepoError::Internal,
                                                                "Database unavailable",
                                                                std::nullopt});
@@ -1293,8 +1294,8 @@ void PostgresScimRepository::addGroupMembers(int32_t groupId,
               (*sharedCb)({ScimRepoError::None, ""});
               return;
           }
-          auto remaining = std::make_shared<size_t>(userIds.size());
-          auto failed = std::make_shared<bool>(false);
+          auto remaining = std::make_shared<std::atomic<size_t>>(userIds.size());
+          auto failed = std::make_shared<std::atomic<bool>>(false);
           for (int32_t uid : userIds)
           {
               ScimGroupMembers gm;
@@ -1306,26 +1307,27 @@ void PostgresScimRepository::addGroupMembers(int32_t groupId,
                   gmMapper.insert(
                     gm,
                     [remaining, failed, sharedCb](const ScimGroupMembers &) {
-                        if (*failed)
+                        if (failed->load(std::memory_order_acquire))
                             return;
-                        if (--(*remaining) == 0)
+                        if (remaining->fetch_sub(1, std::memory_order_acq_rel) == 1)
                         {
                             (*sharedCb)({ScimRepoError::None, ""});
                         }
                     },
                     [remaining, failed, sharedCb](const DrogonDbException &e) {
-                        if (*failed)
+                        if (failed->load(std::memory_order_acquire))
                             return;
                         // SCIM PATCH add of an already-present member is idempotent.
                         if (isUniqueConstraintError(e.base().what()))
                         {
-                            if (--(*remaining) == 0)
+                            if (remaining->fetch_sub(1, std::memory_order_acq_rel) == 1)
                             {
                                 (*sharedCb)({ScimRepoError::None, ""});
                             }
                             return;
                         }
-                        *failed = true;
+                        if (failed->exchange(true, std::memory_order_acq_rel))
+                            return;
                         LOG_ERROR << "PostgresScimRepository::addGroupMembers: "
                                   << e.base().what();
                         (*sharedCb)({ScimRepoError::Internal, "Failed to add group member"});
@@ -1333,9 +1335,8 @@ void PostgresScimRepository::addGroupMembers(int32_t groupId,
               }
               catch (...)
               {
-                  if (!*failed)
+                  if (!failed->exchange(true, std::memory_order_acq_rel))
                   {
-                      *failed = true;
                       (*sharedCb)({ScimRepoError::Internal, "Database unavailable"});
                   }
                   return;

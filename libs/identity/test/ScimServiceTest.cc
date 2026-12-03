@@ -423,6 +423,20 @@ TEST(ScimFilterTest, ParsesAndEvaluatesCommonEntraAndOktaFilters)
 
     EXPECT_FALSE(ScimFilter::parse("userName bogus \"x\"", f, err));
     EXPECT_FALSE(err.empty());
+
+    // Deeply nested parentheses and repeated 'not' must be bounded (DoS guard)
+    std::string deepParens(40, '(');
+    deepParens += "active eq true";
+    deepParens += std::string(40, ')');
+    EXPECT_FALSE(ScimFilter::parse(deepParens, f, err));
+    EXPECT_NE(err.find("maximum nesting depth"), std::string::npos);
+
+    std::string deepNot;
+    for (int i = 0; i < 40; ++i)
+        deepNot += "not ";
+    deepNot += "active eq true";
+    EXPECT_FALSE(ScimFilter::parse(deepNot, f, err));
+    EXPECT_NE(err.find("maximum nesting depth"), std::string::npos);
 }
 
 TEST(ScimPatchTest, HandlesEntraCapitalizedOpsAndOktaMemberFilterPaths)

@@ -381,7 +381,14 @@ class Parser
     {
         if (matchKeyword("not"))
         {
+            if (depth_ >= kMaxDepth)
+            {
+                err = "SCIM filter exceeds maximum nesting depth";
+                return nullptr;
+            }
+            ++depth_;
             auto inner = parseNot(err);
+            --depth_;
             if (!inner)
             {
                 return nullptr;
@@ -398,8 +405,15 @@ class Parser
     {
         if (peek().kind == TokenKind::LParen)
         {
+            if (depth_ >= kMaxDepth)
+            {
+                err = "SCIM filter exceeds maximum nesting depth";
+                return nullptr;
+            }
             advance();
+            ++depth_;
             auto inner = parseOr(err);
+            --depth_;
             if (!inner)
             {
                 return nullptr;
@@ -464,8 +478,10 @@ class Parser
         return node;
     }
 
+    static constexpr int kMaxDepth = 32;
     const std::vector<Token> &tokens_;
     size_t pos_ = 0;
+    int depth_ = 0;
 };
 
 struct AttrValues
