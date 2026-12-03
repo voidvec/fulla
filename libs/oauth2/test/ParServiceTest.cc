@@ -116,3 +116,89 @@ TEST(ParServiceTest, RejectsExpiredAndMalformedRequests)
     EXPECT_FALSE(r5.ok);
     EXPECT_EQ(r5.error, "invalid_request");
 }
+
+TEST(ParServiceTest, CoversValidationEdgeCasesAndStoreFailures)
+{
+    auto crypto = std::make_shared<fulla::common::testing::FakeCryptoProvider>();
+    auto client = makeTestClient();
+    const int64_t now = 1700000000;
+
+    // Uninitialized crypto provider
+    ParService uninitService(nullptr, nullptr, 0);
+    auto rUninit = uninitService.createRequest(makeValidParRequest(), client, false, now);
+    EXPECT_FALSE(rUninit.ok);
+    EXPECT_EQ(rUninit.error, "server_error");
+
+    ParService service(crypto, nullptr, 60);
+
+    // Client ID mismatch
+    auto badClient = makeValidParRequest();
+    badClient.clientId = "wrong-client";
+    auto rClient = service.createRequest(badClient, client, false, now);
+    EXPECT_FALSE(rClient.ok);
+    EXPECT_EQ(rClient.error, "invalid_client");
+
+    // Oversized nonce (> 512 chars)
+    auto longNonce = makeValidParRequest();
+    longNonce.nonce = std::string(513, 'x');
+    auto rNonce = service.createRequest(longNonce, client, false, now);
+    EXPECT_FALSE(rNonce.ok);
+    EXPECT_EQ(rNonce.error, "invalid_request");
+
+    // Prompt combinations: valid multi-value accepted, prompt=none + login rejected
+    auto validPrompt = makeValidParRequest();
+    validPrompt.prompt = "login consent";
+    auto rPromptOk = service.createRequest(validPrompt, client, true, now);
+    EXPECT_TRUE(rPromptOk.ok);
+
+    auto badPrompt = makeValidParRequest();
+    badPrompt.prompt = "none consent";
+    auto rPromptBad = service.createRequest(badPrompt, client, true, now);
+    EXPECT_FALSE(rPromptBad.ok);
+    EXPECT_EQ(rPromptBad.error, "invalid_request");
+
+    // Invalid code_challenge format
+    auto badChallenge = makeValidParRequest();
+    badChallenge.codeChallenge = "not-valid-b64url!!!";
+    auto rChallenge = service.createRequest(badChallenge, client, true, now);
+    EXPECT_FALSE(rChallenge.ok);
+    EXPECT_EQ(rChallenge.error, "invalid_request");
+
+    // Scope exceeds client allowed scopes
+    auto badScope = makeValidParRequest();
+    badScope.scope = "openid admin:all";
+    auto rScope = service.createRequest(badScope, client, true, now);
+    EXPECT_FALSE(rScope.ok);
+    EXPECT_EQ(rScope.error, "invalid_scope");
+
+    // Invalid request_uri prefix and missing record on consume
+    auto rInvalidUri = service.consumeRequest("https://evil.example/uri", "par-client", now);
+    EXPECT_EQ(rInvalidUri.status, ParConsumeStatus::InvalidRequestUri);
+
+    auto rNotFound = service.consumeRequest(
+      std::string(kParRequestUriPrefix) + "nonexistent-handle", "par-client", now
+    );
+    EXPECT_EQ(rNotFound.status, ParConsumeStatus::NotFound);
+
+    // Subsequent create triggers purgeExpired for previously expired records
+    auto rFresh = service.createRequest(makeValidParRequest(), client, true, now + 120);
+    EXPECT_TRUE(rFresh.ok);
+    auto rPurged = service.consumeRequest(rPromptOk.requestUri, "par-client", now + 121);
+    EXPECT_EQ(rPurged.status, ParConsumeStatus::NotFound);
+
+    // Store save failure returns server_error
+    class FailingParStore : public IParStore
+    {
+    public:
+        bool save(const ParRecord &) override { return false; }
+        ParConsumeResult consume(const std::string &, const std::string &, int64_t) override
+        {
+            return {ParConsumeStatus::NotFound, std::nullopt};
+        }
+        void purgeExpired(int64_t) override {}
+    };
+    ParService failingService(crypto, std::make_shared<FailingParStore>(), 60);
+    auto rSaveFail = failingService.createRequest(makeValidParRequest(), client, true, now);
+    EXPECT_FALSE(rSaveFail.ok);
+    EXPECT_EQ(rSaveFail.error, "server_error");
+}
