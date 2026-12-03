@@ -52,8 +52,24 @@ void AuthorizationFilter::loadRulesSafely()
         auto rules = config["rbac_rules"];
         for (auto it = rules.begin(); it != rules.end(); ++it)
         {
-            std::string pattern = it.name();
+            std::string rawKey = it.name();
+            std::string pattern = rawKey;
             RbacRule rule;
+            // R1 (P0) fix: support optional "METHOD /path/regex" keys so write
+            // endpoints sharing a path with read endpoints (e.g. POST /api/admin/users
+            // vs GET /api/admin/users) can carry stricter RBAC rules.
+            const auto spacePos = rawKey.find(' ');
+            if (spacePos != std::string::npos && spacePos > 0)
+            {
+                const std::string prefix = rawKey.substr(0, spacePos);
+                if (prefix == "GET" || prefix == "POST" || prefix == "PUT" ||
+                    prefix == "DELETE" || prefix == "PATCH" || prefix == "HEAD" ||
+                    prefix == "OPTIONS")
+                {
+                    rule.method = prefix;
+                    pattern = rawKey.substr(spacePos + 1);
+                }
+            }
             rule.sourcePattern = pattern;
             rule.pathPattern = std::regex(pattern);
 
@@ -109,6 +125,11 @@ void AuthorizationFilter::loadRulesSafely()
       localRules.begin(),
       localRules.end(),
       [](const RbacRule &a, const RbacRule &b) {
+          // Method-qualified rules are more specific than method-agnostic rules.
+          const bool aHasMethod = !a.method.empty();
+          const bool bHasMethod = !b.method.empty();
+          if (aHasMethod != bHasMethod)
+              return aHasMethod > bHasMethod;
           return a.sourcePattern.size() > b.sourcePattern.size();
       }
     );
@@ -273,7 +294,13 @@ void AuthorizationFilter::doFilter(
                       std::make_shared<std::function<void(std::unordered_set<std::string>)>>(
                         [this, req, denyCbPtr, nextCbPtr, roles](
                           std::unordered_set<std::string> permissions) mutable {
-                            if (checkAccess(roles, permissions, req->path()))
+                            // R1 (P0) fix: expose caller's resolved roles and
+                            // permissions to downstream admin services for
+                            // privilege-ceiling enforcement.
+                            (*req->getAttributes())["callerRoles"] = roles;
+                            (*req->getAttributes())["callerPermissions"] = permissions;
+
+                            if (checkAccess(roles, permissions, req->path(), req->methodString()))
                             {
                                 (*nextCbPtr)();  // ALLOW -> Continue
                             }
@@ -326,6 +353,16 @@ bool AuthorizationFilter::checkAccess(
   const std::string &path
 )
 {
+    return checkAccess(userRoles, userPermissions, path, "");
+}
+
+bool AuthorizationFilter::checkAccess(
+  const std::vector<std::string> &userRoles,
+  const std::unordered_set<std::string> &userPermissions,
+  const std::string &path,
+  const std::string &method
+)
+{
     // Check public paths first (no auth required)
     for (const auto &publicPath : publicPaths_)
     {
@@ -337,6 +374,8 @@ bool AuthorizationFilter::checkAccess(
     // listed BEFORE catch-alls -- documented in configuration-guide).
     for (const auto &rule : rules_)
     {
+        if (!rule.method.empty() && rule.method != method)
+            continue;
         if (std::regex_match(path, rule.pathPattern))
         {
             // P1-8 (#285): an entry with a permissions requirement passes

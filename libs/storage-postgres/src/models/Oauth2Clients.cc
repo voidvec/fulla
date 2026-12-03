@@ -32,6 +32,8 @@ const std::string Oauth2Clients::Cols::_backchannel_logout_session_required = "\
 const std::string Oauth2Clients::Cols::_deleted_at = "\"deleted_at\"";
 const std::string Oauth2Clients::Cols::_post_logout_redirect_uris = "\"post_logout_redirect_uris\"";
 const std::string Oauth2Clients::Cols::_logo_uri = "\"logo_uri\"";
+const std::string Oauth2Clients::Cols::_jwks = "\"jwks\"";
+const std::string Oauth2Clients::Cols::_require_pushed_authorization_requests = "\"require_pushed_authorization_requests\"";
 const std::string Oauth2Clients::primaryKeyName = "client_id";
 const bool Oauth2Clients::hasPrimaryKey = true;
 const std::string Oauth2Clients::tableName = "\"oauth2_clients\"";
@@ -49,7 +51,9 @@ const std::vector<typename Oauth2Clients::MetaData> Oauth2Clients::metaData_={
 {"backchannel_logout_session_required","bool","boolean",1,0,0,0},
 {"deleted_at","::trantor::Date","timestamp with time zone",0,0,0,0},
 {"post_logout_redirect_uris","std::string","text",0,0,0,0},
-{"logo_uri","std::string","character varying",512,0,0,0}
+{"logo_uri","std::string","character varying",512,0,0,0},
+{"jwks","std::string","jsonb",0,0,0,0},
+{"require_pushed_authorization_requests","bool","boolean",1,0,0,1}
 };
 const std::string &Oauth2Clients::getColumnName(size_t index) noexcept(false)
 {
@@ -130,11 +134,19 @@ Oauth2Clients::Oauth2Clients(const Row &r, const ssize_t indexOffset) noexcept
         {
             logoUri_=std::make_shared<std::string>(r["logo_uri"].as<std::string>());
         }
+        if(!r["jwks"].isNull())
+        {
+            jwks_=std::make_shared<std::string>(r["jwks"].as<std::string>());
+        }
+        if(!r["require_pushed_authorization_requests"].isNull())
+        {
+            requirePushedAuthorizationRequests_=std::make_shared<bool>(r["require_pushed_authorization_requests"].as<bool>());
+        }
     }
     else
     {
         size_t offset = (size_t)indexOffset;
-        if(offset + 13 > r.size())
+        if(offset + 15 > r.size())
         {
             LOG_FATAL << "Invalid SQL result for this model";
             return;
@@ -223,13 +235,23 @@ Oauth2Clients::Oauth2Clients(const Row &r, const ssize_t indexOffset) noexcept
         {
             logoUri_=std::make_shared<std::string>(r[index].as<std::string>());
         }
+        index = offset + 13;
+        if(!r[index].isNull())
+        {
+            jwks_=std::make_shared<std::string>(r[index].as<std::string>());
+        }
+        index = offset + 14;
+        if(!r[index].isNull())
+        {
+            requirePushedAuthorizationRequests_=std::make_shared<bool>(r[index].as<bool>());
+        }
     }
 
 }
 
 Oauth2Clients::Oauth2Clients(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 13)
+    if(pMasqueradingVector.size() != 15)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -354,6 +376,22 @@ Oauth2Clients::Oauth2Clients(const Json::Value &pJson, const std::vector<std::st
         if(!pJson[pMasqueradingVector[12]].isNull())
         {
             logoUri_=std::make_shared<std::string>(pJson[pMasqueradingVector[12]].asString());
+        }
+    }
+    if(!pMasqueradingVector[13].empty() && pJson.isMember(pMasqueradingVector[13]))
+    {
+        dirtyFlag_[13] = true;
+        if(!pJson[pMasqueradingVector[13]].isNull())
+        {
+            jwks_=std::make_shared<std::string>(pJson[pMasqueradingVector[13]].asString());
+        }
+    }
+    if(!pMasqueradingVector[14].empty() && pJson.isMember(pMasqueradingVector[14]))
+    {
+        dirtyFlag_[14] = true;
+        if(!pJson[pMasqueradingVector[14]].isNull())
+        {
+            requirePushedAuthorizationRequests_=std::make_shared<bool>(pJson[pMasqueradingVector[14]].asBool());
         }
     }
 }
@@ -482,12 +520,28 @@ Oauth2Clients::Oauth2Clients(const Json::Value &pJson) noexcept(false)
             logoUri_=std::make_shared<std::string>(pJson["logo_uri"].asString());
         }
     }
+    if(pJson.isMember("jwks"))
+    {
+        dirtyFlag_[13]=true;
+        if(!pJson["jwks"].isNull())
+        {
+            jwks_=std::make_shared<std::string>(pJson["jwks"].asString());
+        }
+    }
+    if(pJson.isMember("require_pushed_authorization_requests"))
+    {
+        dirtyFlag_[14]=true;
+        if(!pJson["require_pushed_authorization_requests"].isNull())
+        {
+            requirePushedAuthorizationRequests_=std::make_shared<bool>(pJson["require_pushed_authorization_requests"].asBool());
+        }
+    }
 }
 
 void Oauth2Clients::updateByMasqueradedJson(const Json::Value &pJson,
                                             const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 13)
+    if(pMasqueradingVector.size() != 15)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -613,6 +667,22 @@ void Oauth2Clients::updateByMasqueradedJson(const Json::Value &pJson,
             logoUri_=std::make_shared<std::string>(pJson[pMasqueradingVector[12]].asString());
         }
     }
+    if(!pMasqueradingVector[13].empty() && pJson.isMember(pMasqueradingVector[13]))
+    {
+        dirtyFlag_[13] = true;
+        if(!pJson[pMasqueradingVector[13]].isNull())
+        {
+            jwks_=std::make_shared<std::string>(pJson[pMasqueradingVector[13]].asString());
+        }
+    }
+    if(!pMasqueradingVector[14].empty() && pJson.isMember(pMasqueradingVector[14]))
+    {
+        dirtyFlag_[14] = true;
+        if(!pJson[pMasqueradingVector[14]].isNull())
+        {
+            requirePushedAuthorizationRequests_=std::make_shared<bool>(pJson[pMasqueradingVector[14]].asBool());
+        }
+    }
 }
 
 void Oauth2Clients::updateByJson(const Json::Value &pJson) noexcept(false)
@@ -736,6 +806,22 @@ void Oauth2Clients::updateByJson(const Json::Value &pJson) noexcept(false)
         if(!pJson["logo_uri"].isNull())
         {
             logoUri_=std::make_shared<std::string>(pJson["logo_uri"].asString());
+        }
+    }
+    if(pJson.isMember("jwks"))
+    {
+        dirtyFlag_[13] = true;
+        if(!pJson["jwks"].isNull())
+        {
+            jwks_=std::make_shared<std::string>(pJson["jwks"].asString());
+        }
+    }
+    if(pJson.isMember("require_pushed_authorization_requests"))
+    {
+        dirtyFlag_[14] = true;
+        if(!pJson["require_pushed_authorization_requests"].isNull())
+        {
+            requirePushedAuthorizationRequests_=std::make_shared<bool>(pJson["require_pushed_authorization_requests"].asBool());
         }
     }
 }
@@ -1066,6 +1152,50 @@ void Oauth2Clients::setLogoUriToNull() noexcept
     dirtyFlag_[12] = true;
 }
 
+const std::string &Oauth2Clients::getValueOfJwks() const noexcept
+{
+    static const std::string defaultValue = std::string();
+    if(jwks_)
+        return *jwks_;
+    return defaultValue;
+}
+const std::shared_ptr<std::string> &Oauth2Clients::getJwks() const noexcept
+{
+    return jwks_;
+}
+void Oauth2Clients::setJwks(const std::string &pJwks) noexcept
+{
+    jwks_ = std::make_shared<std::string>(pJwks);
+    dirtyFlag_[13] = true;
+}
+void Oauth2Clients::setJwks(std::string &&pJwks) noexcept
+{
+    jwks_ = std::make_shared<std::string>(std::move(pJwks));
+    dirtyFlag_[13] = true;
+}
+void Oauth2Clients::setJwksToNull() noexcept
+{
+    jwks_.reset();
+    dirtyFlag_[13] = true;
+}
+
+const bool &Oauth2Clients::getValueOfRequirePushedAuthorizationRequests() const noexcept
+{
+    static const bool defaultValue = bool();
+    if(requirePushedAuthorizationRequests_)
+        return *requirePushedAuthorizationRequests_;
+    return defaultValue;
+}
+const std::shared_ptr<bool> &Oauth2Clients::getRequirePushedAuthorizationRequests() const noexcept
+{
+    return requirePushedAuthorizationRequests_;
+}
+void Oauth2Clients::setRequirePushedAuthorizationRequests(const bool &pRequirePushedAuthorizationRequests) noexcept
+{
+    requirePushedAuthorizationRequests_ = std::make_shared<bool>(pRequirePushedAuthorizationRequests);
+    dirtyFlag_[14] = true;
+}
+
 void Oauth2Clients::updateId(const uint64_t id)
 {
 }
@@ -1085,7 +1215,9 @@ const std::vector<std::string> &Oauth2Clients::insertColumns() noexcept
         "backchannel_logout_session_required",
         "deleted_at",
         "post_logout_redirect_uris",
-        "logo_uri"
+        "logo_uri",
+        "jwks",
+        "require_pushed_authorization_requests"
     };
     return inCols;
 }
@@ -1235,6 +1367,28 @@ void Oauth2Clients::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[13])
+    {
+        if(getJwks())
+        {
+            binder << getValueOfJwks();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
+    if(dirtyFlag_[14])
+    {
+        if(getRequirePushedAuthorizationRequests())
+        {
+            binder << getValueOfRequirePushedAuthorizationRequests();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 
 const std::vector<std::string> Oauth2Clients::updateColumns() const
@@ -1291,6 +1445,14 @@ const std::vector<std::string> Oauth2Clients::updateColumns() const
     if(dirtyFlag_[12])
     {
         ret.push_back(getColumnName(12));
+    }
+    if(dirtyFlag_[13])
+    {
+        ret.push_back(getColumnName(13));
+    }
+    if(dirtyFlag_[14])
+    {
+        ret.push_back(getColumnName(14));
     }
     return ret;
 }
@@ -1440,6 +1602,28 @@ void Oauth2Clients::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[13])
+    {
+        if(getJwks())
+        {
+            binder << getValueOfJwks();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
+    if(dirtyFlag_[14])
+    {
+        if(getRequirePushedAuthorizationRequests())
+        {
+            binder << getValueOfRequirePushedAuthorizationRequests();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 Json::Value Oauth2Clients::toJson() const
 {
@@ -1548,6 +1732,22 @@ Json::Value Oauth2Clients::toJson() const
     {
         ret["logo_uri"]=Json::Value();
     }
+    if(getJwks())
+    {
+        ret["jwks"]=getValueOfJwks();
+    }
+    else
+    {
+        ret["jwks"]=Json::Value();
+    }
+    if(getRequirePushedAuthorizationRequests())
+    {
+        ret["require_pushed_authorization_requests"]=getValueOfRequirePushedAuthorizationRequests();
+    }
+    else
+    {
+        ret["require_pushed_authorization_requests"]=Json::Value();
+    }
     return ret;
 }
 
@@ -1560,7 +1760,7 @@ Json::Value Oauth2Clients::toMasqueradedJson(
     const std::vector<std::string> &pMasqueradingVector) const
 {
     Json::Value ret;
-    if(pMasqueradingVector.size() == 13)
+    if(pMasqueradingVector.size() == 15)
     {
         if(!pMasqueradingVector[0].empty())
         {
@@ -1705,6 +1905,28 @@ Json::Value Oauth2Clients::toMasqueradedJson(
                 ret[pMasqueradingVector[12]]=Json::Value();
             }
         }
+        if(!pMasqueradingVector[13].empty())
+        {
+            if(getJwks())
+            {
+                ret[pMasqueradingVector[13]]=getValueOfJwks();
+            }
+            else
+            {
+                ret[pMasqueradingVector[13]]=Json::Value();
+            }
+        }
+        if(!pMasqueradingVector[14].empty())
+        {
+            if(getRequirePushedAuthorizationRequests())
+            {
+                ret[pMasqueradingVector[14]]=getValueOfRequirePushedAuthorizationRequests();
+            }
+            else
+            {
+                ret[pMasqueradingVector[14]]=Json::Value();
+            }
+        }
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
@@ -1812,6 +2034,22 @@ Json::Value Oauth2Clients::toMasqueradedJson(
     {
         ret["logo_uri"]=Json::Value();
     }
+    if(getJwks())
+    {
+        ret["jwks"]=getValueOfJwks();
+    }
+    else
+    {
+        ret["jwks"]=Json::Value();
+    }
+    if(getRequirePushedAuthorizationRequests())
+    {
+        ret["require_pushed_authorization_requests"]=getValueOfRequirePushedAuthorizationRequests();
+    }
+    else
+    {
+        ret["require_pushed_authorization_requests"]=Json::Value();
+    }
     return ret;
 }
 
@@ -1897,13 +2135,23 @@ bool Oauth2Clients::validateJsonForCreation(const Json::Value &pJson, std::strin
         if(!validJsonOfField(12, "logo_uri", pJson["logo_uri"], err, true))
             return false;
     }
+    if(pJson.isMember("jwks"))
+    {
+        if(!validJsonOfField(13, "jwks", pJson["jwks"], err, true))
+            return false;
+    }
+    if(pJson.isMember("require_pushed_authorization_requests"))
+    {
+        if(!validJsonOfField(14, "require_pushed_authorization_requests", pJson["require_pushed_authorization_requests"], err, true))
+            return false;
+    }
     return true;
 }
 bool Oauth2Clients::validateMasqueradedJsonForCreation(const Json::Value &pJson,
                                                        const std::vector<std::string> &pMasqueradingVector,
                                                        std::string &err)
 {
-    if(pMasqueradingVector.size() != 13)
+    if(pMasqueradingVector.size() != 15)
     {
         err = "Bad masquerading vector";
         return false;
@@ -2028,6 +2276,22 @@ bool Oauth2Clients::validateMasqueradedJsonForCreation(const Json::Value &pJson,
                   return false;
           }
       }
+      if(!pMasqueradingVector[13].empty())
+      {
+          if(pJson.isMember(pMasqueradingVector[13]))
+          {
+              if(!validJsonOfField(13, pMasqueradingVector[13], pJson[pMasqueradingVector[13]], err, true))
+                  return false;
+          }
+      }
+      if(!pMasqueradingVector[14].empty())
+      {
+          if(pJson.isMember(pMasqueradingVector[14]))
+          {
+              if(!validJsonOfField(14, pMasqueradingVector[14], pJson[pMasqueradingVector[14]], err, true))
+                  return false;
+          }
+      }
     }
     catch(const Json::LogicError &e)
     {
@@ -2108,13 +2372,23 @@ bool Oauth2Clients::validateJsonForUpdate(const Json::Value &pJson, std::string 
         if(!validJsonOfField(12, "logo_uri", pJson["logo_uri"], err, false))
             return false;
     }
+    if(pJson.isMember("jwks"))
+    {
+        if(!validJsonOfField(13, "jwks", pJson["jwks"], err, false))
+            return false;
+    }
+    if(pJson.isMember("require_pushed_authorization_requests"))
+    {
+        if(!validJsonOfField(14, "require_pushed_authorization_requests", pJson["require_pushed_authorization_requests"], err, false))
+            return false;
+    }
     return true;
 }
 bool Oauth2Clients::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
                                                      const std::vector<std::string> &pMasqueradingVector,
                                                      std::string &err)
 {
-    if(pMasqueradingVector.size() != 13)
+    if(pMasqueradingVector.size() != 15)
     {
         err = "Bad masquerading vector";
         return false;
@@ -2188,6 +2462,16 @@ bool Oauth2Clients::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
       if(!pMasqueradingVector[12].empty() && pJson.isMember(pMasqueradingVector[12]))
       {
           if(!validJsonOfField(12, pMasqueradingVector[12], pJson[pMasqueradingVector[12]], err, false))
+              return false;
+      }
+      if(!pMasqueradingVector[13].empty() && pJson.isMember(pMasqueradingVector[13]))
+      {
+          if(!validJsonOfField(13, pMasqueradingVector[13], pJson[pMasqueradingVector[13]], err, false))
+              return false;
+      }
+      if(!pMasqueradingVector[14].empty() && pJson.isMember(pMasqueradingVector[14]))
+      {
+          if(!validJsonOfField(14, pMasqueradingVector[14], pJson[pMasqueradingVector[14]], err, false))
               return false;
       }
     }
@@ -2414,6 +2698,29 @@ bool Oauth2Clients::validJsonOfField(size_t index,
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 512)";
+                return false;
+            }
+            break;
+        case 13:
+            if(pJson.isNull())
+            {
+                return true;
+            }
+            if(!pJson.isString())
+            {
+                err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            break;
+        case 14:
+            if(pJson.isNull())
+            {
+                err="The " + fieldName + " column cannot be null";
+                return false;
+            }
+            if(!pJson.isBool())
+            {
+                err="Type error in the "+fieldName+" field";
                 return false;
             }
             break;

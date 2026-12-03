@@ -65,12 +65,13 @@ ParService::ParService(
 {
 }
 
-ParCreateResult ParService::createRequest(
+ParCreateResult ParService::validateAndBuildRecord(
   const ParRequest &request,
   const fulla::oauth2::model::OAuth2Client &client,
   bool requirePkce,
-  int64_t nowSecs
-)
+  int64_t nowSecs,
+  ParRecord &outRecord
+) const
 {
     if (!crypto_ || !store_)
         return {false, "", 0, "server_error", "PAR service not initialized"};
@@ -125,17 +126,63 @@ ParCreateResult ParService::createRequest(
     if (handle.empty())
         return {false, "", 0, "server_error", "CSPRNG failure"};
 
+    outRecord.requestUri = std::string(kParRequestUriPrefix) + handle;
+    outRecord.request = request;
+    outRecord.expiresAt = nowSecs + ttlSeconds_;
+    outRecord.consumed = false;
+    return {true, outRecord.requestUri, ttlSeconds_, "", ""};
+}
+
+ParCreateResult ParService::createRequest(
+  const ParRequest &request,
+  const fulla::oauth2::model::OAuth2Client &client,
+  bool requirePkce,
+  int64_t nowSecs
+)
+{
     ParRecord record;
-    record.requestUri = std::string(kParRequestUriPrefix) + handle;
-    record.request = request;
-    record.expiresAt = nowSecs + ttlSeconds_;
-    record.consumed = false;
+    auto check = validateAndBuildRecord(request, client, requirePkce, nowSecs, record);
+    if (!check.ok)
+        return check;
 
     store_->purgeExpired(nowSecs);
     if (!store_->save(record))
         return {false, "", 0, "server_error", "failed to persist PAR request"};
 
-    return {true, record.requestUri, ttlSeconds_, "", ""};
+    return check;
+}
+
+void ParService::createRequestAsync(
+  const ParRequest &request,
+  const fulla::oauth2::model::OAuth2Client &client,
+  bool requirePkce,
+  int64_t nowSecs,
+  std::function<void(ParCreateResult)> &&cb
+)
+{
+    auto sharedCb = std::make_shared<std::function<void(ParCreateResult)>>(std::move(cb));
+    ParRecord record;
+    auto check = validateAndBuildRecord(request, client, requirePkce, nowSecs, record);
+    if (!check.ok)
+    {
+        if (*sharedCb)
+            (*sharedCb)(std::move(check));
+        return;
+    }
+
+    store_->purgeExpiredAsync(nowSecs);
+    const std::string requestUri = record.requestUri;
+    const int64_t ttl = ttlSeconds_;
+    store_->saveAsync(record, [sharedCb, requestUri, ttl](bool saved) {
+        if (!*sharedCb)
+            return;
+        if (!saved)
+        {
+            (*sharedCb)({false, "", 0, "server_error", "failed to persist PAR request"});
+            return;
+        }
+        (*sharedCb)({true, requestUri, ttl, "", ""});
+    });
 }
 
 ParConsumeResult ParService::consumeRequest(
@@ -149,6 +196,28 @@ ParConsumeResult ParService::consumeRequest(
     if (requestUri.rfind(kParRequestUriPrefix, 0) != 0)
         return {ParConsumeStatus::InvalidRequestUri, std::nullopt};
     return store_->consume(requestUri, clientId, nowSecs);
+}
+
+void ParService::consumeRequestAsync(
+  const std::string &requestUri,
+  const std::string &clientId,
+  int64_t nowSecs,
+  std::function<void(ParConsumeResult)> &&cb
+)
+{
+    if (!store_)
+    {
+        if (cb)
+            cb({ParConsumeStatus::NotFound, std::nullopt});
+        return;
+    }
+    if (requestUri.rfind(kParRequestUriPrefix, 0) != 0)
+    {
+        if (cb)
+            cb({ParConsumeStatus::InvalidRequestUri, std::nullopt});
+        return;
+    }
+    store_->consumeAsync(requestUri, clientId, nowSecs, std::move(cb));
 }
 
 }  // namespace fulla::oauth2::protocol

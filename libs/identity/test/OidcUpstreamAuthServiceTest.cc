@@ -391,4 +391,71 @@ TEST(OidcUpstreamAuthService, UpstreamFailuresMapToNetConnectionFailed)
     EXPECT_EQ(result.errorCode, "NET_CONNECTION_FAILED");
 }
 
+TEST(OidcUpstreamAuthService, NonStringJsonFieldsDoNotThrowAndFailSafely)
+{
+    // N5 (P1): object/array values in discovery, overrides, claimsMapping, or
+    // token responses must never throw Json::LogicError into the event loop.
+    FakeTransport transport;
+    transport.replies["/.well-known/openid-configuration"] = {
+      true, 200,
+      R"({"issuer":{},"authorization_endpoint":[],"token_endpoint":123,"userinfo_endpoint":true})"};
+    transport.replies["/token"] = {true, 200, R"({"access_token":{"nested":"obj"}})"};
+
+    auto repo = std::make_shared<ImmediateAccountRepository>();
+    auto service =
+      std::make_shared<OidcUpstreamAuthService>(repo, true, transport.get(), transport.post());
+
+    auto record = makeRecord();
+    record.endpointOverrides = R"({"authorize":{},"token":[],"userinfo":42})";
+    bool discDone = false;
+    bool discOk = true;
+    EXPECT_NO_THROW(service->resolveEndpoints(record, [&](bool ok, auto) {
+        discOk = ok;
+        discDone = true;
+    }));
+    EXPECT_TRUE(discDone);
+    EXPECT_FALSE(discOk);
+
+    OidcUpstreamAuthService::LoginResult result;
+    bool loginDone = false;
+    EXPECT_NO_THROW(service->login(
+      record, pinnedEndpoints(), "http://cb", "c", captureResult(result, loginDone)));
+    EXPECT_TRUE(loginDone);
+    EXPECT_EQ(result.errorCode, "NET_CONNECTION_FAILED");
+
+    // Also verify non-string claimsMapping / userinfo fields via login() do not throw.
+    transport.replies["/token"] = {true, 200, R"({"access_token":"at-ok"})"};
+    transport.replies["/userinfo"] = {true, 200, R"({"sub":["not-a-string"]})"};
+    record.claimsMapping = R"({"sub":{},"email":[]})";
+    loginDone = false;
+    EXPECT_NO_THROW(service->login(
+      record, pinnedEndpoints(), "http://cb", "c", captureResult(result, loginDone)));
+    EXPECT_TRUE(loginDone);
+    EXPECT_EQ(result.errorCode, "VALIDATION_INVALID_INPUT");
+}
+
+TEST(OidcUpstreamAuthService, DiscoveryRejectsNonHttpsOrMalformedEndpoints)
+{
+    FakeTransport transport;
+    transport.replies["/.well-known/openid-configuration"] = {
+      true, 200,
+      R"({"issuer":"https://login.example.com",)"
+      R"("authorization_endpoint":"http://login.example.com/a",)"
+      R"("token_endpoint":"https://login.example.com/t",)"
+      R"("userinfo_endpoint":"https://login.example.com/u"})"};
+
+    auto repo = std::make_shared<ImmediateAccountRepository>();
+    auto service =
+      std::make_shared<OidcUpstreamAuthService>(repo, true, transport.get(), transport.post());
+
+    bool done = false;
+    bool ok = true;
+    service->resolveEndpoints(makeRecord(), [&](bool res, auto) {
+        ok = res;
+        done = true;
+    });
+    EXPECT_TRUE(done);
+    EXPECT_FALSE(ok);
+}
+
 #endif  // WITH_SOCIAL

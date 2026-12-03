@@ -209,6 +209,7 @@
             <input type="hidden" name="code_challenge" value="[[code_challenge]]">
             <input type="hidden" name="code_challenge_method" value="[[code_challenge_method]]">
             <input type="hidden" name="nonce" value="[[nonce]]">
+            <input type="hidden" name="par_tx" value="[[par_tx]]">
 
             <div class="form-group">
                 <label for="username">Email or Username</label>

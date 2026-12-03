@@ -449,3 +449,96 @@ DROGON_TEST(Integration_P1_Rbac_NegativeLine_UserRoleGrantNoGateCollapse)
         }
     }
 }
+
+DROGON_TEST(Integration_P0_AdminRbac_DelegatedUsersWriteCannotEscalateToAdmin)
+{
+    if (!fulla::test::http::serverReachable())
+    {
+        CHECK(true);
+        return;
+    }
+
+    const std::string suffix = ::fulla::drogon::utils::generateSecureToken(6);
+    const std::string roleName = "qa_user_mgr_" + suffix;
+    const std::string mgrUser = "qa_umgr_" + suffix;
+    const std::string mgrPass = "qa-umgr-Zx9-" + suffix;
+
+    // 1. Seed a delegated role holding users:read + users:write (NO admin role).
+    {
+        auto db = ::drogon::app().getDbClient();
+        db->execSqlAsyncFuture(
+          "INSERT INTO roles (name, description) VALUES ($1, 'R1 regression role') "
+          "ON CONFLICT (name) DO NOTHING",
+          roleName).get();
+        db->execSqlAsyncFuture(
+          "INSERT INTO role_permissions (role_id, permission_id) "
+          "SELECT r.id, p.id FROM roles r, permissions p "
+          "WHERE r.name = $1 AND p.name IN ('users:read', 'users:write') "
+          "ON CONFLICT DO NOTHING",
+          roleName).get();
+    }
+    REQUIRE(createVerifiedUser(mgrUser, mgrPass));
+    int mgrUserId = 0;
+    {
+        auto db = ::drogon::app().getDbClient();
+        db->execSqlAsyncFuture(
+          "INSERT INTO user_roles (user_id, role_id) "
+          "SELECT u.id, r.id FROM users u, roles r "
+          "WHERE u.username = $1 AND r.name = $2 ON CONFLICT DO NOTHING",
+          mgrUser, roleName).get();
+        auto r = db->execSqlAsyncFuture(
+          "SELECT id FROM users WHERE username = $1", mgrUser).get();
+        REQUIRE(!r.empty());
+        mgrUserId = r[0]["id"].as<int>();
+    }
+
+    // 2. Log in via shipped fulla-admin-console requesting users:read + users:write.
+    auto login = loginForClient(
+      mgrUser, mgrPass, "fulla-admin-console", "openid profile users:read users:write");
+    REQUIRE(login.has_value());
+    const std::string &token = login->first;
+
+    // 3. Read path still works (delegated users:read preserved).
+    {
+        auto resp = sendGet("/api/admin/users?per_page=1", token);
+        REQUIRE(resp != nullptr);
+        CHECK(statusIs(resp, ::drogon::k200OK));
+    }
+
+    // 4. Escalation path A: PUT /api/admin/users/{id}/roles to self-assign admin -> 403.
+    {
+        Json::Value body;
+        body["roles"] = Json::Value(Json::arrayValue);
+        body["roles"].append("admin");
+        auto resp = sendPutJson(
+          "/api/admin/users/" + std::to_string(mgrUserId) + "/roles", body, token);
+        REQUIRE(resp != nullptr);
+        CHECK(statusIs(resp, ::drogon::k403Forbidden));
+    }
+
+    // 5. Escalation path B: POST /api/admin/users with roles=["admin"] -> 403.
+    {
+        Json::Value body;
+        body["username"] = "r1_created_" + suffix;
+        body["email"] = "r1_created_" + suffix + "@example.test";
+        body["password"] = "StrongPass-Zx9-1";
+        body["roles"] = Json::Value(Json::arrayValue);
+        body["roles"].append("admin");
+        auto resp = fulla::test::http::sendPostJson("/api/admin/users", body, token);
+        REQUIRE(resp != nullptr);
+        CHECK(statusIs(resp, ::drogon::k403Forbidden));
+    }
+
+    // 6. Escalation path C: POST /api/admin/users/import with default_roles=["admin"] -> 403.
+    {
+        Json::Value body;
+        body["csv"] = "username,email,password\nr1_imp_" + suffix + ",r1_imp_" + suffix +
+                      "@example.test,StrongPass-Zx9-2\n";
+        body["default_roles"] = Json::Value(Json::arrayValue);
+        body["default_roles"].append("admin");
+        auto resp =
+          fulla::test::http::sendPostJson("/api/admin/users/import", body, token);
+        REQUIRE(resp != nullptr);
+        CHECK(statusIs(resp, ::drogon::k403Forbidden));
+    }
+}

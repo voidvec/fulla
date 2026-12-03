@@ -308,14 +308,18 @@ void PasswordResetService::confirmReset(
                       // Revoke all tracked browser sessions in ISessionStore
                       // (and clear the current request session) so stolen
                       // cookies cannot survive a password reset.
-                      auto revokeBrowserSessions = [req, userId, respond]() {
+                      // N4 (P1) fix: ISessionStore indexes sessions by publicSub
+                      // (ISessionStore.h), NOT the internal numeric userId.
+                      auto revokeBrowserSessions = [req, userIdStr, publicSub, respond]() {
                           if (req->session())
                               req->session()->clear();
                           auto store = getPasswordResetSessionStore();
                           if (store)
                           {
+                              const std::string &sessionKey =
+                                publicSub.empty() ? userIdStr : publicSub;
                               store->revokeAllForUser(
-                                std::to_string(userId),
+                                sessionKey,
                                 "",
                                 [respond](fulla::identity::SessionStoreStatus, size_t) { respond(); }
                               );

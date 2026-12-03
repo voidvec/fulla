@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -51,6 +52,19 @@ class IJtiReplayCache
       int64_t expiresAt,
       int64_t nowSecs
     ) = 0;
+
+    // N2 (P1) async interface for non-blocking Redis/Postgres JTI replay stores.
+    virtual void consumeAsync(
+      const std::string &clientId,
+      const std::string &jti,
+      int64_t expiresAt,
+      int64_t nowSecs,
+      std::function<void(bool)> &&cb
+    )
+    {
+        if (cb)
+            cb(consume(clientId, jti, expiresAt, nowSecs));
+    }
 };
 
 class MemoryJtiReplayCache : public IJtiReplayCache
@@ -89,7 +103,30 @@ class ClientAssertionVerifier
       int64_t maxLifetimeSecs = 300
     ) const;
 
+    void verifyAsync(
+      const std::string &assertionType,
+      const std::string &assertion,
+      const std::string &expectedClientId,
+      const std::string &clientJwksJson,
+      const std::vector<std::string> &allowedAudiences,
+      int64_t nowSecs,
+      std::function<void(ClientAssertionResult)> &&cb,
+      int64_t maxLifetimeSecs = 300
+    ) const;
+
   private:
+    ClientAssertionResult verifyWithoutReplay(
+      const std::string &assertionType,
+      const std::string &assertion,
+      const std::string &expectedClientId,
+      const std::string &clientJwksJson,
+      const std::vector<std::string> &allowedAudiences,
+      int64_t nowSecs,
+      int64_t maxLifetimeSecs,
+      std::string &outJti,
+      int64_t &outExp
+    ) const;
+
     std::shared_ptr<IJtiReplayCache> replayCache_;
 };
 

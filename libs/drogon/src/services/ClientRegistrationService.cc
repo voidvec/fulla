@@ -97,6 +97,72 @@ void ClientRegistrationService::registerClient(
         return;
     }
 
+    // N2 (P1) fix: validate optional jwks (mandatory for private_key_jwt) and
+    // require_pushed_authorization_requests (RFC 9126).
+    std::string jwksJson;
+    Json::Value jwksValue;
+    bool hasJwks = false;
+    if ((*jsonBody).isMember("jwks") && !(*jsonBody)["jwks"].isNull())
+    {
+        const Json::Value &jwksNode = (*jsonBody)["jwks"];
+        if (!jwksNode.isObject() || !jwksNode.isMember("keys") || !jwksNode["keys"].isArray() ||
+            jwksNode["keys"].empty())
+        {
+            respondError(
+              req,
+              sharedCb,
+              "VALIDATION_FORMAT_ERROR",
+              "registerClient: jwks must be an object containing a non-empty 'keys' array"
+            );
+            return;
+        }
+        for (const auto &k : jwksNode["keys"])
+        {
+            if (!k.isObject() || !k.isMember("kty") || !k["kty"].isString())
+            {
+                respondError(
+                  req,
+                  sharedCb,
+                  "VALIDATION_FORMAT_ERROR",
+                  "registerClient: each JWK in jwks.keys must be an object with a string 'kty'"
+                );
+                return;
+            }
+        }
+        Json::StreamWriterBuilder writer;
+        writer["indentation"] = "";
+        jwksJson = Json::writeString(writer, jwksNode);
+        jwksValue = jwksNode;
+        hasJwks = true;
+    }
+    if (tokenEndpointAuthMethod == "private_key_jwt" && !hasJwks)
+    {
+        respondError(
+          req,
+          sharedCb,
+          "VALIDATION_MISSING_REQUIRED_FIELD",
+          "registerClient: jwks is required when token_endpoint_auth_method='private_key_jwt'"
+        );
+        return;
+    }
+
+    bool requirePar = false;
+    if ((*jsonBody).isMember("require_pushed_authorization_requests") &&
+        !(*jsonBody)["require_pushed_authorization_requests"].isNull())
+    {
+        if (!(*jsonBody)["require_pushed_authorization_requests"].isBool())
+        {
+            respondError(
+              req,
+              sharedCb,
+              "VALIDATION_FORMAT_ERROR",
+              "registerClient: require_pushed_authorization_requests must be a boolean"
+            );
+            return;
+        }
+        requirePar = (*jsonBody)["require_pushed_authorization_requests"].asBool();
+    }
+
     if (clientName.empty())
     {
         respondError(
@@ -229,14 +295,21 @@ void ClientRegistrationService::registerClient(
     }
 
     std::string clientId = ::drogon::utils::getUuid();
-    std::string clientSecret = ::fulla::drogon::utils::generateSecureToken();
-    // F-002: salt FIRST, then salted hash. The validation paths
-    // (Postgres/RedisClientRepository::validateClient) compute
-    // sha256(secret + salt), so storing an unsalted hash made every
-    // registered client permanently unable to authenticate.
-    std::string salt = ::drogon::utils::getUuid().substr(0, 36);
-    std::string secretHash =
-      ::fulla::drogon::utils::hashClientSecretWithSalt(clientSecret, salt);
+    const bool issueSecret =
+      (tokenEndpointAuthMethod != "private_key_jwt" && tokenEndpointAuthMethod != "none");
+    std::string clientSecret;
+    std::string salt;
+    std::string secretHash;
+    if (issueSecret)
+    {
+        clientSecret = ::fulla::drogon::utils::generateSecureToken();
+        // F-002: salt FIRST, then salted hash. The validation paths
+        // (Postgres/RedisClientRepository::validateClient) compute
+        // sha256(secret + salt), so storing an unsalted hash made every
+        // registered client permanently unable to authenticate.
+        salt = ::drogon::utils::getUuid().substr(0, 36);
+        secretHash = ::fulla::drogon::utils::hashClientSecretWithSalt(clientSecret, salt);
+    }
 
     auto now = std::chrono::system_clock::now();
     auto issuedAt =
@@ -259,6 +332,12 @@ void ClientRegistrationService::registerClient(
         client.setTokenEndpointAuthMethod(tokenEndpointAuthMethod);
         // P0-7b (#261)
         client.setPostLogoutRedirectUris(postLogoutUris);
+        // N2 (P1) fix: persist jwks and require_pushed_authorization_requests.
+        if (hasJwks)
+        {
+            client.setJwks(jwksJson);
+        }
+        client.setRequirePushedAuthorizationRequests(requirePar);
 
         Mapper<Oauth2Clients> mapper(db);
         mapper.insert(
@@ -266,23 +345,35 @@ void ClientRegistrationService::registerClient(
           [sharedCb,
            clientId,
            clientSecret,
+           issueSecret,
            clientName,
            redirectUrisArray,
            grantTypesArray,
            postLogoutUrisArray,
            issuedAt,
            tokenEndpointAuthMethod,
+           hasJwks,
+           jwksValue,
+           requirePar,
            req](const Oauth2Clients &) {
               Json::Value json;
               json["client_id"] = clientId;
-              json["client_secret"] = clientSecret;
+              if (issueSecret)
+              {
+                  json["client_secret"] = clientSecret;
+                  json["client_secret_expires_at"] = 0;
+              }
               json["client_name"] = clientName;
               json["redirect_uris"] = redirectUrisArray;
               json["grant_types"] = grantTypesArray;
               json["token_endpoint_auth_method"] = tokenEndpointAuthMethod;
               json["post_logout_redirect_uris"] = postLogoutUrisArray;
+              json["require_pushed_authorization_requests"] = requirePar;
+              if (hasJwks)
+              {
+                  json["jwks"] = jwksValue;
+              }
               json["client_id_issued_at"] = static_cast<Json::Int64>(issuedAt);
-              json["client_secret_expires_at"] = 0;
 
               auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
               resp->setStatusCode(::drogon::k201Created);

@@ -4,6 +4,7 @@
 #include <fulla/oauth2/model/Client.h>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -74,6 +75,28 @@ class IParStore
       int64_t nowSecs
     ) = 0;
     virtual void purgeExpired(int64_t nowSecs) = 0;
+
+    // N2 (P1) async interface for non-blocking Postgres/Redis adapters.
+    // Default implementations delegate to the synchronous methods for in-memory stores.
+    virtual void saveAsync(const ParRecord &record, std::function<void(bool)> &&cb)
+    {
+        if (cb)
+            cb(save(record));
+    }
+    virtual void consumeAsync(
+      const std::string &requestUri,
+      const std::string &clientId,
+      int64_t nowSecs,
+      std::function<void(ParConsumeResult)> &&cb
+    )
+    {
+        if (cb)
+            cb(consume(requestUri, clientId, nowSecs));
+    }
+    virtual void purgeExpiredAsync(int64_t nowSecs)
+    {
+        purgeExpired(nowSecs);
+    }
 };
 
 class MemoryParStore : public IParStore
@@ -117,7 +140,30 @@ class ParService
       int64_t nowSecs
     );
 
+    void createRequestAsync(
+      const ParRequest &request,
+      const fulla::oauth2::model::OAuth2Client &client,
+      bool requirePkce,
+      int64_t nowSecs,
+      std::function<void(ParCreateResult)> &&cb
+    );
+
+    void consumeRequestAsync(
+      const std::string &requestUri,
+      const std::string &clientId,
+      int64_t nowSecs,
+      std::function<void(ParConsumeResult)> &&cb
+    );
+
   private:
+    ParCreateResult validateAndBuildRecord(
+      const ParRequest &request,
+      const fulla::oauth2::model::OAuth2Client &client,
+      bool requirePkce,
+      int64_t nowSecs,
+      ParRecord &outRecord
+    ) const;
+
     std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto_;
     std::shared_ptr<IParStore> store_;
     int64_t ttlSeconds_;
