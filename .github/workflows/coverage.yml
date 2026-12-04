@@ -42,7 +42,7 @@ on:
         type: boolean
         default: true
   pull_request:
-    branches: ["master"]
+    branches: ["master", "feature/v1.8.0-roadmap"]
     paths:
       - "libs/**"
       - "apps/server/**"
@@ -54,7 +54,7 @@ on:
       - ".github/workflows/coverage.yml"
       - ".github/workflows/_coverage-run.yml"
   push:
-    branches: ["master"]
+    branches: ["master", "feature/v1.8.0-roadmap"]
     paths:
       - "libs/**"
       - "apps/server/**"

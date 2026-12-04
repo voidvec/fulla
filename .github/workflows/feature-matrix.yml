@@ -2,7 +2,7 @@ name: Optional Feature Matrix
 
 on:
   pull_request:
-    branches: [master]
+    branches: [master, "feature/v1.8.0-roadmap"]
     paths:
       - 'CMakeLists.txt'
       - 'conanfile.py'
@@ -15,7 +15,7 @@ on:
       - 'tools/feature-matrix/**'
       - '.github/workflows/feature-matrix.yml'
   push:
-    branches: [master]
+    branches: [master, "feature/v1.8.0-roadmap"]
     paths:
       - 'CMakeLists.txt'
       - 'conanfile.py'

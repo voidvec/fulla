@@ -13,7 +13,7 @@ name: interop
 
 on:
   push:
-    branches: [master, "release/**"]
+    branches: [master, "release/**", "feature/v1.8.0-roadmap"]
   workflow_dispatch:
 
 concurrency:

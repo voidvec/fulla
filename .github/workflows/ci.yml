@@ -19,9 +19,9 @@ name: CI
 
 on:
   push:
-    branches: ["master"]
+    branches: ["master", "feature/v1.8.0-roadmap"]
   pull_request:
-    branches: ["master"]
+    branches: ["master", "feature/v1.8.0-roadmap"]
   workflow_dispatch:
 
 concurrency:
