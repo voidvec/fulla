@@ -24,6 +24,7 @@ memory / cold-start) from **assertions into measurements**.
 | **M3 additions** | Resource observation (`--observe`: docker-stats + /metrics scraping), cold-start measurement |
 | **Phase 0.5 (delivered)** | Same-environment competitor comparison (Keycloak / Ory Hydra / Zitadel) — see [competitors/README.md](competitors/README.md) and [results/COMPARISON.md](competitors/results/COMPARISON.md) |
 | **Release gate (v1.6.0)** | Five-scenario regression gate vs the prior release (same-machine back-to-back arms + repeat arms + same-window control). The v1.6.0 run lives in `results/20261027-3d458c08-*.json`: it caught two one-extra-DB-roundtrip regressions (S6 userinfo -18%, S3 introspect -17%, both fixed in-release) and re-measured at parity (S6 97-112%, S3 103% same-window). Method note: compare against a same-day arm of the previous tag, never against cross-day baselines (±9% host drift) |
+| **Release gate (v1.7.0)** | Same-machine back-to-back gate vs v1.6.0 (`results/20261204-bee224e1-*.json`): caught and fixed a main-event-loop timer contention regression in `RedisCachedTokenRepository` (sharded 5s deadline timers to per-IO-thread `EventLoop` + single `ReadState` allocation). Re-measured at parity: S1 97.1%, S2 112.7%, S5 108.5%, S6 93.5% same-window, S3 warm-cache 145.6% same-window (cold-miss S3 79.3% reflects the intentional P0 `guardedFill` synchronous revocation recheck, ~77µs/req) |
 
 ### Scenario summary
 
