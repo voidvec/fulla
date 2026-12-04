@@ -15,6 +15,7 @@
 #include <fulla/drogon/utils/ConsentCsrfSlots.h>
 #include <fulla/drogon/utils/PortalUrl.h>
 #include <fulla/identity/ISessionStore.h>
+#include "AuthorizationCodeResponse.h"
 #include "ParAuthTxStore.h"
 #include "SessionAuthority.h"
 #include <drogon/drogon.h>
@@ -1153,15 +1154,10 @@ void AuthorizationEndpointController::authorize(
 
                             // F-020 (RFC 6749 §4.1.2/§4.1.3) + RFC 9207 section 2:
                             // urlEncode code, state, and iss.
-                            std::string location =
-                              redirectUri +
-                              ::fulla::drogon::utils::authorizeUrlQuerySeparator(redirectUri) +
-                              "code=" + ::drogon::utils::urlEncodeComponent(code);
-                            if (!state.empty())
-                                location += "&state=" + ::drogon::utils::urlEncodeComponent(state);
-                            if (!issuer.empty())
-                                location += "&iss=" + ::drogon::utils::urlEncodeComponent(issuer);
-                            auto resp = ::drogon::HttpResponse::newRedirectionResponse(location);
+                            auto resp =
+                              ::fulla::drogon::controllers::detail::buildAuthorizationCodeResponse(
+                                redirectUri, code, state, false, issuer
+                              );
                             if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
                                 m->incrementCounter(
                                   "oauth2_requests_total",
