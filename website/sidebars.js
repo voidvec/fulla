@@ -48,6 +48,7 @@ const sidebars = {
         'domains/rbac-guide',
         'domains/claims-mapping',
         'domains/webhooks',
+        'domains/scim',
       ],
     },
     {
