@@ -257,6 +257,24 @@ std::string checkCallback(const std::string &location, const Flow &flow,
     return value;
 }
 
+// Direct authorize must remain a redirect, with one externally observed issuer.
+std::string checkDirectCodeCallback(const std::string &location, const Flow &flow,
+                                    const std::string &expectedIssuer)
+{
+    const auto code = checkCallback(location, flow, "code");
+    const auto pairs = queryPairs(location);
+    const size_t offset = flow.redirect == kQueryCallback ? 2u : 0u;
+    ensure(pairs.size() == offset + 3u, "direct-code callback parameter count changed");
+    ensure(pairs[offset].first == "code" && pairs[offset + 1].first == "state" &&
+             pairs[offset + 2].first == "iss", "direct-code callback parameter order changed");
+    ensure(!expectedIssuer.empty() && one(pairs, "iss") == expectedIssuer,
+           "direct-code callback issuer missing, duplicated or changed");
+    const std::string prefix = flow.redirect + (flow.redirect == kCallback ? "?" : "&") + "code=";
+    ensure(location.compare(0, prefix.size(), prefix) == 0,
+           "direct-code callback changed original redirect URI bytes");
+    return code;
+}
+
 struct Client
 {
     std::string id;
@@ -603,6 +621,60 @@ DROGON_TEST(Integration_P1_OpaqueState_OAuthHttpRoundTrip)
             ensure(one(logoutPairs, "state") == state && one(logoutPairs, "tenant") == "alpha+beta" &&
                      logoutPairs.size() == 3u, "end-session state/query changed");
             CHECK(true);
+        }
+        // The prior matrix has already granted this user consent for other.
+        // Each request gets a fresh verifier/code; writes and exchanges run once.
+        {
+            Browser discoveryBrowser;
+            const auto discovery = jsonOf(discoveryBrowser.send(
+                ::drogon::Get, "/.well-known/openid-configuration"), ::drogon::k200OK);
+            ensure(discovery.isObject() && discovery["issuer"].isString() &&
+                     !discovery["issuer"].asString().empty(), "direct-code discovery issuer missing");
+            const std::string expectedIssuer = discovery["issuer"].asString();
+
+            Browser directBrowser;
+            Flow bootstrapFlow;
+            const auto bootstrapResponse = fixture.login(directBrowser, client, bootstrapFlow, true);
+            fixture.exchange(directBrowser, client, bootstrapFlow,
+                checkCallback(locationOf(bootstrapResponse, true, "code"), bootstrapFlow, "code"));
+
+            unsigned int normalCount = 0;
+            for (const auto &redirect : {std::string(kCallback), std::string(kQueryCallback)})
+            {
+                for (const auto &jsonHint : {std::string(""), std::string("true"),
+                                             std::string("TRUE"), std::string("false")})
+                {
+                    Flow directFlow;
+                    directFlow.redirect = redirect;
+                    directFlow.state = "opaque state+&=value%26?#";
+                    auto params = directFlow.params(other.id);
+                    if (!jsonHint.empty())
+                        params.emplace_back("json", jsonHint);
+                    const auto directResponse = directBrowser.send(
+                        ::drogon::Get, "/oauth2/authorize", params);
+                    fixture.exchange(directBrowser, other, directFlow,
+                        checkDirectCodeCallback(locationOf(directResponse, false, "code"),
+                                                directFlow, expectedIssuer));
+                    ++normalCount;
+                    CHECK(true);
+                }
+            }
+
+            Flow parFlow;
+            parFlow.state = "opaque state+&=value%26?#";
+            const auto pushed = jsonOf(directBrowser.send(
+                ::drogon::Post, "/oauth2/par", parFlow.params(other.id), false,
+                ::drogon::utils::base64Encode(other.id + ":" + other.secret)), ::drogon::k201Created);
+            ensure(pushed["request_uri"].isString() && !pushed["request_uri"].asString().empty(),
+                   "direct-code PAR request_uri missing");
+            const auto parResponse = directBrowser.send(::drogon::Get, "/oauth2/authorize",
+                {{"client_id", other.id}, {"request_uri", pushed["request_uri"].asString()}});
+            fixture.exchange(directBrowser, other, parFlow,
+                checkDirectCodeCallback(locationOf(parResponse, false, "code"),
+                                        parFlow, expectedIssuer));
+            CHECK(true);
+            ensure(normalCount == 8u, "direct-code normal matrix incomplete");
+            std::cout << "[c1c-b] direct-code presentation verified: normal=8 par=1\n";
         }
         // Only authorize requires 8-512 bytes. The other endpoints retain
         // optional/short state and omit an empty state on their callbacks.
