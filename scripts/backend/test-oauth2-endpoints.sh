@@ -13,7 +13,7 @@ AUTH_CODE=""
 DISCOVERY_ISSUER=""
 ADMIN_PASSWORD="admin"  # Track current admin password across tests
 
-TOTAL=62
+TOTAL=64
 
 echo "========================================"
 echo "Pre-test Setup"
@@ -1002,6 +1002,44 @@ test_47() {
     echo "    dedicated-list 302 + login-only 400 (client $cid cleaned up): ok"
 }
 run_test "Test 47: end_session - dedicated post_logout list is authoritative (P0-7b)" test_47
+
+# Test 48: /api/me/sessions - auth guard, active session list, unknown revoke 404 (P2-3).
+test_48() {
+    local code tok r
+    # Unauthenticated list -> 401.
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/api/me/sessions")
+    assert_status "$code" "401" || return 1
+    tok=$(get_user_token "$BASE_URL" "admin" "admin")
+    [ -n "$tok" ] || { echo "    skipped: no token"; return 1; }
+    r=$(curl -s -H "Authorization: Bearer $tok" "$BASE_URL/api/me/sessions")
+    echo "$r" | jq -e '.sessions | type == "array"' >/dev/null || { echo "    missing sessions array: $r"; return 1; }
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+        -H "Authorization: Bearer $tok" "$BASE_URL/api/me/sessions/no-such-session-id")
+    assert_status "$code" "404" || return 1
+    echo "    401 unauth / list array / unknown revoke 404: ok"
+}
+run_test "Test 48: /api/me/sessions - session governance guards (P2-3)" test_48
+
+# Test 49: RFC 9126 PAR + RFC 7523 private_key_jwt rejection guard (P3-2 / P3-3).
+test_49() {
+    local verifier challenge code r
+    verifier=$(generate_pkce_verifier)
+    challenge=$(pkce_s256_challenge "$verifier")
+    # Valid PUBLIC client PAR request -> 201 + request_uri + expires_in.
+    code=$(curl -s -o /tmp/ep49_par.json -w '%{http_code}' -X POST "$BASE_URL/oauth2/par" \
+        -d "response_type=code&client_id=fulla-portal&redirect_uri=http://127.0.0.1:5173/callback&scope=openid&code_challenge=$challenge&code_challenge_method=S256")
+    assert_status "$code" "201" || { rm -f /tmp/ep49_par.json; return 1; }
+    r=$(cat /tmp/ep49_par.json)
+    rm -f /tmp/ep49_par.json
+    echo "$r" | jq -e '.request_uri | startswith("urn:ietf:params:oauth:request_uri:")' >/dev/null || { echo "    bad request_uri: $r"; return 1; }
+    echo "$r" | jq -e '.expires_in > 0' >/dev/null || { echo "    bad expires_in: $r"; return 1; }
+    # Malformed client_assertion (private_key_jwt) -> 401 invalid_client.
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$BASE_URL/oauth2/token" \
+        -d "grant_type=client_credentials&client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer&client_assertion=not.a.valid.jwt")
+    assert_status "$code" "401" || return 1
+    echo "    PAR 201 + request_uri / malformed private_key_jwt 401: ok"
+}
+run_test "Test 49: /oauth2/par + private_key_jwt guard (P3-2/P3-3)" test_49
 
 # Post-test Cleanup
 echo ""

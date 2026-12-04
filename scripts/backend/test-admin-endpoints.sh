@@ -9,7 +9,7 @@ source "$SCRIPT_DIR/common-test-functions.sh"
 BASE_URL="${1:-http://127.0.0.1:5555}"
 ACCESS_TOKEN=""
 
-TOTAL=61
+TOTAL=63
 
 echo "========================================"
 echo "Pre-test Setup"
@@ -1008,6 +1008,77 @@ test_54() {
     echo "    discovery off / 401 unauth / create+code-once / list-no-code / revoke+404: ok"
 }
 run_test "Test 54: /api/admin/registration-invitations - console + discovery (P2-5c)" test_54
+
+# Test 55: upstream OIDC providers CRUD (P2-1) — auth guard, write-only secret, delete + 404.
+test_55() {
+    local ts key code payload r
+    ts=$(date +%s)
+    key="ep55-$ts"
+    # Unauthenticated list -> 401.
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/api/admin/upstream-providers")
+    assert_status "$code" "401" || return 1
+    # Create disabled test provider -> 201, client_secret never echoed.
+    payload=$(jq -n --arg k "$key" '{provider_key: $k, display_name: "EP55 IdP", issuer: "https://idp.example.com", client_id: "cid-55", client_secret: "sec-55-secret", enabled: false}')
+    code=$(curl -s -o /tmp/ep55_create.json -w '%{http_code}' -X POST -H "$(auth_header)" \
+        -H "Content-Type: application/json" -d "$payload" "$BASE_URL/api/admin/upstream-providers")
+    assert_status "$code" "201" || { rm -f /tmp/ep55_create.json; return 1; }
+    r=$(cat /tmp/ep55_create.json)
+    rm -f /tmp/ep55_create.json
+    echo "$r" | grep -q "sec-55-secret" && { echo "    create echoed plaintext client_secret"; return 1; }
+    # Fetch single & list.
+    code=$(curl -s -o /dev/null -w '%{http_code}' -H "$(auth_header)" \
+        "$BASE_URL/api/admin/upstream-providers/$key")
+    assert_status "$code" "200" || return 1
+    # Cleanup + unknown 404.
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "$(auth_header)" \
+        "$BASE_URL/api/admin/upstream-providers/$key")
+    assert_status "$code" "200" || return 1
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "$(auth_header)" \
+        "$BASE_URL/api/admin/upstream-providers/no-such-idp-$ts")
+    assert_status "$code" "404" || return 1
+    echo "    401 unauth / create 201 write-only secret / get / delete + 404: ok"
+}
+run_test "Test 55: /api/admin/upstream-providers - CRUD + secret guard (P2-1)" test_55
+
+# Test 56: webhook subscriptions CRUD + secret rotation (P2-2b).
+test_56() {
+    local ts code payload r wid rot
+    ts=$(date +%s)
+    # Unauthenticated list -> 401.
+    code=$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/api/admin/webhooks")
+    assert_status "$code" "401" || return 1
+    # Non-HTTPS URL rejected -> 400.
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X POST -H "$(auth_header)" \
+        -H "Content-Type: application/json" \
+        -d '{"endpoint_url":"http://example.com/hook","enabled":false}' \
+        "$BASE_URL/api/admin/webhooks")
+    assert_status "$code" "400" || return 1
+    # Create disabled HTTPS webhook -> 201 + one-time whsec_ secret.
+    payload=$(jq -n --arg u "https://example.com/fulla-hook-$ts" \
+        '{endpoint_url: $u, events: ["login_success"], description: "ep56", enabled: false}')
+    code=$(curl -s -o /tmp/ep56_create.json -w '%{http_code}' -X POST -H "$(auth_header)" \
+        -H "Content-Type: application/json" -d "$payload" "$BASE_URL/api/admin/webhooks")
+    assert_status "$code" "201" || { rm -f /tmp/ep56_create.json; return 1; }
+    r=$(cat /tmp/ep56_create.json)
+    rm -f /tmp/ep56_create.json
+    echo "$r" | jq -e '.secret | startswith("whsec_")' >/dev/null || { echo "    missing whsec_ secret on create"; return 1; }
+    wid=$(echo "$r" | jq -r '.id')
+    # List never echoes plaintext secret.
+    r=$(curl -s -H "$(auth_header)" "$BASE_URL/api/admin/webhooks")
+    echo "$r" | grep -q '"whsec_' && { echo "    list leaked plaintext webhook secret"; return 1; }
+    # Rotate secret returns a new whsec_ secret.
+    rot=$(curl -s -X POST -H "$(auth_header)" "$BASE_URL/api/admin/webhooks/$wid/rotate-secret")
+    echo "$rot" | jq -e '.secret | startswith("whsec_")' >/dev/null || { echo "    rotate-secret missing whsec_"; return 1; }
+    # Delete + unknown 404.
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "$(auth_header)" \
+        "$BASE_URL/api/admin/webhooks/$wid")
+    assert_status "$code" "200" || return 1
+    code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE -H "$(auth_header)" \
+        "$BASE_URL/api/admin/webhooks/99999999")
+    assert_status "$code" "404" || return 1
+    echo "    401 unauth / 400 http / create+whsec_ / list-no-secret / rotate / delete+404: ok"
+}
+run_test "Test 56: /api/admin/webhooks - CRUD + secret rotation (P2-2b)" test_56
 
 # Post-test Cleanup
 echo "========================================"

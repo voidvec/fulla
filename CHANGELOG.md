@@ -47,6 +47,22 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ### Added
 
+- **Generic OIDC-in upstream federation (`P2-1`)**:
+  - Migration `V045__upstream_providers.sql` adds the `upstream_providers` registry (`provider_key`, `type`, `issuer_url`, `client_id`, `client_secret`, `scopes`, `claims_mapping`, `enabled`) and migrates the legacy GitHub, Google, and WeChat social providers onto the same registry (config entries act as first-boot seeds only; credentials and enabled state can be rotated without restarting while preserving existing callback URLs).
+  - Added `OidcUpstreamAuthService` (OIDC discovery caching, authorization URL generation, code exchange, claims mapping, reusing `AccountLinkFlow` and `oauth2_subject_mappings`), admin CRUD endpoints (`/api/admin/upstream-providers[/{providerKey}]`), public `/api/auth/providers` and `/api/auth/oidc/{provider}/login`, an admin console management view, and a live Keycloak 26 upstream E2E job (`tests/e2e/upstream-oidc/`).
+
+- **Session governance & externalized Redis session store (`P2-3`)**:
+  - Introduced the `ISessionStore` domain port with an in-memory default implementation and a Redis-backed implementation for multi-instance deployments, plus Redis refresh-token persistence.
+  - Added user self-service session governance endpoints (`GET /api/me/sessions`, `DELETE /api/me/sessions/{sessionId}`, `DELETE /api/me/sessions` for revoke-all) and an Active Sessions panel on the user portal security page.
+
+- **In-memory state elimination & multi-replica readiness (`P2-4`)**:
+  - Externalized login/MFA rate limiting, WebAuthn challenges, consent challenges, and session state bridging to shared Redis ports behind opt-in configuration, verified by a non-sticky two-replica E2E smoke test behind round-robin nginx.
+  - Hardened MFA TOTP replay tracking (scoped to active secret) and rate limiting, SSRF egress validation, outbound HTTP timeouts, and password-reset session revocation.
+
+- **RFC 9126 Pushed Authorization Requests (PAR), RFC 7523 `private_key_jwt`, and OAuth 2.0 interop extensions (`P3-2` / `P3-3`, early delivery)**:
+  - Migration `V049__par_and_private_key_jwt.sql` adds PAR request storage and client JWKS / `private_key_jwt` metadata. Implemented `POST /oauth2/par` with `request_uri` support on `/oauth2/authorize`, and `private_key_jwt` (`client_assertion` / `client_assertion_type`) client authentication on `/oauth2/token` using `JwkManager`.
+  - Added RFC 9207 `iss` authorization response parameter and RFC 6750 form-encoded bearer token support.
+
 - **Organization consent-request e-mail notifications (`P2-5a`)**:
   - Filing a consent request now notifies the organization's other owner/admin members, and an approve/reject decision notifies the requester. Notifications are fire-and-forget side effects that start after the HTTP response: a failed or refused delivery never changes the filing or the decision. Every dispatch writes one `org_consent_request_notification_sent` or `org_consent_request_notification_failed` audit event; both names join the closed audit-event set and are therefore selectable by webhook filters.
   - Migration `V047__email_templates_org_consent_request.sql` seeds the `org_consent_request_filed` and `org_consent_request_decided` templates (`en`, `zh-CN`) in `email_templates`. They are editable through the admin e-mail-template API, carry no organization branding and no link (roadmap decision D8), and fall back to compile-time built-ins in memory mode or when the database is unavailable.
