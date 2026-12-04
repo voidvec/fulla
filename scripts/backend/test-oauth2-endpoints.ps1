@@ -1265,6 +1265,7 @@ Test-Endpoint "Test 49: /oauth2/par + private_key_jwt guard (P3-2/P3-3)" {
         client_id = 'fulla-portal'
         redirect_uri = 'http://127.0.0.1:5173/callback'
         scope = 'openid'
+        state = 'par-smoke-state-1234'
         code_challenge = $pkce.challenge
         code_challenge_method = 'S256'
     }

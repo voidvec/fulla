@@ -1027,7 +1027,7 @@ test_49() {
     challenge=$(pkce_s256_challenge "$verifier")
     # Valid PUBLIC client PAR request -> 201 + request_uri + expires_in.
     code=$(curl -s -o /tmp/ep49_par.json -w '%{http_code}' -X POST "$BASE_URL/oauth2/par" \
-        -d "response_type=code&client_id=fulla-portal&redirect_uri=http://127.0.0.1:5173/callback&scope=openid&code_challenge=$challenge&code_challenge_method=S256")
+        -d "response_type=code&client_id=fulla-portal&redirect_uri=http://127.0.0.1:5173/callback&scope=openid&state=par-smoke-state-1234&code_challenge=$challenge&code_challenge_method=S256")
     assert_status "$code" "201" || { rm -f /tmp/ep49_par.json; return 1; }
     r=$(cat /tmp/ep49_par.json)
     rm -f /tmp/ep49_par.json
