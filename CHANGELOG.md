@@ -19,8 +19,11 @@ governance & Redis session store, in-memory state elimination for non-sticky
 multi-replica deployments, identity ops batch, and open-source SCIM 2.0 server),
 plus early delivery of P3-1 RFC 8707 resource indicators, P3-2 RFC 9126 PAR,
 and P3-3 RFC 7523 `private_key_jwt`, alongside browser-bound social login
-hardening and frontend gap remediation (phase 1+2). Seven additive migrations
-(`V045`–`V051`).
+hardening and frontend gap remediation (phase 1+2). The pre-release
+five-scenario benchmark gate ran back-to-back against v1.6.0, caught and
+fixed a main-event-loop timer contention regression in `RedisCachedTokenRepository`
+(restoring S6 userinfo to 93.5% and S3 warm-cache introspect to 145.6%;
+S1/S2/S5 at 97.1%/112.7%/108.5%). Seven additive migrations (`V045`–`V051`).
 
 ### ⚠️ Breaking (security hardening)
 
