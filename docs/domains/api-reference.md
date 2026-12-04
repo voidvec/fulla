@@ -11,9 +11,11 @@ This service provides authentication and authorization based on the OAuth 2.0 st
 | **Password Reset** | Password reset requests and confirmation (based on email verification codes) | `/api/password-reset` |
 | **Email Verification** | Email verification sending and confirmation | `/api/email/verify` |
 | **MFA (Multi-Factor Auth)** | TOTP setup, verification, and recovery code management | `/api/me/mfa` (login completion at `/oauth2/mfa/verify`) |
-| **Admin API** | User management, client management, audit logs (requires the admin role) | `/api/admin` |
-| **User Self-Service** | User profile updates, password changes, session management | `/api/user` |
-| **OIDC Discovery** | OpenID Connect discovery endpoints and JWKS | `/.well-known/openid-configuration`, `/oauth2/jwks` |
+| **Admin API** | User management, CSV bulk import, registration invitations, upstream IdPs, webhooks, clients, audit logs (requires the admin role) | `/api/admin` |
+| **User Self-Service** | User profile updates, password changes, active session governance, MFA, passkeys, applications | `/api/user`, `/api/me/sessions` |
+| **OIDC Discovery & PAR** | OpenID Connect discovery endpoints, JWKS, and Pushed Authorization Requests (RFC 9126) | `/.well-known/openid-configuration`, `/oauth2/jwks`, `/oauth2/par` |
+| **Federated Login (OIDC-in)** | Generic upstream OIDC identity providers and browser-bound social login | `/api/auth/oidc/{provider}/login`, `/api/auth/providers` |
+| **SCIM 2.0 Provisioning** | RFC 7643/7644 user & group provisioning (Bearer + `scim:read` / `scim:write`) | `/scim/v2/Users`, `/scim/v2/Groups` |
 
 ---
 
@@ -352,6 +354,19 @@ OIDC RP-Initiated Logout 1.0 §2 — terminates the user's server-side session a
   ```
 - **Failure (401)**: Token invalid or missing
 - **Failure (403)**: User is authenticated but does not hold the `admin` role
+
+### Platform & Enterprise Endpoints (v1.7.0)
+
+Full request/response schemas live in `apps/server/openapi.yaml`. Summary of endpoints added in the P2 / v1.7.0 cycle:
+
+| Area | Endpoints | Auth / Scope | Reference |
+|---|---|---|---|
+| **Upstream OIDC Providers** | `GET/POST /api/admin/upstream-providers`, `GET/PUT/DELETE /api/admin/upstream-providers/{providerKey}`, `GET /api/auth/providers`, `GET /api/auth/oidc/{provider}/login` | Admin (`admin`) / Public login | [Social & Upstream Login](social-login.md) |
+| **Audit Webhooks** | `GET/POST /api/admin/webhooks`, `GET/PUT/DELETE /api/admin/webhooks/{webhookId}`, `POST /api/admin/webhooks/{webhookId}/rotate-secret` | `webhooks:read` / `webhooks:write` | [Webhooks](webhooks.md) |
+| **Session Governance** | `GET /api/me/sessions`, `DELETE /api/me/sessions/{sessionId}`, `DELETE /api/me/sessions` | Authenticated user | [Session Management](session-management.md) |
+| **Identity Ops** | `POST /api/admin/users/import` (CSV bulk import), `GET/POST /api/admin/registration-invitations`, `DELETE /api/admin/registration-invitations/{id}`, `GET /api/register/info` | `users:write` (admin) / Public info | [Configuration Guide](../operate/configuration-guide.md) |
+| **PAR & `private_key_jwt`** | `POST /oauth2/par` (RFC 9126), `POST /oauth2/token` with `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` (RFC 7523) | Client authentication | [OIDC Guide](oidc-guide.md) |
+| **SCIM 2.0** | `GET /scim/v2/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas`; `GET/POST/PUT/PATCH/DELETE /scim/v2/Users[/{id}]` & `/scim/v2/Groups[/{id}]` | Public discovery; Bearer `scim:read` / `scim:write` | [SCIM 2.0](scim.md) |
 
 ---
 

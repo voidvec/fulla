@@ -1235,6 +1235,56 @@ Test-Endpoint "Test 47: end_session - dedicated post_logout list is authoritativ
     Write-Host "    dedicated-list redirect + login-only 400 (client $cid teardown attempted): ok"
 }
 
+# P2-3: /api/me/sessions - auth guard, active session list, unknown revoke 404.
+Test-Endpoint "Test 48: /api/me/sessions - session governance guards (P2-3)" {
+    try {
+        Invoke-RestMethod -Uri "$BaseUrl/api/me/sessions" -Method Get -ErrorAction Stop | Out-Null
+        throw "unauthenticated sessions list should fail"
+    } catch {
+        if ([int]$_.Exception.Response.StatusCode -ne 401) { throw "expected 401, got: $($_.Exception.Response.StatusCode)" }
+    }
+    $tok = Get-UserToken -BaseUrl $BaseUrl -Username 'admin' -Password 'admin'
+    if (-not $tok) { throw "skipped: no token" }
+    $h = @{ Authorization = "Bearer $tok" }
+    $r = Invoke-RestMethod -Uri "$BaseUrl/api/me/sessions" -Method Get -Headers $h
+    if ($null -eq $r.sessions) { throw "missing sessions array in response" }
+    try {
+        Invoke-RestMethod -Uri "$BaseUrl/api/me/sessions/no-such-session-id" -Method Delete -Headers $h -ErrorAction Stop | Out-Null
+        throw "unknown session revoke should 404"
+    } catch {
+        if ([int]$_.Exception.Response.StatusCode -ne 404) { throw "expected 404, got: $($_.Exception.Response.StatusCode)" }
+    }
+    Write-Host "    401 unauth / list array / unknown revoke 404: ok"
+}
+
+# P3-2 / P3-3: RFC 9126 PAR + RFC 7523 private_key_jwt rejection guard.
+Test-Endpoint "Test 49: /oauth2/par + private_key_jwt guard (P3-2/P3-3)" {
+    $pkce = New-PkcePair
+    $par = Invoke-RestMethod -Uri "$BaseUrl/oauth2/par" -Method Post -Body @{
+        response_type = 'code'
+        client_id = 'fulla-portal'
+        redirect_uri = 'http://127.0.0.1:5173/callback'
+        scope = 'openid'
+        code_challenge = $pkce.challenge
+        code_challenge_method = 'S256'
+    }
+    if (-not $par.request_uri -or -not $par.request_uri.StartsWith('urn:ietf:params:oauth:request_uri:')) {
+        throw "bad request_uri: $($par | ConvertTo-Json -Compress)"
+    }
+    if ($par.expires_in -le 0) { throw "bad expires_in: $($par.expires_in)" }
+    try {
+        Invoke-RestMethod -Uri "$BaseUrl/oauth2/token" -Method Post -Body @{
+            grant_type = 'client_credentials'
+            client_assertion_type = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
+            client_assertion = 'not.a.valid.jwt'
+        } -ErrorAction Stop | Out-Null
+        throw "malformed client_assertion should 401"
+    } catch {
+        if ([int]$_.Exception.Response.StatusCode -ne 401) { throw "expected 401, got: $($_.Exception.Response.StatusCode)" }
+    }
+    Write-Host "    PAR 201 + request_uri / malformed private_key_jwt 401: ok"
+}
+
 # ========================================
 # Cleanup: Reset admin account
 # ========================================

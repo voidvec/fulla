@@ -11,9 +11,11 @@
 | **Password Reset** | 密码重置请求与确认（基于邮件验证码） | `/api/password-reset` |
 | **Email Verification** | 邮箱验证发送与确认 | `/api/email/verify` |
 | **MFA (Multi-Factor Auth)** | TOTP 设置、验证、恢复码管理 | `/api/me/mfa`（登录补全为 `/oauth2/mfa/verify`） |
-| **Admin API** | 用户管理、客户端管理、审计日志（需 admin 角色） | `/api/admin` |
-| **User Self-Service** | 用户个人资料更新、密码修改、会话管理 | `/api/user` |
-| **OIDC Discovery** | OpenID Connect 发现端点与 JWKS | `/.well-known/openid-configuration`, `/oauth2/jwks` |
+| **Admin API** | 用户管理、CSV 批量导入、注册邀请码、上游 IdP、Webhooks、客户端管理、审计日志（需 admin 角色） | `/api/admin` |
+| **User Self-Service** | 用户个人资料更新、密码修改、活跃会话治理、MFA、Passkey、自助应用 | `/api/user`, `/api/me/sessions` |
+| **OIDC Discovery & PAR** | OpenID Connect 发现端点、JWKS 与推送授权请求（RFC 9126） | `/.well-known/openid-configuration`, `/oauth2/jwks`, `/oauth2/par` |
+| **联邦登录 (OIDC-in)** | 通用上游 OIDC 身份提供商与浏览器绑定社交登录 | `/api/auth/oidc/{provider}/login`, `/api/auth/providers` |
+| **SCIM 2.0 目录供给** | RFC 7643/7644 用户与组自动供给（Bearer + `scim:read` / `scim:write`） | `/scim/v2/Users`, `/scim/v2/Groups` |
 
 ---
 
@@ -330,6 +332,19 @@ OIDC RP-Initiated Logout 1.0 §2 — 終止用户的 server-side session，并�
   ```
 - **失败 (401)**: Token 无效或缺失
 - **失败 (403)**: 用户已登录但不具备 `admin` 角色
+
+### 平台与企业能力端点（v1.7.0）
+
+完整请求/响应 Schema 见 `apps/server/openapi.yaml`。P2 / v1.7.0 周期新增核心端点汇总如下：
+
+| 能力域 | 端点 | 鉴权 / Scope | 参考文档 |
+|---|---|---|---|
+| **上游 OIDC 联邦** | `GET/POST /api/admin/upstream-providers`、`GET/PUT/DELETE /api/admin/upstream-providers/{providerKey}`、`GET /api/auth/providers`、`GET /api/auth/oidc/{provider}/login` | 管理员（`admin`）/ 公开登录 | [社交与上游登录](social-login.md) |
+| **审计 Webhooks** | `GET/POST /api/admin/webhooks`、`GET/PUT/DELETE /api/admin/webhooks/{webhookId}`、`POST /api/admin/webhooks/{webhookId}/rotate-secret` | `webhooks:read` / `webhooks:write` | [Webhooks](webhooks.md) |
+| **活跃会话治理** | `GET /api/me/sessions`、`DELETE /api/me/sessions/{sessionId}`、`DELETE /api/me/sessions` | 已登录用户 | [会话管理](session-management.md) |
+| **身份运维** | `POST /api/admin/users/import`（CSV 批量导入）、`GET/POST /api/admin/registration-invitations`、`DELETE /api/admin/registration-invitations/{id}`、`GET /api/register/info` | `users:write`（管理员）/ 公开状态 | [配置指南](../operate/configuration-guide.md) |
+| **PAR 与 `private_key_jwt`** | `POST /oauth2/par`（RFC 9126）、`POST /oauth2/token` 支持 `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer`（RFC 7523） | 客户端认证 | [OIDC 指南](oidc-guide.md) |
+| **SCIM 2.0** | `GET /scim/v2/ServiceProviderConfig`、`/ResourceTypes`、`/Schemas`；`GET/POST/PUT/PATCH/DELETE /scim/v2/Users[/{id}]` 与 `/scim/v2/Groups[/{id}]` | 公开发现；Bearer `scim:read` / `scim:write` | [SCIM 2.0 目录供给](scim.md) |
 
 ---
 

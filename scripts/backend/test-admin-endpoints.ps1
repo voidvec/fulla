@@ -1074,6 +1074,86 @@ Test-Endpoint "Test 54: /api/admin/registration-invitations - console + discover
     Write-Host "    discovery off / 401 unauth / create+code-once / list-no-code / revoke+404: ok"
 }
 
+# P2-1: upstream OIDC providers CRUD — auth guard, write-only secret, delete + 404.
+Test-Endpoint "Test 55: /api/admin/upstream-providers - CRUD + secret guard (P2-1)" {
+    $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    $key = "ep55-$ts"
+    try {
+        Invoke-RestMethod -Uri "$BaseUrl/api/admin/upstream-providers" -Method Get -ErrorAction Stop | Out-Null
+        throw "unauthenticated list should fail"
+    } catch {
+        if ($_.Exception.Response.StatusCode -ne "Unauthorized") { throw "expected 401, got: $($_.Exception.Response.StatusCode)" }
+    }
+    $h = Get-AuthHeaders
+    $payload = @{
+        provider_key = $key
+        display_name = "EP55 IdP"
+        issuer = "https://idp.example.com"
+        client_id = "cid-55"
+        client_secret = "sec-55-secret"
+        enabled = $false
+    } | ConvertTo-Json
+    $created = Invoke-RestMethod -Uri "$BaseUrl/api/admin/upstream-providers" -Method Post -Headers $h -Body $payload
+    $createdText = $created | ConvertTo-Json -Compress -Depth 6
+    if ($createdText.Contains("sec-55-secret")) { throw "create echoed plaintext client_secret" }
+    try {
+        Invoke-RestMethod -Uri "$BaseUrl/api/admin/upstream-providers/$key" -Method Get -Headers $h | Out-Null
+    } finally {
+        Invoke-RestMethod -Uri "$BaseUrl/api/admin/upstream-providers/$key" -Method Delete -Headers $h | Out-Null
+    }
+    try {
+        Invoke-RestMethod -Uri "$BaseUrl/api/admin/upstream-providers/no-such-idp-$ts" -Method Delete -Headers $h -ErrorAction Stop | Out-Null
+        throw "unknown provider delete should 404"
+    } catch {
+        if ($_.Exception.Response.StatusCode -ne "NotFound") { throw "expected 404, got: $($_.Exception.Response.StatusCode)" }
+    }
+    Write-Host "    401 unauth / create 201 write-only secret / get / delete + 404: ok"
+}
+
+# P2-2b: webhook subscriptions CRUD + secret rotation.
+Test-Endpoint "Test 56: /api/admin/webhooks - CRUD + secret rotation (P2-2b)" {
+    $ts = [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+    try {
+        Invoke-RestMethod -Uri "$BaseUrl/api/admin/webhooks" -Method Get -ErrorAction Stop | Out-Null
+        throw "unauthenticated list should fail"
+    } catch {
+        if ($_.Exception.Response.StatusCode -ne "Unauthorized") { throw "expected 401, got: $($_.Exception.Response.StatusCode)" }
+    }
+    $h = Get-AuthHeaders
+    try {
+        Invoke-RestMethod -Uri "$BaseUrl/api/admin/webhooks" -Method Post -Headers $h `
+            -Body (@{ endpoint_url = "http://example.com/hook"; enabled = $false } | ConvertTo-Json) -ErrorAction Stop | Out-Null
+        throw "non-HTTPS webhook URL should fail"
+    } catch {
+        if ($_.Exception.Response.StatusCode -ne "BadRequest") { throw "expected 400, got: $($_.Exception.Response.StatusCode)" }
+    }
+    $payload = @{
+        endpoint_url = "https://example.com/fulla-hook-$ts"
+        events = @("login_success")
+        description = "ep56"
+        enabled = $false
+    } | ConvertTo-Json
+    $created = Invoke-RestMethod -Uri "$BaseUrl/api/admin/webhooks" -Method Post -Headers $h -Body $payload
+    if (-not $created.secret -or -not $created.secret.StartsWith("whsec_")) { throw "missing whsec_ secret on create" }
+    $wid = $created.id
+    try {
+        $list = Invoke-RestMethod -Uri "$BaseUrl/api/admin/webhooks" -Method Get -Headers $h
+        $listText = $list | ConvertTo-Json -Compress -Depth 6
+        if ($listText.Contains('"whsec_')) { throw "list leaked plaintext webhook secret" }
+        $rot = Invoke-RestMethod -Uri "$BaseUrl/api/admin/webhooks/$wid/rotate-secret" -Method Post -Headers $h
+        if (-not $rot.secret -or -not $rot.secret.StartsWith("whsec_")) { throw "rotate-secret missing whsec_" }
+    } finally {
+        Invoke-RestMethod -Uri "$BaseUrl/api/admin/webhooks/$wid" -Method Delete -Headers $h | Out-Null
+    }
+    try {
+        Invoke-RestMethod -Uri "$BaseUrl/api/admin/webhooks/99999999" -Method Delete -Headers $h -ErrorAction Stop | Out-Null
+        throw "unknown webhook delete should 404"
+    } catch {
+        if ($_.Exception.Response.StatusCode -ne "NotFound") { throw "expected 404, got: $($_.Exception.Response.StatusCode)" }
+    }
+    Write-Host "    401 unauth / 400 http / create+whsec_ / list-no-secret / rotate / delete+404: ok"
+}
+
 
 # ========================================
 # Post-test Cleanup
