@@ -11,7 +11,18 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ## [Unreleased]
 
-### Breaking changes (security hardening; next MINOR)
+## [1.7.0] - 2026-12-04
+
+The P2 enterprise federation & eventing release — all six P2 roadmap packages
+delivered (OIDC-in upstream federation, audit event webhooks, session
+governance & Redis session store, in-memory state elimination for non-sticky
+multi-replica deployments, identity ops batch, and open-source SCIM 2.0 server),
+plus early delivery of P3-1 RFC 8707 resource indicators, P3-2 RFC 9126 PAR,
+and P3-3 RFC 7523 `private_key_jwt`, alongside browser-bound social login
+hardening and frontend gap remediation (phase 1+2). Seven additive migrations
+(`V045`–`V051`).
+
+### ⚠️ Breaking (security hardening)
 
 - Renamed the `custom_config.auth.require_pkce_for_public` key to
   `auth.require_pkce` so the name matches the behavior: when enabled (the
@@ -40,6 +51,10 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ### Security
 
+- Resolved P0/P1 findings from the 2026-12-03 code risk review, including
+  migration `V051__client_assertion_jtis.sql` for persistent `private_key_jwt`
+  JTI replay tracking across instances.
+
 - Sanitize bundled Nginx callback access/error logs and prevent caching/referrer
   leakage of social authorization responses. External ingress/APM needs equivalent
   redaction. OAuth HTTP adapter failures also omit URLs and exception text that
@@ -58,6 +73,13 @@ Changelog entries are written in English (see CONTRIBUTING).
 - **In-memory state elimination & multi-replica readiness (`P2-4`)**:
   - Externalized login/MFA rate limiting, WebAuthn challenges, consent challenges, and session state bridging to shared Redis ports behind opt-in configuration, verified by a non-sticky two-replica E2E smoke test behind round-robin nginx.
   - Hardened MFA TOTP replay tracking (scoped to active secret) and rate limiting, SSRF egress validation, outbound HTTP timeouts, and password-reset session revocation.
+
+- **SCIM 2.0 Server (`P2-6`, open-source AGPL-3.0 core)**:
+  - Migration `V050__scim_provisioning.sql` adds `users.scim_external_id`, `scim_groups`, `scim_group_members`, and admin-gated `scim:read` / `scim:write` OAuth2 scopes and RBAC permissions.
+  - Implemented RFC 7643/7644 discovery (`/scim/v2/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas`) and Bearer-protected `/scim/v2/Users` and `/scim/v2/Groups` CRUD, RFC 7644 filtering with bounded recursion depth, Entra ID / Okta-compatible `PATCH` operations, and token revocation on user deprovisioning/deletion. Includes `tests/e2e/scim-provisioning/run-scim-drill.ps1`, bilingual docs ([SCIM 2.0](docs/domains/scim.md)), and updated commercial licensing copy (decision D1).
+
+- **RFC 8707 Resource Indicators (`P3-1`, early delivery)**:
+  - Added optional `resource` parameter support across token grants (`authorization_code`, `client_credentials`, `refresh_token`, `device_code`) to bind issued access-token audience (`aud`) and rebind on refresh. Malformed indicators are rejected with the new `invalid_target` (400) OAuth2 protocol error (synced across ErrorCatalog, OpenAPI, frontends, and all three SDKs).
 
 - **RFC 9126 Pushed Authorization Requests (PAR), RFC 7523 `private_key_jwt`, and OAuth 2.0 interop extensions (`P3-2` / `P3-3`, early delivery)**:
   - Migration `V049__par_and_private_key_jwt.sql` adds PAR request storage and client JWKS / `private_key_jwt` metadata. Implemented `POST /oauth2/par` with `request_uri` support on `/oauth2/authorize`, and `private_key_jwt` (`client_assertion` / `client_assertion_type`) client authentication on `/oauth2/token` using `JwkManager`.

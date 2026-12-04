@@ -1612,9 +1612,11 @@ This service provides authentication and authorization based on the OAuth 2.0 st
 | **Password Reset** | Password reset requests and confirmation (based on email verification codes) | `/api/password-reset` |
 | **Email Verification** | Email verification sending and confirmation | `/api/email/verify` |
 | **MFA (Multi-Factor Auth)** | TOTP setup, verification, and recovery code management | `/api/me/mfa` (login completion at `/oauth2/mfa/verify`) |
-| **Admin API** | User management, client management, audit logs (requires the admin role) | `/api/admin` |
-| **User Self-Service** | User profile updates, password changes, session management | `/api/user` |
-| **OIDC Discovery** | OpenID Connect discovery endpoints and JWKS | `/.well-known/openid-configuration`, `/oauth2/jwks` |
+| **Admin API** | User management, CSV bulk import, registration invitations, upstream IdPs, webhooks, clients, audit logs (requires the admin role) | `/api/admin` |
+| **User Self-Service** | User profile updates, password changes, active session governance, MFA, passkeys, applications | `/api/user`, `/api/me/sessions` |
+| **OIDC Discovery & PAR** | OpenID Connect discovery endpoints, JWKS, and Pushed Authorization Requests (RFC 9126) | `/.well-known/openid-configuration`, `/oauth2/jwks`, `/oauth2/par` |
+| **Federated Login (OIDC-in)** | Generic upstream OIDC identity providers and browser-bound social login | `/api/auth/oidc/{provider}/login`, `/api/auth/providers` |
+| **SCIM 2.0 Provisioning** | RFC 7643/7644 user & group provisioning (Bearer + `scim:read` / `scim:write`) | `/scim/v2/Users`, `/scim/v2/Groups` |
 
 ---
 
@@ -1953,6 +1955,19 @@ OIDC RP-Initiated Logout 1.0 §2 — terminates the user's server-side session a
   ```
 - **Failure (401)**: Token invalid or missing
 - **Failure (403)**: User is authenticated but does not hold the `admin` role
+
+### Platform & Enterprise Endpoints (v1.7.0)
+
+Full request/response schemas live in `apps/server/openapi.yaml`. Summary of endpoints added in the P2 / v1.7.0 cycle:
+
+| Area | Endpoints | Auth / Scope | Reference |
+|---|---|---|---|
+| **Upstream OIDC Providers** | `GET/POST /api/admin/upstream-providers`, `GET/PUT/DELETE /api/admin/upstream-providers/{providerKey}`, `GET /api/auth/providers`, `GET /api/auth/oidc/{provider}/login` | Admin (`admin`) / Public login | [Social & Upstream Login](social-login.md) |
+| **Audit Webhooks** | `GET/POST /api/admin/webhooks`, `GET/PUT/DELETE /api/admin/webhooks/{webhookId}`, `POST /api/admin/webhooks/{webhookId}/rotate-secret` | `webhooks:read` / `webhooks:write` | [Webhooks](webhooks.md) |
+| **Session Governance** | `GET /api/me/sessions`, `DELETE /api/me/sessions/{sessionId}`, `DELETE /api/me/sessions` | Authenticated user | [Session Management](session-management.md) |
+| **Identity Ops** | `POST /api/admin/users/import` (CSV bulk import), `GET/POST /api/admin/registration-invitations`, `DELETE /api/admin/registration-invitations/{id}`, `GET /api/register/info` | `users:write` (admin) / Public info | [Configuration Guide](../operate/configuration-guide.md) |
+| **PAR & `private_key_jwt`** | `POST /oauth2/par` (RFC 9126), `POST /oauth2/token` with `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` (RFC 7523) | Client authentication | [OIDC Guide](oidc-guide.md) |
+| **SCIM 2.0** | `GET /scim/v2/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas`; `GET/POST/PUT/PATCH/DELETE /scim/v2/Users[/{id}]` & `/scim/v2/Groups[/{id}]` | Public discovery; Bearer `scim:read` / `scim:write` | [SCIM 2.0](scim.md) |
 
 ---
 
@@ -3028,6 +3043,81 @@ global, not per-org), [Architecture Overview](../architecture/architecture-overv
 
 ---
 
+# SCIM 2.0 Provisioning
+
+Source: https://fulla.dev/docs/domains/scim
+
+# SCIM 2.0 Provisioning
+
+Fulla implements a SCIM 2.0 service provider ([RFC 7643](https://datatracker.ietf.org/doc/html/rfc7643) / [RFC 7644](https://datatracker.ietf.org/doc/html/rfc7644)) under `/scim/v2/*` so external identity providers (Microsoft Entra ID, Okta, OneLogin, etc.) can automate joiner-mover-leaver user and group lifecycle management.
+
+SCIM 2.0 is part of the open-source AGPL-3.0 core — no paid license is required.
+
+---
+
+## 1. Endpoints & Authorization
+
+| Method | Path | Auth / Required Scope | Purpose |
+| --- | --- | --- | --- |
+| `GET` | `/scim/v2/ServiceProviderConfig` | Public | SCIM 2.0 service provider capabilities |
+| `GET` | `/scim/v2/ResourceTypes` | Public | Supported resource types (`User`, `Group`) |
+| `GET` | `/scim/v2/Schemas` | Public | Core `User` and `Group` schema definitions |
+| `GET` | `/scim/v2/Users` | Bearer (`scim:read`) | List/filter users (`filter`, `startIndex`, `count`) |
+| `POST` | `/scim/v2/Users` | Bearer (`scim:write`) | Provision a new user (`201 Created` + `Location`) |
+| `GET` | `/scim/v2/Users/{id}` | Bearer (`scim:read`) | Retrieve a user by public subject ID |
+| `PUT` | `/scim/v2/Users/{id}` | Bearer (`scim:write`) | Full replace of a user resource |
+| `PATCH` | `/scim/v2/Users/{id}` | Bearer (`scim:write`) | Partial update (including `active: false` deprovisioning) |
+| `DELETE` | `/scim/v2/Users/{id}` | Bearer (`scim:write`) | Soft-delete user and revoke active tokens (`204 No Content`) |
+| `GET` | `/scim/v2/Groups` | Bearer (`scim:read`) | List/filter groups (`filter`, `startIndex`, `count`) |
+| `POST` | `/scim/v2/Groups` | Bearer (`scim:write`) | Create a group (`201 Created` + `Location`) |
+| `GET` | `/scim/v2/Groups/{id}` | Bearer (`scim:read`) | Retrieve a group and its `members` |
+| `PUT` | `/scim/v2/Groups/{id}` | Bearer (`scim:write`) | Replace a group and its member list |
+| `PATCH` | `/scim/v2/Groups/{id}` | Bearer (`scim:write`) | Add/remove/replace group members or `displayName` |
+| `DELETE` | `/scim/v2/Groups/{id}` | Bearer (`scim:write`) | Delete a group (`204 No Content`) |
+
+### OAuth 2.0 Scopes
+
+- `scim:read` — Read-only access to `/scim/v2/Users` and `/scim/v2/Groups`.
+- `scim:write` — Provision, update, deactivate, and delete users and groups (also implies read operations when paired with `scim:read`).
+- Both scopes are admin-gated (`requires_admin_role = TRUE`) and granted to the `admin` role by default. For IdP provisioning clients, create a `CONFIDENTIAL` OAuth 2.0 client with `client_credentials` grant and allow `scim:read` / `scim:write` scopes.
+
+---
+
+## 2. Wire Format, Filtering & Patch Semantics
+
+- **Media type**: Requests accept `application/scim+json` or `application/json`; responses return `application/scim+json; charset=utf-8`.
+- **Pagination**: 1-based `startIndex` (default `1`) and `count` (default `100`, max `200`).
+- **Filtering (`?filter=...`)**: Supports RFC 7644 §3.4.2.2 expressions (`eq`, `ne`, `co`, `sw`, `ew`, `pr`, `and`, `or`, `not`, parentheses) over core attributes including `userName`, `externalId`, `emails.value`, `emails[type eq "work"].value`, `active`, `displayName`, and `id`. Filter recursion depth is bounded to prevent DoS.
+- **PATCH compatibility**:
+  - Case-insensitive operation names (`add`/`Add`, `replace`/`Replace`, `remove`/`Remove`) for Microsoft Entra ID compatibility.
+  - Value-filter path selectors such as `emails[type eq "work"].value` and `members[value eq "<userId>"]` for Entra ID and Okta compatibility.
+- **Deprovisioning (Leaver)**:
+  - Setting `active: false` via `PATCH` or `PUT`, or calling `DELETE /scim/v2/Users/{id}`, revokes the user's active tokens and prevents subsequent logins.
+  - Re-enabling a deactivated user (`active: true`) restores login capability without losing group memberships.
+- **Uniqueness & Errors**: Duplicate `userName`, `email`, or `externalId` returns HTTP `409 Conflict` with SCIM `scimType: "uniqueness"`. Missing resources return `404`; invalid filters or patch paths return `400` with RFC 7644 error payloads.
+
+---
+
+## 3. Audit Events
+
+All SCIM write operations emit structured audit events (recorded in `audit_logs` and eligible for webhook subscriptions):
+
+- `scim_user_created`, `scim_user_updated`, `scim_user_deprovisioned`, `scim_user_deleted`
+- `scim_group_created`, `scim_group_updated`, `scim_group_deleted`
+
+---
+
+## 4. Verification Drill
+
+The repository ships a joiner-mover-leaver E2E drill simulating Microsoft Entra ID and Okta clients:
+
+```powershell
+.\tests\e2e\scim-provisioning\run-scim-drill.ps1 -BaseUrl http://127.0.0.1:5555 -AdminPassword <password>
+```
+
+
+---
+
 # Session Management
 
 Source: https://fulla.dev/docs/domains/session-management
@@ -3743,7 +3833,7 @@ The images also carry a `latest` tag; `<ver>-amd64` / `<ver>-arm64` are single-a
 
 ```bash
 # 1) 解包
-tar xzf fulla-sdk-1.6.0-linux-x86_64.tar.gz   # -> fulla-sdk-1.6.0-linux-x86_64/
+tar xzf fulla-sdk-1.7.0-linux-x86_64.tar.gz   # -> fulla-sdk-1.7.0-linux-x86_64/
 
 # 2) 用仓库的 conanfile.py 解析依赖（生成 toolchain + 各依赖的 CMake config）
 conan install <fulla-repo> --output-folder=deps --build=missing \
@@ -3753,7 +3843,7 @@ conan install <fulla-repo> --output-folder=deps --build=missing \
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE=$PWD/deps/conan_toolchain.cmake \
-  -DCMAKE_PREFIX_PATH=$PWD/fulla-sdk-1.6.0-linux-x86_64
+  -DCMAKE_PREFIX_PATH=$PWD/fulla-sdk-1.7.0-linux-x86_64
 cmake --build build -j
 ```
 
@@ -3796,7 +3886,7 @@ for configuration compatibility guarantees.
 ## 5. Using the Images
 
 ```bash
-docker pull ghcr.io/voidvec/fulla-backend:1.6.0
+docker pull ghcr.io/voidvec/fulla-backend:1.7.0
 ```
 
 The three images correspond one-to-one to the build targets in `deploy/docker/docker-compose.yml` (`backend-runtime` / `frontend-runtime` / `frontends/admin/Dockerfile`); environment variables and mount conventions are taken directly from the compose file's `fulla-backend` service section (`FULLA_DB_HOST` / `FULLA_REDIS_HOST` / `FULLA_AUTO_MIGRATE`, etc.).
@@ -6998,7 +7088,7 @@ Container naming: `fulla-{service}[-debug]` (backend/frontend/postgres/redis); n
 ## Debug Environment (source mounts / GDB)
 
 ```bash
-docker build -f deploy/docker/Dockerfile --target backend-dev -t fulla-backend-debug:v1.6.0 .
+docker build -f deploy/docker/Dockerfile --target backend-dev -t fulla-backend-debug:v1.7.0 .
 docker compose -f deploy/docker/docker-compose.debug.yml up -d
 docker compose -f deploy/docker/docker-compose.debug.yml run --rm debug-env bash
 ```
