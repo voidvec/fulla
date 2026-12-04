@@ -42,7 +42,7 @@
 
 ```bash
 # 1) 解包
-tar xzf fulla-sdk-1.6.0-linux-x86_64.tar.gz   # -> fulla-sdk-1.6.0-linux-x86_64/
+tar xzf fulla-sdk-1.7.0-linux-x86_64.tar.gz   # -> fulla-sdk-1.7.0-linux-x86_64/
 
 # 2) 用仓库的 conanfile.py 解析依赖（生成 toolchain + 各依赖的 CMake config）
 conan install <fulla-repo> --output-folder=deps --build=missing \
@@ -52,7 +52,7 @@ conan install <fulla-repo> --output-folder=deps --build=missing \
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE=$PWD/deps/conan_toolchain.cmake \
-  -DCMAKE_PREFIX_PATH=$PWD/fulla-sdk-1.6.0-linux-x86_64
+  -DCMAKE_PREFIX_PATH=$PWD/fulla-sdk-1.7.0-linux-x86_64
 cmake --build build -j
 ```
 
@@ -99,7 +99,7 @@ JSON 字符串本身不能保留未引用的静态库目标文件。仅靠静态
 ## 5. 镜像使用
 
 ```bash
-docker pull ghcr.io/voidvec/fulla-backend:1.6.0
+docker pull ghcr.io/voidvec/fulla-backend:1.7.0
 ```
 
 三镜像与 `deploy/docker/docker-compose.yml` 的构建目标一一对应
