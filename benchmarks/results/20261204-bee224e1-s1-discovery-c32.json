@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "scenario": "s1-discovery",
+  "concurrency": 32,
+  "threads": 2,
+  "duration_s": 10,
+  "qps": 43434.79,
+  "latency_us": {
+    "p50": 685.0,
+    "p75": 1080.0,
+    "p90": 1550.0,
+    "p99": 2960.0
+  },
+  "total_requests": 438693,
+  "error_rate": 6.154645731753185e-05,
+  "error_count": 27,
+  "socket_errors": {
+    "connect": 0,
+    "read": 27,
+    "write": 0,
+    "timeout": 0
+  },
+  "non_2xx_responses": null,
+  "driver": {
+    "cpu_pct": 20.9,
+    "limited": false
+  },
+  "env": {
+    "date": "2026-12-04T07:14:13+00:00",
+    "git_sha": "bee224e1",
+    "git_branch": "chore/v1.7.0-release-prep",
+    "product": "fulla",
+    "product_version": "1.7.0-rc",
+    "target_image": "",
+    "target_config": "config.bench.json",
+    "target_spec": "",
+    "driver_spec": "",
+    "network": "localhost-cross-container",
+    "wrk_version": "wrk debian/4.1.0-4build2 [epoll] Copyright (C) 2012 Will Glozer"
+  }
+}

@@ -245,6 +245,22 @@ void guardedFill(
       introspection ? 1 : 0
     );
 }
+::trantor::EventLoop *selectReadLoop()
+{
+    if (auto *current = ::trantor::EventLoop::getEventLoopOfCurrentThread())
+        return current;
+    return ::drogon::app().getLoop();
+}
+
+template <typename Callback>
+struct ReadState
+{
+    Callback callback;
+    std::atomic<bool> fired{false};
+    std::atomic<::trantor::TimerId> timer{0};
+
+    explicit ReadState(Callback &&cb) : callback(std::move(cb)) {}
+};
 }  // namespace
 
 RedisCachedTokenRepository::RedisCachedTokenRepository(
@@ -274,16 +290,14 @@ void RedisCachedTokenRepository::emitMetric(const char *outcome) const
 // ---------------------------------------------------------------------------
 void RedisCachedTokenRepository::getAccessToken(const std::string &token, AccessTokenCallback &&cb)
 {
-    auto callback = std::make_shared<AccessTokenCallback>(std::move(cb));
-    auto fired = std::make_shared<std::atomic<bool>>(false);
+    auto state = std::make_shared<ReadState<AccessTokenCallback>>(std::move(cb));
     const auto cacheUntil = std::time(nullptr) + accessTokenMaxTtlSeconds_;
-    auto timer = std::make_shared<std::atomic<::trantor::TimerId>>(0);
-    auto *loop = ::drogon::app().getLoop();
+    auto *loop = selectReadLoop();
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    auto finish = [callback, fired, timer, loop, deadline, metrics = metrics_](
+    auto finish = [state, loop, deadline, metrics = metrics_](
                     std::optional<OAuth2AccessToken> value
                   ) {
-        if (fired->exchange(true))
+        if (state->fired.exchange(true))
             return false;
         if (std::chrono::steady_clock::now() >= deadline)
         {
@@ -291,10 +305,10 @@ void RedisCachedTokenRepository::getAccessToken(const std::string &token, Access
             if (metrics)
                 metrics->incrementCounter("fulla_cache_total", kErrorLabels);
         }
-        const auto id = timer->exchange(0);
+        const auto id = state->timer.exchange(0);
         if (id)
             loop->invalidateTimer(id);
-        auto deliver = std::move(*callback);
+        auto deliver = std::move(state->callback);
         if (deliver)
             deliver(std::move(value));
         return true;
@@ -309,24 +323,25 @@ void RedisCachedTokenRepository::getAccessToken(const std::string &token, Access
     // A reconnecting Redis client can queue forever without an error
     // callback. One deadline spans lookup, master read and guarded fill;
     // completion moves out the business callback even if Redis retains us.
-    timer->store(loop->runAfter(5.0, [finish]() { finish(std::nullopt); }));
+    state->timer.store(loop->runAfter(5.0, [finish]() { finish(std::nullopt); }));
     redisClient_->execCommandAsync(
-      [self, token, cacheUntil, finish, fired](const RedisResult &result) {
-          if (fired->load())
+      [self, token, cacheUntil, finish, state](const RedisResult &result) {
+          if (state->fired.load())
               return;
           std::string value;
-          const auto state = decodeRevokedThenGet(result, value);
-          if (state == RevokedThenGet::kRevoked)
+          const auto replyState = decodeRevokedThenGet(result, value);
+          if (replyState == RevokedThenGet::kRevoked)
           {
               self->emitMetric("hit");
               finish(std::nullopt);
               return;
           }
           OAuth2AccessToken cached;
+          const auto now = std::time(nullptr);
           if (
-            state == RevokedThenGet::kValue && deserializeAccessToken(value, cached) &&
-            cached.token == token && !cached.revoked && cached.expiresAt > std::time(nullptr) &&
-            cached.notBefore <= std::time(nullptr)
+            replyState == RevokedThenGet::kValue && deserializeAccessToken(value, cached) &&
+            cached.token == token && !cached.revoked && cached.expiresAt > now &&
+            cached.notBefore <= now
           )
           {
               self->emitMetric("hit");
@@ -336,12 +351,13 @@ void RedisCachedTokenRepository::getAccessToken(const std::string &token, Access
           self->emitMetric("miss");
           self->impl_->getAccessToken(
             token,
-            [self, token, cacheUntil, finish, fired](std::optional<OAuth2AccessToken> fresh) {
-                if (fired->load())
+            [self, token, cacheUntil, finish, state](std::optional<OAuth2AccessToken> fresh) {
+                if (state->fired.load())
                     return;
+                const auto freshNow = std::time(nullptr);
                 if (
-                  !fresh || fresh->revoked || fresh->notBefore > std::time(nullptr) ||
-                  fresh->expiresAt <= std::time(nullptr) || std::time(nullptr) >= cacheUntil
+                  !fresh || fresh->revoked || fresh->notBefore > freshNow ||
+                  fresh->expiresAt <= freshNow || freshNow >= cacheUntil
                 )
                 {
                     finish(std::nullopt);
@@ -367,8 +383,8 @@ void RedisCachedTokenRepository::getAccessToken(const std::string &token, Access
             }
           );
       },
-      [self, token, finish, fired](const RedisException &) mutable {
-          if (fired->load())
+      [self, token, finish, state](const RedisException &) mutable {
+          if (state->fired.load())
               return;
           self->emitMetric("error");
           self->impl_->getAccessToken(token, std::move(finish));
@@ -385,16 +401,14 @@ void RedisCachedTokenRepository::introspectToken(
   TokenIntrospectionCallback &&cb
 )
 {
-    auto callback = std::make_shared<TokenIntrospectionCallback>(std::move(cb));
-    auto fired = std::make_shared<std::atomic<bool>>(false);
+    auto state = std::make_shared<ReadState<TokenIntrospectionCallback>>(std::move(cb));
     const auto cacheUntil = std::time(nullptr) + accessTokenMaxTtlSeconds_;
-    auto timer = std::make_shared<std::atomic<::trantor::TimerId>>(0);
-    auto *loop = ::drogon::app().getLoop();
+    auto *loop = selectReadLoop();
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    auto finish = [callback, fired, timer, loop, deadline, metrics = metrics_](
+    auto finish = [state, loop, deadline, metrics = metrics_](
                     std::optional<TokenIntrospection> value
                   ) {
-        if (fired->exchange(true))
+        if (state->fired.exchange(true))
             return false;
         if (std::chrono::steady_clock::now() >= deadline)
         {
@@ -402,10 +416,10 @@ void RedisCachedTokenRepository::introspectToken(
             if (metrics)
                 metrics->incrementCounter("fulla_cache_total", kErrorLabels);
         }
-        const auto id = timer->exchange(0);
+        const auto id = state->timer.exchange(0);
         if (id)
             loop->invalidateTimer(id);
-        auto deliver = std::move(*callback);
+        auto deliver = std::move(state->callback);
         if (deliver)
             deliver(std::move(value));
         return true;
@@ -425,23 +439,24 @@ void RedisCachedTokenRepository::introspectToken(
     // A reconnecting Redis client can queue forever without an error
     // callback. One deadline spans lookup, master read and guarded fill;
     // completion moves out the business callback even if Redis retains us.
-    timer->store(loop->runAfter(5.0, [finish]() { finish(std::nullopt); }));
+    state->timer.store(loop->runAfter(5.0, [finish]() { finish(std::nullopt); }));
     redisClient_->execCommandAsync(
-      [self, token, cacheUntil, finish, inactive, fired](const RedisResult &result) {
-          if (fired->load())
+      [self, token, cacheUntil, finish, inactive, state](const RedisResult &result) {
+          if (state->fired.load())
               return;
           std::string value;
-          const auto state = decodeRevokedThenGet(result, value);
-          if (state == RevokedThenGet::kRevoked)
+          const auto replyState = decodeRevokedThenGet(result, value);
+          if (replyState == RevokedThenGet::kRevoked)
           {
               self->emitMetric("hit");
               finish(inactive());
               return;
           }
           TokenIntrospection cached;
+          const auto now = std::time(nullptr);
           if (
-            state == RevokedThenGet::kValue && deserializeIntrospection(value, cached) &&
-            cached.active && cached.exp > std::time(nullptr) && cached.nbf <= std::time(nullptr)
+            replyState == RevokedThenGet::kValue && deserializeIntrospection(value, cached) &&
+            cached.active && cached.exp > now && cached.nbf <= now
           )
           {
               self->emitMetric("hit");
@@ -451,10 +466,10 @@ void RedisCachedTokenRepository::introspectToken(
           self->emitMetric("miss");
           self->impl_->introspectToken(
             token,
-            [self, token, cacheUntil, finish, inactive, fired](
+            [self, token, cacheUntil, finish, inactive, state](
               std::optional<TokenIntrospection> fresh
             ) {
-                if (fired->load())
+                if (state->fired.load())
                     return;
                 if (!fresh || !fresh->active)
                 {
@@ -462,7 +477,8 @@ void RedisCachedTokenRepository::introspectToken(
                     return;
                 }
                 const auto expires = std::min<int64_t>(fresh->exp, cacheUntil);
-                if (expires <= std::time(nullptr) || fresh->nbf > std::time(nullptr))
+                const auto freshNow = std::time(nullptr);
+                if (expires <= freshNow || fresh->nbf > freshNow)
                 {
                     // The authoritative introspect path does not enforce nbf;
                     // the cache must not render a stricter validity verdict
@@ -489,8 +505,8 @@ void RedisCachedTokenRepository::introspectToken(
             }
           );
       },
-      [self, token, finish, fired](const RedisException &) mutable {
-          if (fired->load())
+      [self, token, finish, state](const RedisException &) mutable {
+          if (state->fired.load())
               return;
           self->emitMetric("error");
           self->impl_->introspectToken(token, std::move(finish));
@@ -584,4 +600,20 @@ void RedisCachedTokenRepository::saveAccessToken(const OAuth2AccessToken &token,
     });
 }
 
+::trantor::EventLoop *selectReadLoop()
+{
+    if (auto *current = ::trantor::EventLoop::getEventLoopOfCurrentThread())
+        return current;
+    return ::drogon::app().getLoop();
+}
+
+template <typename Callback>
+struct ReadState
+{
+    Callback callback;
+    std::atomic<bool> fired{false};
+    std::atomic<::trantor::TimerId> timer{0};
+
+    explicit ReadState(Callback &&cb) : callback(std::move(cb)) {}
+};
 }  // namespace fulla::storage::redis
