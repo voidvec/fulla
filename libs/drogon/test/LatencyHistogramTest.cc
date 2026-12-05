@@ -4,7 +4,7 @@
 #include <drogon/utils/monitoring/Counter.h>
 #include <drogon/utils/monitoring/Gauge.h>
 #include <gtest/gtest.h>
-#include <trantor/net/EventLoop.h>
+#include <drogon/HttpAppFramework.h>
 
 #include <atomic>
 #include <limits>
@@ -35,10 +35,10 @@ bool hasCollector(Exporter &exporter, const std::string &name)
 
 TEST(LatencyHistogram, ExportsExactCumulativeBucketsAndSecondSum)
 {
-    ::trantor::EventLoop loop;
+    auto *loop = ::drogon::app().getLoop();
     Exporter exporter;
     for (const double value : {0.0, 0.001, 0.01, 0.1, 11.0})
-        ASSERT_TRUE(observeLatencyHistogram(&exporter, &loop, kLatencyHistogramName, kLabels, value));
+        ASSERT_TRUE(observeLatencyHistogram(&exporter, loop, kLatencyHistogramName, kLabels, value));
     const auto collector = exporter.getCollector<LatencyHistogram>(kLatencyHistogramName);
     ASSERT_NE(collector, nullptr);
     const auto groups = collector->collect();
@@ -65,14 +65,14 @@ TEST(LatencyHistogram, ExportsExactCumulativeBucketsAndSecondSum)
 
 TEST(LatencyHistogram, ConcurrentFirstRegistrationDoesNotLoseObservations)
 {
-    ::trantor::EventLoop loop;
+    auto *loop = ::drogon::app().getLoop();
     Exporter exporter;
     std::atomic<int> failures{0};
     std::vector<std::thread> workers;
     for (int i = 0; i != 8; ++i)
         workers.emplace_back([&]() {
             for (int n = 0; n != 100; ++n)
-                if (!observeLatencyHistogram(&exporter, &loop, kLatencyHistogramName, kLabels, 0.25))
+                if (!observeLatencyHistogram(&exporter, loop, kLatencyHistogramName, kLabels, 0.25))
                     ++failures;
         });
     for (auto &worker : workers)
@@ -88,7 +88,7 @@ TEST(LatencyHistogram, ConcurrentFirstRegistrationDoesNotLoseObservations)
 
 TEST(LatencyHistogram, RejectsInvalidSamplesAndBoundsSeries)
 {
-    ::trantor::EventLoop loop;
+    auto *loop = ::drogon::app().getLoop();
     Exporter exporter;
     for (const Labels &labels : std::vector<Labels>{
            {}, {{"operation", "token"}},
@@ -96,23 +96,23 @@ TEST(LatencyHistogram, RejectsInvalidSamplesAndBoundsSeries)
            {{"operation", "token"}, {"storage", "tenant-123"}},
            {{"operation", "token"}, {"storage", "memory"}, {"client_id", "secret"}},
            {{"other", "token"}, {"storage", "memory"}}})
-        EXPECT_FALSE(observeLatencyHistogram(&exporter, &loop, kLatencyHistogramName, labels, 1));
+        EXPECT_FALSE(observeLatencyHistogram(&exporter, loop, kLatencyHistogramName, labels, 1));
     for (const double value : {-1.0, std::numeric_limits<double>::infinity(),
                               -std::numeric_limits<double>::infinity(),
                               std::numeric_limits<double>::quiet_NaN()})
-        EXPECT_FALSE(observeLatencyHistogram(&exporter, &loop, kLatencyHistogramName, kLabels, value));
-    EXPECT_FALSE(observeLatencyHistogram(nullptr, &loop, kLatencyHistogramName, kLabels, 1));
+        EXPECT_FALSE(observeLatencyHistogram(&exporter, loop, kLatencyHistogramName, kLabels, value));
+    EXPECT_FALSE(observeLatencyHistogram(nullptr, loop, kLatencyHistogramName, kLabels, 1));
     EXPECT_FALSE(observeLatencyHistogram(&exporter, nullptr, kLatencyHistogramName, kLabels, 1));
-    EXPECT_FALSE(observeLatencyHistogram(&exporter, &loop, "fulla_cache_total", kLabels, 1));
-    EXPECT_FALSE(observeLatencyHistogram(&exporter, &loop, "other_latency", kLabels, 1));
+    EXPECT_FALSE(observeLatencyHistogram(&exporter, loop, "fulla_cache_total", kLabels, 1));
+    EXPECT_FALSE(observeLatencyHistogram(&exporter, loop, "other_latency", kLabels, 1));
     EXPECT_FALSE(hasCollector(exporter, kLatencyHistogramName));
     for (const auto operation : kLatencyOperations)
         for (const auto storage : kLatencyStorages)
-            ASSERT_TRUE(observeLatencyHistogram(&exporter, &loop, kLatencyHistogramName,
+            ASSERT_TRUE(observeLatencyHistogram(&exporter, loop, kLatencyHistogramName,
               {{"operation", std::string(operation)}, {"storage", std::string(storage)}}, 0));
     const auto collector = exporter.getCollector<LatencyHistogram>(kLatencyHistogramName);
     for (int i = 0; i != 1000; ++i)
-        EXPECT_FALSE(observeLatencyHistogram(&exporter, &loop, kLatencyHistogramName,
+        EXPECT_FALSE(observeLatencyHistogram(&exporter, loop, kLatencyHistogramName,
           {{"operation", "user-" + std::to_string(i)}, {"storage", "memory"}}, 1));
     const auto groups = collector->collect();
     EXPECT_EQ(groups.size(), 20u);
@@ -128,7 +128,7 @@ TEST(LatencyHistogram, RejectsInvalidSamplesAndBoundsSeries)
 
 TEST(LatencyHistogram, RejectsForeignBaseCollectorsAndWrongLabelLayout)
 {
-    ::trantor::EventLoop loop;
+    auto *loop = ::drogon::app().getLoop();
     const std::vector<std::string> names{"operation", "storage"};
     for (int kind = 0; kind != 4; ++kind)
     {
@@ -145,7 +145,7 @@ TEST(LatencyHistogram, RejectsForeignBaseCollectorsAndWrongLabelLayout)
             foreign = std::make_shared<Collector>(kLatencyHistogramName, "foreign",
               std::vector<std::string>{"storage", "operation"});
         exporter.registerCollector(foreign);
-        EXPECT_FALSE(observeLatencyHistogram(&exporter, &loop, kLatencyHistogramName, kLabels, 1));
+        EXPECT_FALSE(observeLatencyHistogram(&exporter, loop, kLatencyHistogramName, kLabels, 1));
         EXPECT_EQ(exporter.getCollector(kLatencyHistogramName), foreign);
         EXPECT_TRUE(foreign->collect().empty());
     }
@@ -153,7 +153,7 @@ TEST(LatencyHistogram, RejectsForeignBaseCollectorsAndWrongLabelLayout)
 
 TEST(LatencyHistogram, RejectsEveryForeignSuffixAndPreservesGaugeIsolation)
 {
-    ::trantor::EventLoop loop;
+    auto *loop = ::drogon::app().getLoop();
     for (const auto *suffix : {"_bucket", "_sum", "_count"})
     {
         for (const bool gauge : {false, true})
@@ -175,7 +175,7 @@ TEST(LatencyHistogram, RejectsEveryForeignSuffixAndPreservesGaugeIsolation)
                 foreign = typed;
             }
             exporter.registerCollector(foreign);
-            EXPECT_FALSE(observeLatencyHistogram(&exporter, &loop, kLatencyHistogramName, kLabels, 1));
+            EXPECT_FALSE(observeLatencyHistogram(&exporter, loop, kLatencyHistogramName, kLabels, 1));
             EXPECT_FALSE(hasCollector(exporter, kLatencyHistogramName));
             EXPECT_FALSE(setGaugeSample(&exporter, name, kLabels, 99));
             EXPECT_EQ(exporter.getCollector(name), foreign);
