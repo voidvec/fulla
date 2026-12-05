@@ -1,5 +1,7 @@
 #pragma once
 
+#include "LatencyHistogramPolicy.h"
+
 #include <fulla/common/ports/IMetrics.h>
 #include <drogon/plugins/PromExporter.h>
 #include <drogon/utils/monitoring/Collector.h>
@@ -104,7 +106,7 @@ inline bool setGaugeSample(
 {
     try
     {
-        if (!exporter || isReservedCacheFamily(name))
+        if (!exporter || isReservedCacheFamily(name) || isReservedLatencyFamily(name))
             return false;
         auto names = labelNames(labels);
         auto collector = [&]() -> std::shared_ptr<::drogon::monitoring::CollectorBase> {
