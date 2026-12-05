@@ -15,15 +15,17 @@ T = TypeVar("T", bound="TokenResponse")
 class TokenResponse:
     """Token endpoint success body (grant-dependent fields). authorization_code:
     access_token/token_type/expires_in/refresh_token/roles + id_token iff scope includes openid (no scope echo).
-    refresh_token: rotated refresh_token, no roles. client_credentials: scope echo, NO refresh_token. device_code:
-    refresh_token + optional scope/id_token. Always carries Cache-Control: no-store / Pragma: no-cache.
+    refresh_token: rotated refresh_token, no roles, scope echo only for an explicit nonempty scope. client_credentials:
+    scope echo, NO refresh_token. device_code: refresh_token + optional scope/id_token. Always carries Cache-Control:
+    no-store / Pragma: no-cache.
 
         Attributes:
             access_token (str):
             token_type (str): Always "Bearer".
             expires_in (int): Seconds until access_token expiry.
             refresh_token (str | Unset): Present for grants that issue refresh tokens (rotated on refresh).
-            scope (str | Unset): Space-separated scopes; echoed for client_credentials/device grants only.
+            scope (str | Unset): Space-separated scopes; echoed for client_credentials/device grants and explicit nonempty
+                refresh scope.
             roles (list[str] | Unset): Role names; authorization_code grant only.
             id_token (str | Unset): OIDC ID token (JWT); present iff scope includes openid and signing keys are configured.
     """

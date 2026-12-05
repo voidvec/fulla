@@ -16,9 +16,9 @@ T = TypeVar("T", bound="TokenRequest")
 class TokenRequest:
     """RFC 6749 §4.1.3 token request (form-encoded). Field requirements are grant-dependent: authorization_code needs code
     (+ redirect_uri + code_verifier when PKCE was used); refresh_token needs refresh_token; client_credentials may send
-    scope; device_code needs device_code. Client auth follows the client's registered token_endpoint_auth_method
-    (F-017): client_secret_basic (default) -> HTTP Basic ONLY; client_secret_post -> these form fields ONLY; 'none'
-    (PUBLIC) -> client_id only, secrets rejected.
+    scope; refresh_token may request a scope subset; device_code needs device_code. Client auth follows the client's
+    registered token_endpoint_auth_method (F-017): client_secret_basic (default) -> HTTP Basic ONLY; client_secret_post
+    -> these form fields ONLY; 'none' (PUBLIC) -> client_id only, secrets rejected.
 
         Attributes:
             grant_type (TokenRequestGrantType):
@@ -30,7 +30,13 @@ class TokenRequest:
             client_id (str | Unset): Client identifier (alternative to HTTP Basic authentication).
             client_secret (str | Unset): Client secret for CONFIDENTIAL clients with
                 token_endpoint_auth_method=client_secret_post; FORBIDDEN for PUBLIC clients whose method is 'none' (F-017).
-            scope (str | Unset): Space-separated scopes (client_credentials grant only).
+            scope (str | Unset): Space-separated scopes for client_credentials. For refresh_token, an optional nonempty
+                scope must be a valid subset of the original grant: ASCII RFC 6749 scope tokens separated by one space, decoded
+                length at most 256 bytes. Invalid or excessive scope returns invalid_scope. Empty or absent scope preserves the
+                original scope and response shape. Explicit scopes are sorted, deduplicated and echoed; the rotated refresh
+                token retains the original grant scope. Duplicate refresh scope parameters return invalid_request, including
+                duplicates across query and form body. Form body is the standard input; a single query scope is supported as a
+                compatibility extension.
             device_code (str | Unset): Required for the device_code grant (from /oauth2/device_authorization).
             resource (str | Unset): RFC 8707 §2.1 resource indicator (optional, all grants): an absolute URI (scheme
                 required, no fragment, max 255 chars) that the issued access token's audience (introspection `aud`) is bound to,

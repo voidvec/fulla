@@ -143,10 +143,14 @@ class FakeTokenRepo : public ITokenRepository
     std::unordered_map<std::string, OAuth2RefreshToken> refreshTokens;
 
     bool inspectFailure = false;
+    bool deferInspect = false;
+    std::function<void()> pendingInspect;
     bool rotateFailure = false;
     bool commitAcknowledgementLost = false;
     bool revokeFailure = false;
     int familyRevocations = 0;
+    int rotationAttempts = 0;
+    std::optional<OAuth2RefreshToken> lastExpected;
 
     void inspectRefreshToken(
       const std::string &token,
@@ -154,6 +158,14 @@ class FakeTokenRepo : public ITokenRepository
       RefreshResultCallback &&cb
     ) override
     {
+        if (deferInspect)
+        {
+            deferInspect = false;
+            pendingInspect = [this, token, clientId, cb = std::move(cb)]() mutable {
+                inspectRefreshToken(token, clientId, std::move(cb));
+            };
+            return;
+        }
         if (inspectFailure)
         {
             cb({RefreshTokenStatus::StorageError, std::nullopt});
@@ -183,6 +195,8 @@ class FakeTokenRepo : public ITokenRepository
       RefreshResultCallback &&cb
     ) override
     {
+        ++rotationAttempts;
+        lastExpected = expected;
         if (rotateFailure)
         {
             cb({RefreshTokenStatus::StorageError, std::nullopt});
@@ -2287,4 +2301,355 @@ TEST(TokenServiceTest, IntrospectToken_PreservesOrgId)
     Json::Value json = intro->toJson();
     ASSERT_TRUE(json.isMember("org_id"));
     EXPECT_EQ(json["org_id"].asInt64(), 42);
+}
+
+TEST(TokenServiceTest, RefreshScopeCanonicalizesOnlyAccessAndPreservesOriginalGrant)
+{
+    auto crypto = std::make_shared<fulla::common::testing::FakeCryptoProvider>();
+    auto repo = std::make_shared<FakeTokenRepo>();
+    auto original = seedRefresh(repo, *crypto);
+    original.scope = "profile openid email org";
+    original.orgId = 42;
+    original.userId = "42";
+    repo->refreshTokens[original.token] = original;
+    auto svc = std::make_shared<TokenService>(
+      makeSeededClients(), std::make_shared<FakeGrantRepo>(), repo, crypto
+    );
+    int normalized = 0;
+    svc->setSubjectNormalizer([&normalized](const std::string &subject, auto &&cb) {
+        ++normalized;
+        EXPECT_EQ(subject, "42");
+        cb(std::string("public-subject"));
+    });
+    Json::Value response;
+    svc->refreshAccessTokenWithScope(
+      "s03-refresh",
+      "test-client",
+      [&](const auto &j) { response = j; },
+      "https://api.example.test",
+      {"profile profile", false}
+    );
+    ASSERT_FALSE(response.isMember("error"));
+    EXPECT_EQ(response["scope"], "profile");
+    EXPECT_FALSE(response.isMember("id_token"));
+    const auto at = repo->accessTokens.at(hashToken(*crypto, response["access_token"].asString()));
+    auto rt = repo->refreshTokens.at(hashToken(*crypto, response["refresh_token"].asString()));
+    EXPECT_EQ(at.scope, "profile");
+    EXPECT_EQ(at.orgId, 42);
+    EXPECT_EQ(at.audience, "https://api.example.test");
+    EXPECT_EQ(at.userId, "public-subject");
+    EXPECT_EQ(rt.scope, original.scope);
+    EXPECT_EQ(rt.familyId, original.familyId);
+    EXPECT_EQ(rt.clientId, original.clientId);
+    EXPECT_EQ(rt.orgId, original.orgId);
+    ASSERT_TRUE(repo->lastExpected);
+    EXPECT_EQ(repo->lastExpected->scope, original.scope);
+    EXPECT_EQ(repo->lastExpected->userId, "42");
+    EXPECT_EQ(normalized, 1);
+    const auto nextRaw = response["refresh_token"].asString();
+    svc->refreshAccessTokenWithScope(
+      nextRaw, "test-client", [&](const auto &j) { response = j; }, "", {"email", false}
+    );
+    EXPECT_FALSE(response.isMember("error"));
+    EXPECT_EQ(response["scope"], "email");
+    const auto lastRaw = response["refresh_token"].asString();
+    svc->refreshAccessToken(lastRaw, "test-client", [&](const auto &j) { response = j; });
+    EXPECT_FALSE(response.isMember("error"));
+    EXPECT_FALSE(response.isMember("scope"));
+    EXPECT_EQ(
+      repo->accessTokens.at(hashToken(*crypto, response["access_token"].asString())).scope,
+      original.scope
+    );
+}
+
+namespace
+{
+class RefreshCountingCrypto : public fulla::common::testing::FakeCryptoProvider
+{
+  public:
+    int randomCalls = 0;
+
+    bool secureRandomBytes(unsigned char *buffer, std::size_t length) override
+    {
+        ++randomCalls;
+        return FakeCryptoProvider::secureRandomBytes(buffer, length);
+    }
+};
+
+class RefreshCountingMappings : public fulla::common::ports::IClaimMappingsProvider
+{
+  public:
+    int calls = 0;
+
+    void getEnabledMappings(MappingsCallback &&cb) override
+    {
+        ++calls;
+        cb({});
+    }
+};
+}  // namespace
+
+TEST(TokenServiceTest, RefreshScopeInvalidBeforeSubjectClaimsRandomOrConsumption)
+{
+    using fulla::oauth2::protocol::RefreshScopeRequest;
+    for (const auto &request : std::vector<RefreshScopeRequest>{
+           {"admin", false},
+           {"profile admin", false},
+           {" profile", false},
+           {"profile  profile", false},
+           {"profile\t", false},
+           {std::string("profile\0admin", 13), false},
+           {std::string(257, 'a'), false},
+           {"profile", true},
+           {"", true}
+         })
+    {
+        auto crypto = std::make_shared<RefreshCountingCrypto>();
+        auto repo = std::make_shared<FakeTokenRepo>();
+        auto original = seedRefresh(repo, *crypto);
+        original.scope = "profile openid org";
+        original.orgId = 42;
+        original.userId = "42";
+        repo->refreshTokens[original.token] = original;
+        auto audit = std::make_shared<FakeAuditSink>();
+        auto svc = std::make_shared<TokenService>(
+          makeSeededClients(), std::make_shared<FakeGrantRepo>(), repo, crypto, audit
+        );
+        auto mappings = std::make_shared<RefreshCountingMappings>();
+        svc->setClaimMappingsProvider(mappings);
+        auto org = std::make_shared<FakeOrgContextResolver>();
+        svc->setOrgContextResolver(org);
+        auto jwk = std::make_shared<fulla::oauth2::JwkManager>();
+        ASSERT_TRUE(jwk->init(Json::Value::nullSingleton()));
+        svc->setJwkManager(jwk);
+        int profiles = 0;
+        svc->setUserProfileResolver([&profiles](const auto &, auto &&cb) {
+            ++profiles;
+            cb(std::nullopt);
+        });
+        int normalized = 0;
+        svc->setSubjectNormalizer([&normalized](const auto &, auto &&cb) {
+            ++normalized;
+            cb(std::string("alice"));
+        });
+        int calls = 0;
+        Json::Value response;
+        svc->refreshAccessTokenWithScope(
+          "s03-refresh",
+          "test-client",
+          [&](const auto &j) {
+              ++calls;
+              response = j;
+          },
+          "",
+          request
+        );
+        EXPECT_EQ(response["error"], "invalid_scope");
+        EXPECT_EQ(calls, 1);
+        EXPECT_EQ(normalized, 0);
+        EXPECT_EQ(repo->rotationAttempts, 0);
+        EXPECT_EQ(crypto->randomCalls, 0);
+        EXPECT_EQ(mappings->calls, 0);
+        EXPECT_EQ(profiles, 0);
+        EXPECT_EQ(org->calls, 0);
+        EXPECT_TRUE(audit->events.empty());
+        EXPECT_EQ(repo->familyRevocations, 0);
+        EXPECT_FALSE(repo->refreshTokens.at(original.token).revoked);
+        EXPECT_TRUE(repo->accessTokens.empty());
+        svc->refreshAccessTokenWithScope(
+          "s03-refresh", "test-client", [&](const auto &j) { response = j; }, "", {"profile", false}
+        );
+        EXPECT_FALSE(response.isMember("error"));
+        EXPECT_EQ(normalized, 1);
+    }
+}
+
+TEST(TokenServiceTest, RefreshScopeCannotMaskAuthoritativeFailuresOrReplay)
+{
+    for (int mode = 0; mode < 5; ++mode)
+    {
+        auto crypto = std::make_shared<fulla::common::testing::FakeCryptoProvider>();
+        auto repo = std::make_shared<FakeTokenRepo>();
+        auto rt = seedRefresh(repo, *crypto);
+        if (mode == 0)
+            repo->inspectFailure = true;
+        if (mode == 1)
+            repo->refreshTokens[rt.token].expiresAt = 0;
+        if (mode >= 2)
+            repo->refreshTokens[rt.token].revoked = true;
+        if (mode == 3)
+            repo->revokeFailure = true;
+        auto svc = std::make_shared<TokenService>(
+          makeSeededClients(), std::make_shared<FakeGrantRepo>(), repo, crypto
+        );
+        Json::Value response;
+        int calls = 0;
+        svc->refreshAccessTokenWithScope(
+          "s03-refresh",
+          mode == 4 ? "wrong-client" : "test-client",
+          [&](const auto &j) {
+              ++calls;
+              response = j;
+          },
+          "",
+          {"admin", true}
+        );
+        EXPECT_EQ(response["error"], mode == 0 || mode == 3 ? "server_error" : "invalid_grant");
+        EXPECT_EQ(calls, 1);
+        EXPECT_EQ(repo->rotationAttempts, 0);
+        EXPECT_EQ(repo->familyRevocations, mode == 2 || mode == 3 ? 1 : 0);
+        EXPECT_FALSE(response.isMember("access_token"));
+    }
+}
+
+namespace
+{
+class RefreshMappings : public fulla::common::ports::IClaimMappingsProvider
+{
+  public:
+    void getEnabledMappings(MappingsCallback &&cb) override
+    {
+        cb(
+          {{"profile", "display_name", "user.display_name", "id_token"},
+           {"email", "mapped_email", "custom_attributes.email", "both"}}
+        );
+    }
+};
+}  // namespace
+
+TEST(TokenServiceTest, RefreshScopeControlsOpenidOrgAndMappedClaims)
+{
+    auto crypto = std::make_shared<fulla::common::testing::FakeCryptoProvider>();
+    auto repo = std::make_shared<FakeTokenRepo>();
+    auto rt = seedRefresh(repo, *crypto);
+    rt.scope = "openid profile email org";
+    rt.orgId = 42;
+    repo->refreshTokens[rt.token] = rt;
+    auto svc = std::make_shared<TokenService>(
+      makeSeededClients(), std::make_shared<FakeGrantRepo>(), repo, crypto
+    );
+    auto jwk = std::make_shared<fulla::oauth2::JwkManager>();
+    ASSERT_TRUE(jwk->init(Json::Value::nullSingleton()));
+    svc->setJwkManager(jwk);
+    auto org = std::make_shared<FakeOrgContextResolver>();
+    org->nextResult = fulla::common::ports::OrgContextInfo{"Acme", {"admin"}};
+    svc->setOrgContextResolver(org);
+    svc->setClaimMappingsProvider(std::make_shared<RefreshMappings>());
+    int profileReads = 0;
+    svc->setUserProfileResolver([&profileReads](const auto &, auto &&cb) {
+        ++profileReads;
+        cb(
+          std::string(R"({"display_name":"Alice","custom_attributes":{"email":"a@example.test"}})")
+        );
+    });
+    std::string raw = "s03-refresh";
+    for (const auto *scope : {"openid", "openid profile", "openid email org", "profile"})
+    {
+        Json::Value response;
+        svc->refreshAccessTokenWithScope(
+          raw, "test-client", [&](const auto &j) { response = j; }, "", {scope, false}
+        );
+        ASSERT_FALSE(response.isMember("error"));
+        raw = response["refresh_token"].asString();
+        if (std::string(scope) == "profile")
+        {
+            EXPECT_FALSE(response.isMember("id_token"));
+            continue;
+        }
+        ASSERT_TRUE(response.isMember("id_token"));
+        const auto verified = jwk->verifyAndDecode(
+          response["id_token"].asString(),
+          "http://localhost:5555",
+          std::time(nullptr),
+          "test-client"
+        );
+        ASSERT_TRUE(verified.has_value());
+        const auto &claims = *verified;
+        EXPECT_EQ(claims.isMember("org_ctx"), std::string(scope) == "openid email org");
+        EXPECT_EQ(claims.isMember("display_name"), std::string(scope) == "openid profile");
+        EXPECT_EQ(claims.isMember("mapped_email"), std::string(scope) == "openid email org");
+    }
+    EXPECT_EQ(org->calls, 1);
+    EXPECT_EQ(profileReads, 2);
+}
+
+TEST(TokenServiceTest, RefreshScopeOmissionRetainsLegacyBytesAndLostCommitFailsClosed)
+{
+    for (bool loseCommit : {false, true})
+    {
+        auto crypto = std::make_shared<fulla::common::testing::FakeCryptoProvider>();
+        auto repo = std::make_shared<FakeTokenRepo>();
+        auto rt = seedRefresh(repo, *crypto);
+        rt.scope = " profile  email ";
+        repo->refreshTokens[rt.token] = rt;
+        repo->commitAcknowledgementLost = loseCommit;
+        auto svc = std::make_shared<TokenService>(
+          makeSeededClients(), std::make_shared<FakeGrantRepo>(), repo, crypto
+        );
+        Json::Value response;
+        svc->refreshAccessTokenWithScope(
+          "s03-refresh", "test-client", [&](const auto &j) { response = j; }, "", {}
+        );
+        EXPECT_FALSE(response.isMember("scope"));
+        if (loseCommit)
+        {
+            EXPECT_EQ(response["error"], "server_error");
+            EXPECT_FALSE(response.isMember("access_token"));
+        }
+        else
+        {
+            EXPECT_FALSE(response.isMember("error"));
+            EXPECT_EQ(
+              repo->accessTokens.at(hashToken(*crypto, response["access_token"].asString())).scope,
+              rt.scope
+            );
+        }
+    }
+}
+
+TEST(TokenServiceTest, RefreshScopeOwnsBoundedSdkRequestAcrossDeferredInspection)
+{
+    for (bool overflow : {false, true})
+    {
+        auto crypto = std::make_shared<fulla::common::testing::FakeCryptoProvider>();
+        auto repo = std::make_shared<FakeTokenRepo>();
+        seedRefresh(repo, *crypto);
+        repo->deferInspect = true;
+        auto svc = std::make_shared<TokenService>(
+          makeSeededClients(), std::make_shared<FakeGrantRepo>(), repo, crypto
+        );
+        Json::Value response;
+        int calls = 0;
+        {
+            fulla::oauth2::protocol::RefreshScopeRequest request{
+              overflow ? std::string(10000, 'a') : "profile", false
+            };
+            svc->refreshAccessTokenWithScope(
+              "s03-refresh",
+              "test-client",
+              [&](const auto &value) {
+                  ++calls;
+                  response = value;
+              },
+              "",
+              request
+            );
+            request.value = "admin";
+        }
+        EXPECT_EQ(calls, 0);
+        ASSERT_TRUE(repo->pendingInspect);
+        auto complete = std::move(repo->pendingInspect);
+        complete();
+        EXPECT_EQ(calls, 1);
+        if (overflow)
+        {
+            EXPECT_EQ(response["error"], "invalid_scope");
+            EXPECT_EQ(repo->rotationAttempts, 0);
+        }
+        else
+        {
+            EXPECT_FALSE(response.isMember("error"));
+            EXPECT_EQ(response["scope"], "profile");
+        }
+    }
 }

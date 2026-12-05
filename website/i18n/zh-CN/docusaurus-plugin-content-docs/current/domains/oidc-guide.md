@@ -193,3 +193,9 @@ A: 定期从 JWKS 端点刷新公钥。当验证失败时，先尝试刷新 JWKS
 
 **Q: 是否支持 PKCE？**
 A: 支持。PKCE (RFC 7636) 已实现并默认对所有 authorization_code 客户端强制启用（仅支持 `S256`，`plain` 被拒绝）。SPA 和移动端客户端必须使用 `S256`。
+
+## 刷新时收窄 scope
+
+向 `POST /oauth2/token` 的 UTF-8 form body 发送 `grant_type=refresh_token` 和可选 `scope`。非空 scope 必须是原授权范围的相同集合或子集：token 大小写敏感、单个空格分隔，解码后最多 256 个 ASCII 字节。非法或扩权 scope 返回 `invalid_scope`，不会消费尚未使用的刷新令牌。重复 scope（包括 query 与 body 各出现一次）返回 `invalid_request`。单个 query scope 作为兼容扩展受到支持；标准 OAuth 客户端应使用 form body。
+
+显式合法 scope 经排序去重后在响应中回显，access token 及依赖 scope 的 ID token claims 均使用该有效范围；移除 `openid` 则本次不发行 ID token。旋转后的刷新令牌保留原授权范围，下次仍可请求原范围的其他子集。因此，单次收窄 access token 不等于永久撤销授权。省略或空 scope 保留原 scope 字节及不回显 scope 的既有响应形式。客户端认证、重放检测与 family 级联撤销继续生效。

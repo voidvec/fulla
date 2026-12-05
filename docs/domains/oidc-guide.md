@@ -206,3 +206,9 @@ A: Refresh the public keys from the JWKS endpoint periodically. When verificatio
 
 **Q: Is PKCE supported?**
 A: Yes. PKCE (RFC 7636) is implemented and enforced by default for all authorization_code clients (S256 only — `plain` is rejected). SPA and mobile clients must use `S256`.
+
+## Refresh scope narrowing
+
+Send `scope` in the UTF-8 form body of `POST /oauth2/token` with `grant_type=refresh_token`. A nonempty value may contain the original scope set or a subset. Scope tokens are case sensitive, separated by one space, and limited to 256 decoded ASCII bytes. Malformed or excessive scope returns `invalid_scope` without consuming an unused refresh token. Duplicate scope parameters return `invalid_request`, including duplicates across query and form body. A single query scope remains supported as a compatibility extension; use the form body for standard OAuth clients.
+
+An explicit valid scope is sorted, deduplicated and echoed in the response. The access token and scope-dependent ID-token claims use that effective scope. Removing `openid` omits the ID token for this refresh. The rotated refresh token retains the original grant, so the next refresh may request another subset of that original scope. Narrowing one access token does not permanently revoke the grant. Omitted or empty scope preserves the original scope bytes and the existing response without a scope echo. Client authentication, replay detection and family revocation remain in effect.
