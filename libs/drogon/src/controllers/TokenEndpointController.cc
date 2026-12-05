@@ -1,5 +1,7 @@
 #include <fulla/drogon/controllers/TokenEndpointController.h>
 
+#include "../observability/ControllerLatency.h"
+
 #include "TokenGrantResponse.h"
 #include "TokenSuccessPayload.h"
 #include <fulla/common/observability/AuditActions.h>
@@ -1258,6 +1260,9 @@ void TokenEndpointController::token(
   std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 )
 {
+    callback = ::fulla::drogon::observability::detail::observeControllerRequest(
+      plugin_, "token", std::move(callback)
+    );
     // Use ValidatorHelper for consistent validation
     auto errors = fulla::drogon::validation::RuleSet::oauth2Token(req);
 

@@ -1,4 +1,5 @@
 #include "../src/observability/RequestLatency.h"
+#include "../src/observability/ControllerLatency.h"
 
 #include <fulla/common/testing/FakeMetrics.h>
 #include <gtest/gtest.h>
@@ -145,5 +146,22 @@ TEST(RequestLatency, CallbackCopyFailureReturnsTheStillUsableOriginal)
     EXPECT_NO_THROW(wrapped(5));
     EXPECT_EQ(*calls, 5);
     EXPECT_EQ(metrics->count(), 0u);
+}
+
+TEST(RequestLatencyBridge, BeforeStartupKeepsTheOriginalResponseWithoutPluginLookup)
+{
+    ASSERT_FALSE(::drogon::app().isRunning());
+    const auto response = ::drogon::HttpResponse::newHttpResponse();
+    int calls = 0;
+    ::fulla::drogon::observability::detail::HttpResponseCallback original =
+      [&](const ::drogon::HttpResponsePtr &value) {
+          EXPECT_EQ(value, response);
+          ++calls;
+      };
+    original = ::fulla::drogon::observability::detail::observeControllerRequest(
+      nullptr, "token", std::move(original)
+    );
+    EXPECT_NO_THROW(original(response));
+    EXPECT_EQ(calls, 1);
 }
 }  // namespace
