@@ -691,6 +691,9 @@ void TokenEndpointController::introspect(
   std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 )
 {
+    callback = ::fulla::drogon::observability::detail::observeControllerRequest(
+      plugin_, "introspect", std::move(callback)
+    );
     LOG_DEBUG << "Token introspection requested";
 
     // Extract client credentials (HTTP Basic, POST body, or RFC 7523 client_assertion)
