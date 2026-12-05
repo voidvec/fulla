@@ -1,0 +1,103 @@
+name: CLA
+
+# CLA check for pull requests, enforcing CLA.md (v1.0). A bot comments on a
+# pull request listing the commit authors who have not signed; a contributor
+# signs by replying with the exact sentence the bot quotes. The action then
+# appends the signature to signatures/version1/cla.json on the
+# `cla-signatures` branch and re-runs the failed PR check so it turns green.
+#
+# Trigger model: `pull_request_target` + `issue_comment` on purpose. Both run
+# the workflow file from the DEFAULT branch with the base repository's
+# GITHUB_TOKEN (so fork PRs are covered) and never check out PR code.
+#
+# Storage: signatures cannot go to master (the main-branch-protection ruleset
+# requires a PR for every push), so they live on the unprotected
+# `cla-signatures` branch. The action does not create that branch itself,
+# hence the bootstrap step. NEVER delete the branch: it is the record of
+# accepted agreements.
+#
+# Known behavior: the very first run (the one that creates the signature
+# file) ends with a failure even when nobody has to sign. Comment `recheck`
+# on the pull request to clear it; every later run behaves normally.
+#
+# When CLA.md is revised, bump `path-to-signatures` to
+# signatures/version<N>/cla.json so every contributor signs the new version.
+#
+# The action is pinned by commit SHA (v2.6.1). Its upstream repository was
+# archived on 2026-03-23 ("existing releases remain functional"), so
+# Dependabot will not propose updates. If it stops working, replace it with
+# an in-repo equivalent — the signature file is a plain JSON list.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  actions: write # re-run the failed PR check after the last signer signs
+  contents: write # create the signatures branch and append signatures
+  pull-requests: write # create / update the bot comment on the PR
+
+# Serialize runs per pull request: two near-simultaneous signatures would
+# otherwise race on the signature file (the second one hits a stale-sha
+# conflict and fails).
+concurrency:
+  group: cla-${{ github.event.pull_request.number || github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  cla:
+    name: CLA check
+    # `issue_comment` fires for plain issues and for every PR comment as well;
+    # only a sign sentence or "recheck" needs a run. The action re-validates
+    # the sentence itself and only records signatures from commit authors.
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request != null &&
+       (github.event.comment.body == 'recheck' ||
+        contains(github.event.comment.body, 'I have read the CLA Document and I hereby sign the CLA')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ensure signatures branch exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/cla-signatures" > /dev/null 2>&1; then
+            echo "cla-signatures already exists"
+            exit 0
+          fi
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$DEFAULT_BRANCH" --jq '.object.sha')"
+          # Tolerate a concurrent first run creating the same ref.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+            -f ref=refs/heads/cla-signatures \
+            -f sha="$sha" \
+            || gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/cla-signatures" > /dev/null
+
+      - name: CLA Assistant
+        uses: contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08 # v2.6.1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          path-to-signatures: signatures/version1/cla.json
+          path-to-document: https://github.com/voidvec/fulla/blob/master/CLA.md
+          branch: cla-signatures
+          # Maintainer-owned accounts do not sign their own agreement; bots
+          # cannot sign at all.
+          allowlist: 'voidvec,lucaswang420,*[bot]*'
+          # Keep merged PRs open for discussion: the signature record is the
+          # file on cla-signatures, not the comment that triggered it.
+          lock-pullrequest-aftermerge: 'false'
+          custom-notsigned-prcomment: >-
+            Thank you for your contribution. Before we can accept it, $you
+            need to sign the Fulla
+            [Contributor License Agreement](https://github.com/voidvec/fulla/blob/master/CLA.md)
+            — a license (not a copyright transfer) that lets the project stay
+            AGPL-3.0 while also offering commercial licenses. Signing takes
+            one comment in the exact format below. Contributing on behalf of
+            an employer that owns the work? See the Entity CLA (§10) in the
+            agreement.
+          custom-allsigned-prcomment: All contributors have signed the CLA.
