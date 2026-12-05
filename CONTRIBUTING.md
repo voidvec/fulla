@@ -109,6 +109,29 @@ A PR that changes a document under `docs/` **must update its Chinese
 counterpart in the same PR** (and vice versa). Full rules:
 [docs/documentation-governance.md](docs/documentation-governance.md) §4.
 
+## Contributor License Agreement
+
+Code contributions are accepted under the
+[Contributor License Agreement](CLA.md), which lets the project stay
+AGPL-3.0 while also offering commercial licenses. It is a license, not a
+copyright transfer — you keep ownership of your work.
+
+- **Signing is one comment.** Open your pull request; the CLA check posts a
+  comment telling you what to reply. Post that exact sentence from the GitHub
+  account you commit with — once per account and CLA version. Your signature
+  is then recorded in `signatures/version1/cla.json` on the `cla-signatures`
+  branch and the check turns green.
+- **Every commit author signs.** A pull request is ready to merge only when
+  each of its commit authors has signed. Commits not linked to a GitHub
+  account cannot sign —
+  [add that email to your account](https://help.github.com/articles/why-are-my-commits-linked-to-the-wrong-user),
+  then comment `recheck`.
+- **Your employer owns the work?** Your organization signs the Entity CLA
+  (§10 of CLA.md) through the signed-copy route described there, and you
+  sign individually as above.
+- **No CLA check on your pull request?** Use the signed-copy route in
+  [CLA.md](CLA.md#signature-block-signed-copy-route-only).
+
 ## CI Gates
 
 Every PR to `master` runs `ci.yml` + `security.yml`:
