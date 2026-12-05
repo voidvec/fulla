@@ -19,7 +19,8 @@ class PostOauth2MfaVerifyResponse200:
         token_type (str): Always "Bearer".
         expires_in (int): Seconds until access_token expiry.
         refresh_token (str | Unset): Present for grants that issue refresh tokens (rotated on refresh).
-        scope (str | Unset): Space-separated scopes; echoed for client_credentials/device grants only.
+        scope (str | Unset): Space-separated scopes; echoed for client_credentials/device grants and explicit nonempty
+            refresh scope.
         roles (list[str] | Unset): Role names; authorization_code grant only.
         id_token (str | Unset): OIDC ID token (JWT); present iff scope includes openid and signing keys are configured.
         message (str | Unset):

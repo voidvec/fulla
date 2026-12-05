@@ -969,7 +969,7 @@ type SocialLoginTokenResponse struct {
 	TokenType string `json:"token_type"`
 }
 
-// TokenRequest RFC 6749 §4.1.3 token request (form-encoded). Field requirements are grant-dependent: authorization_code needs code (+ redirect_uri + code_verifier when PKCE was used); refresh_token needs refresh_token; client_credentials may send scope; device_code needs device_code. Client auth follows the client's registered token_endpoint_auth_method (F-017): client_secret_basic (default) -> HTTP Basic ONLY; client_secret_post -> these form fields ONLY; 'none' (PUBLIC) -> client_id only, secrets rejected.
+// TokenRequest RFC 6749 §4.1.3 token request (form-encoded). Field requirements are grant-dependent: authorization_code needs code (+ redirect_uri + code_verifier when PKCE was used); refresh_token needs refresh_token; client_credentials may send scope; refresh_token may request a scope subset; device_code needs device_code. Client auth follows the client's registered token_endpoint_auth_method (F-017): client_secret_basic (default) -> HTTP Basic ONLY; client_secret_post -> these form fields ONLY; 'none' (PUBLIC) -> client_id only, secrets rejected.
 type TokenRequest struct {
 	// ClientId Client identifier (alternative to HTTP Basic authentication).
 	ClientId *string `json:"client_id,omitempty"`
@@ -996,14 +996,14 @@ type TokenRequest struct {
 	// Resource RFC 8707 §2.1 resource indicator (optional, all grants): an absolute URI (scheme required, no fragment, max 255 chars) that the issued access token's audience (introspection `aud`) is bound to, overriding the default aud = client id. A malformed indicator is rejected with invalid_target.
 	Resource *string `json:"resource,omitempty"`
 
-	// Scope Space-separated scopes (client_credentials grant only).
+	// Scope Space-separated scopes for client_credentials. For refresh_token, an optional nonempty scope must be a valid subset of the original grant: ASCII RFC 6749 scope tokens separated by one space, decoded length at most 256 bytes. Invalid or excessive scope returns invalid_scope. Empty or absent scope preserves the original scope and response shape. Explicit scopes are sorted, deduplicated and echoed; the rotated refresh token retains the original grant scope. Duplicate refresh scope parameters return invalid_request, including duplicates across query and form body. Form body is the standard input; a single query scope is supported as a compatibility extension.
 	Scope *string `json:"scope,omitempty"`
 }
 
 // TokenRequestGrantType defines model for TokenRequest.GrantType.
 type TokenRequestGrantType string
 
-// TokenResponse Token endpoint success body (grant-dependent fields). authorization_code: access_token/token_type/expires_in/refresh_token/roles + id_token iff scope includes openid (no scope echo). refresh_token: rotated refresh_token, no roles. client_credentials: scope echo, NO refresh_token. device_code: refresh_token + optional scope/id_token. Always carries Cache-Control: no-store / Pragma: no-cache.
+// TokenResponse Token endpoint success body (grant-dependent fields). authorization_code: access_token/token_type/expires_in/refresh_token/roles + id_token iff scope includes openid (no scope echo). refresh_token: rotated refresh_token, no roles, scope echo only for an explicit nonempty scope. client_credentials: scope echo, NO refresh_token. device_code: refresh_token + optional scope/id_token. Always carries Cache-Control: no-store / Pragma: no-cache.
 type TokenResponse struct {
 	AccessToken string `json:"access_token"`
 
@@ -1019,7 +1019,7 @@ type TokenResponse struct {
 	// Roles Role names; authorization_code grant only.
 	Roles *[]string `json:"roles,omitempty"`
 
-	// Scope Space-separated scopes; echoed for client_credentials/device grants only.
+	// Scope Space-separated scopes; echoed for client_credentials/device grants and explicit nonempty refresh scope.
 	Scope *string `json:"scope,omitempty"`
 
 	// TokenType Always "Bearer".
@@ -26232,7 +26232,7 @@ type PostOauth2MfaVerifyResponse struct {
 		// Roles Role names; authorization_code grant only.
 		Roles *[]string `json:"roles,omitempty"`
 
-		// Scope Space-separated scopes; echoed for client_credentials/device grants only.
+		// Scope Space-separated scopes; echoed for client_credentials/device grants and explicit nonempty refresh scope.
 		Scope *string `json:"scope,omitempty"`
 
 		// TokenType Always "Bearer".
@@ -26262,7 +26262,7 @@ func (r PostOauth2MfaVerifyResponse) GetJSON200() *struct {
 	// Roles Role names; authorization_code grant only.
 	Roles *[]string `json:"roles,omitempty"`
 
-	// Scope Space-separated scopes; echoed for client_credentials/device grants only.
+	// Scope Space-separated scopes; echoed for client_credentials/device grants and explicit nonempty refresh scope.
 	Scope *string `json:"scope,omitempty"`
 
 	// TokenType Always "Bearer".
@@ -36026,7 +36026,7 @@ func ParsePostOauth2MfaVerifyResponse(rsp *http.Response) (*PostOauth2MfaVerifyR
 			// Roles Role names; authorization_code grant only.
 			Roles *[]string `json:"roles,omitempty"`
 
-			// Scope Space-separated scopes; echoed for client_credentials/device grants only.
+			// Scope Space-separated scopes; echoed for client_credentials/device grants and explicit nonempty refresh scope.
 			Scope *string `json:"scope,omitempty"`
 
 			// TokenType Always "Bearer".

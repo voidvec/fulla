@@ -68,6 +68,8 @@ class ITokenRepository
 
     /// Consume the expected old RT and persist the new pair atomically.
     /// Revalidate bindings and expiry under the same family lock as revocation.
+    /// Access scope must equal or be a valid subset of the old grant; new RT
+    /// and expected scope retain its original bytes. Validate before any write.
     /// Rotated is delivered only after confirmed commit. A StorageError can
     /// represent an unknown COMMIT outcome; callers must never return tokens.
     virtual void rotateRefreshToken(

@@ -88,10 +88,10 @@ def sync_detailed(
         body (TokenRequest): RFC 6749 §4.1.3 token request (form-encoded). Field requirements are
             grant-dependent: authorization_code needs code (+ redirect_uri + code_verifier when PKCE
             was used); refresh_token needs refresh_token; client_credentials may send scope;
-            device_code needs device_code. Client auth follows the client's registered
-            token_endpoint_auth_method (F-017): client_secret_basic (default) -> HTTP Basic ONLY;
-            client_secret_post -> these form fields ONLY; 'none' (PUBLIC) -> client_id only, secrets
-            rejected.
+            refresh_token may request a scope subset; device_code needs device_code. Client auth
+            follows the client's registered token_endpoint_auth_method (F-017): client_secret_basic
+            (default) -> HTTP Basic ONLY; client_secret_post -> these form fields ONLY; 'none'
+            (PUBLIC) -> client_id only, secrets rejected.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -131,10 +131,10 @@ def sync(
         body (TokenRequest): RFC 6749 §4.1.3 token request (form-encoded). Field requirements are
             grant-dependent: authorization_code needs code (+ redirect_uri + code_verifier when PKCE
             was used); refresh_token needs refresh_token; client_credentials may send scope;
-            device_code needs device_code. Client auth follows the client's registered
-            token_endpoint_auth_method (F-017): client_secret_basic (default) -> HTTP Basic ONLY;
-            client_secret_post -> these form fields ONLY; 'none' (PUBLIC) -> client_id only, secrets
-            rejected.
+            refresh_token may request a scope subset; device_code needs device_code. Client auth
+            follows the client's registered token_endpoint_auth_method (F-017): client_secret_basic
+            (default) -> HTTP Basic ONLY; client_secret_post -> these form fields ONLY; 'none'
+            (PUBLIC) -> client_id only, secrets rejected.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -169,10 +169,10 @@ async def asyncio_detailed(
         body (TokenRequest): RFC 6749 §4.1.3 token request (form-encoded). Field requirements are
             grant-dependent: authorization_code needs code (+ redirect_uri + code_verifier when PKCE
             was used); refresh_token needs refresh_token; client_credentials may send scope;
-            device_code needs device_code. Client auth follows the client's registered
-            token_endpoint_auth_method (F-017): client_secret_basic (default) -> HTTP Basic ONLY;
-            client_secret_post -> these form fields ONLY; 'none' (PUBLIC) -> client_id only, secrets
-            rejected.
+            refresh_token may request a scope subset; device_code needs device_code. Client auth
+            follows the client's registered token_endpoint_auth_method (F-017): client_secret_basic
+            (default) -> HTTP Basic ONLY; client_secret_post -> these form fields ONLY; 'none'
+            (PUBLIC) -> client_id only, secrets rejected.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -210,10 +210,10 @@ async def asyncio(
         body (TokenRequest): RFC 6749 §4.1.3 token request (form-encoded). Field requirements are
             grant-dependent: authorization_code needs code (+ redirect_uri + code_verifier when PKCE
             was used); refresh_token needs refresh_token; client_credentials may send scope;
-            device_code needs device_code. Client auth follows the client's registered
-            token_endpoint_auth_method (F-017): client_secret_basic (default) -> HTTP Basic ONLY;
-            client_secret_post -> these form fields ONLY; 'none' (PUBLIC) -> client_id only, secrets
-            rejected.
+            refresh_token may request a scope subset; device_code needs device_code. Client auth
+            follows the client's registered token_endpoint_auth_method (F-017): client_secret_basic
+            (default) -> HTTP Basic ONLY; client_secret_post -> these form fields ONLY; 'none'
+            (PUBLIC) -> client_id only, secrets rejected.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

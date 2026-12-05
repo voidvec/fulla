@@ -1,6 +1,7 @@
 #include <atomic>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include "ParSharedStores.h"
+#include "RefreshBackendGuard.h"
 #include <fulla/common/config/ConfigManager.h>
 #include <fulla/drogon/filters/OAuth2AuthFilter.h>
 #include <fulla/oauth2/jwk/JwkManager.h>
@@ -1150,24 +1151,23 @@ void OAuth2Plugin::refreshAccessToken(
   const std::string &resource
 )
 {
-    // F-005: the standalone Redis backend never persisted refresh tokens
-    // (saveRefreshToken/getRefreshToken are no-ops), so rotation and
-    // reuse-detection silently do not work there. That mode is deprecated
-    // (postgres storage + redis cache is the target architecture); reject
-    // the grant explicitly instead of surfacing a misleading invalid_grant.
-    if (storageType_ == "redis")
-    {
-        Json::Value err;
-        err["error"] = "unsupported_grant_type";
-        err["error_description"] =
-          "refresh_token grant is not supported with storage_type=\"redis\" "
-          "(deprecated mode without refresh-token persistence); use "
-          "storage_type=\"postgres\"";
-        if (callback)
-            callback(err);
+    refreshAccessTokenWithScope(refreshToken, clientId, std::move(callback), resource, {});
+}
+
+void OAuth2Plugin::refreshAccessTokenWithScope(
+  const std::string &refreshToken,
+  const std::string &clientId,
+  std::function<void(const Json::Value &)> &&callback,
+  const std::string &resource,
+  const fulla::oauth2::protocol::RefreshScopeRequest &requestedScope
+)
+{
+    // F-005: the deprecated standalone Redis backend has no refresh persistence.
+    if (fulla::drogon::detail::rejectUnsupportedRefreshBackend(storageType_, callback))
         return;
-    }
-    tokenService_->refreshAccessToken(refreshToken, clientId, std::move(callback), resource);
+    tokenService_->refreshAccessTokenWithScope(
+      refreshToken, clientId, std::move(callback), resource, requestedScope
+    );
 }
 
 void OAuth2Plugin::validateAccessToken(

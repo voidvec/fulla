@@ -1,6 +1,6 @@
 // api-diff baseline -- Fulla SDK public header skeletons.
 // Regenerate ONLY via: python tools/api-diff/api_diff.py --update-baseline
-// version: 1.6.0
+// version: 1.7.0
 === libs/common/include/fulla/common/config/ConfigManager.h
 #pragma once
 #include <string>
@@ -4712,6 +4712,7 @@ void doPurge();
 }
 === libs/drogon/include/fulla/drogon/plugin/OAuth2Plugin.h
 #pragma once
+#include <fulla/oauth2/protocol/RefreshScope.h>
 #include <fulla/drogon/plugin/OwnerStatusResult.h>
 #include <drogon/plugins/Plugin.h>
 #include <fulla/drogon/plugin/OAuth2CleanupService.h>
@@ -4856,6 +4857,13 @@ const std::string &refreshToken,
 const std::string &clientId,
 std::function<void(const Json::Value &)> &&callback,
 const std::string &resource = ""
+);
+void refreshAccessTokenWithScope(
+const std::string &refreshToken,
+const std::string &clientId,
+std::function<void(const Json::Value &)> &&callback,
+const std::string &resource,
+const fulla::oauth2::protocol::RefreshScopeRequest &requestedScope
 );
 void validateAccessToken(
 const std::string &token,
@@ -8944,6 +8952,21 @@ std::shared_ptr<IParStore> store_;
 int64_t ttlSeconds_;
 };
 }
+=== libs/oauth2/include/fulla/oauth2/protocol/RefreshScope.h
+#pragma once
+#include <optional>
+#include <string>
+#include <string_view>
+namespace fulla::oauth2::protocol
+{
+struct RefreshScopeRequest
+{
+std::string value;
+bool exceedsSizeLimit = false;
+};
+std::optional<std::string> canonicalizeRefreshScope(std::string_view scope);
+bool isRefreshAccessScopeAllowed(std::string_view candidate, std::string_view grant) noexcept;
+}
 === libs/oauth2/include/fulla/oauth2/protocol/TokenCrypto.h
 #pragma once
 #include <fulla/common/ports/ICryptoProvider.h>
@@ -8961,6 +8984,7 @@ const std::string &rawToken
 }
 === libs/oauth2/include/fulla/oauth2/protocol/TokenService.h
 #pragma once
+#include <fulla/oauth2/protocol/RefreshScope.h>
 #include <fulla/common/ports/IAuditSink.h>
 #include <fulla/common/ports/ICryptoProvider.h>
 #include <fulla/common/ports/IClaimMappingsProvider.h>
@@ -9049,6 +9073,13 @@ const std::string &refreshToken,
 const std::string &clientId,
 std::function<void(const Json::Value &)> &&callback,
 const std::string &resource = ""
+);
+void refreshAccessTokenWithScope(
+const std::string &refreshToken,
+const std::string &clientId,
+std::function<void(const Json::Value &)> &&callback,
+const std::string &resource,
+const fulla::oauth2::protocol::RefreshScopeRequest &requestedScope
 );
 void validateAccessToken(
 const std::string &token,

@@ -10,9 +10,9 @@ name: Security
 
 on:
   push:
-    branches: ["master"]
+    branches: ["master", "feature/v1.8.0-roadmap"]
   pull_request:
-    branches: ["master"]
+    branches: ["master", "feature/v1.8.0-roadmap"]
   schedule:
     - cron: "0 3 * * 1" # Mondays 03:00 UTC — catch time-based EOL rollovers
   workflow_dispatch:

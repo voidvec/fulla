@@ -1,5 +1,7 @@
 #pragma once
 
+#include <fulla/oauth2/protocol/RefreshScope.h>
+
 // Task 17 remainder (fulla-sdk-refactor, design.md §6/§8 "protocol/"):
 // Domain-layer TokenService, ported from
 // OAuth2Plugin/include/oauth2/services/TokenService.h onto the new split
@@ -200,6 +202,15 @@ class TokenService : public std::enable_shared_from_this<TokenService>
       const std::string &clientId,
       std::function<void(const Json::Value &)> &&callback,
       const std::string &resource = ""
+    );
+
+    // Narrow only this access token; preserve the original refresh grant.
+    void refreshAccessTokenWithScope(
+      const std::string &refreshToken,
+      const std::string &clientId,
+      std::function<void(const Json::Value &)> &&callback,
+      const std::string &resource,
+      const fulla::oauth2::protocol::RefreshScopeRequest &requestedScope
     );
 
     /// Validate an access token (not expired, not revoked). Original:

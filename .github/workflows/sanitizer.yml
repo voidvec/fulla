@@ -22,7 +22,7 @@ name: Sanitizers
 
 on:
   pull_request:
-    branches: ["master"]
+    branches: ["master", "feature/v1.8.0-roadmap"]
     paths:
       - "libs/**"
       - "apps/server/**"
@@ -38,7 +38,7 @@ on:
       - "CMakePresets.json"
       - ".github/workflows/sanitizer.yml"
   push:
-    branches: ["master"]
+    branches: ["master", "feature/v1.8.0-roadmap"]
     paths:
       - "libs/**"
       - "apps/server/**"

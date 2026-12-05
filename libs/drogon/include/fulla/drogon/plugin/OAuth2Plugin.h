@@ -1,5 +1,7 @@
 #pragma once
 
+#include <fulla/oauth2/protocol/RefreshScope.h>
+
 #include <fulla/drogon/plugin/OwnerStatusResult.h>
 
 #include <drogon/plugins/Plugin.h>
@@ -306,6 +308,15 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
       const std::string &clientId,
       std::function<void(const Json::Value &)> &&callback,
       const std::string &resource = ""
+    );
+
+    // Narrow only this access token; preserve the original refresh grant.
+    void refreshAccessTokenWithScope(
+      const std::string &refreshToken,
+      const std::string &clientId,
+      std::function<void(const Json::Value &)> &&callback,
+      const std::string &resource,
+      const fulla::oauth2::protocol::RefreshScopeRequest &requestedScope
     );
 
     /**
