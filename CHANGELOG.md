@@ -11,6 +11,10 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ## [Unreleased]
 
+### Changed
+
+- **Contributor License Agreement finalized (v1.0)**: [CLA.md](CLA.md) supersedes the v0.1 framework draft. The patent grant now covers recipients of the commercial distribution as well as AGPL recipients; contributors confirm their submissions are original (or licensed so the project can be dual-licensed) and disclose third-party code; organizations sign the Entity CLA in the same document (§10); revocation names the release test and when it takes effect; signing no longer depends on a specific tool. Copyright ownership of existing code is unchanged.
+
 ## [1.7.0] - 2026-12-04
 
 The P2 enterprise federation & eventing release — all six P2 roadmap packages
