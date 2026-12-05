@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <map>
 #include <sstream>
 #include <stdexcept>
@@ -383,4 +384,172 @@ DROGON_TEST(Integration_P2_Plugin_OAuth2RequestsTotal_ScrapeCountsByStatus)
         CHECK((valueOf(after, "authorize", "200") - valueOf(before, "authorize", "200")) == 1.0);
         CHECK((valueOf(after, "token", "200") - valueOf(before, "token", "200")) == 1.0);
     }
+}
+
+namespace
+{
+using LatencyKey = std::pair<std::string, std::string>;
+using LatencySamples = std::map<LatencyKey, double>;
+
+std::shared_ptr<::drogon::monitoring::CollectorBase> findMetricCollector(
+  ::drogon::plugin::PromExporter &exporter,
+  const std::string &name
+)
+{
+    try
+    {
+        return exporter.getCollector(name);
+    }
+    catch (...)
+    {
+        return nullptr;
+    }
+}
+
+LatencySamples readLatencyTuple(::drogon::plugin::PromExporter &exporter)
+{
+    LatencySamples samples;
+    const auto collector = findMetricCollector(exporter, "oauth2_latency_seconds");
+    if (!collector)
+        return samples;
+    for (const auto &group : collector->collect())
+    {
+        bool operation = false;
+        bool storage = false;
+        for (const auto &label : group.metric->labels())
+        {
+            operation = operation || (label.first == "operation" && label.second == "introspect");
+            storage = storage || (label.first == "storage" && label.second == "unknown");
+        }
+        if (!operation || !storage)
+            continue;
+        for (const auto &sample : group.samples)
+        {
+            std::string le;
+            for (const auto &label : sample.exLabels)
+                if (label.first == "le")
+                    le = label.second;
+            samples[{sample.name, le}] = sample.value;
+        }
+    }
+    return samples;
+}
+
+bool scrapeMatchesLatencyTuple(const std::string &body, const LatencySamples &expected)
+{
+    if (body.find("# TYPE oauth2_latency_seconds histogram") == std::string::npos)
+        return false;
+    LatencySamples actual;
+    std::istringstream lines(body);
+    std::string line;
+    while (std::getline(lines, line))
+    {
+        if (line.rfind("oauth2_latency_seconds_", 0) != 0)
+            continue;
+        std::string operation;
+        std::string storage;
+        if (!extractLabelValue(line, "operation", operation) ||
+            !extractLabelValue(line, "storage", storage))
+            return false;
+        if (operation != "introspect" || storage != "unknown")
+            continue;
+        const auto open = line.find('{');
+        const auto close = line.find('}');
+        if (open == std::string::npos || close == std::string::npos)
+            return false;
+        std::string le;
+        extractLabelValue(line, "le", le);
+        double value = 0;
+        std::istringstream valueStream(line.substr(close + 1));
+        if (!(valueStream >> value) || !std::isfinite(value) ||
+            !actual.emplace(LatencyKey{line.substr(0, open), le}, value).second)
+            return false;
+    }
+    if (actual.size() != expected.size())
+        return false;
+    for (const auto &sample : expected)
+    {
+        const auto found = actual.find(sample.first);
+        if (found == actual.end() || std::abs(found->second - sample.second) > 1e-9)
+            return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+DROGON_TEST(Integration_P2_Plugin_LatencyHistogram_ScrapeCumulativeDeltas)
+{
+    REQUIRE(fulla::test::http::serverReachable());
+    auto *exporter = ::drogon::app().getPlugin<::drogon::plugin::PromExporter>();
+    REQUIRE(exporter != nullptr);
+    fulla::drogon::adapters::DrogonMetrics first;
+    fulla::drogon::adapters::DrogonMetrics second;
+    const fulla::common::ports::MetricLabels labels{
+      {"operation", "introspect"}, {"storage", "unknown"}
+    };
+    const auto before = readLatencyTuple(*exporter);
+    const auto baseBefore = findMetricCollector(*exporter, "oauth2_latency_seconds");
+    for (const auto *name : {"oauth2_latency_seconds", "oauth2_latency_seconds_bucket",
+                             "oauth2_latency_seconds_sum", "oauth2_latency_seconds_count"})
+    {
+        first.incrementCounter(name, labels, 99);
+        second.setGauge(name, labels, 99);
+        if (std::string(name) != "oauth2_latency_seconds")
+            CHECK(findMetricCollector(*exporter, name) == nullptr);
+    }
+    CHECK(findMetricCollector(*exporter, "oauth2_latency_seconds") == baseBefore);
+    CHECK(readLatencyTuple(*exporter) == before);
+    first.observeHistogram("oauth2_latency_seconds", labels, 0.001);
+    second.observeHistogram("oauth2_latency_seconds", labels, 11);
+    const auto collector = findMetricCollector(*exporter, "oauth2_latency_seconds");
+    REQUIRE(collector != nullptr);
+    CHECK(collector->type() == "histogram");
+    const auto expected = readLatencyTuple(*exporter);
+    REQUIRE(expected.size() == 15u);
+    for (const auto &sample : expected)
+    {
+        const auto old = before.find(sample.first);
+        const double delta = sample.second - (old == before.end() ? 0 : old->second);
+        const bool sum = sample.first.first == "oauth2_latency_seconds_sum";
+        const double wanted = sum ? 11.001 : (sample.first.second == "+Inf" ||
+          sample.first.first == "oauth2_latency_seconds_count" ? 2 : 1);
+        CHECK(std::abs(delta - wanted) < 1e-9);
+    }
+    // Wrong API calls must also leave an already-created histogram unchanged.
+    first.incrementCounter("oauth2_latency_seconds", labels, 99);
+    second.setGauge("oauth2_latency_seconds", labels, 99);
+    first.observeHistogram("oauth2_latency_seconds",
+      {{"operation", "user-123"}, {"storage", "unknown"}}, 1);
+    CHECK(readLatencyTuple(*exporter) == expected);
+
+    // Match the native snapshot within PromExporter's existing 5s cache cycle.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+    auto client = ::drogon::HttpClient::newHttpClient(
+      "http://127.0.0.1:5555", ::drogon::app().getLoop());
+    bool ready = false;
+    while (std::chrono::steady_clock::now() < deadline)
+    {
+        const double remaining =
+          std::chrono::duration<double>(deadline - std::chrono::steady_clock::now()).count();
+        if (remaining <= 0)
+            break;
+        auto request = ::drogon::HttpRequest::newHttpRequest();
+        request->setPath("/metrics");
+        auto [result, response] = client->sendRequest(request, (std::min)(remaining, 3.0));
+        REQUIRE(result == ::drogon::ReqResult::Ok);
+        REQUIRE(response != nullptr);
+        REQUIRE(response->statusCode() == ::drogon::k200OK);
+        if (scrapeMatchesLatencyTuple(std::string(response->body()), expected))
+        {
+            ready = true;
+            break;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline)
+            break;
+        std::this_thread::sleep_until((std::min)(deadline, now + std::chrono::milliseconds(50)));
+    }
+    CHECK(ready);
+    CHECK(readLatencyTuple(*exporter) == expected);
 }
