@@ -73,7 +73,7 @@
   {
     "description" : "OAuth2.0 authorization server with token management",
     "title" : "OAuth2 Authorization Server API",
-    "version" : "1.6.0"
+    "version" : "1.7.0"
   },
   "openapi" : "3.0.0",
   "paths" : 
@@ -3980,7 +3980,7 @@
                 "example" : 
                 {
                   "status" : "ok",
-                  "version" : "1.6.0"
+                  "version" : "1.7.0"
                 }
               }
             },
@@ -5172,6 +5172,16 @@
             "description" : "RFC 8707 resource indicator (optional, all grants): binds the issued access token's audience (introspection aud) to this absolute URI, overriding the default aud = client id. Malformed values are rejected with invalid_target.",
             "in" : "query",
             "name" : "resource",
+            "required" : false,
+            "schema" : 
+            {
+              "type" : "string"
+            }
+          },
+          {
+            "description" : "Refresh: optional valid subset of the original grant (decoded max 256 bytes); empty means omitted. Explicit scopes are canonicalized and echoed. The rotated refresh grant is unchanged. Form body is standard; query is a compatibility extension.",
+            "in" : "query",
+            "name" : "scope",
             "required" : false,
             "schema" : 
             {

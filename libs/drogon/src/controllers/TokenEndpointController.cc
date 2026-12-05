@@ -1,3 +1,4 @@
+#include "RefreshScopeRequest.h"
 #include <fulla/drogon/controllers/TokenEndpointController.h>
 
 #include "TokenGrantResponse.h"
@@ -265,6 +266,17 @@ void TokenEndpointController::initApiDocsImpl()
           fulla::drogon::observability::openapi::ParameterLocation::QUERY;
         resourceParam.required = false;
 
+        fulla::drogon::observability::openapi::ParameterInfo scopeParam;
+        scopeParam.name = "scope";
+        scopeParam.description =
+          "Refresh: optional valid subset of the original grant (decoded max 256 bytes); "
+          "empty means omitted. Explicit scopes are canonicalized and echoed. "
+          "The rotated refresh grant is unchanged. Form body is standard; query is a compatibility "
+          "extension.";
+        scopeParam.type = fulla::drogon::observability::openapi::ParameterType::STRING;
+        scopeParam.location = fulla::drogon::observability::openapi::ParameterLocation::QUERY;
+        scopeParam.required = false;
+
         tokenEndpoint.parameters =
           {grantTypeParam,
            codeParam,
@@ -273,7 +285,8 @@ void TokenEndpointController::initApiDocsImpl()
            clientSecretParam,
            redirectUriParam,
            codeVerifierParam,
-           resourceParam};
+           resourceParam,
+           scopeParam};
         tokenEndpoint.responses =
           {{200, "Token response with access_token and refresh_token"},
            {400, "Invalid request"},
@@ -1482,14 +1495,14 @@ void TokenEndpointController::token(
         plugin->getClient(
           clientId,
           [plugin,
+           req,
            clientId,
            clientSecret,
            refreshToken,
            resource,
            authScheme,
            refreshCb,
-           privateKeyJwtVerified](std::optional<fulla::oauth2::model::OAuth2Client> client
-          ) {
+           privateKeyJwtVerified](std::optional<fulla::oauth2::model::OAuth2Client> client) {
               auto respondInvalidClient = [refreshCb, authScheme](const std::string &desc) {
                   fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
                     [refreshCb](const ::drogon::HttpResponsePtr &r) { (*refreshCb)(r); },
@@ -1506,18 +1519,27 @@ void TokenEndpointController::token(
                   return;
               }
 
-              auto proceedRefresh = [plugin, clientId, refreshToken, resource, refreshCb]() {
-                  plugin->refreshAccessToken(
-                    refreshToken,
-                    clientId,
-                    [refreshCb](const Json::Value &result) {
-                        (*refreshCb)(detail::buildTokenGrantResponse(
-                          result,
-                          detail::TokenGrantResponseKind::RefreshToken,
-                          ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics()
-                        ));
-                    },
-                    resource
+              auto proceedRefresh = [plugin, req, clientId, refreshToken, resource, refreshCb]() {
+                  auto parsed = detail::parseRefreshScopeRequest(
+                    req->query(), req->body(), req->getHeader("content-type")
+                  );
+                  auto respond = [refreshCb](const Json::Value &result) {
+                      (*refreshCb)(detail::buildTokenGrantResponse(
+                        result,
+                        detail::TokenGrantResponseKind::RefreshToken,
+                        ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics()
+                      ));
+                  };
+                  if (parsed.invalidRequest)
+                  {
+                      Json::Value error;
+                      error["error"] = "invalid_request";
+                      error["error_description"] = "Malformed or duplicate refresh scope parameter";
+                      respond(error);
+                      return;
+                  }
+                  plugin->refreshAccessTokenWithScope(
+                    refreshToken, clientId, std::move(respond), resource, parsed.scope
                   );
               };
 

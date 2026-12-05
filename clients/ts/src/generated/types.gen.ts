@@ -45,7 +45,7 @@ export type OAuth2Error = {
 };
 
 /**
- * Token endpoint success body (grant-dependent fields). authorization_code: access_token/token_type/expires_in/refresh_token/roles + id_token iff scope includes openid (no scope echo). refresh_token: rotated refresh_token, no roles. client_credentials: scope echo, NO refresh_token. device_code: refresh_token + optional scope/id_token. Always carries Cache-Control: no-store / Pragma: no-cache.
+ * Token endpoint success body (grant-dependent fields). authorization_code: access_token/token_type/expires_in/refresh_token/roles + id_token iff scope includes openid (no scope echo). refresh_token: rotated refresh_token, no roles, scope echo only for an explicit nonempty scope. client_credentials: scope echo, NO refresh_token. device_code: refresh_token + optional scope/id_token. Always carries Cache-Control: no-store / Pragma: no-cache.
  */
 export type TokenResponse = {
     access_token: string;
@@ -62,7 +62,7 @@ export type TokenResponse = {
      */
     refresh_token?: string;
     /**
-     * Space-separated scopes; echoed for client_credentials/device grants only.
+     * Space-separated scopes; echoed for client_credentials/device grants and explicit nonempty refresh scope.
      */
     scope?: string;
     /**
@@ -700,7 +700,7 @@ export type PushedAuthorizationResponse = {
 };
 
 /**
- * RFC 6749 §4.1.3 token request (form-encoded). Field requirements are grant-dependent: authorization_code needs code (+ redirect_uri + code_verifier when PKCE was used); refresh_token needs refresh_token; client_credentials may send scope; device_code needs device_code. Client auth follows the client's registered token_endpoint_auth_method (F-017): client_secret_basic (default) -> HTTP Basic ONLY; client_secret_post -> these form fields ONLY; 'none' (PUBLIC) -> client_id only, secrets rejected.
+ * RFC 6749 §4.1.3 token request (form-encoded). Field requirements are grant-dependent: authorization_code needs code (+ redirect_uri + code_verifier when PKCE was used); refresh_token needs refresh_token; client_credentials may send scope; refresh_token may request a scope subset; device_code needs device_code. Client auth follows the client's registered token_endpoint_auth_method (F-017): client_secret_basic (default) -> HTTP Basic ONLY; client_secret_post -> these form fields ONLY; 'none' (PUBLIC) -> client_id only, secrets rejected.
  */
 export type TokenRequest = {
     grant_type: 'authorization_code' | 'refresh_token' | 'client_credentials' | 'urn:ietf:params:oauth:grant-type:device_code';
@@ -729,7 +729,7 @@ export type TokenRequest = {
      */
     client_secret?: string;
     /**
-     * Space-separated scopes (client_credentials grant only).
+     * Space-separated scopes for client_credentials. For refresh_token, an optional nonempty scope must be a valid subset of the original grant: ASCII RFC 6749 scope tokens separated by one space, decoded length at most 256 bytes. Invalid or excessive scope returns invalid_scope. Empty or absent scope preserves the original scope and response shape. Explicit scopes are sorted, deduplicated and echoed; the rotated refresh token retains the original grant scope. Duplicate refresh scope parameters return invalid_request, including duplicates across query and form body. Form body is the standard input; a single query scope is supported as a compatibility extension.
      */
     scope?: string;
     /**

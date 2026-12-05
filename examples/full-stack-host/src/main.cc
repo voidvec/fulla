@@ -30,6 +30,10 @@
 // tests/test_main.cc -- avoids a shutdown-order SegFault after a passing run).
 
 #include <drogon/drogon.h>
+#include <fulla/drogon/plugin/OAuth2Plugin.h>
+#include <fulla/oauth2/protocol/RefreshScope.h>
+#include <fulla/oauth2/protocol/TokenService.h>
+#include <type_traits>
 
 #include "bootstrap/ControllerRegistration.h"
 #include "bootstrap/IdentityAssembly.h"
@@ -65,9 +69,60 @@ void check(bool cond, const char *msg)
 
 }  // namespace
 
+namespace
+{
+using RefreshCallback = std::function<void(const Json::Value &)>;
+template <typename T>
+using LegacyRefresh =
+  void (T::*)(const std::string &, const std::string &, RefreshCallback &&, const std::string &);
+static_assert(std::is_same_v<
+              decltype(&fulla::oauth2::protocol::TokenService::refreshAccessToken),
+              LegacyRefresh<fulla::oauth2::protocol::TokenService>>);
+static_assert(
+  std::is_same_v<decltype(&OAuth2Plugin::refreshAccessToken), LegacyRefresh<OAuth2Plugin>>
+);
+static_assert(std::is_same_v<
+              decltype(std::declval<fulla::oauth2::protocol::TokenService &>()
+                         .refreshAccessToken("rt", "client", RefreshCallback{})),
+              void>);
+static_assert(
+  std::is_same_v<
+    decltype(std::declval<OAuth2Plugin &>().refreshAccessToken("rt", "client", RefreshCallback{})),
+    void>
+);
+
+void checkRefreshScopeConsumer()
+{
+    auto service =
+      std::make_shared<fulla::oauth2::protocol::TokenService>(nullptr, nullptr, nullptr, nullptr);
+    auto completed = std::make_shared<std::promise<Json::Value>>();
+    auto count = std::make_shared<std::atomic<int>>(0);
+    auto future = completed->get_future();
+    service->refreshAccessTokenWithScope(
+      "rt",
+      "client",
+      [completed, count](const Json::Value &result) {
+          if (count->fetch_add(1) == 0)
+              completed->set_value(result);
+      },
+      "",
+      {"profile", false}
+    );
+    const bool ready = future.wait_for(std::chrono::seconds(2)) == std::future_status::ready;
+    check(ready, "scope-aware Domain API links and completes");
+    if (ready)
+        check(
+          future.get()["error"] == "server_error",
+          "scope-aware API fails closed without dependencies"
+        );
+    check(count->load() == 1, "scope-aware API invokes callback once");
+}
+}  // namespace
+
 int main()
 {
     using namespace drogon;
+    checkRefreshScopeConsumer();
 
     // 1. Locate the memory smoke config (copied next to the exe by CMake).
     std::string configPath = "./config.json";

@@ -109,9 +109,9 @@ DROGON_TEST(Unit_P1_InitOrder_1_1_OpenApiTokenEndpoint_Snapshot_Baseline)
 
     // The token endpoint registers its query parameters. Updated for PKCE
     // (RFC 7636): code_verifier added on the authorization_code grant, and
-    // for RFC 8707: the resource audience indicator.
+    // for RFC 8707: the resource audience indicator. Refresh scope is optional.
     REQUIRE(token.isMember("parameters"));
-    CHECK(token["parameters"].size() == 8);
+    CHECK(token["parameters"].size() == 9);
 
     // Collect parameter names to assert the complete set (order-independent).
     std::set<std::string> paramNames;
@@ -122,12 +122,19 @@ DROGON_TEST(Unit_P1_InitOrder_1_1_OpenApiTokenEndpoint_Snapshot_Baseline)
     }
     const std::set<std::string> expectedParams =
       {"grant_type", "code", "refresh_token", "client_id", "client_secret",
-       "redirect_uri", "code_verifier", "resource"};
+       "redirect_uri", "code_verifier", "resource", "scope"};
     CHECK(paramNames == expectedParams);
 
     // grant_type advertises its enum values (completeness of param metadata).
     for (const auto &p : token["parameters"])
     {
+        if (p["name"].asString() == "scope")
+        {
+            CHECK(p["required"].isBool());
+            CHECK(!p["required"].asBool());
+            CHECK(p["schema"]["type"].asString() == "string");
+            CHECK(!p["description"].asString().empty());
+        }
         if (p["name"].asString() == "grant_type")
         {
             REQUIRE(p["schema"].isMember("enum"));

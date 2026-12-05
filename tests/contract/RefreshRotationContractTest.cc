@@ -618,3 +618,93 @@ DROGON_TEST(Integration_P0_RefreshRotation_Postgres_FamilyCommitRejectionRollsBa
     });
     CHECK((access && !access->revoked));
 }
+
+namespace
+{
+void scopeRotationContract(
+  const std::shared_ptr<::drogon::test::Case> &TEST_CTX,
+  const std::shared_ptr<ITokenRepository> &repo
+)
+{
+    auto original = pairFor(uniqueSuffix(), "r1-scope-family-" + uniqueSuffix());
+    original.at.scope = "profile openid email";
+    original.rt.scope = original.at.scope;
+    CHECK(save(repo, original));
+    for (int mutation = 0; mutation < 8; ++mutation)
+    {
+        auto candidate = pairFor(uniqueSuffix(), original.rt.familyId);
+        candidate.at.scope = "profile";
+        candidate.rt.scope = original.rt.scope;
+        auto expected = original.rt;
+        if (mutation == 0)
+            candidate.at.scope = "profile admin";
+        if (mutation == 1)
+            candidate.at.scope = "prof";
+        if (mutation == 2)
+            candidate.at.scope = "profile  email";
+        if (mutation == 3)
+            candidate.rt.scope = "profile";
+        if (mutation == 4)
+            candidate.rt.scope += " admin";
+        if (mutation == 5)
+            expected.scope = "profile";
+        if (mutation == 6)
+            candidate.at.scope = "";
+        if (mutation == 7)
+            candidate.at.scope = std::string(257, 'a');
+        CHECK(rotate(repo, expected, candidate).status == RefreshTokenStatus::StorageError);
+        CHECK(inspect(repo, original.rt).status == RefreshTokenStatus::Ready);
+        CHECK(inspect(repo, candidate.rt).status == RefreshTokenStatus::NotFound);
+        auto access = awaitResult<std::optional<OAuth2AccessToken>>([&](auto cb) {
+            repo->getAccessToken(candidate.at.token, std::move(cb));
+        });
+        CHECK(!access);
+    }
+    auto narrow = pairFor(uniqueSuffix(), original.rt.familyId);
+    narrow.at.scope = "profile profile";
+    narrow.rt.scope = original.rt.scope;
+    CHECK(rotate(repo, original.rt, narrow).status == RefreshTokenStatus::Rotated);
+    CHECK(inspect(repo, original.rt).status == RefreshTokenStatus::AlreadyUsed);
+    auto actual = inspect(repo, narrow.rt);
+    CHECK(actual.status == RefreshTokenStatus::Ready);
+    CHECK(actual.token.has_value());
+    if (actual.token)
+        CHECK(actual.token->scope == original.rt.scope);
+    auto differentSubset = pairFor(uniqueSuffix(), original.rt.familyId);
+    differentSubset.at.scope = "email openid";
+    differentSubset.rt.scope = original.rt.scope;
+    CHECK(rotate(repo, narrow.rt, differentSubset).status == RefreshTokenStatus::Rotated);
+    const auto active =
+      awaitResult<std::optional<fulla::oauth2::model::TokenIntrospection>>([&](auto cb) {
+          repo->introspectToken(differentSubset.at.token, std::move(cb));
+      });
+    CHECK(active.has_value());
+    if (active)
+    {
+        CHECK(active->active);
+        CHECK(active->scope == differentSubset.at.scope);
+    }
+    CHECK(awaitResult<bool>([&](auto cb) {
+        repo->revokeTokenFamilyChecked(original.rt.familyId, std::move(cb));
+    }));
+    auto inactive =
+      awaitResult<std::optional<fulla::oauth2::model::TokenIntrospection>>([&](auto cb) {
+          repo->introspectToken(differentSubset.at.token, std::move(cb));
+      });
+    CHECK(inactive.has_value());
+    if (inactive)
+        CHECK(!inactive->active);
+}
+}  // namespace
+
+DROGON_TEST(Integration_P0_RefreshScope_Memory_AtomicSubsetAndUnchangedGrant)
+{
+    scopeRotationContract(TEST_CTX, std::make_shared<MemoryTokenRepository>());
+}
+
+DROGON_TEST(Integration_P0_RefreshScope_Postgres_AtomicSubsetAndUnchangedGrant)
+{
+    auto repo = postgres();
+    if (repo)
+        scopeRotationContract(TEST_CTX, repo);
+}
