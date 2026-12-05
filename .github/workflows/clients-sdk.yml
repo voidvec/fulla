@@ -18,14 +18,14 @@ name: Client SDKs
 
 on:
   pull_request:
-    branches: ["master"]
+    branches: ["master", "feature/v1.8.0-roadmap"]
     paths:
       - "clients/**"
       - "tools/clients/**"
       - "apps/server/openapi.yaml"
       - ".github/workflows/clients-sdk.yml"
   push:
-    branches: ["master"]
+    branches: ["master", "feature/v1.8.0-roadmap"]
     paths:
       - "clients/**"
       - "tools/clients/**"

@@ -1,4 +1,5 @@
 #include "PasswordLoginSessionState.h"
+#include "../observability/ControllerLatency.h"
 #include "ForcedPasswordChangeSessionState.h"
 #include "AuthorizationCodeResponse.h"
 #include "ParAuthTxStore.h"
@@ -699,6 +700,9 @@ void SessionController::login(
   std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 )
 {
+    callback = ::fulla::drogon::observability::detail::observeControllerRequest(
+      plugin_, "login", std::move(callback)
+    );
     // Use ValidatorHelper for consistent validation
     auto errors = ::fulla::drogon::validation::RuleSet::login(req);
 

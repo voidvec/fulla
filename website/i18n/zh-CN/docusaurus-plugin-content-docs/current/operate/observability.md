@@ -8,7 +8,7 @@ PromExporter 插件在 `/metrics` 暴露已注册的 collector。IMetrics 适配
 
 ### 1.1 指标列表
 
-有界缓存计数器是唯一带固定标签白名单的指标族。四套官方配置预注册该计数器，递增不依赖 INFO 日志等级：
+有界缓存计数器采用固定标签白名单。四套官方配置预注册该计数器，递增不依赖 INFO 日志等级：
 
 | 指标名称 | 类型 | 标签 (Labels) | 说明 |
 |----------|------|--------------|------|
@@ -34,17 +34,32 @@ PromExporter 插件在 `/metrics` 暴露已注册的 collector。IMetrics 适配
 | `oauth2_revocation_errors_total` | Counter | `client_id`, `error` | Revocation 错误次数 |
 | `oauth2_active_tokens` | Gauge | — | 当前活跃（未过期）Token 估算值 |
 
-`oauth2_latency_seconds`（Histogram，标签 `operation`、`storage`）仍为纯日志：drogon 的 Histogram 需要显式分桶边界，且目前尚无生产调用点经该端口观测 Histogram。
+### 1.2 有界延迟 Histogram
+
+PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_latency_seconds`。样本单位为**秒**，标签恰好为以下两项：
+
+| 标签 | 允许值 |
+|------|--------|
+| `operation` | `authorize`、`login`、`token`、`introspect`、`revoke` |
+| `storage` | `memory`、`postgres`、`redis`、`unknown` |
+
+有限分桶边界为 `0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10` 秒。每个标签组合导出累计 `_bucket`（含 `le="+Inf"`）、`_sum` 和 `_count`，不使用滚动窗口。恰好位于边界的样本计入该桶及所有更大的桶；允许零值。最多 20 个标签组合、300 条导出样本序列。负数、非有限值、缺失或多余标签及字典外取值会在创建序列之前被拒绝。`unknown` 必须显式传入，不会将任意值自动映射为它。
+
+适配器懒注册自己的 collector，使用现有事件循环，不新增线程或轮转定时器。不要在 PromExporter 配置中预注册该 Histogram 或其 `_bucket`、`_sum`、`_count` 名称：外部 base collector 无法证明符合固定分桶和窗口策略，suffix collector 则会产生重名样本。检测到冲突时跳过观测，不覆盖 collector，不影响认证。Counter/Gauge 调用不能注册或修改这四个保留名称。第三方代码同样不能绕过适配器在运行时直接注册这些名称；registry 不提供跨名称事务。
+
+**生产请求计时尚未接线。** 本阶段使显式端口观测能够出现在 `/metrics`，不会自动测量 HTTP 请求，也没有迁移旧 `Metrics`/`OperationTimer` 入口。请求计时接线后，`storage` 将表示配置的后端，而非单次 Redis/Postgres 子操作。已有 `client_id` 计数器标签仍无基数上限，活跃 Token gauge 仍为估算；本阶段不改变这些契约。
 
 > 上述适配器指标同时由 `libs/drogon/src/adapters/DrogonMetrics.cc` 经 `LOG_INFO` 发射 `[METRIC]` 结构化日志，与导出相互独立。`libs/drogon/src/observability/Metrics.cc` 中的 legacy 静态方法发射相同日志格式，但未接入 exporter；定义见 `libs/drogon/include/fulla/drogon/observability/Metrics.h`。
 
-### 1.2 监控面板示例 (Grafana)
+### 1.3 监控面板示例 (Grafana)
 
-推荐面板（耗时 Histogram 仍为纯日志，需要日志转指标流水线）：
+推荐面板（延迟面板仅在发出观测样本后才有数据）：
 
 - **QPS & Error Rate**: `rate(oauth2_requests_total[1m])` vs `rate(oauth2_login_failures_total[1m])`
-- **P99 Latency**: `histogram_quantile(0.99, rate(oauth2_latency_seconds_bucket[1m]))`
+- **P99 Latency**: `histogram_quantile(0.99, sum by (le, operation, storage) (rate(oauth2_latency_seconds_bucket[1m])))`
 - **Business**: Active Tokens trend.
+
+不要再把 `[METRIC]` 日志中的同一观测导入这些原生指标族，否则会重复计数。关闭 INFO 后原生导出仍可用。PromExporter 的 HTTP scrape 响应缓存五秒，因此 scrape 可能短暂落后于 collector 快照。
 
 ## 2. Structured Logging (结构化日志)
 
