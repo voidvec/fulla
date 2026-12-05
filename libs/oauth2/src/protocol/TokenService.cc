@@ -688,6 +688,17 @@ void TokenService::refreshAccessToken(
   const std::string &resource
 )
 {
+    refreshAccessTokenWithScope(refreshTokenStr, clientId, std::move(callback), resource, {});
+}
+
+void TokenService::refreshAccessTokenWithScope(
+  const std::string &refreshTokenStr,
+  const std::string &clientId,
+  std::function<void(const Json::Value &)> &&callback,
+  const std::string &resource,
+  const RefreshScopeRequest &requestedScope
+)
+{
     if (!tokens_ || !crypto_)
     {
         callback(makeError("server_error"));
@@ -702,6 +713,12 @@ void TokenService::refreshAccessToken(
         callback(makeError("server_error", "Token hashing failed"));
         return;
     }
+    // Bound the captured SDK input before entering the asynchronous chain.
+    RefreshScopeRequest boundedScope;
+    boundedScope.exceedsSizeLimit =
+      requestedScope.exceedsSizeLimit || requestedScope.value.size() > 256;
+    if (!boundedScope.exceedsSizeLimit)
+        boundedScope.value = requestedScope.value;
     auto self = shared_from_this();
     auto reject = [self, callback](RefreshTokenResult result) {
         if (result.status == RefreshTokenStatus::ClientMismatch)
@@ -742,7 +759,11 @@ void TokenService::refreshAccessToken(
         callback(makeError("invalid_grant", "Invalid or revoked refresh token"));
     };
     tokens_->inspectRefreshToken(
-      hashedRt, clientId, [self, callback, clientId, reject, resource](RefreshTokenResult result) mutable {
+      hashedRt,
+      clientId,
+      [self, callback, clientId, reject, resource, boundedScope](
+        RefreshTokenResult result
+      ) mutable {
           if (result.status != RefreshTokenStatus::Ready || !result.token)
           {
               reject(std::move(result));
@@ -760,6 +781,25 @@ void TokenService::refreshAccessToken(
               callback(makeError("invalid_grant", "Token expired"));
               return;
           }
+          const bool explicitScope = !boundedScope.value.empty();
+          std::string effectiveScope = storedRt->scope;
+          if (boundedScope.exceedsSizeLimit)
+          {
+              callback(makeError("invalid_scope", "Requested refresh scope exceeds the limit"));
+              return;
+          }
+          if (explicitScope)
+          {
+              auto canonical = canonicalizeRefreshScope(boundedScope.value);
+              if (!canonical || !isRefreshAccessScopeAllowed(*canonical, storedRt->scope))
+              {
+                  callback(makeError(
+                    "invalid_scope", "Requested scope is not a valid subset of the original grant"
+                  ));
+                  return;
+              }
+              effectiveScope = std::move(*canonical);
+          }
           const auto expected = *storedRt;
 
           // P0-1 (#255): the rotation body below runs with a (possibly
@@ -774,7 +814,15 @@ void TokenService::refreshAccessToken(
             !storedRt->userId.empty() &&
             storedRt->userId.find_first_not_of("0123456789") == std::string::npos;
           auto withSubject = std::make_shared<std::function<void(std::string)>>(
-            [self, callback, storedRt, now, expected, reject, resource](std::string subject) mutable {
+            [self,
+             callback,
+             storedRt,
+             now,
+             expected,
+             reject,
+             resource,
+             effectiveScope,
+             explicitScope](std::string subject) mutable {
                 storedRt->userId = std::move(subject);
                 // v1.4.0 M1 (design §2.1 item 4): refresh preserves the org
                 // binding along the family and re-resolves org_ctx (O7: a
@@ -784,10 +832,16 @@ void TokenService::refreshAccessToken(
                 self->resolveOrgContextForClaims(
                   storedRt->userId,
                   storedRt->orgId,
-                  storedRt->scope,
-                  [self, callback, storedRt, now, expected, reject, resource](
-                    std::optional<fulla::common::ports::OrgContextInfo> orgCtx
-                  ) {
+                  effectiveScope,
+                  [self,
+                   callback,
+                   storedRt,
+                   now,
+                   expected,
+                   reject,
+                   resource,
+                   effectiveScope,
+                   explicitScope](std::optional<fulla::common::ports::OrgContextInfo> orgCtx) {
                       auto newTokenStr = generateSecureToken(*self->crypto_);
                       auto newRefreshTokenStr = generateSecureToken(*self->crypto_);
                       // P2-1: refuse issuance on CSPRNG failure ("" results).
@@ -800,7 +854,7 @@ void TokenService::refreshAccessToken(
                       token.token = hashToken(*self->crypto_, newTokenStr);
                       token.clientId = storedRt->clientId;
                       token.userId = storedRt->userId;
-                      token.scope = storedRt->scope;
+                      token.scope = effectiveScope;
                       // P2 #10: record real issue time for introspection iat.
                       token.issuedAt = now;
                       token.expiresAt = now + self->accessTokenTtl_;
@@ -834,7 +888,9 @@ void TokenService::refreshAccessToken(
                          newRefreshTokenStr,
                          storedRt,
                          now,
-                         orgCtx](RefreshTokenResult rotation) {
+                         orgCtx,
+                         effectiveScope,
+                         explicitScope](RefreshTokenResult rotation) {
                             if (rotation.status != RefreshTokenStatus::Rotated)
                             {
                                 reject(std::move(rotation));
@@ -850,6 +906,8 @@ void TokenService::refreshAccessToken(
                             // P1 #6: real configured lifetime, not hardcoded 3600.
                             json["expires_in"] = (Json::Int64)self->accessTokenTtl_;
                             json["refresh_token"] = newRefreshTokenStr;
+                            if (explicitScope)
+                                json["scope"] = effectiveScope;
                             // F-025 (OIDC Core §12): refresh_token grant with an openid
                             // scope MUST re-issue an id_token when the server supports
                             // OIDC. There is no nonce on refresh (the original request's
@@ -857,10 +915,8 @@ void TokenService::refreshAccessToken(
                             // are omitted (the OAuth2RefreshToken DTO does not persist
                             // them; acceptable per §12 -- only sub/aud/iss/iat/exp are
                             // required on refresh-issued id_tokens).
-                            if (
-                              self->jwkManager_ && self->jwkManager_->isInitialized() &&
-                              scopeContains(storedRt->scope, "openid")
-                            )
+                            if (self->jwkManager_ && self->jwkManager_->isInitialized() &&
+                                scopeContains(effectiveScope, "openid"))
                             {
                                 Json::Value idTokenClaims;
                                 idTokenClaims["iss"] = self->issuer_;
@@ -890,7 +946,7 @@ void TokenService::refreshAccessToken(
                                 // appears.
                                 self->resolveMappedClaims(
                                   storedRt->userId,
-                                  storedRt->scope,
+                                  effectiveScope,
                                   "id_token",
                                   [self, json, callback, idTokenClaims, actorId = storedRt->userId](
                                     Json::Value mappedClaims

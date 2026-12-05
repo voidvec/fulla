@@ -1,3 +1,4 @@
+#include <fulla/oauth2/protocol/RefreshScope.h>
 #include <fulla/storage/postgres/PostgresTokenRepository.h>
 #include <drogon/drogon.h>
 #include <atomic>
@@ -425,16 +426,17 @@ void PostgresTokenRepository::rotateRefreshToken(
                               return;
                           }
                           const auto &old = *current.token;
-                          if (
-                            old.familyId != family || old.familyId != expected.familyId ||
-                            old.userId != expected.userId || old.scope != expected.scope ||
-                            old.orgId != expected.orgId || at.clientId != old.clientId ||
-                            rt.clientId != old.clientId || at.scope != old.scope ||
-                            rt.scope != old.scope || at.orgId != old.orgId ||
-                            rt.orgId != old.orgId || rt.familyId != old.familyId ||
-                            at.userId != rt.userId || rt.accessToken != at.token ||
-                            at.token.empty() || rt.token.empty() || at.revoked || rt.revoked
-                          )
+                          if (old.familyId != family || old.familyId != expected.familyId ||
+                              old.userId != expected.userId || old.scope != expected.scope ||
+                              old.orgId != expected.orgId || at.clientId != old.clientId ||
+                              rt.clientId != old.clientId ||
+                              !fulla::oauth2::protocol::isRefreshAccessScopeAllowed(
+                                at.scope, old.scope
+                              ) ||
+                              rt.scope != old.scope || at.orgId != old.orgId ||
+                              rt.orgId != old.orgId || rt.familyId != old.familyId ||
+                              at.userId != rt.userId || rt.accessToken != at.token ||
+                              at.token.empty() || rt.token.empty() || at.revoked || rt.revoked)
                           {
                               finish({RefreshStatus::StorageError, std::nullopt});
                               return;
