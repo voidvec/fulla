@@ -1,4 +1,5 @@
 #include <fulla/drogon/controllers/AuthorizationEndpointController.h>
+#include "../observability/ControllerLatency.h"
 #include <fulla/common/ports/IConsentChallengeStore.h>
 #include <fulla/oauth2/access/ScopeDecision.h>
 #include <fulla/drogon/authz/OrgContextGate.h>
@@ -193,6 +194,9 @@ void AuthorizationEndpointController::authorize(
   std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 )
 {
+    callback = ::fulla::drogon::observability::detail::observeControllerRequest(
+      plugin_, "authorize", std::move(callback)
+    );
     auto plugin = resolvePlugin();
     if (!plugin)
     {
