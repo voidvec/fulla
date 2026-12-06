@@ -290,7 +290,8 @@ DROGON_TEST(Integration_P2_Plugin_RequestLatency_PostgresSuccessAndAsyncFailure)
     const std::string storage = plugin->getStorageType();
     if (storage != "postgres")
     {
-        CHECK(storage == "memory" || storage == "redis");
+        const bool supportedFixture = storage == "memory" || storage == "redis";
+        CHECK(supportedFixture);
         return;  // Stateful admin fixtures are not present in memory mode.
     }
     REQUIRE(fulla::test::http::postgresAvailable());
@@ -394,8 +395,10 @@ DROGON_TEST(Integration_P2_Plugin_RequestLatency_PostgresSuccessAndAsyncFailure)
     CHECK(measured.exact);
     REQUIRE(fulla::test::http::parseJsonBody(measured.response, body));
     const auto &loginError = body["error"];
-    CHECK((loginError.isObject() && loginError["code"].asString() == "AUTH_INVALID_CREDENTIALS") ||
-          (loginError.isString() && loginError.asString() == "AUTH_INVALID_CREDENTIALS"));
+    const bool badCredentials =
+      (loginError.isObject() && loginError["code"].asString() == "AUTH_INVALID_CREDENTIALS") ||
+      (loginError.isString() && loginError.asString() == "AUTH_INVALID_CREDENTIALS");
+    CHECK(badCredentials);
     CHECK(!body.isMember("access_token"));
     const bool cleaned = owned.cleanup();
     if (!cleaned)
