@@ -47,9 +47,11 @@ PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_
 
 适配器懒注册自己的 collector，使用现有事件循环，不新增线程或轮转定时器。不要在 PromExporter 配置中预注册该 Histogram 或其 `_bucket`、`_sum`、`_count` 名称：外部 base collector 无法证明符合固定分桶和窗口策略，suffix collector 则会产生重名样本。检测到冲突时跳过观测，不覆盖 collector，不影响认证。Counter/Gauge 调用不能注册或修改这四个保留名称。第三方代码同样不能绕过适配器在运行时直接注册这些名称；registry 不提供跨名称事务。
 
-**生产请求计时尚未接线。** 本阶段使显式端口观测能够出现在 `/metrics`，不会自动测量 HTTP 请求，也没有迁移旧 `Metrics`/`OperationTimer` 入口。请求计时接线后，`storage` 将表示配置的后端，而非单次 Redis/Postgres 子操作。已有 `client_id` 计数器标签仍无基数上限，活跃 Token gauge 仍为估算；本阶段不改变这些契约。
+显式端口观测、旧 `Metrics::observeLatency` 调用和 `OperationTimer` 现在共享上述有界原生 Histogram。每次有效显式调用增加一个观测样本；单个作用域计时器在析构时增加一个样本。无效标签或数值不会改变原生样本，原有 legacy INFO 日志仍保留。其余七个旧 counter/gauge 方法仍仅记录日志。本仓库未发现旧延迟 API 的生产调用者，外部消费者仍可能使用它。
 
-> 上述适配器指标同时由 `libs/drogon/src/adapters/DrogonMetrics.cc` 经 `LOG_INFO` 发射 `[METRIC]` 结构化日志，与导出相互独立。`libs/drogon/src/observability/Metrics.cc` 中的 legacy 静态方法发射相同日志格式，但未接入 exporter；定义见 `libs/drogon/include/fulla/drogon/observability/Metrics.h`。
+这些显式 API 不会自动测量 HTTP 请求；controller 完成回调的自动计时由 [O1-B](https://github.com/voidvec/fulla/pull/456) 独立交付。手动调用/计时器和自动计时是独立观测：同一测量范围应选择一种入口，避免重复计数。已有 `client_id` 计数器标签仍无基数上限，本次变更也未修正活跃 Token gauge 的测量语义。
+
+> 适配器指标独立于原生导出发射 `[METRIC]` INFO 日志。旧延迟入口保留单条 `oauth2_latency_seconds operation=... storage=... val=...` 日志尝试，包括不符合原生字典的输入。它直接使用共享原生 helper，避免再产生一条 adapter 日志。旧入口定义仍位于 `libs/drogon/include/fulla/drogon/observability/Metrics.h`。
 
 ### 1.3 监控面板示例 (Grafana)
 
