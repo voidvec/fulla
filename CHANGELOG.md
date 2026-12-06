@@ -22,6 +22,12 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 - **Contributor License Agreement finalized (v1.0)**: [CLA.md](CLA.md) supersedes the v0.1 framework draft. The patent grant now covers recipients of the commercial distribution as well as AGPL recipients; contributors confirm their submissions are original (or licensed so the project can be dual-licensed) and disclose third-party code; organizations sign the Entity CLA in the same document (§10); revocation names the release test and when it takes effect; signing no longer depends on a specific tool. Copyright ownership of existing code is unchanged.
 
+### Fixed
+
+- **Production stdout logging stall after SMTP sends (#391)**:
+  - Configure `stdout` line buffering (`_IOLBF`) and unbuffered `stderr` at `fulla-server` startup on POSIX so `INFO`/`WARN` log lines flush immediately when `stdout` is piped (Docker `json-file` / systemd) instead of sitting in glibc's 4 KiB full buffer until an `ERROR` triggers `fflush`.
+  - Eagerly initialize the global email service on the main thread before `drogon::app().run()` spawns worker threads (preventing lazy `curl_global_init()` from racing in multi-threaded context), set `CURLOPT_NOSIGNAL=1` alongside libcurl SMTP timeouts, and install a discard `CURLOPT_WRITEFUNCTION` so libcurl never falls back to writing to `stdout`.
+
 ## [1.7.0] - 2026-12-04
 
 The P2 enterprise federation & eventing release — all six P2 roadmap packages
