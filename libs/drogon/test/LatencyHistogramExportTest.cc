@@ -41,28 +41,24 @@ bool parseClientSamples(const std::string &body, ClientSamples &out)
     std::string line;
     while (std::getline(lines, line))
     {
-        bool typeLine = false;
-        for (const auto *name : {kClientRequestsName, kClientErrorsName})
+        if (line.rfind("# TYPE ", 0) == 0)
         {
-            const std::string prefix = std::string("# TYPE ") + name;
-            if (line.rfind(prefix, 0) == 0)
-            {
-                if (line != prefix + " counter" || ++types[name] != 1)
-                    return false;
-                typeLine = true;
-                break;
-            }
-        }
-        if (typeLine)
+            const auto end = line.find_first_of(" \t", 7);
+            const std::string name = line.substr(7, end == std::string::npos ? end : end - 7);
+            if (!isClientAggregateFamily(name))
+                continue;
+            if (line != "# TYPE " + name + " counter" || ++types[name] != 1)
+                return false;
             continue;
-        if (line.rfind(kClientRequestsName, 0) != 0 && line.rfind(kClientErrorsName, 0) != 0)
+        }
+        const auto nameEnd = line.find_first_of("{ \t");
+        const std::string name = line.substr(0, nameEnd);
+        if (!isClientAggregateFamily(name))
             continue;
         const auto open = line.find('{');
         const auto close = line.find('}');
-        if (open == std::string::npos || close == std::string::npos || close <= open)
-            return false;
-        const std::string name = line.substr(0, open);
-        if (!isClientAggregateFamily(name))
+        if (open != name.size() || close == std::string::npos || close <= open ||
+            close + 1 >= line.size() || (line[close + 1] != ' ' && line[close + 1] != '\t'))
             return false;
         std::map<std::string, std::string> labels;
         const std::string text = line.substr(open + 1, close - open - 1);
@@ -369,6 +365,10 @@ TEST(ClientCounterScrape, RejectsMalformedMetadataLabelsAndNumbers)
     ClientSamples samples;
     ASSERT_TRUE(parseClientSamples(valid, samples));
     ASSERT_EQ(samples.size(), 2u);
+    ASSERT_TRUE(parseClientSamples(valid +
+      "# TYPE oauth2_client_requests_total_extra counter\n"
+      "oauth2_client_requests_total_extra{operation=\"unrelated\"} 99\n", samples));
+    ASSERT_EQ(samples.size(), 2u);
     const auto replace = [&valid](const std::string &from, const std::string &to) {
         std::string result = valid;
         result.replace(result.find(from), from.size(), to);
@@ -382,6 +382,7 @@ TEST(ClientCounterScrape, RejectsMalformedMetadataLabelsAndNumbers)
            replace("operation=\"introspect\"", "wrong=\"introspect\""),
            replace("error=\"other\"", "error=\"unbounded\""),
            replace("} 2\n", "} 2junk\n"),
+           replace("} 2\n", "}2\n"),
            valid + "oauth2_client_requests_total{operation=\"introspect\"} 2\n"})
         EXPECT_FALSE(parseClientSamples(body, samples));
 }
