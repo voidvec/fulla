@@ -6,6 +6,7 @@
 #include <cmath>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -162,5 +163,69 @@ inline std::string requestLatencySummary(const RequestLatencySnapshot &snapshot)
     for (const auto &entry : snapshot.series)
         out << ' ' << entry.first << "{count=" << entry.second.count << ",sum=" << entry.second.sum << '}';
     return out.str();
+}
+
+inline bool matchesRequestLatencyScrape(
+  const std::string &body,
+  const std::string &wantedStorage,
+  const RequestLatencySnapshot &expected
+)
+{
+    if (!expected.valid || body.find("# TYPE oauth2_latency_seconds histogram") == std::string::npos)
+        return false;
+    auto labelValue = [](const std::string &line, const std::string &key) {
+        const auto start = line.find(key + "=\"");
+        if (start == std::string::npos)
+            return std::string{};
+        const auto valueStart = start + key.size() + 2;
+        const auto end = line.find('"', valueStart);
+        return end == std::string::npos ? std::string{} : line.substr(valueStart, end - valueStart);
+    };
+    RequestLatencySnapshot actual;
+    std::set<std::string> seen;
+    std::istringstream lines(body);
+    std::string line;
+    while (std::getline(lines, line))
+    {
+        if (line.rfind("oauth2_latency_seconds_", 0) != 0 || labelValue(line, "storage") != wantedStorage)
+            continue;
+        const auto operation = labelValue(line, "operation");
+        const auto open = line.find('{');
+        const auto close = line.find('}');
+        if (operation.empty() || open == std::string::npos || close == std::string::npos)
+            return false;
+        const std::string name = line.substr(0, open);
+        const auto le = labelValue(line, "le");
+        double value = 0;
+        std::istringstream valueStream(line.substr(close + 1));
+        if (!(valueStream >> value) || !std::isfinite(value) ||
+            !seen.insert(operation + "|" + name + "|" + le).second)
+            return false;
+        auto &series = actual.series[operation];
+        if (name == "oauth2_latency_seconds_count" && le.empty())
+            series.count = value;
+        else if (name == "oauth2_latency_seconds_sum" && le.empty())
+            series.sum = value;
+        else if (name == "oauth2_latency_seconds_bucket" && !le.empty())
+            series.buckets.emplace(le, value);
+        else
+            return false;
+    }
+    if (actual.series.size() != expected.series.size())
+        return false;
+    for (const auto &entry : expected.series)
+    {
+        const auto found = actual.series.find(entry.first);
+        if (found == actual.series.end() || !validRequestLatencySeries(found->second) ||
+            seen.count(entry.first + "|oauth2_latency_seconds_count|") != 1 ||
+            seen.count(entry.first + "|oauth2_latency_seconds_sum|") != 1 ||
+            found->second.count != entry.second.count || found->second.buckets != entry.second.buckets)
+            return false;
+        // Drogon 1.9.13 exports doubles with std::to_string (six decimals).
+        // Match that exact representation without relaxing count/bucket deltas.
+        if (found->second.sum != std::stod(std::to_string(entry.second.sum)))
+            return false;
+    }
+    return true;
 }
 }  // namespace fulla::test::metrics

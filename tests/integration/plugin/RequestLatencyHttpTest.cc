@@ -11,11 +11,13 @@
 #include "RequestLatencyAssertions.h"
 
 #include <atomic>
+#include <algorithm>
 #include <chrono>
 #include <exception>
 #include <future>
 #include <memory>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -249,6 +251,33 @@ DROGON_TEST(Integration_P2_Plugin_RequestLatency_ValidationFailures)
                       << fulla::test::metrics::requestLatencySummary(after);
         CHECK(exact);
     }
+    const auto expected = fulla::test::metrics::captureRequestLatency(*exporter, storage);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+    bool fresh = false;
+    while (std::chrono::steady_clock::now() < deadline)
+    {
+        const double remaining = std::chrono::duration<double>(
+          deadline - std::chrono::steady_clock::now()).count();
+        if (remaining <= 0)
+            break;
+        auto response = sendLatencyRequestOnce(::drogon::Get, "/metrics", "", "",
+          ::drogon::CT_APPLICATION_X_FORM, (std::min)(remaining, 3.0));
+        REQUIRE(response != nullptr);
+        REQUIRE(response->statusCode() == ::drogon::k200OK);
+        if (fulla::test::metrics::matchesRequestLatencyScrape(
+              std::string(response->body()), storage, expected))
+        {
+            fresh = true;
+            break;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline)
+            break;
+        std::this_thread::sleep_until((std::min)(deadline, now + std::chrono::milliseconds(50)));
+    }
+    CHECK(fresh);
+    CHECK(fulla::test::metrics::hasExactRequestLatencyDelta(
+      expected, fulla::test::metrics::captureRequestLatency(*exporter, storage), "token", 0));
 }
 
 DROGON_TEST(Integration_P2_Plugin_RequestLatency_PostgresSuccessAndAsyncFailure)
