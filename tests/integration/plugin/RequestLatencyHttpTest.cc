@@ -12,6 +12,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <exception>
 #include <future>
 #include <memory>
 #include <string>
@@ -145,6 +146,10 @@ struct OwnedLatencyClient
                         [done](const ::drogon::orm::DrogonDbException &) { done->finish(false); }
                       );
                   }
+                  catch (const std::exception &)
+                  {
+                      done->finish(false);
+                  }
                   catch (...)
                   {
                       done->finish(false);
@@ -162,6 +167,10 @@ struct OwnedLatencyClient
                         [done](std::size_t) { done->finish(true); },
                         [done](const ::drogon::orm::DrogonDbException &) { done->finish(false); }
                       );
+                  }
+                  catch (const std::exception &)
+                  {
+                      done->finish(false);
                   }
                   catch (...)
                   {
