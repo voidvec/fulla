@@ -4,8 +4,10 @@
 #include <drogon/plugins/PromExporter.h>
 #include <drogon/utils/monitoring/Collector.h>
 #include <fulla/drogon/adapters/DrogonMetrics.h>
+#include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include "HttpTestClient.h"
+#include "RequestLatencyAssertions.h"
 
 #include <algorithm>
 #include <chrono>
@@ -271,10 +273,14 @@ DROGON_TEST(Integration_P2_Plugin_OAuth2RequestsTotal_ScrapeCountsByStatus)
         // 3. Successful /oauth2/token (200) + /oauth2/consent?json=true (authorize 200).
         auto token = fulla::test::http::loginAsAdmin();
         REQUIRE(token.has_value());
+        auto *oauthPlugin = ::drogon::app().getPlugin<::OAuth2Plugin>();
+        REQUIRE(oauthPlugin != nullptr);
+        const std::string latencyStorage = oauthPlugin->getStorageType();
 
         const std::string verifier = "F_TTxId01kOTYIcFSCqZnz9wQ-6F1aJ1vtm1YoBy8po";
         const std::string challenge =
           ::fulla::drogon::utils::computeCodeChallenge(verifier, "S256");
+        const auto loginLatencyBefore = fulla::test::metrics::captureRequestLatency(*plugin, latencyStorage);
         auto loginResp = fulla::test::http::sendPostForm(
           "/oauth2/login?json=true",
           "username=admin&password=admin&client_id=fulla-admin-console"
@@ -284,6 +290,8 @@ DROGON_TEST(Integration_P2_Plugin_OAuth2RequestsTotal_ScrapeCountsByStatus)
         );
         REQUIRE(loginResp != nullptr);
         REQUIRE(loginResp->getStatusCode() == ::drogon::k200OK);
+        const auto loginLatencyAfter = fulla::test::metrics::captureRequestLatency(*plugin, latencyStorage);
+        CHECK(fulla::test::metrics::hasExactRequestLatencyDelta(loginLatencyBefore, loginLatencyAfter, "login"));
 
         std::string cookie;
         for (const auto &entry : loginResp->getCookies())
@@ -308,10 +316,13 @@ DROGON_TEST(Integration_P2_Plugin_OAuth2RequestsTotal_ScrapeCountsByStatus)
         authReq->setParameter("code_challenge", challenge);
         authReq->setParameter("code_challenge_method", "S256");
         authReq->addHeader("Cookie", cookie);
+        const auto authorizeLatencyBefore = fulla::test::metrics::captureRequestLatency(*plugin, latencyStorage);
         auto [authRes, authResp] = client->sendRequest(authReq, 10.0);
         REQUIRE(authRes == ::drogon::ReqResult::Ok);
         REQUIRE(authResp != nullptr);
         REQUIRE(authResp->getStatusCode() == ::drogon::k302Found);
+        const auto authorizeLatencyAfter = fulla::test::metrics::captureRequestLatency(*plugin, latencyStorage);
+        CHECK(fulla::test::metrics::hasExactRequestLatencyDelta(authorizeLatencyBefore, authorizeLatencyAfter, "authorize"));
         for (const auto &entry : authResp->getCookies())
         {
             const std::string prefix = entry.first + "=";
