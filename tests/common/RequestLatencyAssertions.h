@@ -171,35 +171,82 @@ inline bool matchesRequestLatencyScrape(
   const RequestLatencySnapshot &expected
 )
 {
-    if (!expected.valid || body.find("# TYPE oauth2_latency_seconds histogram") == std::string::npos)
+    if (!expected.valid)
         return false;
-    auto labelValue = [](const std::string &line, const std::string &key) {
-        const auto start = line.find(key + "=\"");
-        if (start == std::string::npos)
-            return std::string{};
-        const auto valueStart = start + key.size() + 2;
-        const auto end = line.find('"', valueStart);
-        return end == std::string::npos ? std::string{} : line.substr(valueStart, end - valueStart);
+    // Match only this bounded, untimestamped family, not arbitrary PromQL
+    // labels or escaped user values. Native labels use these exact keys.
+    auto parseLabels = [](std::string_view text, bool bucket,
+                          std::map<std::string, std::string> &labels) {
+        while (!text.empty())
+        {
+            const auto equals = text.find('=');
+            if (equals == std::string_view::npos || equals + 1 >= text.size() || text[equals + 1] != '"')
+                return false;
+            const auto key = text.substr(0, equals);
+            if (key != "operation" && key != "storage" && !(bucket && key == "le"))
+                return false;
+            const auto end = text.find('"', equals + 2);
+            if (end == std::string_view::npos ||
+                !labels.emplace(std::string(key), std::string(text.substr(equals + 2, end - equals - 2))).second)
+                return false;
+            text.remove_prefix(end + 1);
+            if (text.empty())
+                break;
+            if (text.front() != ',')
+                return false;
+            text.remove_prefix(1);
+            if (text.empty())
+                return false;
+        }
+        return labels.size() == (bucket ? 3u : 2u) && labels.count("operation") == 1 &&
+               labels.count("storage") == 1 && (!bucket || labels.count("le") == 1);
     };
     RequestLatencySnapshot actual;
     std::set<std::string> seen;
+    bool typeSeen = false;
     std::istringstream lines(body);
     std::string line;
     while (std::getline(lines, line))
     {
-        if (line.rfind("oauth2_latency_seconds_", 0) != 0 || labelValue(line, "storage") != wantedStorage)
+        if (line.rfind("# TYPE oauth2_latency_seconds ", 0) == 0)
+        {
+            if (typeSeen || line != "# TYPE oauth2_latency_seconds histogram")
+                return false;
+            typeSeen = true;
             continue;
-        const auto operation = labelValue(line, "operation");
+        }
+        const std::string name = line.substr(0, line.find_first_of("{ \t"));
+        if (name != "oauth2_latency_seconds_count" && name != "oauth2_latency_seconds_sum" &&
+            name != "oauth2_latency_seconds_bucket")
+            continue;
         const auto open = line.find('{');
         const auto close = line.find('}');
-        if (operation.empty() || open == std::string::npos || close == std::string::npos)
+        if (open != name.size() || close == std::string::npos || close + 1 >= line.size() ||
+            (line[close + 1] != ' ' && line[close + 1] != '\t'))
             return false;
-        const std::string name = line.substr(0, open);
-        const auto le = labelValue(line, "le");
+        std::map<std::string, std::string> labels;
+        if (!parseLabels(std::string_view(line).substr(open + 1, close - open - 1),
+              name == "oauth2_latency_seconds_bucket", labels))
+            return false;
+        const auto &operation = labels.at("operation");
+        bool knownOperation = false;
+        for (const auto allowed : kRequestLatencyOperations)
+            knownOperation = knownOperation || operation == allowed;
+        const auto &storage = labels.at("storage");
+        if (!knownOperation || (storage != "memory" && storage != "postgres" &&
+                                storage != "redis" && storage != "unknown"))
+            return false;
+        const auto le = labels.count("le") == 1 ? labels.at("le") : "";
         double value = 0;
         std::istringstream valueStream(line.substr(close + 1));
-        if (!(valueStream >> value) || !std::isfinite(value) ||
-            !seen.insert(operation + "|" + name + "|" + le).second)
+        if (!(valueStream >> value) || !std::isfinite(value))
+            return false;
+        valueStream >> std::ws;
+        if (!valueStream.eof())
+            return false;
+        if (storage != wantedStorage)
+            continue;
+        if (!seen.insert(operation + "|" + name + "|" + le).second)
             return false;
         auto &series = actual.series[operation];
         if (name == "oauth2_latency_seconds_count" && le.empty())
@@ -211,7 +258,7 @@ inline bool matchesRequestLatencyScrape(
         else
             return false;
     }
-    if (actual.series.size() != expected.series.size())
+    if (!typeSeen || actual.series.size() != expected.series.size())
         return false;
     for (const auto &entry : expected.series)
     {
