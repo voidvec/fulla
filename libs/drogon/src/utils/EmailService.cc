@@ -126,6 +126,82 @@ std::size_t payloadReadCallback(char *buffer, std::size_t size, std::size_t nite
     ctx->offset += n;
     return n;
 }
+
+// Issue #391: swallow any data libcurl passes to the write callback so it
+// never falls back to libcurl's default fwrite(..., stdout).
+std::size_t discardWriteCallback(char *, std::size_t size, std::size_t nmemb, void *)
+{
+    return size * nmemb;
+}
+
+void performSmtpTransfer(
+  const SmtpEmailService::Config &config,
+  const std::string &recipient,
+  std::string payload,
+  const std::shared_ptr<std::function<void(bool)>> &cb
+)
+{
+    CURL *curl = curl_easy_init();
+    if (!curl)
+    {
+        LOG_ERROR << "SMTP: failed to initialize libcurl";
+        if (*cb)
+            (*cb)(false);
+        return;
+    }
+
+    UploadContext upload;
+    upload.payload = std::move(payload);
+
+    // smtps:// (implicit TLS) when useSsl, otherwise smtp:// with opportunistic
+    // STARTTLS. No user-controlled data is interpolated into the URL.
+    std::ostringstream url;
+    url << (config.useSsl ? "smtps://" : "smtp://") << config.host << ":" << config.port;
+
+    struct curl_slist *recipients = nullptr;
+    recipients = curl_slist_append(recipients, ("<" + recipient + ">").c_str());
+
+    curl_easy_setopt(curl, CURLOPT_URL, url.str().c_str());
+    curl_easy_setopt(
+      curl, CURLOPT_USE_SSL, config.useSsl ? (long)CURLUSESSL_ALL : (long)CURLUSESSL_TRY
+    );
+    // Issue #391: multi-threaded POSIX processes MUST set CURLOPT_NOSIGNAL=1
+    // whenever timeouts are enabled (avoids SIGALRM/siglongjmp across threads),
+    // and override WRITEFUNCTION so libcurl never writes to stdout.
+    curl_easy_setopt(curl, CURLOPT_NOSIGNAL, 1L);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, discardWriteCallback);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, nullptr);
+    // Credentials via dedicated options — never on a command line / log.
+    curl_easy_setopt(curl, CURLOPT_USERNAME, config.username.c_str());
+    curl_easy_setopt(curl, CURLOPT_PASSWORD, config.password.c_str());
+    curl_easy_setopt(curl, CURLOPT_MAIL_FROM, ("<" + config.username + ">").c_str());
+    curl_easy_setopt(curl, CURLOPT_MAIL_RCPT, recipients);
+    curl_easy_setopt(curl, CURLOPT_READFUNCTION, payloadReadCallback);
+    curl_easy_setopt(curl, CURLOPT_READDATA, &upload);
+    curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
+    curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
+
+    CURLcode res = curl_easy_perform(curl);
+
+    curl_slist_free_all(recipients);
+    curl_easy_cleanup(curl);
+
+    if (res == CURLE_OK)
+    {
+        LOG_INFO << "SMTP: Email sent to " << recipient;
+        if (*cb)
+            (*cb)(true);
+    }
+    else
+    {
+        // Log ONLY the libcurl error string + recipient — never credentials
+        // or the message payload.
+        LOG_ERROR << "SMTP: Failed to send to " << recipient << ": " << curl_easy_strerror(res);
+        if (*cb)
+            (*cb)(false);
+    }
+}
 }  // namespace
 
 // Build the RFC 5322 message. Header fields are sanitized (CR/LF stripped); the
@@ -226,56 +302,7 @@ void SmtpEmailService::sendEmail(
         const std::string recipient = sanitizeHeaderValue(to);
         std::string payload =
           buildMimeMessageMultipart(to, subject, bodyText, bodyHtml, config.fromName, config.username);
-
-        CURL *curl = curl_easy_init();
-        if (!curl)
-        {
-            LOG_ERROR << "SMTP: failed to initialize libcurl";
-            if (*cb)
-                (*cb)(false);
-            return;
-        }
-
-        UploadContext upload;
-        upload.payload = std::move(payload);
-
-        std::ostringstream url;
-        url << (config.useSsl ? "smtps://" : "smtp://") << config.host << ":" << config.port;
-
-        struct curl_slist *recipients = nullptr;
-        recipients = curl_slist_append(recipients, ("<" + recipient + ">").c_str());
-
-        curl_easy_setopt(curl, CURLOPT_URL, url.str().c_str());
-        curl_easy_setopt(
-          curl, CURLOPT_USE_SSL, config.useSsl ? (long)CURLUSESSL_ALL : (long)CURLUSESSL_TRY
-        );
-        curl_easy_setopt(curl, CURLOPT_USERNAME, config.username.c_str());
-        curl_easy_setopt(curl, CURLOPT_PASSWORD, config.password.c_str());
-        curl_easy_setopt(curl, CURLOPT_MAIL_FROM, ("<" + config.username + ">").c_str());
-        curl_easy_setopt(curl, CURLOPT_MAIL_RCPT, recipients);
-        curl_easy_setopt(curl, CURLOPT_READFUNCTION, payloadReadCallback);
-        curl_easy_setopt(curl, CURLOPT_READDATA, &upload);
-        curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L);
-        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
-        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
-
-        CURLcode res = curl_easy_perform(curl);
-
-        curl_slist_free_all(recipients);
-        curl_easy_cleanup(curl);
-
-        if (res == CURLE_OK)
-        {
-            LOG_INFO << "SMTP: Email sent to " << recipient;
-            if (*cb)
-                (*cb)(true);
-        }
-        else
-        {
-            LOG_ERROR << "SMTP: Failed to send to " << recipient << ": " << curl_easy_strerror(res);
-            if (*cb)
-                (*cb)(false);
-        }
+        performSmtpTransfer(config, recipient, std::move(payload), cb);
     }).detach();
 }
 
@@ -295,61 +322,7 @@ void SmtpEmailService::sendEmail(
     std::thread([config, to, subject, body, cb]() {
         const std::string recipient = sanitizeHeaderValue(to);
         std::string payload = buildMimeMessage(to, subject, body, config.fromName, config.username);
-
-        CURL *curl = curl_easy_init();
-        if (!curl)
-        {
-            LOG_ERROR << "SMTP: failed to initialize libcurl";
-            if (*cb)
-                (*cb)(false);
-            return;
-        }
-
-        UploadContext upload;
-        upload.payload = std::move(payload);
-
-        // smtps:// (implicit TLS) when useSsl, otherwise smtp:// with opportunistic
-        // STARTTLS. No user-controlled data is interpolated into the URL.
-        std::ostringstream url;
-        url << (config.useSsl ? "smtps://" : "smtp://") << config.host << ":" << config.port;
-
-        struct curl_slist *recipients = nullptr;
-        recipients = curl_slist_append(recipients, ("<" + recipient + ">").c_str());
-
-        curl_easy_setopt(curl, CURLOPT_URL, url.str().c_str());
-        curl_easy_setopt(
-          curl, CURLOPT_USE_SSL, config.useSsl ? (long)CURLUSESSL_ALL : (long)CURLUSESSL_TRY
-        );
-        // Credentials via dedicated options — never on a command line / log.
-        curl_easy_setopt(curl, CURLOPT_USERNAME, config.username.c_str());
-        curl_easy_setopt(curl, CURLOPT_PASSWORD, config.password.c_str());
-        curl_easy_setopt(curl, CURLOPT_MAIL_FROM, ("<" + config.username + ">").c_str());
-        curl_easy_setopt(curl, CURLOPT_MAIL_RCPT, recipients);
-        curl_easy_setopt(curl, CURLOPT_READFUNCTION, payloadReadCallback);
-        curl_easy_setopt(curl, CURLOPT_READDATA, &upload);
-        curl_easy_setopt(curl, CURLOPT_UPLOAD, 1L);
-        curl_easy_setopt(curl, CURLOPT_TIMEOUT, 30L);
-        curl_easy_setopt(curl, CURLOPT_CONNECTTIMEOUT, 15L);
-
-        CURLcode res = curl_easy_perform(curl);
-
-        curl_slist_free_all(recipients);
-        curl_easy_cleanup(curl);
-
-        if (res == CURLE_OK)
-        {
-            LOG_INFO << "SMTP: Email sent to " << recipient;
-            if (*cb)
-                (*cb)(true);
-        }
-        else
-        {
-            // Log ONLY the libcurl error string + recipient — never credentials
-            // or the message payload.
-            LOG_ERROR << "SMTP: Failed to send to " << recipient << ": " << curl_easy_strerror(res);
-            if (*cb)
-                (*cb)(false);
-        }
+        performSmtpTransfer(config, recipient, std::move(payload), cb);
     }).detach();
 }
 

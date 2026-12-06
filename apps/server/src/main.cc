@@ -34,6 +34,7 @@
 #include <fulla/drogon/controllers/UpstreamProviderAdminController.h>
 #endif  // WITH_SOCIAL
 #include <fulla/drogon/controllers/UserSelfServiceController.h>
+#include <fulla/drogon/utils/EmailService.h>
 #include <fulla/drogon/authz/ResourceScopeRegistry.h>
 #include <OrganizationController.h>  // #43: product-app org controller scope decls
 #include <OrgMemberController.h>    // v1.4.0: org membership routes
@@ -53,6 +54,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdio>
 #include <cstdlib>
 #include <functional>
 #include <mutex>
@@ -243,6 +245,21 @@ static void registerLeakDiagHook()
 
 int main(int argc, char *argv[])
 {
+#ifndef _WIN32
+    // Issue #391: Docker/systemd attach stdout to a pipe (non-TTY), where glibc
+    // defaults to 4 KiB full buffering (_IOFBF). trantor::Logger and spdlog only
+    // fflush(stdout) on ERROR/FATAL, leaving low-volume INFO/WARN lines buffered
+    // and invisible in `docker logs` until 4 KiB accumulate or an ERROR occurs.
+    // Line-buffering flushes every newline-terminated log line immediately.
+    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
+#else
+    // MSVC CRT treats _IOLBF identically to _IOFBF; disable buffering so piped
+    // stdout logs flush immediately on Windows as well.
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
+#endif
+
     // Task 37 (fulla-sdk-refactor): --migrate-only runs all pending
     // schema migrations synchronously and exits 0/1 without starting the
     // HTTP server. This is the entry point for the Helm
@@ -555,6 +572,11 @@ int main(int argc, char *argv[])
           }
       });
 #endif
+
+    // Issue #391: eagerly initialize the global email service on the main thread
+    // before drogon::app().run() spawns IO/DB/Redis threads, so libcurl's
+    // non-thread-safe curl_global_init() never races with active worker threads.
+    static_cast<void>(fulla::drogon::utils::getEmailService());
 
     // 6. Start the server
     drogon::app().run();
