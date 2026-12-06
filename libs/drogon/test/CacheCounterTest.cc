@@ -199,6 +199,45 @@ TEST(CacheCounter, GaugeApiRefusesExistingNonGaugeCollector)
     EXPECT_TRUE(counter->collect().empty());
 }
 
+TEST(CacheCounter, GenericGaugeUsesRegisteredLabelOrderAndRejectsDifferentKeys)
+{
+    Exporter exporter;
+    auto gauge = std::make_shared<GaugeCollector>(
+      "schema_gauge", "Schema", std::vector<std::string>{"second", "first"}
+    );
+    exporter.registerCollector(gauge);
+    const Labels labels{{"first", "one"}, {"second", "two"}};
+    ASSERT_TRUE(setGaugeSample(&exporter, "schema_gauge", labels, 7));
+    auto groups = gauge->collect();
+    ASSERT_EQ(groups.size(), 1u);
+    ASSERT_EQ(groups.front().metric->labels().size(), 2u);
+    EXPECT_EQ(groups.front().metric->labels()[0].first, "second");
+    EXPECT_EQ(groups.front().metric->labels()[0].second, "two");
+    EXPECT_EQ(groups.front().metric->labels()[1].first, "first");
+    EXPECT_EQ(groups.front().metric->labels()[1].second, "one");
+    EXPECT_DOUBLE_EQ(groups.front().samples.front().value, 7);
+    EXPECT_FALSE(setGaugeSample(&exporter, "schema_gauge", {{"other", "one"}, {"second", "two"}}, 99));
+    groups = gauge->collect();
+    ASSERT_EQ(groups.size(), 1u);
+    EXPECT_DOUBLE_EQ(groups.front().samples.front().value, 7);
+    EXPECT_TRUE(setGaugeSample(&exporter, "schema_gauge", labels, 5));
+    groups = gauge->collect();
+    ASSERT_EQ(groups.size(), 1u);
+    EXPECT_DOUBLE_EQ(groups.front().samples.front().value, 5);
+}
+
+TEST(CacheCounter, GenericGaugeRejectsDuplicateRegisteredNames)
+{
+    Exporter exporter;
+    auto gauge = std::make_shared<GaugeCollector>(
+      "duplicate_schema_gauge", "Schema", std::vector<std::string>{"first", "first"}
+    );
+    exporter.registerCollector(gauge);
+    EXPECT_FALSE(setGaugeSample(&exporter, "duplicate_schema_gauge",
+      {{"first", "one"}, {"second", "two"}}, 99));
+    EXPECT_TRUE(gauge->collect().empty());
+}
+
 TEST(CacheCounter, ProductionAdapterCanRunBeforeServerStartup)
 {
     ASSERT_FALSE(::drogon::app().isRunning());

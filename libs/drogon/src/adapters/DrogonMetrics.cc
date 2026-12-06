@@ -2,6 +2,7 @@
 
 #include "CacheCounter.h"
 #include "LatencyHistogram.h"
+#include "MetricLabelSchema.h"
 
 #include <drogon/drogon.h>
 #include <drogon/plugins/PromExporter.h>
@@ -123,7 +124,10 @@ void DrogonMetrics::incrementCounter(
             });
             if (auto typed = std::dynamic_pointer_cast<dm::Collector<dm::Counter>>(collector))
             {
-                typed->metric(detail::labelValues(labels, names))->increment(value);
+                if (detail::metricLabelSchemaMatches(typed->labelsNames(), names))
+                {
+                    typed->metric(detail::labelValues(labels, typed->labelsNames()))->increment(value);
+                }
             }
         }
         catch (...)
