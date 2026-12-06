@@ -17,10 +17,9 @@ namespace fulla::drogon::observability
 //     already configured in config.json).
 //   * Do NOT introduce non-atomic shared mutable state in this component.
 //
-// Current implementation is log-based (LOG_INFO), which is thread-safe and
-// holds no shared mutable counter, so there is no data race today. This
-// contract exists to prevent a race from being introduced if a real counter is
-// added later.
+// Legacy counters/gauges remain log-only. Latency observations reuse the
+// adapter's thread-safe bounded native histogram and retain the INFO log.
+// No mutable counter or plugin pointer is cached by this facade.
 // =============================================================================
 class Metrics
 {
@@ -32,8 +31,8 @@ class Metrics
     static void incLoginFailure(const std::string &reason);
 
     // Histogram: oauth2_latency_seconds{operation, storage}
-    // We will use a helper struct for RAII timing if needed, or just manual
-    // call
+    // Fixed operation/storage dictionary; explicit calls and OperationTimer
+    // are independent of automatic request timing. Do not measure twice.
     static void observeLatency(
       const std::string &operation,
       const std::string &storage,
