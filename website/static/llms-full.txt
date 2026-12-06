@@ -7154,13 +7154,27 @@ Finite bucket boundaries are `0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1
 
 The adapter registers its collector lazily, using the existing event loop with no additional threads or rotation timers. Do not pre-register this histogram or its `_bucket`, `_sum` or `_count` names in PromExporter configuration: an external base collector cannot prove the fixed bucket/window policy, and a suffix collector would duplicate emitted names. Detected conflicts suppress observations without overwriting collectors or affecting authentication. Counter/Gauge calls cannot register or mutate these four reserved names. Third-party code must also avoid direct runtime registration of these names; the registry provides no transaction across different names.
 
-**Production request timing is not connected yet.** This slice makes explicit port observations available to `/metrics`; it does not automatically measure HTTP requests or migrate the legacy `Metrics`/`OperationTimer` entry points. When request timing is connected, `storage` will identify the configured backend, rather than a separate Redis/Postgres operation. Existing `client_id` counter labels remain unbounded, and the active-token gauge remains an estimate; this slice does not change those contracts.
+The following controller actions automatically attempt one observation when their response callback is first invoked:
+
+| Operation | HTTP action |
+|-----------|-------------|
+| `authorize` | `GET /oauth2/authorize` |
+| `login` | `POST /oauth2/login` |
+| `token` | `POST /oauth2/token` |
+| `introspect` | `POST /oauth2/introspect` |
+| `revoke` | `POST /oauth2/revoke` |
+
+Elapsed time uses a steady clock, from the controller-entry observer to the first response callback. It includes validation failures, asynchronous authentication, rate-limit responses and redirects. It excludes framework rejection before controller entry, network send completion and client round-trip time. A request that never calls its response callback produces no sample. A redirect or MFA challenge completes that HTTP request; it does not represent completion of the user's multi-request sign-in flow. `/login` display, consent, PAR submission, userinfo and other actions are outside this timing scope. `storage` identifies the configured backend, rather than an individual Redis/Postgres operation.
+
+Callback copies share one observation attempt. Repeated callback invocations still forward the original response callback, while adding no further sample. Metrics failures leave the response path operational. Manual port observations contribute to the same family and are not deduplicated against these automatic timers; avoid recording the same request twice.
+
+The legacy `Metrics`/`OperationTimer` entry points remain log-only. Existing counter count points, unbounded `client_id` labels and the estimated active-token gauge retain their previous semantics; their migration is separate from request timing.
 
 > All adapter metrics also emit `[METRIC]` structured logs via `LOG_INFO` from `libs/drogon/src/adapters/DrogonMetrics.cc`, independently of the export. The legacy statics in `libs/drogon/src/observability/Metrics.cc` emit the same log format but are not wired to the exporter; their definitions live in `libs/drogon/include/fulla/drogon/observability/Metrics.h`.
 
 ### 1.3 Sample Dashboard Panels (Grafana)
 
-Recommended panels (latency panels populate only when observations are emitted):
+Recommended panels (latency series appear lazily after observations from the actions above):
 
 - **QPS & Error Rate**: `rate(oauth2_requests_total[1m])` vs `rate(oauth2_login_failures_total[1m])`
 - **P99 Latency**: `histogram_quantile(0.99, sum by (le, operation, storage) (rate(oauth2_latency_seconds_bucket[1m])))`
