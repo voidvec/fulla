@@ -106,13 +106,36 @@ DROGON_TEST(Integration_P2_Plugin_DrogonMetrics_PromExporterExport)
     // carry the counter with the labels the gate filters on.
     auto client = ::drogon::HttpClient::newHttpClient(
       "http://127.0.0.1:5555", ::drogon::app().getLoop());
-    auto req = ::drogon::HttpRequest::newHttpRequest();
-    req->setPath("/metrics");
-    auto [result, resp] = client->sendRequest(req, 10);
-    REQUIRE(result == ::drogon::ReqResult::Ok);
-    REQUIRE(resp != nullptr);
-    REQUIRE(resp->statusCode() == ::drogon::k200OK);
-    const std::string body(resp->body());
+    // A preceding metrics test can prime PromExporter's 5s response cache.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+    std::string body;
+    bool fresh = false;
+    while (std::chrono::steady_clock::now() < deadline)
+    {
+        const double remaining =
+          std::chrono::duration<double>(deadline - std::chrono::steady_clock::now()).count();
+        if (remaining <= 0)
+            break;
+        auto req = ::drogon::HttpRequest::newHttpRequest();
+        req->setPath("/metrics");
+        auto [result, resp] = client->sendRequest(req, (std::min)(remaining, 3.0));
+        REQUIRE(result == ::drogon::ReqResult::Ok);
+        REQUIRE(resp != nullptr);
+        REQUIRE(resp->statusCode() == ::drogon::k200OK);
+        body = std::string(resp->body());
+        if (body.find(counterName + "{") != std::string::npos &&
+            body.find("repo=\"token\"") != std::string::npos &&
+            body.find("outcome=\"hit\"") != std::string::npos)
+        {
+            fresh = true;
+            break;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline)
+            break;
+        std::this_thread::sleep_until((std::min)(deadline, now + std::chrono::milliseconds(50)));
+    }
+    CHECK(fresh);
     CHECK(body.find(counterName + "{") != std::string::npos);
     CHECK(body.find("repo=\"token\"") != std::string::npos);
     CHECK(body.find("outcome=\"hit\"") != std::string::npos);
