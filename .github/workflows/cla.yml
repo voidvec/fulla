@@ -20,6 +20,11 @@ name: CLA
 # is not allowed to trigger Actions workflows". Nothing in this file can work
 # around that, so check the policy before touching the workflow.
 #
+# Mentions: the action names unsigned committers only when a PR has two or
+# more of them, so a follow-up step puts "@<author>" and the way to reply at
+# the top of the action's own comment. CLA_EXEMPT_ACCOUNTS feeds both the
+# action's allowlist and that step, so they cannot drift apart.
+#
 # Storage: signatures cannot go to master (the main-branch-protection ruleset
 # requires a PR for every push), so they live on the unprotected
 # `cla-signatures` branch. The action does not create that branch itself,
@@ -48,6 +53,11 @@ permissions:
   actions: write # re-run the failed PR check after the last signer signs
   contents: write # create the signatures branch and append signatures
   pull-requests: write # create / update the bot comment on the PR
+
+# Maintainer-owned accounts never sign their own agreement. Bots cannot sign
+# either; the action's allowlist matches them with a wildcard.
+env:
+  CLA_EXEMPT_ACCOUNTS: voidvec,lucaswang420
 
 # Serialize runs per pull request: two near-simultaneous signatures would
 # otherwise race on the signature file (the second one hits a stale-sha
@@ -95,9 +105,9 @@ jobs:
           path-to-signatures: signatures/version1/cla.json
           path-to-document: https://github.com/voidvec/fulla/blob/master/CLA.md
           branch: cla-signatures
-          # Maintainer-owned accounts do not sign their own agreement; bots
-          # cannot sign at all.
-          allowlist: 'voidvec,lucaswang420,*[bot]*'
+          # Maintainer-owned accounts and bots never sign (see the top-level
+          # CLA_EXEMPT_ACCOUNTS, which the mention step below shares).
+          allowlist: ${{ env.CLA_EXEMPT_ACCOUNTS }},*[bot]*
           # Keep merged PRs open for discussion: the signature record is the
           # file on cla-signatures, not the comment that triggered it.
           lock-pullrequest-aftermerge: 'false'
@@ -107,7 +117,47 @@ jobs:
             [Contributor License Agreement](https://github.com/voidvec/fulla/blob/master/CLA.md)
             — a license (not a copyright transfer) that lets the project stay
             AGPL-3.0 while also offering commercial licenses. Signing takes
-            one comment in the exact format below. Contributing on behalf of
-            an employer that owns the work? See the Entity CLA (§10) in the
-            agreement.
+            one new comment on this pull request, quoting the line below
+            exactly. Contributing on behalf of an employer that owns the
+            work? See the Entity CLA (§10) in the agreement.
           custom-allsigned-prcomment: All contributors have signed the CLA.
+
+      - name: Mention unsigned committers in the bot comment
+        # The action lists "@user" only when a PR has two or more committers,
+        # and its comment template has no username placeholder, so a PR with
+        # a single unsigned author gets no mention. Put the mention, with the
+        # exact way to reply, at the top of the action's own comment. The
+        # action rewrites that comment on every run, so nothing stale is left
+        # once everyone has signed. A bug here can only omit the annotation:
+        # the job is already failing when this step runs.
+        if: failure()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          SIGNATURES_REF: cla-signatures
+          SIGNATURES_PATH: signatures/version1/cla.json
+          EXEMPT_ACCOUNTS: ${{ env.CLA_EXEMPT_ACCOUNTS }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          authors="$(gh api "repos/$repo/pulls/$PR_NUMBER/commits" --paginate \
+            --jq '.[].author.login // empty' | sort -u)"
+          signed="$(gh api "repos/$repo/contents/$SIGNATURES_PATH?ref=$SIGNATURES_REF" \
+            -H 'Accept: application/vnd.github.raw' --jq '.signedContributors[].name')"
+          exempt="$(tr ',' '\n' <<<"$EXEMPT_ACCOUNTS")"
+          mentions=""
+          while IFS= read -r author; do
+            [[ "$author" =~ ^[A-Za-z0-9-]+$ ]] || continue # bots, odd names
+            grep -qxF -- "$author" <<<"$signed" && continue
+            grep -qxF -- "$author" <<<"$exempt" && continue
+            mentions+=" @$author"
+          done <<<"$authors"
+          mentions="${mentions# }"
+          [ -n "$mentions" ] || { echo "nothing to annotate: every commit author is signed or exempt"; exit 0; }
+          comment_id="$(gh api "repos/$repo/issues/$PR_NUMBER/comments" --paginate \
+            --jq '[.[] | select(.user.login == "github-actions[bot]" and (.body | contains("CLA Assistant Lite bot")))][0].id // empty')"
+          [ -n "$comment_id" ] || { echo "bot comment not found; nothing to annotate"; exit 0; }
+          body="$(gh api "repos/$repo/issues/comments/$comment_id" --jq '.body')"
+          note="<!-- cla-mentions -->$mentions: before this pull request can be merged, please sign the CLA. To sign, post a **new comment** on this pull request containing exactly the line shown below."
+          gh api --method PATCH "repos/$repo/issues/comments/$comment_id" \
+            -f body="$note"$'\n\n'"$body" --jq '"annotated comment " + (.id | tostring)'
