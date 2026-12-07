@@ -9,6 +9,8 @@ Fulla implements a SCIM 2.0 service provider ([RFC 7643](https://datatracker.iet
 
 SCIM 2.0 is part of the open-source AGPL-3.0 core — no paid license is required.
 
+> **Reverse-proxy routing**: The bundled Compose gateway (`deploy/nginx/nginx.conf`), SPA container images (`frontends/user/nginx.conf.template`, `frontends/admin/nginx.conf.template`), and Helm Ingress (`deploy/helm/fulla/templates/ingress.yaml`) route `/scim/*` directly to the backend. If you run a custom external reverse proxy in front of Fulla, make sure `/scim/*` forwards to the backend (preserving `Authorization`, `Host`, and `X-Forwarded-*` headers) rather than falling through to the SPA `index.html`.
+
 ---
 
 ## 1. Endpoints & Authorization

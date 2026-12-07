@@ -9,6 +9,8 @@ Fulla 在 `/scim/v2/*` 下实现了 SCIM 2.0 服务端（[RFC 7643](https://data
 
 SCIM 2.0 属于 AGPL-3.0 开源核心能力，无需付费授权。
 
+> **反向代理路由要求**：仓库自带的 Compose 网关（`deploy/nginx/nginx.conf`）、SPA 容器镜像（`frontends/user/nginx.conf.template`、`frontends/admin/nginx.conf.template`）以及 Helm Ingress（`deploy/helm/fulla/templates/ingress.yaml`）均已将 `/scim/*` 直接转发至后端。若在 Fulla 前部署了自定义外部反向代理，请确保 `/scim/*` 转发到后端服务（保留 `Authorization`、`Host` 和 `X-Forwarded-*` 请求头），避免落入前端 SPA 的 `index.html` 回退路由。
+
 ---
 
 ## 1. 端点与授权

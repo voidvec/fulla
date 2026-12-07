@@ -25,7 +25,7 @@ spec:
     - host: {{ .Values.ingress.host | quote }}
       http:
         paths:
-          {{- range $path := list "/api" "/oauth2" "/.well-known" "/health" "/metrics" }}
+          {{- range $path := list "/api" "/oauth2" "/scim" "/.well-known" "/health" "/metrics" }}
           - path: {{ $path }}
             pathType: Prefix
             backend:
