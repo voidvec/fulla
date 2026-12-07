@@ -110,6 +110,13 @@ jobs:
           chmod +x tools/manage-parity-check.sh
           ./tools/manage-parity-check.sh
 
+      - name: Check reverse-proxy route prefix parity
+        # Ensures every public backend top-level route prefix is forwarded to
+        # the backend by the bundled gateway, SPA templates, and Helm ingress (#464).
+        run: |
+          python3 tools/deploy/check_proxy_route_parity.py --selftest
+          python3 tools/deploy/check_proxy_route_parity.py
+
       - name: Check doc links (tracked markdown, GitHub semantics)
         # Relative-link lint over EVERY tracked .md file — the exact blind
         # spot of the Docusaurus onBrokenLinks gate (resolves bare relative
