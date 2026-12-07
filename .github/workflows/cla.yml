@@ -7,8 +7,18 @@ name: CLA
 # `cla-signatures` branch and re-runs the failed PR check so it turns green.
 #
 # Trigger model: `pull_request_target` + `issue_comment` on purpose. Both run
-# the workflow file from the DEFAULT branch with the base repository's
-# GITHUB_TOKEN (so fork PRs are covered) and never check out PR code.
+# with the base repository's GITHUB_TOKEN (so fork PRs are covered) and never
+# check out PR code. `issue_comment` runs the workflow file from the default
+# branch; `pull_request_target` from the PR's base branch.
+#
+# Repository dependency: GitHub blocks `pull_request_target` on public
+# repositories by default (enforced since 2026-12-02). This workflow only
+# runs because the repository Actions policy (Settings > Actions > Policies)
+# explicitly allows BOTH events above for this file. If that policy is
+# removed or narrowed, runs fail at startup with "GitHub restricts
+# `pull_request_target` on public repositories by default" or "Event '<event>'
+# is not allowed to trigger Actions workflows". Nothing in this file can work
+# around that, so check the policy before touching the workflow.
 #
 # Storage: signatures cannot go to master (the main-branch-protection ruleset
 # requires a PR for every push), so they live on the unprotected
