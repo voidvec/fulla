@@ -1,6 +1,7 @@
 #include <atomic>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include "ParSharedStores.h"
+#include "ClientMetricExportConfig.h"
 #include "RefreshBackendGuard.h"
 #include <fulla/common/config/ConfigManager.h>
 #include <fulla/drogon/filters/OAuth2AuthFilter.h>
@@ -600,7 +601,7 @@ void OAuth2Plugin::initStorage(const Json::Value &config)
     // initAndStart) so the Redis cache decorator below can receive it. The
     // assignment is idempotent — initAndStart no longer re-creates it.
     if (!metrics_)
-        metrics_ = std::make_shared<fulla::drogon::adapters::DrogonMetrics>();
+        metrics_ = fulla::drogon::plugin::detail::createConfiguredMetrics(config);
 
     // Helper: assign the 4 oauth2 repos from a bundle + the 3 identity repos
     // from a single identity-repo shared_ptr.

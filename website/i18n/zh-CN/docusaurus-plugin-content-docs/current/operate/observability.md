@@ -93,7 +93,24 @@ PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_
 
 例如，`rate(oauth2_client_requests_total{operation="introspect"}[5m])` 表示已有 introspection 请求事件速率；`sum by (operation) (rate(oauth2_client_errors_total[5m]))` 表示已记录的客户端错误。迁移验证时，应在相同实例和时间窗内，将对应旧 family 跨 `client_id` 求和，并把未知旧 error 值折叠到 `other`。新聚合视图无法等价替代逐客户端过滤条件。
 
-八条序列上限仅适用于这两类新指标。**兼容阶段原有四类 `client_id` 指标仍然无界。** 切换或关闭其导出、选择有界逐客户端 allowlist、改变默认策略均需要独立迁移方案；本步不修改配置或默认值。不要直接预注册或写入新聚合名称：通用 Counter/Gauge 不能绕过固定策略；类型/schema 冲突会跳过聚合观测，不覆盖 collector，也不阻断原导出与日志路径。
+八条序列上限仅针对单进程内的这两类新聚合指标（跨副本仍需乘以 Prometheus 的 `job`/`instance` 标签）。不要直接预注册或写入新聚合名称：通用 Counter/Gauge 不能绕过固定策略；类型/schema 冲突会跳过聚合观测，不覆盖 collector，也不阻断原导出与日志路径。反之，若某部署预注册了标签 schema 不匹配的旧 raw collector 被通用 schema 检查拒绝，有界聚合路径仍会独立按 best-effort 正常更新。
+
+#### 显式客户端指标导出模式（`legacy` 与 `bounded`）
+
+默认模式（`legacy`）下，`OAuth2Plugin` 在导出有界聚合的同时保留四类原有 `client_id` raw 指标，以兼容存量消费者。在完成看板与告警迁移后，可在 `plugins[OAuth2Plugin].config.metrics.client_counter_export` 中显式配置 `"bounded"` 以停止本实例的 raw `client_id` 原生写入（详见[配置指南 §17](configuration-guide.md#17-客户端指标导出模式)）：
+
+| 模式 | 原四类 raw `client_id` 指标（Counter 与 Gauge） | 有界聚合指标（`oauth2_client_*`） | `[METRIC]` INFO 日志 |
+|------|------------------------------------------------|-----------------------------------|----------------------|
+| 省略 / `"legacy"` | 保持原导出路径 | 独立导出 | 保持 |
+| `"bounded"` | 对当前适配器实例抑制（不查找/不创建/不更新） | 独立导出 | 保持 |
+
+**消费者切换与回退操作手册**：
+
+1. **清点依赖**：盘点全部引用原四类名称（`oauth2_introspect_requests_total`、`oauth2_introspect_errors_total`、`oauth2_revocation_requests_total`、`oauth2_revocation_errors_total`）的 Prometheus 抓取任务、Grafana 面板、告警、recording rules、PromExporter 预注册配置及自定义 SDK `DrogonMetrics` 实例。仍需逐 `client_id` 过滤的消费者请暂保持 `legacy`。
+2. **并行对照（`legacy`）**：在 `legacy` 模式下先上线基于 `oauth2_client_requests_total{operation=...}` 与 `oauth2_client_errors_total{operation=...,error=...}` 的新面板，对齐同一实例集合、时间窗与 counter reset 边界核对（将未知旧 error 折叠为 `other`，并排除额外 static 发射者）。
+3. **灰度切换（`bounded`）**：在新进程/金丝雀 Pod 中显式配置 `"client_counter_export": "bounded"`，移除 raw collector 预注册并重启（模式在单个适配器实例构造期固定且不可热重载，不会删除运行中进程已注册的旧 collector）。直接抓取目标 `/metrics` 确认新聚合精确增长且四类 raw 无 `TYPE` 或样本。
+4. **混部与历史窗口**：滚动发布期间旧 `legacy` 副本仍会导出 raw，Prometheus TSDB 亦保留切换前历史窗口数据，须按 `instance`/`revision` 标签隔离验收。该配置约束当前配置的 `DrogonMetrics` 实例，并非针对外部直接写 registry 或默认 `Legacy` SDK 实例的全进程防火墙。
+5. **回退**：保留旧版看板与告警；将 `client_counter_export` 改回 `"legacy"`（或删除该键）并重启，用受控事件确认 raw 与聚合均恢复增长后再切回消费者。跨重启请始终使用 `rate()`/`increase()` 处理 counter 归零。
 
 ## 2. Structured Logging (结构化日志)
 

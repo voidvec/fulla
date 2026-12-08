@@ -641,3 +641,32 @@ that want gated sign-up flip one key:
   code create exactly one account. A failed registration returns its use.
 - Audit: `registration_invitation_created` / `_used` / `_revoked`. The raw
   code never appears in logs, the audit trail, or the list endpoint.
+
+## 17. Client Metric Export Mode
+
+The `OAuth2Plugin` accepts an optional `metrics.client_counter_export` key under
+`plugins[name="OAuth2Plugin"].config` (not `custom_config` and not
+`PromExporter.config`) to control whether the four legacy `client_id`-labeled
+native Prometheus families are emitted alongside the bounded client aggregates:
+
+```json
+{
+  "name": "OAuth2Plugin",
+  "config": {
+    "metrics": {
+      "client_counter_export": "bounded"
+    }
+  }
+}
+```
+
+- **Default**: omitting `metrics` or `client_counter_export` selects `"legacy"`,
+  preserving all existing dashboards and official configuration profiles.
+- **Allowed values**: exact lowercase strings `"legacy"` or `"bounded"` (no
+  whitespace trimming or case folding). Any non-object `metrics` block,
+  non-string value, or unknown value fails plugin startup with an
+  `invalid_argument` diagnostic naming the config path (never logging secrets).
+- **Lifecycle**: immutable per `DrogonMetrics` instance (no hot reload); switch
+  or roll back by editing config and restarting the process. See
+  [Observability §1.4](observability.md#14-bounded-client-aggregates-and-migration)
+  for the full consumer migration and rollback runbook.

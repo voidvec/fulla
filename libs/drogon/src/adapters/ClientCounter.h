@@ -9,37 +9,51 @@
 #include <drogon/utils/monitoring/Counter.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 namespace fulla::drogon::adapters::detail
 {
-inline bool incrementClientAggregate(
-  ::drogon::plugin::PromExporter *exporter,
+
+using ClientAggregateCollector = ::drogon::monitoring::Collector<::drogon::monitoring::Counter>;
+
+inline const std::vector<std::string> &clientAggregateLabelNames(bool failed)
+{
+    static const std::vector<std::string> kErrorNames{"operation", "error"};
+    static const std::vector<std::string> kRequestNames{"operation"};
+    return failed ? kErrorNames : kRequestNames;
+}
+
+inline std::optional<ClientAggregateSample> validateClientAggregateInput(
   const std::string &source,
   const ::fulla::common::ports::MetricLabels &labels,
   double value
 ) noexcept
 {
+    if (!isLegacyClientCounter(source))
+        return std::nullopt;
+    const bool failed = source == "oauth2_introspect_errors_total" ||
+                        source == "oauth2_revocation_errors_total";
+    if (labels.size() != (failed ? 2u : 1u) || labels.find("client_id") == labels.end())
+        return std::nullopt;
+    const auto error = labels.find("error");
+    if (failed && error == labels.end())
+        return std::nullopt;
+    return selectClientAggregate(source, failed ? error->second : "", value);
+}
+
+inline std::shared_ptr<ClientAggregateCollector> resolveClientAggregateCollector(
+  ::drogon::plugin::PromExporter *exporter,
+  const std::string &name,
+  bool failed
+) noexcept
+{
     try
     {
-        if (!exporter || !isLegacyClientCounter(source))
-            return false;
-        const bool failed = source == "oauth2_introspect_errors_total" ||
-                            source == "oauth2_revocation_errors_total";
-        if (labels.size() != (failed ? 2u : 1u) || labels.find("client_id") == labels.end())
-            return false;
-        const auto error = labels.find("error");
-        if (failed && error == labels.end())
-            return false;
-        const auto sample = selectClientAggregate(source, failed ? error->second : "", value);
-        if (!sample)
-            return false;
-
-        using Collector = ::drogon::monitoring::Collector<::drogon::monitoring::Counter>;
-        const std::string name(sample->name);
-        const std::vector<std::string> names = failed ?
-          std::vector<std::string>{"operation", "error"} : std::vector<std::string>{"operation"};
+        if (!exporter || !isClientAggregateFamily(name))
+            return nullptr;
+        const auto &names = clientAggregateLabelNames(failed);
         std::shared_ptr<::drogon::monitoring::CollectorBase> collector;
         try
         {
@@ -47,10 +61,9 @@ inline bool incrementClientAggregate(
         }
         catch (...)
         {
-        }
-        if (!collector)
-        {
-            auto created = std::make_shared<Collector>(name, "OAuth2 legacy client events", names);
+            auto created = std::make_shared<ClientAggregateCollector>(
+              name, "OAuth2 legacy client events", names
+            );
             try
             {
                 exporter->registerCollector(created);
@@ -62,14 +75,56 @@ inline bool incrementClientAggregate(
                 collector = exporter->getCollector(name);
             }
         }
-        auto typed = std::dynamic_pointer_cast<Collector>(collector);
+        auto typed = std::dynamic_pointer_cast<ClientAggregateCollector>(collector);
         if (!typed || typed->labelsNames() != names)
+            return nullptr;
+        return typed;
+    }
+    catch (...)
+    {
+        return nullptr;
+    }
+}
+
+inline bool incrementClientAggregateWithCollector(
+  const std::shared_ptr<ClientAggregateCollector> &collector,
+  const ClientAggregateSample &sample,
+  double value
+) noexcept
+{
+    try
+    {
+        if (!collector)
             return false;
-        std::vector<std::string> values{std::string(sample->operation)};
-        if (failed)
-            values.emplace_back(sample->error);
-        typed->metric(values)->increment(value);
+        std::vector<std::string> values{std::string(sample.operation)};
+        if (!sample.error.empty())
+            values.emplace_back(sample.error);
+        collector->metric(values)->increment(value);
         return true;
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
+inline bool incrementClientAggregate(
+  ::drogon::plugin::PromExporter *exporter,
+  const std::string &source,
+  const ::fulla::common::ports::MetricLabels &labels,
+  double value
+) noexcept
+{
+    try
+    {
+        if (!exporter)
+            return false;
+        const auto sample = validateClientAggregateInput(source, labels, value);
+        if (!sample)
+            return false;
+        const bool failed = !sample->error.empty();
+        auto typed = resolveClientAggregateCollector(exporter, std::string(sample->name), failed);
+        return incrementClientAggregateWithCollector(typed, *sample, value);
     }
     catch (...)
     {

@@ -30,6 +30,7 @@
 // tests/test_main.cc -- avoids a shutdown-order SegFault after a passing run).
 
 #include <drogon/drogon.h>
+#include <fulla/drogon/adapters/DrogonMetrics.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/oauth2/protocol/RefreshScope.h>
 #include <fulla/oauth2/protocol/TokenService.h>
@@ -186,6 +187,27 @@ int main()
     readyFuture.get();
     // Small prewarm so the listener is fully accepting before the first request.
     std::this_thread::sleep_for(std::chrono::milliseconds(500));
+
+    // Verify explicit Bounded ClientCounterExportMode constructor links and
+    // degrades cleanly when no PromExporter plugin is configured.
+    {
+        bool boundedMetricsOk = true;
+        try
+        {
+            std::shared_ptr<fulla::common::ports::IMetrics> boundedMetrics =
+              std::make_shared<fulla::drogon::adapters::DrogonMetrics>(
+                fulla::drogon::adapters::DrogonMetrics::ClientCounterExportMode::Bounded
+              );
+            boundedMetrics->incrementCounter(
+              "oauth2_introspect_requests_total", {{"client_id", "sdk-smoke"}}, 1.0
+            );
+        }
+        catch (...)
+        {
+            boundedMetricsOk = false;
+        }
+        check(boundedMetricsOk, "explicit Bounded DrogonMetrics SDK constructor links and runs");
+    }
 
     // 4. Drive the flow over real HTTP against the in-process server.
     const std::string base = "http://127.0.0.1:6789";
