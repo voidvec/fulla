@@ -1523,11 +1523,11 @@ void TokenEndpointController::token(
                   auto parsed = detail::parseRefreshScopeRequest(
                     req->query(), req->body(), req->getHeader("content-type")
                   );
-                  auto respond = [refreshCb](const Json::Value &result) {
+                  auto respond = [plugin, refreshCb](const Json::Value &result) {
                       (*refreshCb)(detail::buildTokenGrantResponse(
                         result,
                         detail::TokenGrantResponseKind::RefreshToken,
-                        ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics()
+                        plugin ? plugin->getMetrics() : nullptr
                       ));
                   };
                   if (parsed.invalidRequest)
