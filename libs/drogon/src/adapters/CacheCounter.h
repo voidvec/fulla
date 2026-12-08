@@ -103,13 +103,15 @@ inline bool setGaugeSample(
   ::drogon::plugin::PromExporter *exporter,
   const std::string &name,
   const ::fulla::common::ports::MetricLabels &labels,
-  double value
+  double value,
+  bool exportRawClientCounters = true
 ) noexcept
 {
     try
     {
         if (!exporter || isReservedCacheFamily(name) || isReservedLatencyFamily(name) ||
-            isClientAggregateFamily(name))
+            isClientAggregateFamily(name) ||
+            (!exportRawClientCounters && isLegacyClientCounter(name)))
             return false;
         auto names = labelNames(labels);
         auto collector = [&]() -> std::shared_ptr<::drogon::monitoring::CollectorBase> {

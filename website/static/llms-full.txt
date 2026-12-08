@@ -5005,6 +5005,35 @@ that want gated sign-up flip one key:
 - Audit: `registration_invitation_created` / `_used` / `_revoked`. The raw
   code never appears in logs, the audit trail, or the list endpoint.
 
+## 17. Client Metric Export Mode
+
+The `OAuth2Plugin` accepts an optional `metrics.client_counter_export` key under
+`plugins[name="OAuth2Plugin"].config` (not `custom_config` and not
+`PromExporter.config`) to control whether the four legacy `client_id`-labeled
+native Prometheus families are emitted alongside the bounded client aggregates:
+
+```json
+{
+  "name": "OAuth2Plugin",
+  "config": {
+    "metrics": {
+      "client_counter_export": "bounded"
+    }
+  }
+}
+```
+
+- **Default**: omitting `metrics` or `client_counter_export` selects `"legacy"`,
+  preserving all existing dashboards and official configuration profiles.
+- **Allowed values**: exact lowercase strings `"legacy"` or `"bounded"` (no
+  whitespace trimming or case folding). Any non-object `metrics` block,
+  non-string value, or unknown value fails plugin startup with an
+  `invalid_argument` diagnostic naming the config path (never logging secrets).
+- **Lifecycle**: immutable per `DrogonMetrics` instance (no hot reload); switch
+  or roll back by editing config and restarting the process. See
+  [Observability §1.4](observability.md#14-bounded-client-aggregates-and-migration)
+  for the full consumer migration and rollback runbook.
+
 
 ---
 
@@ -7208,7 +7237,24 @@ The four legacy client-counter static methods emit only these aggregate native o
 
 For example, use `rate(oauth2_client_requests_total{operation="introspect"}[5m])` for the existing introspection-request event rate, and `sum by (operation) (rate(oauth2_client_errors_total[5m]))` for recorded client errors. To validate a migration, sum each corresponding raw family across `client_id` over the same instances and time window; fold unknown raw error values into `other`. Per-client filters have no equivalent in the new aggregate view.
 
-The eight-series limit applies only to these two new families. **The original four `client_id` families remain unbounded during this compatibility phase.** Switching or disabling their export, selecting a bounded per-client allowlist and changing default policy require a separate migration plan. No configuration or default is changed here. Do not pre-register or write the aggregate names directly: generic Counter/Gauge writes cannot bypass the fixed policy, and type/schema conflicts suppress aggregate observations without replacing collectors or stopping the original export/log path.
+The eight-series limit applies per process only to these two new aggregate families (Prometheus still multiplies series by `job`/`instance` labels across replicas). Do not pre-register or write the aggregate names directly: generic Counter/Gauge writes cannot bypass the fixed policy, and type/schema conflicts suppress aggregate observations without replacing collectors or stopping the original export/log path. Conversely, if a pre-registered raw collector has a mismatched label schema rejected by generic schema checks, the bounded aggregate path still updates independently on a best-effort basis.
+
+#### Explicit Client Metric Export Mode (`legacy` vs `bounded`)
+
+By default (`legacy`), `OAuth2Plugin` continues emitting the four legacy `client_id` raw families alongside the bounded aggregates so existing consumers are not broken. To stop raw `client_id` native writes on a deployment after migrating dashboards and alerts, explicitly set `plugins[OAuth2Plugin].config.metrics.client_counter_export` to `"bounded"` (see [Configuration Guide §17](configuration-guide.md#17-client-metric-export-mode)):
+
+| Mode | Four legacy raw `client_id` families (Counter & Gauge) | Bounded aggregates (`oauth2_client_*`) | `[METRIC]` INFO logs |
+|------|--------------------------------------------------------|----------------------------------------|----------------------|
+| Omitted / `"legacy"` | Emitted as before | Emitted | Emitted |
+| `"bounded"` | Suppressed for this adapter instance (no lookup/creation/update) | Emitted | Emitted |
+
+**Consumer switch & rollback runbook**:
+
+1. **Inventory**: Audit all Prometheus scrape jobs, Grafana panels, alerts, recording rules, PromExporter `collectors` pre-registrations, and custom SDK `DrogonMetrics` instances referencing the four raw names (`oauth2_introspect_requests_total`, `oauth2_introspect_errors_total`, `oauth2_revocation_requests_total`, `oauth2_revocation_errors_total`). Any consumer requiring per-client filtering must remain on `legacy` until an explicit allowlist design is adopted.
+2. **Parallel validation (`legacy`)**: Run new dashboards on `oauth2_client_requests_total{operation=...}` and `oauth2_client_errors_total{operation=...,error=...}` alongside raw panels over the same instances and reset window (folding unknown raw errors into `other`, excluding static-only emitters).
+3. **Canary switch (`bounded`)**: Set `"client_counter_export": "bounded"` on a fresh canary process/pod, remove any raw collector pre-registration, and restart (mode is immutable per adapter instance; switching does not delete collectors already registered in a running process). Verify directly against `/metrics` that the two aggregate families increment and none of the four raw families appear (`TYPE` or sample).
+4. **Mixed-deployment & history window**: During rolling restarts, legacy replicas still export raw series and Prometheus TSDB retains historical raw series until staleness/range windows elapse. Isolate verification by `instance`/`revision` label. Note that `client_counter_export` scopes the configured `DrogonMetrics` instance, not a process-wide firewall against external direct registry writers or default `Legacy` SDK instances.
+5. **Rollback**: Keep prior alert/dashboard revisions; revert `client_counter_export` to `"legacy"` (or omit it), restart, confirm raw and aggregate counters both increment on a controlled probe, then switch consumers back. Use `rate()`/`increase()` to handle counter resets across restarts.
 
 ## 2. Structured Logging
 

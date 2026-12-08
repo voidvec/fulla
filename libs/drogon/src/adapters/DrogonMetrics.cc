@@ -11,6 +11,7 @@
 #include <drogon/utils/monitoring/Counter.h>
 
 #include <sstream>
+#include <stdexcept>
 
 namespace fulla::drogon::adapters
 {
@@ -40,6 +41,15 @@ std::string formatMetric(
 }
 
 }  // namespace
+
+DrogonMetrics::DrogonMetrics(ClientCounterExportMode mode) :
+    clientCounterExportMode_(mode)
+{
+    if (mode != ClientCounterExportMode::Legacy && mode != ClientCounterExportMode::Bounded)
+    {
+        throw std::invalid_argument("Invalid DrogonMetrics::ClientCounterExportMode");
+    }
+}
 
 std::shared_ptr<dm::CollectorBase> DrogonMetrics::resolveCollector(
   const std::string &name,
@@ -91,7 +101,53 @@ void DrogonMetrics::incrementCounter(
   double value
 )
 {
-    detail::recordClientAggregate(name, labels, value);
+    // Derive bounded client aggregates independently of raw export mode,
+    // caching the verified aggregate collectors per DrogonMetrics instance.
+    if (const auto sample = detail::validateClientAggregateInput(name, labels, value))
+    {
+        try
+        {
+            auto &app = ::drogon::app();
+            if (app.isRunning())
+            {
+                const std::string aggName(sample->name);
+                std::shared_ptr<detail::ClientAggregateCollector> cached;
+                {
+                    std::lock_guard<std::mutex> guard(mutex_);
+                    const auto it = collectors_.find(aggName);
+                    if (it != collectors_.end())
+                    {
+                        cached =
+                          std::dynamic_pointer_cast<detail::ClientAggregateCollector>(it->second);
+                    }
+                }
+                if (cached)
+                {
+                    detail::incrementClientAggregateWithCollector(cached, *sample, value);
+                }
+                else
+                {
+                    auto *exporter = dynamic_cast<::drogon::plugin::PromExporter *>(
+                      app.getPlugin("drogon::plugin::PromExporter")
+                    );
+                    auto resolved = detail::resolveClientAggregateCollector(
+                      exporter, aggName, !sample->error.empty()
+                    );
+                    if (resolved)
+                    {
+                        {
+                            std::lock_guard<std::mutex> guard(mutex_);
+                            collectors_.emplace(aggName, resolved);
+                        }
+                        detail::incrementClientAggregateWithCollector(resolved, *sample, value);
+                    }
+                }
+            }
+        }
+        catch (...)
+        {
+        }
+    }
     // Export is best-effort: a collector/label mismatch must never break
     // the request path; the [METRIC] log line below remains the fallback.
     if (detail::isReservedCacheFamily(name))
@@ -116,7 +172,11 @@ void DrogonMetrics::incrementCounter(
         {
         }
     }
-    else if (!detail::isReservedLatencyFamily(name) && !detail::isClientAggregateFamily(name))
+    else if (
+      !detail::isReservedLatencyFamily(name) && !detail::isClientAggregateFamily(name) &&
+      (clientCounterExportMode_ == ClientCounterExportMode::Legacy ||
+       !detail::isLegacyClientCounter(name))
+    )
     {
         try
         {
@@ -159,7 +219,13 @@ void DrogonMetrics::setGauge(
             auto *exporter = dynamic_cast<::drogon::plugin::PromExporter *>(
               app.getPlugin("drogon::plugin::PromExporter")
             );
-            detail::setGaugeSample(exporter, name, labels, value);
+            detail::setGaugeSample(
+              exporter,
+              name,
+              labels,
+              value,
+              clientCounterExportMode_ == ClientCounterExportMode::Legacy
+            );
         }
     }
     catch (...)

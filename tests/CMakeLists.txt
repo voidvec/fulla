@@ -533,3 +533,59 @@ if(WITH_SOCIAL)
             LABELS "Endpoint" RUN_SERIAL TRUE SKIP_RETURN_CODE 77 TIMEOUT 60)
     endif()
 endif()
+
+# Isolated memory-backed host validating OAuth2Plugin.config.metrics.client_counter_export
+# across 4 protocol/startup modes and 5 adapter runtime scenarios (9 independent processes).
+add_executable(fulla-client-metric-mode-host
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ClientMetricExportModeHost.cc"
+    ${BOOTSTRAP_SRC}
+    ${ORGANIZATION_SRC}
+    ${OPENPLATFORM_SRC}
+)
+drogon_create_views(fulla-client-metric-mode-host
+    "${CMAKE_CURRENT_SOURCE_DIR}/../apps/server/views"
+    "${CMAKE_CURRENT_BINARY_DIR}/client_metric_mode_views"
+)
+target_include_directories(fulla-client-metric-mode-host PRIVATE
+    "${FULLA_SERVER_SRC_DIR}"
+    "${FULLA_SERVER_SRC_DIR}/organization"
+    "${FULLA_SERVER_SRC_DIR}/openplatform"
+)
+target_link_libraries(fulla-client-metric-mode-host PRIVATE
+    Drogon::Drogon
+    OpenSSL::Crypto
+    fulla::common
+    fulla::oauth2
+    fulla::storage::memory
+    fulla::storage::postgres
+    fulla::drogon
+    fulla::identity
+)
+set_target_properties(fulla-client-metric-mode-host PROPERTIES
+    CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+oauth2_apply_compat(fulla-client-metric-mode-host)
+oauth2_apply_warnings(fulla-client-metric-mode-host)
+oauth2_apply_gcov(fulla-client-metric-mode-host)
+oauth2_apply_sanitizer(fulla-client-metric-mode-host)
+
+add_test(NAME ClientMetricModeHttp.Default COMMAND fulla-client-metric-mode-host --mode=default --scenario=http)
+add_test(NAME ClientMetricModeHttp.Legacy COMMAND fulla-client-metric-mode-host --mode=legacy --scenario=http)
+add_test(NAME ClientMetricModeHttp.Bounded COMMAND fulla-client-metric-mode-host --mode=bounded --scenario=http)
+add_test(NAME ClientMetricModeHttp.InvalidConfig COMMAND fulla-client-metric-mode-host --mode=invalid --scenario=http)
+add_test(NAME ClientMetricModeAdapter.LegacyGauge COMMAND fulla-client-metric-mode-host --mode=legacy --scenario=legacy_gauge)
+add_test(NAME ClientMetricModeAdapter.BoundedMissing COMMAND fulla-client-metric-mode-host --mode=bounded --scenario=bounded_missing)
+add_test(NAME ClientMetricModeAdapter.BoundedCounter COMMAND fulla-client-metric-mode-host --mode=bounded --scenario=bounded_counter)
+add_test(NAME ClientMetricModeAdapter.BoundedGauge COMMAND fulla-client-metric-mode-host --mode=bounded --scenario=bounded_gauge)
+add_test(NAME ClientMetricModeAdapter.MixedInstances COMMAND fulla-client-metric-mode-host --mode=bounded --scenario=mixed_instances)
+set_tests_properties(
+    ClientMetricModeHttp.Default
+    ClientMetricModeHttp.Legacy
+    ClientMetricModeHttp.Bounded
+    ClientMetricModeHttp.InvalidConfig
+    ClientMetricModeAdapter.LegacyGauge
+    ClientMetricModeAdapter.BoundedMissing
+    ClientMetricModeAdapter.BoundedCounter
+    ClientMetricModeAdapter.BoundedGauge
+    ClientMetricModeAdapter.MixedInstances
+    PROPERTIES TIMEOUT 45
+)

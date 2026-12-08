@@ -14,12 +14,15 @@
 // "[METRIC] <name> key=value ..." log line the legacy Metrics::* statics
 // produced, so log-scraping consumers are unchanged. When no PromExporter
 // plugin is configured the adapter degrades to log-only.
-// (The legacy Metrics class is retained for now as the OperationTimer RAII
-// helper's backing; this adapter is the new primary emission path.)
 //
 // observeHistogram exports the bounded oauth2_latency_seconds family using
 // fixed second buckets and the existing event loop (no additional thread).
-// Other histogram families remain log-only. Request timing is wired separately.
+// Other histogram families remain log-only.
+//
+// ClientCounterExportMode controls whether this adapter instance emits the four
+// legacy raw client_id counter/gauge families alongside bounded client
+// aggregates (Legacy, default) or suppresses raw client_id writes while
+// retaining bounded aggregates and [METRIC] logs (Bounded).
 
 #include <fulla/common/ports/IMetrics.h>
 
@@ -46,6 +49,15 @@ namespace fulla::drogon::adapters
 class DrogonMetrics : public fulla::common::ports::IMetrics
 {
   public:
+    enum class ClientCounterExportMode
+    {
+        Legacy,
+        Bounded
+    };
+
+    DrogonMetrics() = default;
+    explicit DrogonMetrics(ClientCounterExportMode mode);
+
     void incrementCounter(
       const std::string &name,
       const fulla::common::ports::MetricLabels &labels,
@@ -70,6 +82,7 @@ class DrogonMetrics : public fulla::common::ports::IMetrics
       const std::function<
         std::shared_ptr<::drogon::monitoring::CollectorBase>()> &create);
 
+    const ClientCounterExportMode clientCounterExportMode_{ClientCounterExportMode::Legacy};
     std::mutex mutex_;
     std::unordered_map<
       std::string,

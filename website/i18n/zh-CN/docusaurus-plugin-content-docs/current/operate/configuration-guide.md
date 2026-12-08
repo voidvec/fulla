@@ -550,3 +550,30 @@ Fulla 默认开放注册（任何人都可以创建账户）。需要限定注�
   单次邀请码只会创建一个账户；注册失败会返还次数。
 - 审计：`registration_invitation_created` / `_used` / `_revoked`。原始
   邀请码绝不出现在日志、审计轨迹或列表端点中。
+
+## 17. 客户端指标导出模式
+
+`OAuth2Plugin` 支持在 `plugins[name="OAuth2Plugin"].config` 下配置可选键
+`metrics.client_counter_export`（不在 `custom_config` 或 `PromExporter.config`
+中），用于控制是否在导出有界客户端聚合的同时继续导出四类旧 `client_id`
+原生 Prometheus 指标：
+
+```json
+{
+  "name": "OAuth2Plugin",
+  "config": {
+    "metrics": {
+      "client_counter_export": "bounded"
+    }
+  }
+}
+```
+
+- **默认值**：省略 `metrics` 或 `client_counter_export` 时默认 `"legacy"`，
+  保持全部存量看板与四套官方配置文件行为不变。
+- **合法取值**：仅接受精确小写字符串 `"legacy"` 或 `"bounded"`（不做空白裁剪
+  或大小写折叠）。若 `metrics` 非 JSON 对象，或字段非字符串/为空/未知值，
+  插件启动立即失败并输出配置路径诊断（不打印配置内容或任何密钥）。
+- **生命周期**：在单个 `DrogonMetrics` 实例构造期不可变（不支持热重载）；
+  切换或回退均通过修改配置并重启进程完成。完整的消费者切换与回退手册见
+  [可观测性文档 §1.4](observability.md#14-客户端有界聚合与迁移)。

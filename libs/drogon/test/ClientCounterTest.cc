@@ -214,4 +214,70 @@ TEST(ClientCounter, BeforeStartupDoesNotRequirePluginLookup)
       "oauth2_revocation_errors_total", {{"client_id", "x"}, {"error", "unknown"}}, 1));
     EXPECT_FALSE(::drogon::app().isRunning());
 }
+
+TEST(ClientCounter, ResolvedAggregateCollectorCacheObservesWithoutRequeryingExporter)
+{
+    Exporter exporter;
+    auto reqCollector = resolveClientAggregateCollector(&exporter, kClientRequestsName, false);
+    ASSERT_NE(reqCollector, nullptr);
+    EXPECT_EQ(resolveClientAggregateCollector(&exporter, kClientRequestsName, false), reqCollector);
+    const auto sample = validateClientAggregateInput(
+      "oauth2_introspect_requests_total", {{"client_id", "cached-client"}}, 2.5
+    );
+    ASSERT_TRUE(sample.has_value());
+    ASSERT_TRUE(incrementClientAggregateWithCollector(reqCollector, *sample, 2.5));
+    ASSERT_EQ(reqCollector->collect().size(), 1u);
+    EXPECT_DOUBLE_EQ(reqCollector->collect().front().samples.front().value, 2.5);
+}
+
+TEST(ClientCounter, GaugeHelperSuppressesFourRawLegacyNamesWhenExportRawDisabled)
+{
+    for (const auto *name : {"oauth2_introspect_requests_total",
+                             "oauth2_introspect_errors_total",
+                             "oauth2_revocation_requests_total",
+                             "oauth2_revocation_errors_total"})
+    {
+        const Labels labels{{"client_id", "c1"}};
+        Exporter missing;
+        EXPECT_FALSE(setGaugeSample(&missing, name, labels, 10, false));
+        EXPECT_THROW(missing.getCollector(name), std::exception);
+
+        Exporter withCounter;
+        auto counter = std::make_shared<CounterCollector>(name, "Raw", std::vector<std::string>{"client_id"});
+        counter->metric({"c1"})->increment(10);
+        withCounter.registerCollector(counter);
+        EXPECT_FALSE(setGaugeSample(&withCounter, name, labels, 99, false));
+        EXPECT_DOUBLE_EQ(counter->collect().front().samples.front().value, 10);
+
+        Exporter withGauge;
+        auto gauge = std::make_shared<GaugeCollector>(name, "RawGauge", std::vector<std::string>{"client_id"});
+        gauge->metric({"c1"})->set(10);
+        withGauge.registerCollector(gauge);
+        EXPECT_FALSE(setGaugeSample(&withGauge, name, labels, 99, false));
+        EXPECT_DOUBLE_EQ(gauge->collect().front().samples.front().value, 10);
+    }
+
+    Exporter unrelated;
+    EXPECT_TRUE(setGaugeSample(&unrelated, "custom_gauge_metric", {{"k", "v"}}, 5, false));
+    EXPECT_DOUBLE_EQ(
+      unrelated.getCollector("custom_gauge_metric")->collect().front().samples.front().value, 5
+    );
+}
+
+TEST(ClientCounter, MismatchedRawSchemaRejectedByC0StillAllowsC1b1Aggregate)
+{
+    Exporter exporter;
+    auto mismatchedRaw = std::make_shared<CounterCollector>(
+      "oauth2_introspect_requests_total", "ForeignRaw", std::vector<std::string>{"wrong_label"}
+    );
+    exporter.registerCollector(mismatchedRaw);
+    const Labels labels{{"client_id", "c1"}};
+    // C0 schema check rejects the mismatched raw collector while C1b-1 aggregate succeeds independently.
+    EXPECT_FALSE(metricLabelSchemaMatches(mismatchedRaw->labelsNames(), labelNames(labels)));
+    EXPECT_TRUE(incrementClientAggregate(&exporter, "oauth2_introspect_requests_total", labels, 1));
+    EXPECT_TRUE(mismatchedRaw->collect().empty());
+    const auto agg = exporter.getCollector(kClientRequestsName)->collect();
+    ASSERT_EQ(agg.size(), 1u);
+    EXPECT_DOUBLE_EQ(agg.front().samples.front().value, 1);
+}
 }  // namespace
