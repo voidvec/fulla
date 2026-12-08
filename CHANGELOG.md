@@ -26,7 +26,7 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 - **Production stdout logging stall after SMTP sends (#391)**:
   - Configure `stdout` line buffering (`_IOLBF`) and unbuffered `stderr` at `fulla-server` startup on POSIX so `INFO`/`WARN` log lines flush immediately when `stdout` is piped (Docker `json-file` / systemd) instead of sitting in glibc's 4 KiB full buffer until an `ERROR` triggers `fflush`.
-  - Eagerly initialize the global email service on the main thread before `drogon::app().run()` spawns worker threads (preventing lazy `curl_global_init()` from racing in multi-threaded context), set `CURLOPT_NOSIGNAL=1` alongside libcurl SMTP timeouts, and install a discard `CURLOPT_WRITEFUNCTION` so libcurl never falls back to writing to `stdout`.
+  - Initialize libcurl and the global email service on the main thread before `drogon::app().run()` spawns worker threads (the SMTP and webhook paths would otherwise call the non-thread-safe `curl_global_init()` lazily from a worker thread), set `CURLOPT_NOSIGNAL=1` alongside libcurl SMTP timeouts, and install a discard `CURLOPT_WRITEFUNCTION` so libcurl never falls back to writing to `stdout`.
 
 ## [1.7.0] - 2026-12-04
 

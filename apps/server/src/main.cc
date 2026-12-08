@@ -5,6 +5,7 @@
 // bootstrap/ modules (see bootstrap/*.h). This file only wires them
 // together in the correct order and starts the server.
 
+#include <curl/curl.h>
 #include <drogon/drogon.h>
 #include <drogon/plugins/Hodor.h>
 #include <json/json.h>
@@ -47,6 +48,7 @@
 #include "bootstrap/CorsSetup.h"
 #include "bootstrap/ExceptionHandlerSetup.h"
 #include "bootstrap/IdentityAssembly.h"
+#include "bootstrap/LogOutputSetup.h"
 #include "bootstrap/MigrationRunner.h"
 #include "bootstrap/OpenApiSetup.h"
 #include "bootstrap/SecurityHeaders.h"
@@ -245,20 +247,12 @@ static void registerLeakDiagHook()
 
 int main(int argc, char *argv[])
 {
-#ifndef _WIN32
-    // Issue #391: Docker/systemd attach stdout to a pipe (non-TTY), where glibc
-    // defaults to 4 KiB full buffering (_IOFBF). trantor::Logger and spdlog only
-    // fflush(stdout) on ERROR/FATAL, leaving low-volume INFO/WARN lines buffered
-    // and invisible in `docker logs` until 4 KiB accumulate or an ERROR occurs.
-    // Line-buffering flushes every newline-terminated log line immediately.
-    std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    // Issue #391: stdout is a pipe under Docker/systemd, so the C runtime fully
+    // buffers it, and trantor's Logger only fflush()es on ERROR/FATAL. Low-volume
+    // INFO/WARN lines stayed invisible in `docker logs` until 4 KiB accumulated or
+    // an ERROR occurred. Line buffering delivers each log line at write time.
+    bootstrap::configureLogStreamBuffering(stdout, "stdout");
     std::setvbuf(stderr, nullptr, _IONBF, 0);
-#else
-    // MSVC CRT treats _IOLBF identically to _IOFBF; disable buffering so piped
-    // stdout logs flush immediately on Windows as well.
-    std::setvbuf(stdout, nullptr, _IONBF, 0);
-    std::setvbuf(stderr, nullptr, _IONBF, 0);
-#endif
 
     // Task 37 (fulla-sdk-refactor): --migrate-only runs all pending
     // schema migrations synchronously and exits 0/1 without starting the
@@ -573,9 +567,16 @@ int main(int argc, char *argv[])
       });
 #endif
 
-    // Issue #391: eagerly initialize the global email service on the main thread
-    // before drogon::app().run() spawns IO/DB/Redis threads, so libcurl's
-    // non-thread-safe curl_global_init() never races with active worker threads.
+    // Issue #391: initialize libcurl on the main thread before drogon::app().run()
+    // spawns IO/DB/Redis threads. curl_global_init() is not thread-safe, and the
+    // first SMTP mail or webhook send would otherwise run it from a worker
+    // thread. It is reference-counted, so the calls on those two paths stay
+    // harmless. Build the email service here as well, so its one-time init (and
+    // its log line) happen on this thread whatever the first send turns out to be.
+    if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
+    {
+        LOG_WARN << "libcurl global init failed; SMTP and webhook sends will fail";
+    }
     static_cast<void>(fulla::drogon::utils::getEmailService());
 
     // 6. Start the server
