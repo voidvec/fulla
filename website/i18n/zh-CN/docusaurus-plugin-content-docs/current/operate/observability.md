@@ -59,11 +59,11 @@ PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_
 
 耗时使用 steady clock，从 Controller 入口观测包装器开始，到首次响应回调为止。包含参数验证失败、异步认证、限流响应和重定向；不含进入 Controller 前的框架拒绝、网络发送完成或客户端往返耗时。始终未调用响应回调的请求不产生样本。重定向或 MFA challenge 表示该 HTTP 请求完成，不代表用户跨多个请求的登录流程已经完成。`/login` 展示页、consent、PAR 提交、userinfo 及其他 action 不在计时范围。`storage` 表示配置的后端，而非单次 Redis/Postgres 子操作。
 
-回调副本共享一次观测尝试。重复调用仍会转发原响应回调，但不再新增样本；指标失败不影响响应路径。手动端口观测会计入同一指标族，不会与自动计时去重，因此应避免为同一请求重复记录。
+回调副本共享一次观测尝试。重复调用仍会转发原响应回调，但不再新增样本；指标失败不影响响应路径。
 
-旧 `Metrics`/`OperationTimer` 入口仍为纯日志。既有计数器的计数点、无基数上限的 `client_id` 标签和活跃 Token 估算 gauge 保持原语义，其迁移与请求计时分开进行。
+显式端口观测、旧 `Metrics::observeLatency` 调用和 `OperationTimer` 同样共享上述有界原生 Histogram。每次有效显式调用增加一个观测样本；单个作用域计时器在析构时增加一个样本。无效标签或数值不会改变原生样本，原有 legacy INFO 日志仍保留。其余七个旧 counter/gauge 方法仍仅记录日志。本仓库未发现旧延迟 API 的生产调用者，外部消费者仍可能使用它。手动调用/计时器和自动计时是独立观测：同一测量范围应选择一种入口，避免重复计数。已有 `client_id` 计数器标签仍无基数上限，本次变更也未修正活跃 Token gauge 的测量语义。
 
-> 上述适配器指标同时由 `libs/drogon/src/adapters/DrogonMetrics.cc` 经 `LOG_INFO` 发射 `[METRIC]` 结构化日志，与导出相互独立。`libs/drogon/src/observability/Metrics.cc` 中的 legacy 静态方法发射相同日志格式，但未接入 exporter；定义见 `libs/drogon/include/fulla/drogon/observability/Metrics.h`。
+> 适配器指标独立于原生导出发射 `[METRIC]` INFO 日志。旧延迟入口保留单条 `oauth2_latency_seconds operation=... storage=... val=...` 日志尝试，包括不符合原生字典的输入。它直接使用共享原生 helper，避免再产生一条 adapter 日志。旧入口定义仍位于 `libs/drogon/include/fulla/drogon/observability/Metrics.h`。
 
 ### 1.3 监控面板示例 (Grafana)
 

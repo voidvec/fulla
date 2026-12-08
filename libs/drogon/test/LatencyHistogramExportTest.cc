@@ -1,4 +1,5 @@
 #include <fulla/drogon/adapters/DrogonMetrics.h>
+#include <fulla/drogon/observability/Metrics.h>
 #include <drogon/drogon.h>
 #include <drogon/HttpClient.h>
 #include <drogon/plugins/PromExporter.h>
@@ -11,6 +12,7 @@
 #include <exception>
 #include <future>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <memory>
 #include <sstream>
@@ -142,6 +144,114 @@ TEST(LatencyHistogramExport, RealHttpExportsWithInfoDisabledAtStartup)
         std::this_thread::sleep_until((std::min)(deadline, now + std::chrono::milliseconds(50)));
     }
     EXPECT_TRUE(ready) << "Last /metrics response:\n" << lastBody;
+    EXPECT_EQ(::trantor::Logger::logLevel(), ::trantor::Logger::kWarn);
+
+    using ::fulla::drogon::observability::Metrics;
+    const auto readSamples = [&collector] {
+        Samples result;
+        const auto current = collector->collect();
+        if (current.size() != 1u)
+            return result;
+        for (const auto &sample : current.front().samples)
+        {
+            const auto le = sample.exLabels.empty() ? "" : sample.exLabels.front().second;
+            if (!result.emplace(Key{sample.name, le}, sample.value).second)
+                return Samples{};
+        }
+        return result;
+    };
+    // The legacy facade must update the same collector exactly once.
+    Metrics::observeLatency("login", "unknown", 0.002);
+    EXPECT_EQ(exporter->getCollector("oauth2_latency_seconds"), collector);
+    for (const double bucket : buckets)
+    {
+        if (bucket >= 0.002)
+            expected[{"oauth2_latency_seconds_bucket", std::to_string(bucket)}] += 1;
+    }
+    expected[{"oauth2_latency_seconds_bucket", "+Inf"}] = 4;
+    expected[{"oauth2_latency_seconds_sum", ""}] = 11.103;
+    expected[{"oauth2_latency_seconds_count", ""}] = 4;
+    auto legacySamples = readSamples();
+    ASSERT_EQ(legacySamples.size(), expected.size());
+    for (const auto &sample : expected)
+    {
+        ASSERT_EQ(legacySamples.count(sample.first), 1u);
+        EXPECT_NEAR(legacySamples.at(sample.first), sample.second, 1e-9);
+    }
+
+    Metrics::observeLatency("unregistered", "unknown", 0.002);
+    Metrics::observeLatency("login", "unregistered", 0.002);
+    Metrics::observeLatency("login", "unknown", -1);
+    Metrics::observeLatency("login", "unknown", std::numeric_limits<double>::quiet_NaN());
+    Metrics::observeLatency("login", "unknown", std::numeric_limits<double>::infinity());
+    Metrics::observeLatency("login", "unknown", -std::numeric_limits<double>::infinity());
+    EXPECT_EQ(readSamples(), legacySamples);
+
+    // A rejected sample must not prevent a later valid zero observation.
+    Metrics::observeLatency("login", "unknown", 0);
+    for (const double bucket : buckets)
+        expected[{"oauth2_latency_seconds_bucket", std::to_string(bucket)}] += 1;
+    expected[{"oauth2_latency_seconds_bucket", "+Inf"}] = 5;
+    expected[{"oauth2_latency_seconds_count", ""}] = 5;
+    legacySamples = readSamples();
+    ASSERT_EQ(legacySamples.size(), expected.size());
+    for (const auto &sample : expected)
+    {
+        ASSERT_EQ(legacySamples.count(sample.first), 1u);
+        EXPECT_NEAR(legacySamples.at(sample.first), sample.second, 1e-9);
+    }
+
+    const auto legacyDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+    bool legacyReady = false;
+    while (std::chrono::steady_clock::now() < legacyDeadline)
+    {
+        const double remaining =
+          std::chrono::duration<double>(legacyDeadline - std::chrono::steady_clock::now()).count();
+        if (remaining <= 0)
+            break;
+        auto request = ::drogon::HttpRequest::newHttpRequest();
+        request->setPath("/metrics");
+        auto [result, response] = client->sendRequest(request, (std::min)(remaining, 3.0));
+        ASSERT_EQ(result, ::drogon::ReqResult::Ok);
+        ASSERT_NE(response, nullptr);
+        ASSERT_EQ(response->statusCode(), ::drogon::k200OK);
+        lastBody = std::string(response->body());
+        if (matchesExpected(lastBody, expected))
+        {
+            legacyReady = true;
+            break;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= legacyDeadline)
+            break;
+        std::this_thread::sleep_until((std::min)(legacyDeadline, now + std::chrono::milliseconds(50)));
+    }
+    EXPECT_TRUE(legacyReady) << "Last legacy /metrics response:\n" << lastBody;
+
+    const auto beforeTimer = readSamples();
+    {
+        ::fulla::drogon::observability::OperationTimer timer("login", "unknown");
+        EXPECT_EQ(readSamples(), beforeTimer);
+    }
+    const auto afterTimer = readSamples();
+    ASSERT_EQ(afterTimer.size(), beforeTimer.size());
+    EXPECT_EQ(exporter->getCollector("oauth2_latency_seconds"), collector);
+    EXPECT_DOUBLE_EQ(afterTimer.at({"oauth2_latency_seconds_count", ""}), 6);
+    EXPECT_DOUBLE_EQ(afterTimer.at({"oauth2_latency_seconds_bucket", "+Inf"}), 6);
+    double previousBucket = 0;
+    for (const double bucket : buckets)
+    {
+        const Key key{"oauth2_latency_seconds_bucket", std::to_string(bucket)};
+        const auto value = afterTimer.at(key);
+        EXPECT_GE(value, beforeTimer.at(key));
+        EXPECT_LE(value, beforeTimer.at(key) + 1);
+        EXPECT_GE(value, previousBucket);
+        EXPECT_LE(value, 6);
+        previousBucket = value;
+    }
+    const auto timerSum = afterTimer.at({"oauth2_latency_seconds_sum", ""});
+    EXPECT_TRUE(std::isfinite(timerSum));
+    EXPECT_GE(timerSum, beforeTimer.at({"oauth2_latency_seconds_sum", ""}));
     EXPECT_EQ(::trantor::Logger::logLevel(), ::trantor::Logger::kWarn);
 }
 }  // namespace
