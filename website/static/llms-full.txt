@@ -9706,7 +9706,7 @@ Per the workflow's own header: the **v1.5.0 P0 exit gate** ("three libraries, ze
 
 ### 3.17 `cla.yml` — CLA check
 
-**Trigger**: `pull_request_target` (opened / synchronize / reopened) + `issue_comment` (created). Repository dependency: GitHub's default Actions policy blocks `pull_request_target` on public repos, so the repository Actions policy must allow both events for this file, or every run ends in `startup_failure` before any job starts. `pull_request_target` executes the workflow file from the PR's **base** branch; `issue_comment` runs it from the default branch. The job ensures the `cla-signatures` branch exists, then runs the pinned contributor-assistant action: the bot comments on PRs with unsigned commit authors, and a contributor signs by posting one new comment containing the quoted line; signatures land in `signatures/version1/cla.json` on the append-only `cla-signatures` branch (ruleset: no deletion, no force-push). Exempt accounts live in the workflow's `CLA_EXEMPT_ACCOUNTS` env; a follow-up step @-mentions the still-unsigned authors in the bot comment with signing instructions. Governing document: [CLA.md](../../CLA.md); process: [CONTRIBUTING.md](../../CONTRIBUTING.md).
+**Trigger**: `pull_request_target` (opened / synchronize / reopened) + `issue_comment` (created). Repository dependency: GitHub's default Actions policy blocks `pull_request_target` on public repos, so the repository Actions policy must allow both events for this file, or every run ends in `startup_failure` before any job starts. `pull_request_target` executes the workflow file from the PR's **base** branch; `issue_comment` runs it from the default branch. The job ensures the `cla-signatures` branch exists, then runs the pinned contributor-assistant action: the bot comments on PRs with unsigned commit authors, and a contributor signs by posting one new comment containing the quoted line; signatures land in `signatures/version1/cla.json` on the append-only `cla-signatures` branch (ruleset: no deletion, no force-push). Exempt accounts live in the workflow's `CLA_EXEMPT_ACCOUNTS` env; a follow-up step @-mentions the still-unsigned authors in the bot comment with signing instructions. Governing document: `CLA.md` (repo root); process: `CONTRIBUTING.md` (repo root).
 
 ### 3.18 `feature-matrix.yml` — Optional Feature Matrix
 
@@ -11359,13 +11359,13 @@ Source: https://fulla.dev/docs/adr/ADR-0015-spdx-license-headers
 ## Context
 
 Fulla is dual-licensed by policy: AGPL-3.0 for the open-source distribution and
-a separate commercial license offered for closed-source use (see the
-[CLA](../../CLA.md) preamble). Today this claim exists only in prose —
-[LICENSE](../../LICENSE), [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md),
-README — while **zero** of the tracked source files carry a
-`SPDX-License-Identifier`. Automated consumers of the tree (FOSSA, ScanCode,
-clearlydefined, GitHub's license detection, future acquirers' compliance
-review) classify per file and currently have nothing machine-readable to read.
+a separate commercial license offered for closed-source use (see `CLA.md` at
+the repo root). Today this claim exists only in prose — `LICENSE`,
+`THIRD-PARTY-NOTICES.md`, README — while **zero** of the tracked source files
+carry a `SPDX-License-Identifier`. Automated consumers of the tree (FOSSA,
+ScanCode, clearlydefined, GitHub's license detection, future acquirers'
+compliance review) classify per file and currently have nothing
+machine-readable to read.
 
 Audited 2026-12-08, the tracked tree holds approximately:
 
