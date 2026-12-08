@@ -174,19 +174,63 @@ void DrogonMetrics::observeHistogram(
   double value
 )
 {
-    try
+    if (name == detail::kLatencyHistogramName)
     {
-        auto &app = ::drogon::app();
-        if (app.isRunning())
+        try
         {
-            auto *exporter = dynamic_cast<::drogon::plugin::PromExporter *>(
-              app.getPlugin("drogon::plugin::PromExporter")
-            );
-            detail::observeLatencyHistogram(exporter, app.getLoop(), name, labels, value);
+            auto &app = ::drogon::app();
+            if (app.isRunning())
+            {
+                std::shared_ptr<detail::LatencyHistogramCollector> cached;
+                {
+                    std::lock_guard<std::mutex> guard(mutex_);
+                    const auto it = collectors_.find(name);
+                    if (it != collectors_.end())
+                    {
+                        cached =
+                          std::dynamic_pointer_cast<detail::LatencyHistogramCollector>(it->second);
+                    }
+                }
+                if (cached)
+                {
+                    detail::observeLatencyHistogramWithCollector(
+                      cached, app.getLoop(), name, labels, value
+                    );
+                }
+                else
+                {
+                    auto *exporter = dynamic_cast<::drogon::plugin::PromExporter *>(
+                      app.getPlugin("drogon::plugin::PromExporter")
+                    );
+                    if (labels.size() == 3)
+                    {
+                        const auto op = labels.find("operation");
+                        const auto st = labels.find("storage");
+                        const auto sc = labels.find("status_class");
+                        if (op != labels.end() && st != labels.end() && sc != labels.end() &&
+                            detail::isValidLatencySample(
+                              name, op->second, st->second, sc->second, value
+                            ))
+                        {
+                            auto resolved = detail::resolveLatencyHistogramCollector(exporter, name);
+                            if (resolved)
+                            {
+                                {
+                                    std::lock_guard<std::mutex> guard(mutex_);
+                                    collectors_.emplace(name, resolved);
+                                }
+                                detail::observeLatencyHistogramWithCollector(
+                                  resolved, app.getLoop(), name, labels, value
+                                );
+                            }
+                        }
+                    }
+                }
+            }
         }
-    }
-    catch (...)
-    {
+        catch (...)
+        {
+        }
     }
     try
     {

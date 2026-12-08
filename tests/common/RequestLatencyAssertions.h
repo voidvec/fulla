@@ -10,12 +10,18 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace fulla::test::metrics
 {
 inline constexpr std::array<std::string_view, 5> kRequestLatencyOperations{
   "authorize", "login", "token", "introspect", "revoke"
 };
+inline constexpr std::array<std::string_view, 5> kRequestLatencyStatusClasses{
+  "2xx", "3xx", "4xx", "5xx", "na"
+};
+
+using RequestLatencyKey = std::pair<std::string, std::string>;  // {operation, status_class}
 
 struct RequestLatencySeries
 {
@@ -27,7 +33,7 @@ struct RequestLatencySeries
 struct RequestLatencySnapshot
 {
     bool valid{true};
-    std::map<std::string, RequestLatencySeries> series;
+    std::map<RequestLatencyKey, RequestLatencySeries> series;
 };
 
 inline bool validRequestLatencySeries(const RequestLatencySeries &series)
@@ -49,6 +55,14 @@ inline bool validRequestLatencySeries(const RequestLatencySeries &series)
     }
     const auto infinity = series.buckets.find("+Inf");
     return infinity != series.buckets.end() && infinity->second == series.count;
+}
+
+inline bool isKnownRequestLatencyStatusClass(std::string_view value)
+{
+    for (const auto allowed : kRequestLatencyStatusClasses)
+        if (allowed == value)
+            return true;
+    return false;
 }
 
 inline RequestLatencySnapshot captureRequestLatency(
@@ -76,21 +90,25 @@ inline RequestLatencySnapshot captureRequestLatency(
     {
         std::string operation;
         std::string storage;
+        std::string statusClass;
         for (const auto &label : group.metric->labels())
         {
             if (label.first == "operation")
                 operation = label.second;
             else if (label.first == "storage")
                 storage = label.second;
+            else if (label.first == "status_class")
+                statusClass = label.second;
         }
         if (storage != wantedStorage)
             continue;
         bool knownOperation = false;
         for (const auto allowed : kRequestLatencyOperations)
             knownOperation = knownOperation || operation == allowed;
-        if (!knownOperation || group.metric->labels().size() != 2 || group.samples.size() != 15)
+        if (!knownOperation || !isKnownRequestLatencyStatusClass(statusClass) ||
+            group.metric->labels().size() != 3 || group.samples.size() != 15)
             result.valid = false;
-        auto &series = result.series[operation];
+        auto &series = result.series[{operation, statusClass}];
         bool count = false;
         bool sum = false;
         for (const auto &sample : group.samples)
@@ -135,23 +153,38 @@ inline bool hasExactRequestLatencyDelta(
         return false;
     for (const auto name : kRequestLatencyOperations)
     {
-        const auto old = before.series.find(std::string(name));
-        const auto now = after.series.find(std::string(name));
-        const double oldCount = old == before.series.end() ? 0 : old->second.count;
-        const double newCount = now == after.series.end() ? 0 : now->second.count;
-        const double oldSum = old == before.series.end() ? 0 : old->second.sum;
-        const double newSum = now == after.series.end() ? 0 : now->second.sum;
-        const double delta = name == operation ? wanted : 0;
-        if (newCount - oldCount != delta || newSum < oldSum || (delta == 0 && newSum != oldSum))
-            return false;
-        if (now == after.series.end())
-            continue;
-        for (const auto &bucket : now->second.buckets)
+        double opDeltaCount = 0;
+        double opOldSum = 0;
+        double opNewSum = 0;
+        for (const auto sc : kRequestLatencyStatusClasses)
         {
-            const double previous = old == before.series.end() ? 0 : old->second.buckets.at(bucket.first);
-            if (bucket.second - previous < 0 || bucket.second - previous > delta)
+            const RequestLatencyKey key{std::string(name), std::string(sc)};
+            const auto old = before.series.find(key);
+            const auto now = after.series.find(key);
+            const double oldCount = old == before.series.end() ? 0 : old->second.count;
+            const double newCount = now == after.series.end() ? 0 : now->second.count;
+            const double oldSum = old == before.series.end() ? 0 : old->second.sum;
+            const double newSum = now == after.series.end() ? 0 : now->second.sum;
+            const double tupleDelta = newCount - oldCount;
+            if (tupleDelta < 0 || newSum < oldSum || (tupleDelta == 0 && newSum != oldSum))
                 return false;
+            if (now != after.series.end())
+            {
+                for (const auto &bucket : now->second.buckets)
+                {
+                    const double previous =
+                      old == before.series.end() ? 0 : old->second.buckets.at(bucket.first);
+                    if (bucket.second - previous < 0 || bucket.second - previous > tupleDelta)
+                        return false;
+                }
+            }
+            opDeltaCount += tupleDelta;
+            opOldSum += oldSum;
+            opNewSum += newSum;
         }
+        const double delta = name == operation ? wanted : 0;
+        if (opDeltaCount != delta || opNewSum < opOldSum || (delta == 0 && opNewSum != opOldSum))
+            return false;
     }
     return true;
 }
@@ -161,7 +194,8 @@ inline std::string requestLatencySummary(const RequestLatencySnapshot &snapshot)
     std::ostringstream out;
     out << "valid=" << snapshot.valid;
     for (const auto &entry : snapshot.series)
-        out << ' ' << entry.first << "{count=" << entry.second.count << ",sum=" << entry.second.sum << '}';
+        out << ' ' << entry.first.first << '/' << entry.first.second
+            << "{count=" << entry.second.count << ",sum=" << entry.second.sum << '}';
     return out.str();
 }
 
@@ -183,7 +217,8 @@ inline bool matchesRequestLatencyScrape(
             if (equals == std::string_view::npos || equals + 1 >= text.size() || text[equals + 1] != '"')
                 return false;
             const auto key = text.substr(0, equals);
-            if (key != "operation" && key != "storage" && !(bucket && key == "le"))
+            if (key != "operation" && key != "storage" && key != "status_class" &&
+                !(bucket && key == "le"))
                 return false;
             const auto end = text.find('"', equals + 2);
             if (end == std::string_view::npos ||
@@ -198,8 +233,9 @@ inline bool matchesRequestLatencyScrape(
             if (text.empty())
                 return false;
         }
-        return labels.size() == (bucket ? 3u : 2u) && labels.count("operation") == 1 &&
-               labels.count("storage") == 1 && (!bucket || labels.count("le") == 1);
+        return labels.size() == (bucket ? 4u : 3u) && labels.count("operation") == 1 &&
+               labels.count("storage") == 1 && labels.count("status_class") == 1 &&
+               (!bucket || labels.count("le") == 1);
     };
     RequestLatencySnapshot actual;
     std::set<std::string> seen;
@@ -233,8 +269,10 @@ inline bool matchesRequestLatencyScrape(
         for (const auto allowed : kRequestLatencyOperations)
             knownOperation = knownOperation || operation == allowed;
         const auto &storage = labels.at("storage");
-        if (!knownOperation || (storage != "memory" && storage != "postgres" &&
-                                storage != "redis" && storage != "unknown"))
+        const auto &statusClass = labels.at("status_class");
+        if (!knownOperation || !isKnownRequestLatencyStatusClass(statusClass) ||
+            (storage != "memory" && storage != "postgres" &&
+             storage != "redis" && storage != "unknown"))
             return false;
         const auto le = labels.count("le") == 1 ? labels.at("le") : "";
         double value = 0;
@@ -246,9 +284,10 @@ inline bool matchesRequestLatencyScrape(
             return false;
         if (storage != wantedStorage)
             continue;
-        if (!seen.insert(operation + "|" + name + "|" + le).second)
+        const std::string seenKey = operation + "|" + statusClass + "|" + name + "|" + le;
+        if (!seen.insert(seenKey).second)
             return false;
-        auto &series = actual.series[operation];
+        auto &series = actual.series[{operation, statusClass}];
         if (name == "oauth2_latency_seconds_count" && le.empty())
             series.count = value;
         else if (name == "oauth2_latency_seconds_sum" && le.empty())
@@ -263,9 +302,10 @@ inline bool matchesRequestLatencyScrape(
     for (const auto &entry : expected.series)
     {
         const auto found = actual.series.find(entry.first);
+        const std::string prefix = entry.first.first + "|" + entry.first.second + "|";
         if (found == actual.series.end() || !validRequestLatencySeries(found->second) ||
-            seen.count(entry.first + "|oauth2_latency_seconds_count|") != 1 ||
-            seen.count(entry.first + "|oauth2_latency_seconds_sum|") != 1 ||
+            seen.count(prefix + "oauth2_latency_seconds_count|") != 1 ||
+            seen.count(prefix + "oauth2_latency_seconds_sum|") != 1 ||
             found->second.count != entry.second.count || found->second.buckets != entry.second.buckets)
             return false;
         // Drogon 1.9.13 exports doubles with std::to_string (six decimals).

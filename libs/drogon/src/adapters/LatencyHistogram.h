@@ -39,51 +39,53 @@ class LatencyHistogram final : public ::drogon::monitoring::Histogram
     }
 };
 
-inline bool observeLatencyHistogram(
+using LatencyHistogramCollector = ::drogon::monitoring::Collector<LatencyHistogram>;
+
+inline const std::vector<std::string> &latencyHistogramLabelNames()
+{
+    static const std::vector<std::string> kNames{"operation", "storage", "status_class"};
+    return kNames;
+}
+
+inline std::shared_ptr<LatencyHistogramCollector> resolveLatencyHistogramCollector(
   ::drogon::plugin::PromExporter *exporter,
-  ::trantor::EventLoop *loop,
-  const std::string &name,
-  const ::fulla::common::ports::MetricLabels &labels,
-  double seconds
+  const std::string &name
 ) noexcept
 {
     try
     {
-        if (!exporter || !loop || labels.size() != 2)
-            return false;
-        const auto operation = labels.find("operation");
-        const auto storage = labels.find("storage");
-        if (operation == labels.end() || storage == labels.end() ||
-            !isValidLatencySample(name, operation->second, storage->second, seconds))
-            return false;
+        if (!exporter || name != kLatencyHistogramName)
+            return nullptr;
 
-        // Independently registered suffix collectors would duplicate samples.
-        // Registry has no cross-name transaction: third parties must not
-        // register these reserved names directly while the adapter is running.
-        for (const auto *suffix : {"_bucket", "_sum", "_count"})
-        {
-            std::shared_ptr<::drogon::monitoring::CollectorBase> conflict;
-            try
-            {
-                conflict = exporter->getCollector(name + suffix);
-            }
-            catch (...)
-            {
-            }
-            if (conflict)
-                return false;
-        }
-
-        using Collector = ::drogon::monitoring::Collector<LatencyHistogram>;
         std::shared_ptr<::drogon::monitoring::CollectorBase> collector;
         try
         {
+            // Fast path: look up the base collector first so steady-state calls
+            // never throw on non-existent _bucket/_sum/_count suffix lookups.
             collector = exporter->getCollector(name);
         }
         catch (...)
         {
-            auto created = std::make_shared<Collector>(
-              name, "OAuth2 operation latency in seconds", std::vector<std::string>{"operation", "storage"}
+            // First-registration path only: reject pre-registered suffix
+            // collectors that would duplicate emitted Prometheus sample names.
+            // Registry has no cross-name transaction: third parties must not
+            // register these reserved names directly while the adapter runs.
+            for (const auto *suffix : {"_bucket", "_sum", "_count"})
+            {
+                std::shared_ptr<::drogon::monitoring::CollectorBase> conflict;
+                try
+                {
+                    conflict = exporter->getCollector(name + suffix);
+                }
+                catch (...)
+                {
+                }
+                if (conflict)
+                    return nullptr;
+            }
+
+            auto created = std::make_shared<LatencyHistogramCollector>(
+              name, "OAuth2 operation latency in seconds", latencyHistogramLabelNames()
             );
             try
             {
@@ -96,10 +98,74 @@ inline bool observeLatencyHistogram(
                 collector = exporter->getCollector(name);
             }
         }
-        auto typed = std::dynamic_pointer_cast<Collector>(collector);
-        if (!typed || typed->labelsNames() != std::vector<std::string>{"operation", "storage"})
+
+        auto typed = std::dynamic_pointer_cast<LatencyHistogramCollector>(collector);
+        if (!typed || typed->labelsNames() != latencyHistogramLabelNames())
+            return nullptr;
+        return typed;
+    }
+    catch (...)
+    {
+        return nullptr;
+    }
+}
+
+inline bool observeLatencyHistogramWithCollector(
+  const std::shared_ptr<LatencyHistogramCollector> &collector,
+  ::trantor::EventLoop *loop,
+  const std::string &name,
+  const ::fulla::common::ports::MetricLabels &labels,
+  double seconds
+) noexcept
+{
+    try
+    {
+        if (!collector || !loop || labels.size() != 3)
             return false;
-        typed->metric({operation->second, storage->second}, loop)->observe(seconds);
+        const auto operation = labels.find("operation");
+        const auto storage = labels.find("storage");
+        const auto statusClass = labels.find("status_class");
+        if (operation == labels.end() || storage == labels.end() || statusClass == labels.end() ||
+            !isValidLatencySample(
+              name, operation->second, storage->second, statusClass->second, seconds
+            ))
+            return false;
+        collector->metric({operation->second, storage->second, statusClass->second}, loop)
+          ->observe(seconds);
+        return true;
+    }
+    catch (...)
+    {
+        // Observability must never change the outcome of an OAuth operation.
+        return false;
+    }
+}
+
+inline bool observeLatencyHistogram(
+  ::drogon::plugin::PromExporter *exporter,
+  ::trantor::EventLoop *loop,
+  const std::string &name,
+  const ::fulla::common::ports::MetricLabels &labels,
+  double seconds
+) noexcept
+{
+    try
+    {
+        if (!exporter || !loop || labels.size() != 3)
+            return false;
+        const auto operation = labels.find("operation");
+        const auto storage = labels.find("storage");
+        const auto statusClass = labels.find("status_class");
+        if (operation == labels.end() || storage == labels.end() || statusClass == labels.end() ||
+            !isValidLatencySample(
+              name, operation->second, storage->second, statusClass->second, seconds
+            ))
+            return false;
+        auto typed = resolveLatencyHistogramCollector(exporter, name);
+        if (!typed)
+            return false;
+        typed->metric({operation->second, storage->second, statusClass->second}, loop)
+          ->observe(seconds);
         return true;
     }
     catch (...)

@@ -57,7 +57,7 @@ void Metrics::observeLatency(
               exporter,
               app.getLoop(),
               ::fulla::drogon::adapters::detail::kLatencyHistogramName,
-              {{"operation", operation}, {"storage", storage}},
+              {{"operation", operation}, {"storage", storage}, {"status_class", "na"}},
               seconds
             );
         }

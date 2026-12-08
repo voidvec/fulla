@@ -7151,16 +7151,17 @@ Other IMetrics counters and gauges are registered lazily and need no configurati
 
 ### 1.2 Bounded Latency Histogram
 
-`DrogonMetrics::observeHistogram` exports `oauth2_latency_seconds` natively when PromExporter is available. Samples are **seconds**, with exactly two labels:
+`DrogonMetrics::observeHistogram` exports `oauth2_latency_seconds` natively when PromExporter is available. Samples are **seconds**, with exactly three labels:
 
 | Label | Allowed values |
 |-------|----------------|
 | `operation` | `authorize`, `login`, `token`, `introspect`, `revoke` |
 | `storage` | `memory`, `postgres`, `redis`, `unknown` |
+| `status_class` | `2xx`, `3xx`, `4xx`, `5xx`, `na` |
 
-Finite bucket boundaries are `0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10` seconds. Each tuple exports cumulative `_bucket` samples (including `le="+Inf"`), `_sum` and `_count`, without a rolling window. An observation on a boundary enters that bucket and every larger bucket; zero is valid. There are at most 20 tuples and 300 exported sample series. Negative/non-finite values, missing/extra labels and values outside the dictionary are rejected before creating series. `unknown` must be passed explicitly; arbitrary values are not mapped to it.
+Finite bucket boundaries are `0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10` seconds. Each tuple exports cumulative `_bucket` samples (including `le="+Inf"`), `_sum` and `_count`, without a rolling window. An observation on a boundary enters that bucket and every larger bucket; zero is valid. There are at most 100 tuples and 1500 exported sample series. Negative/non-finite values, missing/extra labels and values outside the dictionary are rejected before creating series. `unknown` must be passed explicitly; arbitrary values are not mapped to it. Automatic controller timing maps HTTP response codes to `2xx`/`3xx`/`4xx`/`5xx` (or `5xx` for a null response); legacy 3-argument `Metrics::observeLatency` and `OperationTimer` calls emit `status_class="na"`.
 
-The adapter registers its collector lazily, using the existing event loop with no additional threads or rotation timers. Do not pre-register this histogram or its `_bucket`, `_sum` or `_count` names in PromExporter configuration: an external base collector cannot prove the fixed bucket/window policy, and a suffix collector would duplicate emitted names. Detected conflicts suppress observations without overwriting collectors or affecting authentication. Counter/Gauge calls cannot register or mutate these four reserved names. Third-party code must also avoid direct runtime registration of these names; the registry provides no transaction across different names.
+The adapter registers and caches its collector lazily on first valid observation (checking reserved suffix conflicts once on registration, with zero exception overhead on steady-state observations), using the existing event loop with no additional threads or rotation timers. Do not pre-register this histogram or its `_bucket`, `_sum` or `_count` names in PromExporter configuration: an external base collector cannot prove the fixed bucket/window policy, and a suffix collector would duplicate emitted names. Detected conflicts suppress observations without overwriting collectors or affecting authentication. Counter/Gauge calls cannot register or mutate these four reserved names. Third-party code must also avoid direct runtime registration of these names; the registry provides no transaction across different names.
 
 The following controller actions automatically attempt one observation when their response callback is first invoked:
 
@@ -7185,7 +7186,7 @@ Explicit port observations, legacy `Metrics::observeLatency` calls and `Operatio
 Recommended panels (latency series appear lazily after observations from the actions above):
 
 - **QPS & Error Rate**: `rate(oauth2_requests_total[1m])` vs `rate(oauth2_login_failures_total[1m])`
-- **P99 Latency**: `histogram_quantile(0.99, sum by (le, operation, storage) (rate(oauth2_latency_seconds_bucket[1m])))`
+- **P99 Latency**: `histogram_quantile(0.99, sum by (le, operation, storage, status_class) (rate(oauth2_latency_seconds_bucket[1m])))`
 - **Business**: Active tokens trend.
 
 Do not import the same observations again from `[METRIC]` logs into these native families; that would double-count them. Native export works with INFO disabled. PromExporter caches HTTP scrape responses for five seconds, so a scrape can briefly lag the collector snapshot.
