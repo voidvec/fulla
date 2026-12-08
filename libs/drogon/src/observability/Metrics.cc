@@ -1,4 +1,5 @@
 #include <fulla/drogon/observability/Metrics.h>
+#include "../adapters/LatencyHistogram.h"
 #include <drogon/drogon.h>
 #include <drogon/plugins/PromExporter.h>
 
@@ -12,9 +13,8 @@ namespace fulla::drogon::observability
 // thread-safe; any future process-wide shared counter MUST use std::atomic<...>
 // (or a thread-safe metrics library such as Drogon's PromExporter
 // Counter/Gauge, already configured in config.json). Do NOT introduce
-// non-atomic shared mutable state here. The current implementation is log-based
-// (LOG_INFO, thread-safe) and holds no shared mutable counter, so there is no
-// data race.
+// non-atomic shared mutable state here. Legacy counters/gauges remain log-only;
+// latency observations share the adapter's thread-safe native histogram.
 
 void Metrics::incRequest(const std::string &endpoint, int statusCode)
 {
@@ -45,8 +45,34 @@ void Metrics::observeLatency(
   double seconds
 )
 {
-    LOG_INFO << "[METRIC] oauth2_latency_seconds operation=" << operation << " storage=" << storage
-             << " val=" << seconds;
+    try
+    {
+        auto &app = ::drogon::app();
+        if (app.isRunning())
+        {
+            auto *exporter = dynamic_cast<::drogon::plugin::PromExporter *>(
+              app.getPlugin("drogon::plugin::PromExporter")
+            );
+            ::fulla::drogon::adapters::detail::observeLatencyHistogram(
+              exporter,
+              app.getLoop(),
+              ::fulla::drogon::adapters::detail::kLatencyHistogramName,
+              {{"operation", operation}, {"storage", storage}},
+              seconds
+            );
+        }
+    }
+    catch (...)
+    {
+    }
+    try
+    {
+        LOG_INFO << "[METRIC] oauth2_latency_seconds operation=" << operation << " storage=" << storage
+                 << " val=" << seconds;
+    }
+    catch (...)
+    {
+    }
 }
 
 void Metrics::updateActiveTokens(int count)
