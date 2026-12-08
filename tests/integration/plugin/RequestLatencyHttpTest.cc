@@ -409,7 +409,7 @@ DROGON_TEST(Integration_P2_Plugin_RequestLatency_PostgresSuccessAndAsyncFailure)
 DROGON_TEST(Unit_P2_Plugin_RequestLatency_ScrapeRejectsMalformedSamples)
 {
     fulla::test::metrics::RequestLatencySnapshot expected;
-    auto &series = expected.series["token"];
+    auto &series = expected.series[{"token", "2xx"}];
     series.count = 1;
     series.sum = 0.0123456789;
     std::string body = "# TYPE oauth2_latency_seconds histogram\n";
@@ -418,16 +418,17 @@ DROGON_TEST(Unit_P2_Plugin_RequestLatency_ScrapeRejectsMalformedSamples)
         const auto le = std::to_string(boundary);
         const double count = boundary < series.sum ? 0 : 1;
         series.buckets[le] = count;
-        body += "oauth2_latency_seconds_bucket{operation=\"token\",storage=\"memory\",le=\"" + le +
-          "\"} " + std::to_string(count) + "\n";
+        body += "oauth2_latency_seconds_bucket{operation=\"token\",storage=\"memory\",status_class=\"2xx\",le=\"" +
+          le + "\"} " + std::to_string(count) + "\n";
     }
     series.buckets["+Inf"] = 1;
-    body += "oauth2_latency_seconds_bucket{operation=\"token\",storage=\"memory\",le=\"+Inf\"} 1.000000\n"
-            "oauth2_latency_seconds_sum{operation=\"token\",storage=\"memory\"} 0.012346\n"
-            "oauth2_latency_seconds_count{operation=\"token\",storage=\"memory\"} 1.000000\n";
+    body += "oauth2_latency_seconds_bucket{operation=\"token\",storage=\"memory\",status_class=\"2xx\",le=\"+Inf\"} 1.000000\n"
+            "oauth2_latency_seconds_sum{operation=\"token\",storage=\"memory\",status_class=\"2xx\"} 0.012346\n"
+            "oauth2_latency_seconds_count{operation=\"token\",storage=\"memory\",status_class=\"2xx\"} 1.000000\n";
     CHECK(fulla::test::metrics::matchesRequestLatencyScrape(body, "memory", expected));
     const std::vector<std::pair<std::string, std::string>> mutations{
       {"operation=", "bad_operation="}, {"storage=", "bad_storage="},
+      {"status_class=\"2xx\"", "status_class=\"200\""},
       {"operation=\"token\"", "operation=\"token\",client_id=\"unbounded\""},
       {"operation=\"token\"", "operation=\"token\",operation=\"token\""},
       {"0.012346\n", "0.012346garbage\n"}, {"0.012346\n", "0.012346 123\n"},

@@ -36,16 +36,17 @@ PromExporter 插件在 `/metrics` 暴露已注册的 collector。IMetrics 适配
 
 ### 1.2 有界延迟 Histogram
 
-PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_latency_seconds`。样本单位为**秒**，标签恰好为以下两项：
+PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_latency_seconds`。样本单位为**秒**，标签恰好为以下三项：
 
 | 标签 | 允许值 |
 |------|--------|
 | `operation` | `authorize`、`login`、`token`、`introspect`、`revoke` |
 | `storage` | `memory`、`postgres`、`redis`、`unknown` |
+| `status_class` | `2xx`、`3xx`、`4xx`、`5xx`、`na` |
 
-有限分桶边界为 `0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10` 秒。每个标签组合导出累计 `_bucket`（含 `le="+Inf"`）、`_sum` 和 `_count`，不使用滚动窗口。恰好位于边界的样本计入该桶及所有更大的桶；允许零值。最多 20 个标签组合、300 条导出样本序列。负数、非有限值、缺失或多余标签及字典外取值会在创建序列之前被拒绝。`unknown` 必须显式传入，不会将任意值自动映射为它。
+有限分桶边界为 `0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10` 秒。每个标签组合导出累计 `_bucket`（含 `le="+Inf"`）、`_sum` 和 `_count`，不使用滚动窗口。恰好位于边界的样本计入该桶及所有更大的桶；允许零值。最多 100 个标签组合、1500 条导出样本序列。负数、非有限值、缺失或多余标签及字典外取值会在创建序列之前被拒绝。`unknown` 必须显式传入，不会将任意值自动映射为它。Controller 自动计时将 HTTP 响应状态码映射为 `2xx`/`3xx`/`4xx`/`5xx`（空响应记 `5xx`）；旧 3 参 `Metrics::observeLatency` 与 `OperationTimer` 调用固定传入 `status_class="na"`。
 
-适配器懒注册自己的 collector，使用现有事件循环，不新增线程或轮转定时器。不要在 PromExporter 配置中预注册该 Histogram 或其 `_bucket`、`_sum`、`_count` 名称：外部 base collector 无法证明符合固定分桶和窗口策略，suffix collector 则会产生重名样本。检测到冲突时跳过观测，不覆盖 collector，不影响认证。Counter/Gauge 调用不能注册或修改这四个保留名称。第三方代码同样不能绕过适配器在运行时直接注册这些名称；registry 不提供跨名称事务。
+适配器在首次有效观测时懒注册并缓存自己的 collector（仅首次注册检查保留后缀冲突，热路径零异常开销），使用现有事件循环，不新增线程或轮转定时器。不要在 PromExporter 配置中预注册该 Histogram 或其 `_bucket`、`_sum`、`_count` 名称：外部 base collector 无法证明符合固定分桶和窗口策略，suffix collector 则会产生重名样本。检测到冲突时跳过观测，不覆盖 collector，不影响认证。Counter/Gauge 调用不能注册或修改这四个保留名称。第三方代码同样不能绕过适配器在运行时直接注册这些名称；registry 不提供跨名称事务。
 
 以下 Controller action 在首次调用响应回调时自动尝试发出一条观测：
 
@@ -70,7 +71,7 @@ PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_
 推荐面板（上述 action 发出观测后才会懒创建对应的延迟序列）：
 
 - **QPS & Error Rate**: `rate(oauth2_requests_total[1m])` vs `rate(oauth2_login_failures_total[1m])`
-- **P99 Latency**: `histogram_quantile(0.99, sum by (le, operation, storage) (rate(oauth2_latency_seconds_bucket[1m])))`
+- **P99 Latency**: `histogram_quantile(0.99, sum by (le, operation, storage, status_class) (rate(oauth2_latency_seconds_bucket[1m])))`
 - **Business**: Active Tokens trend.
 
 不要再把 `[METRIC]` 日志中的同一观测导入这些原生指标族，否则会重复计数。关闭 INFO 后原生导出仍可用。PromExporter 的 HTTP scrape 响应缓存五秒，因此 scrape 可能短暂落后于 collector 快照。

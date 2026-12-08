@@ -43,9 +43,10 @@ TEST(RequestLatency, CopiesShareOneObservationAndForwardEveryReference)
     const auto &sample = metrics->samples().front();
     EXPECT_EQ(sample.kind, FakeMetrics::Kind::Histogram);
     EXPECT_EQ(sample.name, "oauth2_latency_seconds");
-    ASSERT_EQ(sample.labels.size(), 2u);
+    ASSERT_EQ(sample.labels.size(), 3u);
     EXPECT_EQ(sample.labels.at("operation"), "token");
     EXPECT_EQ(sample.labels.at("storage"), "postgres");
+    EXPECT_EQ(sample.labels.at("status_class"), "na");
     EXPECT_TRUE(std::isfinite(sample.value));
     EXPECT_GE(sample.value, 0);
 }
@@ -163,5 +164,35 @@ TEST(RequestLatencyBridge, BeforeStartupKeepsTheOriginalResponseWithoutPluginLoo
     );
     EXPECT_NO_THROW(original(response));
     EXPECT_EQ(calls, 1);
+}
+
+TEST(RequestLatency, HttpResponseMapsStatusCodeToBoundedStatusClass)
+{
+    auto metrics = std::make_shared<FakeMetrics>();
+    const std::vector<std::pair<::drogon::HttpStatusCode, std::string>> cases{
+      {::drogon::k200OK, "2xx"},
+      {::drogon::k302Found, "3xx"},
+      {::drogon::k400BadRequest, "4xx"},
+      {::drogon::k401Unauthorized, "4xx"},
+      {::drogon::k429TooManyRequests, "4xx"},
+      {::drogon::k500InternalServerError, "5xx"},
+    };
+    for (const auto &[code, expectedClass] : cases)
+    {
+        auto resp = ::drogon::HttpResponse::newHttpResponse();
+        resp->setStatusCode(code);
+        ::fulla::drogon::observability::detail::HttpResponseCallback cb =
+          [](const ::drogon::HttpResponsePtr &) {};
+        auto wrapped = withRequestLatency(metrics, "token", "postgres", std::move(cb));
+        wrapped(resp);
+        ASSERT_FALSE(metrics->samples().empty());
+        const auto &sample = metrics->samples().back();
+        EXPECT_EQ(sample.labels.at("status_class"), expectedClass);
+    }
+    ::fulla::drogon::observability::detail::HttpResponseCallback nullCb =
+      [](const ::drogon::HttpResponsePtr &) {};
+    auto wrappedNull = withRequestLatency(metrics, "token", "postgres", std::move(nullCb));
+    wrappedNull(nullptr);
+    EXPECT_EQ(metrics->samples().back().labels.at("status_class"), "5xx");
 }
 }  // namespace

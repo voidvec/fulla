@@ -40,7 +40,8 @@ bool matchesExpected(const std::string &body, const Samples &expected)
         if (line.rfind("oauth2_latency_seconds_", 0) != 0)
             continue;
         if (line.find("operation=\"login\"") == std::string::npos ||
-            line.find("storage=\"unknown\"") == std::string::npos)
+            line.find("storage=\"unknown\"") == std::string::npos ||
+            line.find("status_class=\"na\"") == std::string::npos)
             return false;
         const auto open = line.find('{');
         const auto close = line.find('}');
@@ -89,7 +90,7 @@ TEST(LatencyHistogramExport, RealHttpExportsWithInfoDisabledAtStartup)
     ::fulla::drogon::adapters::DrogonMetrics first;
     ::fulla::drogon::adapters::DrogonMetrics second;
     const ::fulla::common::ports::MetricLabels labels{
-      {"operation", "login"}, {"storage", "unknown"}
+      {"operation", "login"}, {"storage", "unknown"}, {"status_class", "na"}
     };
     first.observeHistogram("oauth2_latency_seconds", labels, 0.001);
     second.observeHistogram("oauth2_latency_seconds", labels, 0.1);

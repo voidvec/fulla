@@ -450,12 +450,14 @@ LatencySamples readLatencyTuple(::drogon::plugin::PromExporter &exporter)
     {
         bool operation = false;
         bool storage = false;
+        bool statusClass = false;
         for (const auto &label : group.metric->labels())
         {
             operation = operation || (label.first == "operation" && label.second == "introspect");
             storage = storage || (label.first == "storage" && label.second == "unknown");
+            statusClass = statusClass || (label.first == "status_class" && label.second == "na");
         }
-        if (!operation || !storage)
+        if (!operation || !storage || !statusClass)
             continue;
         for (const auto &sample : group.samples)
         {
@@ -482,10 +484,12 @@ bool scrapeMatchesLatencyTuple(const std::string &body, const LatencySamples &ex
             continue;
         std::string operation;
         std::string storage;
+        std::string statusClass;
         if (!extractLabelValue(line, "operation", operation) ||
-            !extractLabelValue(line, "storage", storage))
+            !extractLabelValue(line, "storage", storage) ||
+            !extractLabelValue(line, "status_class", statusClass))
             return false;
-        if (operation != "introspect" || storage != "unknown")
+        if (operation != "introspect" || storage != "unknown" || statusClass != "na")
             continue;
         const auto open = line.find('{');
         const auto close = line.find('}');
@@ -520,7 +524,7 @@ DROGON_TEST(Integration_P2_Plugin_LatencyHistogram_ScrapeCumulativeDeltas)
     fulla::drogon::adapters::DrogonMetrics first;
     fulla::drogon::adapters::DrogonMetrics second;
     const fulla::common::ports::MetricLabels labels{
-      {"operation", "introspect"}, {"storage", "unknown"}
+      {"operation", "introspect"}, {"storage", "unknown"}, {"status_class", "na"}
     };
     const auto before = readLatencyTuple(*exporter);
     const auto baseBefore = findMetricCollector(*exporter, "oauth2_latency_seconds");
@@ -554,7 +558,7 @@ DROGON_TEST(Integration_P2_Plugin_LatencyHistogram_ScrapeCumulativeDeltas)
     first.incrementCounter("oauth2_latency_seconds", labels, 99);
     second.setGauge("oauth2_latency_seconds", labels, 99);
     first.observeHistogram("oauth2_latency_seconds",
-      {{"operation", "user-123"}, {"storage", "unknown"}}, 1);
+      {{"operation", "user-123"}, {"storage", "unknown"}, {"status_class", "na"}}, 1);
     CHECK(readLatencyTuple(*exporter) == expected);
 
     // Match the native snapshot within PromExporter's existing 5s cache cycle.

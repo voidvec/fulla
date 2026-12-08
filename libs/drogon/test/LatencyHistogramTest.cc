@@ -19,7 +19,7 @@ using Collector = ::drogon::monitoring::Collector<LatencyHistogram>;
 using CounterCollector = ::drogon::monitoring::Collector<::drogon::monitoring::Counter>;
 using GaugeCollector = ::drogon::monitoring::Collector<::drogon::monitoring::Gauge>;
 using Labels = ::fulla::common::ports::MetricLabels;
-const Labels kLabels{{"operation", "token"}, {"storage", "memory"}};
+const Labels kLabels{{"operation", "token"}, {"storage", "memory"}, {"status_class", "2xx"}};
 
 bool hasCollector(Exporter &exporter, const std::string &name)
 {
@@ -63,6 +63,28 @@ TEST(LatencyHistogram, ExportsExactCumulativeBucketsAndSecondSum)
     EXPECT_EQ(collector->collect().front().samples.back().value, 5);
 }
 
+TEST(LatencyHistogram, ResolvedCollectorCacheObservesWithoutRequeryingExporter)
+{
+    auto *loop = ::drogon::app().getLoop();
+    Exporter exporter;
+    auto resolved = resolveLatencyHistogramCollector(&exporter, kLatencyHistogramName);
+    ASSERT_NE(resolved, nullptr);
+    EXPECT_EQ(resolveLatencyHistogramCollector(&exporter, kLatencyHistogramName), resolved);
+    for (int i = 0; i != 10; ++i)
+    {
+        ASSERT_TRUE(
+          observeLatencyHistogramWithCollector(resolved, loop, kLatencyHistogramName, kLabels, 0.05)
+        );
+    }
+    EXPECT_FALSE(observeLatencyHistogramWithCollector(
+      resolved, loop, kLatencyHistogramName, {{"operation", "token"}, {"storage", "memory"}}, 0.05
+    ));
+    const auto groups = resolved->collect();
+    ASSERT_EQ(groups.size(), 1u);
+    EXPECT_NEAR(groups.front().samples.at(13).value, 0.5, 1e-12);
+    EXPECT_DOUBLE_EQ(groups.front().samples.at(14).value, 10);
+}
+
 TEST(LatencyHistogram, ConcurrentFirstRegistrationDoesNotLoseObservations)
 {
     auto *loop = ::drogon::app().getLoop();
@@ -91,11 +113,14 @@ TEST(LatencyHistogram, RejectsInvalidSamplesAndBoundsSeries)
     auto *loop = ::drogon::app().getLoop();
     Exporter exporter;
     for (const Labels &labels : std::vector<Labels>{
-           {}, {{"operation", "token"}},
-           {{"operation", "user-123"}, {"storage", "memory"}},
-           {{"operation", "token"}, {"storage", "tenant-123"}},
-           {{"operation", "token"}, {"storage", "memory"}, {"client_id", "secret"}},
-           {{"other", "token"}, {"storage", "memory"}}})
+           {},
+           {{"operation", "token"}},
+           {{"operation", "token"}, {"storage", "memory"}},
+           {{"operation", "user-123"}, {"storage", "memory"}, {"status_class", "2xx"}},
+           {{"operation", "token"}, {"storage", "tenant-123"}, {"status_class", "2xx"}},
+           {{"operation", "token"}, {"storage", "memory"}, {"status_class", "200"}},
+           {{"operation", "token"}, {"storage", "memory"}, {"status_class", "2xx"}, {"client_id", "secret"}},
+           {{"other", "token"}, {"storage", "memory"}, {"status_class", "2xx"}}})
         EXPECT_FALSE(observeLatencyHistogram(&exporter, loop, kLatencyHistogramName, labels, 1));
     for (const double value : {-1.0, std::numeric_limits<double>::infinity(),
                               -std::numeric_limits<double>::infinity(),
@@ -108,14 +133,17 @@ TEST(LatencyHistogram, RejectsInvalidSamplesAndBoundsSeries)
     EXPECT_FALSE(hasCollector(exporter, kLatencyHistogramName));
     for (const auto operation : kLatencyOperations)
         for (const auto storage : kLatencyStorages)
-            ASSERT_TRUE(observeLatencyHistogram(&exporter, loop, kLatencyHistogramName,
-              {{"operation", std::string(operation)}, {"storage", std::string(storage)}}, 0));
+            for (const auto statusClass : kLatencyStatusClasses)
+                ASSERT_TRUE(observeLatencyHistogram(&exporter, loop, kLatencyHistogramName,
+                  {{"operation", std::string(operation)},
+                   {"storage", std::string(storage)},
+                   {"status_class", std::string(statusClass)}}, 0));
     const auto collector = exporter.getCollector<LatencyHistogram>(kLatencyHistogramName);
     for (int i = 0; i != 1000; ++i)
         EXPECT_FALSE(observeLatencyHistogram(&exporter, loop, kLatencyHistogramName,
-          {{"operation", "user-" + std::to_string(i)}, {"storage", "memory"}}, 1));
+          {{"operation", "user-" + std::to_string(i)}, {"storage", "memory"}, {"status_class", "2xx"}}, 1));
     const auto groups = collector->collect();
-    EXPECT_EQ(groups.size(), 20u);
+    EXPECT_EQ(groups.size(), 100u);
     std::size_t samples = 0;
     for (const auto &group : groups)
     {
@@ -123,14 +151,14 @@ TEST(LatencyHistogram, RejectsInvalidSamplesAndBoundsSeries)
         EXPECT_DOUBLE_EQ(group.samples.at(13).value, 0);
         EXPECT_DOUBLE_EQ(group.samples.at(14).value, 1);
     }
-    EXPECT_EQ(samples, 300u);
+    EXPECT_EQ(samples, 1500u);
 }
 
 TEST(LatencyHistogram, RejectsForeignBaseCollectorsAndWrongLabelLayout)
 {
     auto *loop = ::drogon::app().getLoop();
-    const std::vector<std::string> names{"operation", "storage"};
-    for (int kind = 0; kind != 4; ++kind)
+    const std::vector<std::string> names{"operation", "storage", "status_class"};
+    for (int kind = 0; kind != 5; ++kind)
     {
         Exporter exporter;
         std::shared_ptr<::drogon::monitoring::CollectorBase> foreign;
@@ -141,9 +169,12 @@ TEST(LatencyHistogram, RejectsForeignBaseCollectorsAndWrongLabelLayout)
         else if (kind == 2)
             foreign = std::make_shared<::drogon::monitoring::Collector<::drogon::monitoring::Histogram>>(
               kLatencyHistogramName, "foreign", names);
+        else if (kind == 3)
+            foreign = std::make_shared<Collector>(kLatencyHistogramName, "foreign",
+              std::vector<std::string>{"storage", "operation", "status_class"});
         else
             foreign = std::make_shared<Collector>(kLatencyHistogramName, "foreign",
-              std::vector<std::string>{"storage", "operation"});
+              std::vector<std::string>{"operation", "storage"});
         exporter.registerCollector(foreign);
         EXPECT_FALSE(observeLatencyHistogram(&exporter, loop, kLatencyHistogramName, kLabels, 1));
         EXPECT_EQ(exporter.getCollector(kLatencyHistogramName), foreign);
@@ -160,18 +191,18 @@ TEST(LatencyHistogram, RejectsEveryForeignSuffixAndPreservesGaugeIsolation)
         {
             Exporter exporter;
             const std::string name = std::string(kLatencyHistogramName) + suffix;
-            const std::vector<std::string> names{"operation", "storage"};
+            const std::vector<std::string> names{"operation", "storage", "status_class"};
             std::shared_ptr<::drogon::monitoring::CollectorBase> foreign;
             if (gauge)
             {
                 auto typed = std::make_shared<GaugeCollector>(name, "foreign", names);
-                typed->metric({"token", "memory"})->set(7);
+                typed->metric({"token", "memory", "2xx"})->set(7);
                 foreign = typed;
             }
             else
             {
                 auto typed = std::make_shared<CounterCollector>(name, "foreign", names);
-                typed->metric({"token", "memory"})->increment(7);
+                typed->metric({"token", "memory", "2xx"})->increment(7);
                 foreign = typed;
             }
             exporter.registerCollector(foreign);
