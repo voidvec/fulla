@@ -78,7 +78,10 @@ void scan(std::string_view input, ParsedRefreshScope &result, bool &seen)
         if (scopeKey(field.substr(0, equal)))
         {
             if (seen)
+            {
                 result.invalidRequest = true;
+                return;
+            }
             seen = true;
             const auto value =
               equal == std::string_view::npos ? std::string_view{} : field.substr(equal + 1);
@@ -88,7 +91,7 @@ void scan(std::string_view input, ParsedRefreshScope &result, bool &seen)
                 if (!decodeByte(value, i, ch))
                 {
                     result.invalidRequest = true;
-                    break;
+                    return;
                 }
                 if (result.scope.value.size() < 256 && !result.scope.exceedsSizeLimit)
                     result.scope.value += ch;
@@ -117,6 +120,8 @@ ParsedRefreshScope parseRefreshScopeRequest(
     }
     bool seen = false;
     scan(query, result, seen);
+    if (result.invalidRequest)
+        return result;
     scan(body, result, seen);
     return result;
 }
