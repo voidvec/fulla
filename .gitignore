@@ -150,3 +150,6 @@ deploy/docker/prebuilt/
 apps/server/config.json
 .gh-issues/
 .video_agent/
+
+# CLA signature backups (default output of scripts/cla/export-signatures.sh)
+cla-signature-backups/
