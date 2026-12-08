@@ -7149,6 +7149,8 @@ Other IMetrics counters and gauges are registered lazily and need no configurati
 | `oauth2_revocation_errors_total` | Counter | `client_id`, `error` | Revocation errors |
 | `oauth2_active_tokens` | Gauge | — | Current estimate of active (unexpired) tokens |
 
+Generic Counter/Gauge samples reuse a collector only when the complete, case-sensitive label-name set matches its registered schema. Registration order may differ from caller order: values are matched by name and emitted in the registered order. Equal-size different keys or duplicate registered names are rejected without creating tuples or changing existing values; the INFO metric-log path remains independent. This does not change the dedicated cache/latency family rules, label-value policies or business count points.
+
 ### 1.2 Bounded Latency Histogram
 
 `DrogonMetrics::observeHistogram` exports `oauth2_latency_seconds` natively when PromExporter is available. Samples are **seconds**, with exactly three labels:

@@ -3,6 +3,8 @@
 #include <drogon/HttpClient.h>
 #include <drogon/plugins/PromExporter.h>
 #include <drogon/utils/monitoring/Collector.h>
+#include <drogon/utils/monitoring/Counter.h>
+#include <drogon/utils/monitoring/Gauge.h>
 #include <fulla/drogon/adapters/DrogonMetrics.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
@@ -103,6 +105,57 @@ DROGON_TEST(Integration_P2_Plugin_DrogonMetrics_PromExporterExport)
             gauge = sample.value;
     }
     CHECK(gauge == 7.0);
+
+    // Collector label order is independent of the caller's unordered map.
+    using CounterCollector = ::drogon::monitoring::Collector<::drogon::monitoring::Counter>;
+    using GaugeCollector = ::drogon::monitoring::Collector<::drogon::monitoring::Gauge>;
+    const std::vector<std::string> registeredNames{"second", "first"};
+    const fulla::common::ports::MetricLabels schemaLabels{{"first", "one"}, {"second", "two"}};
+    const fulla::common::ports::MetricLabels wrongLabels{{"other", "one"}, {"second", "two"}};
+    const std::string schemaCounterName = counterName + "_schema";
+    const std::string schemaGaugeName = gaugeName + "_schema";
+    auto schemaCounter = std::make_shared<CounterCollector>(schemaCounterName, "Schema", registeredNames);
+    auto schemaGauge = std::make_shared<GaugeCollector>(schemaGaugeName, "Schema", registeredNames);
+    plugin->registerCollector(schemaCounter);
+    plugin->registerCollector(schemaGauge);
+    metrics.incrementCounter(schemaCounterName, schemaLabels, 1);
+    second.incrementCounter(schemaCounterName, schemaLabels, 2);
+    metrics.setGauge(schemaGaugeName, schemaLabels, 7);
+    second.setGauge(schemaGaugeName, schemaLabels, 11);
+    metrics.incrementCounter(schemaCounterName, wrongLabels, 99);
+    second.setGauge(schemaGaugeName, wrongLabels, 99);
+    auto counterGroups = schemaCounter->collect();
+    auto gaugeGroups = schemaGauge->collect();
+    REQUIRE(counterGroups.size() == 1u);
+    REQUIRE(gaugeGroups.size() == 1u);
+    CHECK(counterGroups.front().samples.front().value == 3);
+    CHECK(gaugeGroups.front().samples.front().value == 11);
+    for (const auto &group : {counterGroups.front(), gaugeGroups.front()})
+    {
+        std::map<std::string, std::string> actualLabels;
+        for (const auto &label : group.metric->labels())
+            actualLabels[label.first] = label.second;
+        CHECK(actualLabels.at("first") == "one");
+        CHECK(actualLabels.at("second") == "two");
+    }
+    second.incrementCounter(schemaCounterName, schemaLabels, 1);
+    metrics.setGauge(schemaGaugeName, schemaLabels, 5);
+    counterGroups = schemaCounter->collect();
+    gaugeGroups = schemaGauge->collect();
+    REQUIRE(counterGroups.size() == 1u);
+    REQUIRE(gaugeGroups.size() == 1u);
+    CHECK(counterGroups.front().samples.front().value == 4);
+    CHECK(gaugeGroups.front().samples.front().value == 5);
+
+    const std::vector<std::string> duplicateNames{"first", "first"};
+    auto duplicateCounter = std::make_shared<CounterCollector>(counterName + "_duplicate", "Schema", duplicateNames);
+    auto duplicateGauge = std::make_shared<GaugeCollector>(gaugeName + "_duplicate", "Schema", duplicateNames);
+    plugin->registerCollector(duplicateCounter);
+    plugin->registerCollector(duplicateGauge);
+    metrics.incrementCounter(duplicateCounter->name(), schemaLabels, 99);
+    second.setGauge(duplicateGauge->name(), schemaLabels, 99);
+    CHECK(duplicateCounter->collect().empty());
+    CHECK(duplicateGauge->collect().empty());
 
     // End-to-end: the Prometheus exposition the S07 driver scrapes must
     // carry the counter with the labels the gate filters on.
