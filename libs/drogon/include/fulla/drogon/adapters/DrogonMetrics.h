@@ -17,9 +17,9 @@
 // (The legacy Metrics class is retained for now as the OperationTimer RAII
 // helper's backing; this adapter is the new primary emission path.)
 //
-// observeHistogram stays log-only: drogon's monitoring Histogram demands
-// explicit bucket boundaries and spins an event-loop thread per metric,
-// and no production call site observes histograms through this port yet.
+// observeHistogram exports the bounded oauth2_latency_seconds family using
+// fixed second buckets and the existing event loop (no additional thread).
+// Other histogram families remain log-only. Request timing is wired separately.
 
 #include <fulla/common/ports/IMetrics.h>
 
@@ -38,7 +38,7 @@ namespace fulla::drogon::adapters
 {
 
 /**
- * @brief Exports IMetrics counters/gauges via PromExporter and forwards
+ * @brief Exports IMetrics counters/gauges and bounded latency histograms via PromExporter; forwards
  * every call to Drogon's LOG_ emitter as a "[METRIC] <name> k=v ..." line.
  * One instance may be shared across threads; the collector cache is
  * mutex-guarded and the underlying collectors are thread-safe.

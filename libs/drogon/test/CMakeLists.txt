@@ -13,7 +13,8 @@ find_package(GTest CONFIG REQUIRED)
 file(GLOB_RECURSE FULLA_DROGON_TEST_SOURCES "*.cc")
 # The real-Session fixture has its own event loop and compiled main.
 list(REMOVE_ITEM FULLA_DROGON_TEST_SOURCES
-    "${CMAKE_CURRENT_SOURCE_DIR}/PasswordLoginSessionStateTest.cc")
+    "${CMAKE_CURRENT_SOURCE_DIR}/PasswordLoginSessionStateTest.cc"
+    "${CMAKE_CURRENT_SOURCE_DIR}/LatencyHistogramExportTest.cc")
 
 add_executable(fulla-drogon-test ${FULLA_DROGON_TEST_SOURCES})
 
@@ -58,3 +59,21 @@ oauth2_apply_gcov(fulla-password-login-session-test)
 oauth2_apply_sanitizer(fulla-password-login-session-test)
 add_test(NAME PasswordLoginSessionState COMMAND fulla-password-login-session-test)
 set_tests_properties(PasswordLoginSessionState PROPERTIES TIMEOUT 60)
+
+# INFO-off HTTP evidence uses its own process: Trantor's non-atomic log level
+# is set before the server thread starts and never changed while it runs.
+add_executable(fulla-latency-histogram-export-test LatencyHistogramExportTest.cc)
+target_link_libraries(fulla-latency-histogram-export-test
+    PRIVATE fulla::drogon GTest::gtest)
+set_target_properties(fulla-latency-histogram-export-test PROPERTIES
+    CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+oauth2_apply_compat(fulla-latency-histogram-export-test)
+oauth2_apply_warnings(fulla-latency-histogram-export-test)
+if(MSVC)
+    # Match the existing gtest fixture's targeted printer-template exception.
+    target_compile_options(fulla-latency-histogram-export-test PRIVATE /wd4702)
+endif()
+oauth2_apply_gcov(fulla-latency-histogram-export-test)
+oauth2_apply_sanitizer(fulla-latency-histogram-export-test)
+add_test(NAME LatencyHistogramExport COMMAND fulla-latency-histogram-export-test)
+set_tests_properties(LatencyHistogramExport PROPERTIES TIMEOUT 45)
