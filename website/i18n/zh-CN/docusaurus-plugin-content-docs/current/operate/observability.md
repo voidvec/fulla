@@ -47,13 +47,27 @@ PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_
 
 适配器懒注册自己的 collector，使用现有事件循环，不新增线程或轮转定时器。不要在 PromExporter 配置中预注册该 Histogram 或其 `_bucket`、`_sum`、`_count` 名称：外部 base collector 无法证明符合固定分桶和窗口策略，suffix collector 则会产生重名样本。检测到冲突时跳过观测，不覆盖 collector，不影响认证。Counter/Gauge 调用不能注册或修改这四个保留名称。第三方代码同样不能绕过适配器在运行时直接注册这些名称；registry 不提供跨名称事务。
 
-**生产请求计时尚未接线。** 本阶段使显式端口观测能够出现在 `/metrics`，不会自动测量 HTTP 请求，也没有迁移旧 `Metrics`/`OperationTimer` 入口。请求计时接线后，`storage` 将表示配置的后端，而非单次 Redis/Postgres 子操作。已有 `client_id` 计数器标签仍无基数上限，活跃 Token gauge 仍为估算；本阶段不改变这些契约。
+以下 Controller action 在首次调用响应回调时自动尝试发出一条观测：
+
+| 操作 | HTTP action |
+|------|-------------|
+| `authorize` | `GET /oauth2/authorize` |
+| `login` | `POST /oauth2/login` |
+| `token` | `POST /oauth2/token` |
+| `introspect` | `POST /oauth2/introspect` |
+| `revoke` | `POST /oauth2/revoke` |
+
+耗时使用 steady clock，从 Controller 入口观测包装器开始，到首次响应回调为止。包含参数验证失败、异步认证、限流响应和重定向；不含进入 Controller 前的框架拒绝、网络发送完成或客户端往返耗时。始终未调用响应回调的请求不产生样本。重定向或 MFA challenge 表示该 HTTP 请求完成，不代表用户跨多个请求的登录流程已经完成。`/login` 展示页、consent、PAR 提交、userinfo 及其他 action 不在计时范围。`storage` 表示配置的后端，而非单次 Redis/Postgres 子操作。
+
+回调副本共享一次观测尝试。重复调用仍会转发原响应回调，但不再新增样本；指标失败不影响响应路径。手动端口观测会计入同一指标族，不会与自动计时去重，因此应避免为同一请求重复记录。
+
+旧 `Metrics`/`OperationTimer` 入口仍为纯日志。既有计数器的计数点、无基数上限的 `client_id` 标签和活跃 Token 估算 gauge 保持原语义，其迁移与请求计时分开进行。
 
 > 上述适配器指标同时由 `libs/drogon/src/adapters/DrogonMetrics.cc` 经 `LOG_INFO` 发射 `[METRIC]` 结构化日志，与导出相互独立。`libs/drogon/src/observability/Metrics.cc` 中的 legacy 静态方法发射相同日志格式，但未接入 exporter；定义见 `libs/drogon/include/fulla/drogon/observability/Metrics.h`。
 
 ### 1.3 监控面板示例 (Grafana)
 
-推荐面板（延迟面板仅在发出观测样本后才有数据）：
+推荐面板（上述 action 发出观测后才会懒创建对应的延迟序列）：
 
 - **QPS & Error Rate**: `rate(oauth2_requests_total[1m])` vs `rate(oauth2_login_failures_total[1m])`
 - **P99 Latency**: `histogram_quantile(0.99, sum by (le, operation, storage) (rate(oauth2_latency_seconds_bucket[1m])))`

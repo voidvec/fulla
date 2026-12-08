@@ -19,9 +19,11 @@
 #include <drogon/drogon_test.h>
 #include <drogon/drogon.h>
 #include <drogon/utils/Utilities.h>
+#include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <json/json.h>
 
 #include "HttpTestClient.h"
+#include "RequestLatencyAssertions.h"
 
 #include <string>
 
@@ -129,6 +131,11 @@ DROGON_TEST(Integration_P1_OidcBatch3_AdminToken_StillReachesProtectedRoutes)
 DROGON_TEST(Integration_P1_OidcBatch3_TokenEndpoint_RateLimitsAfterFailureThreshold)
 {
     OIDC_BATCH3_SKIP_GUARD;
+    auto *exporter = ::drogon::app().getPlugin<::drogon::plugin::PromExporter>();
+    auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>();
+    REQUIRE(exporter != nullptr);
+    REQUIRE(plugin != nullptr);
+    const std::string latencyStorage = plugin->getStorageType();
 
     // Unique-per-run client_id so this test's failure bucket cannot pollute,
     // or be polluted by, any other test that makes failing token requests.
@@ -141,6 +148,7 @@ DROGON_TEST(Integration_P1_OidcBatch3_TokenEndpoint_RateLimitsAfterFailureThresh
     // 105 > 100 (test-main widens the production max_failures=30 to 100 for
     // the whole suite — see test_main.cc) -- the tail of this loop MUST trip
     // 429 on this dedicated synthetic-client bucket.
+    const auto latencyBefore = fulla::test::metrics::captureRequestLatency(*exporter, latencyStorage);
     for (int i = 0; i < 105; ++i)
     {
         // F-018: a request with a syntactically-valid but unknown client_id
@@ -168,4 +176,6 @@ DROGON_TEST(Integration_P1_OidcBatch3_TokenEndpoint_RateLimitsAfterFailureThresh
     }
     CHECK(throttledCount > 0);   // the limiter DID fire
     CHECK(rejectedCount > 0);    // the genuine invalid_client path also ran
+    const auto latencyAfter = fulla::test::metrics::captureRequestLatency(*exporter, latencyStorage);
+    CHECK(fulla::test::metrics::hasExactRequestLatencyDelta(latencyBefore, latencyAfter, "token", 105));
 }
