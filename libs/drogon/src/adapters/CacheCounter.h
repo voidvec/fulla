@@ -1,6 +1,7 @@
 #pragma once
 
 #include "LatencyHistogramPolicy.h"
+#include "MetricLabelSchema.h"
 
 #include <fulla/common/ports/IMetrics.h>
 #include <drogon/plugins/PromExporter.h>
@@ -139,8 +140,11 @@ inline bool setGaugeSample(
             )
         )
         {
-            typed->metric(labelValues(labels, names))->set(value);
-            return true;
+            if (metricLabelSchemaMatches(typed->labelsNames(), names))
+            {
+                typed->metric(labelValues(labels, typed->labelsNames()))->set(value);
+                return true;
+            }
         }
         return false;
     }

@@ -34,6 +34,8 @@ PromExporter 插件在 `/metrics` 暴露已注册的 collector。IMetrics 适配
 | `oauth2_revocation_errors_total` | Counter | `client_id`, `error` | Revocation 错误次数 |
 | `oauth2_active_tokens` | Gauge | — | 当前活跃（未过期）Token 估算值 |
 
+通用 Counter/Gauge 样本只有在完整标签名集合与已注册 schema 一致时才会复用 collector，标签名区分大小写。注册顺序可以不同于调用方顺序：按名称匹配值，并以注册顺序写入。同数量但不同 key，或重复的注册标签名，都会被拒绝，不创建标签组合也不修改已有值；INFO 指标日志路径仍独立运行。这不会改变专用 cache/latency 指标族规则、标签值策略或业务计数点。
+
 ### 1.2 有界延迟 Histogram
 
 PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_latency_seconds`。样本单位为**秒**，标签恰好为以下三项：
