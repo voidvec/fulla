@@ -14,6 +14,7 @@ Changelog entries are written in English (see CONTRIBUTING).
 ### Added
 
 - **CLA check on pull requests** (`.github/workflows/cla.yml`): a bot comments on pull requests listing the commit authors who have not signed the [CLA](CLA.md); a contributor signs by replying with one sentence, and signatures are recorded on the `cla-signatures` branch. Each GitHub account signs once per CLA version (see [CONTRIBUTING.md](CONTRIBUTING.md#contributor-license-agreement)).
+- **CLA signature backup tool** (`scripts/cla/export-signatures.sh`): exports the signature record from the `cla-signatures` branch into a dated local backup — raw `cla.json`, a readable index, a snapshot of the CLA text, and forward-only restore instructions (the branch is append-only). Run it before repository transfers or migrations, or on a schedule of your choosing.
 
 ### Changed
 
