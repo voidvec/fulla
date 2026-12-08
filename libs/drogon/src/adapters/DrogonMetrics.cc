@@ -1,6 +1,7 @@
 #include <fulla/drogon/adapters/DrogonMetrics.h>
 
 #include "CacheCounter.h"
+#include "LatencyHistogram.h"
 
 #include <drogon/drogon.h>
 #include <drogon/plugins/PromExporter.h>
@@ -112,7 +113,7 @@ void DrogonMetrics::incrementCounter(
         {
         }
     }
-    else
+    else if (!detail::isReservedLatencyFamily(name))
     {
         try
         {
@@ -173,7 +174,20 @@ void DrogonMetrics::observeHistogram(
   double value
 )
 {
-    // Log-only: see the header note on Histogram bucket/loop requirements.
+    try
+    {
+        auto &app = ::drogon::app();
+        if (app.isRunning())
+        {
+            auto *exporter = dynamic_cast<::drogon::plugin::PromExporter *>(
+              app.getPlugin("drogon::plugin::PromExporter")
+            );
+            detail::observeLatencyHistogram(exporter, app.getLoop(), name, labels, value);
+        }
+    }
+    catch (...)
+    {
+    }
     try
     {
         LOG_INFO << formatMetric(name, labels, value);

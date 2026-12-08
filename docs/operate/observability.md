@@ -8,7 +8,7 @@ The PromExporter plugin exposes registered collectors at `/metrics`. The IMetric
 
 ### 1.1 Metric List
 
-The bounded cache counter is the only family with a fixed label whitelist. The four official configurations pre-register it, and it is updated independently of the INFO log level:
+The bounded cache counter has a fixed label whitelist. The four official configurations pre-register it, and it is updated independently of the INFO log level:
 
 | Metric | Type | Labels | Description |
 |----------|------|--------------|------|
@@ -34,17 +34,32 @@ Other IMetrics counters and gauges are registered lazily and need no configurati
 | `oauth2_revocation_errors_total` | Counter | `client_id`, `error` | Revocation errors |
 | `oauth2_active_tokens` | Gauge | — | Current estimate of active (unexpired) tokens |
 
-`oauth2_latency_seconds` (Histogram, labels `operation`, `storage`) remains log-only: drogon's Histogram requires explicit bucket boundaries, and no production call site observes histograms through this port yet.
+### 1.2 Bounded Latency Histogram
+
+`DrogonMetrics::observeHistogram` exports `oauth2_latency_seconds` natively when PromExporter is available. Samples are **seconds**, with exactly two labels:
+
+| Label | Allowed values |
+|-------|----------------|
+| `operation` | `authorize`, `login`, `token`, `introspect`, `revoke` |
+| `storage` | `memory`, `postgres`, `redis`, `unknown` |
+
+Finite bucket boundaries are `0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10` seconds. Each tuple exports cumulative `_bucket` samples (including `le="+Inf"`), `_sum` and `_count`, without a rolling window. An observation on a boundary enters that bucket and every larger bucket; zero is valid. There are at most 20 tuples and 300 exported sample series. Negative/non-finite values, missing/extra labels and values outside the dictionary are rejected before creating series. `unknown` must be passed explicitly; arbitrary values are not mapped to it.
+
+The adapter registers its collector lazily, using the existing event loop with no additional threads or rotation timers. Do not pre-register this histogram or its `_bucket`, `_sum` or `_count` names in PromExporter configuration: an external base collector cannot prove the fixed bucket/window policy, and a suffix collector would duplicate emitted names. Detected conflicts suppress observations without overwriting collectors or affecting authentication. Counter/Gauge calls cannot register or mutate these four reserved names. Third-party code must also avoid direct runtime registration of these names; the registry provides no transaction across different names.
+
+**Production request timing is not connected yet.** This slice makes explicit port observations available to `/metrics`; it does not automatically measure HTTP requests or migrate the legacy `Metrics`/`OperationTimer` entry points. When request timing is connected, `storage` will identify the configured backend, rather than a separate Redis/Postgres operation. Existing `client_id` counter labels remain unbounded, and the active-token gauge remains an estimate; this slice does not change those contracts.
 
 > All adapter metrics also emit `[METRIC]` structured logs via `LOG_INFO` from `libs/drogon/src/adapters/DrogonMetrics.cc`, independently of the export. The legacy statics in `libs/drogon/src/observability/Metrics.cc` emit the same log format but are not wired to the exporter; their definitions live in `libs/drogon/include/fulla/drogon/observability/Metrics.h`.
 
-### 1.2 Sample Dashboard Panels (Grafana)
+### 1.3 Sample Dashboard Panels (Grafana)
 
-Recommended panels (the latency histogram requires a log-to-metric pipeline because histograms stay log-only):
+Recommended panels (latency panels populate only when observations are emitted):
 
 - **QPS & Error Rate**: `rate(oauth2_requests_total[1m])` vs `rate(oauth2_login_failures_total[1m])`
-- **P99 Latency**: `histogram_quantile(0.99, rate(oauth2_latency_seconds_bucket[1m]))`
+- **P99 Latency**: `histogram_quantile(0.99, sum by (le, operation, storage) (rate(oauth2_latency_seconds_bucket[1m])))`
 - **Business**: Active tokens trend.
+
+Do not import the same observations again from `[METRIC]` logs into these native families; that would double-count them. Native export works with INFO disabled. PromExporter caches HTTP scrape responses for five seconds, so a scrape can briefly lag the collector snapshot.
 
 ## 2. Structured Logging
 
