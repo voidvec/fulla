@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ClientCounterPolicy.h"
 #include "LatencyHistogramPolicy.h"
 #include "MetricLabelSchema.h"
 
@@ -107,7 +108,8 @@ inline bool setGaugeSample(
 {
     try
     {
-        if (!exporter || isReservedCacheFamily(name) || isReservedLatencyFamily(name))
+        if (!exporter || isReservedCacheFamily(name) || isReservedLatencyFamily(name) ||
+            isClientAggregateFamily(name))
             return false;
         auto names = labelNames(labels);
         auto collector = [&]() -> std::shared_ptr<::drogon::monitoring::CollectorBase> {

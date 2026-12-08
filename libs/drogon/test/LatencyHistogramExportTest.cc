@@ -1,5 +1,6 @@
 #include <fulla/drogon/adapters/DrogonMetrics.h>
 #include <fulla/drogon/observability/Metrics.h>
+#include "../src/adapters/ClientCounterPolicy.h"
 #include <drogon/drogon.h>
 #include <drogon/HttpClient.h>
 #include <drogon/plugins/PromExporter.h>
@@ -19,6 +20,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -27,6 +29,108 @@ namespace
 std::string baseUrl;
 using Key = std::pair<std::string, std::string>;
 using Samples = std::map<Key, double>;
+using ClientKey = std::tuple<std::string, std::string, std::string>;
+using ClientSamples = std::map<ClientKey, double>;
+
+bool parseClientSamples(const std::string &body, ClientSamples &out)
+{
+    using namespace ::fulla::drogon::adapters::detail;
+    out.clear();
+    std::map<std::string, int> types;
+    std::istringstream lines(body);
+    std::string line;
+    while (std::getline(lines, line))
+    {
+        bool typeLine = false;
+        for (const auto *name : {kClientRequestsName, kClientErrorsName})
+        {
+            const std::string prefix = std::string("# TYPE ") + name;
+            if (line.rfind(prefix, 0) == 0)
+            {
+                if (line != prefix + " counter" || ++types[name] != 1)
+                    return false;
+                typeLine = true;
+                break;
+            }
+        }
+        if (typeLine)
+            continue;
+        if (line.rfind(kClientRequestsName, 0) != 0 && line.rfind(kClientErrorsName, 0) != 0)
+            continue;
+        const auto open = line.find('{');
+        const auto close = line.find('}');
+        if (open == std::string::npos || close == std::string::npos || close <= open)
+            return false;
+        const std::string name = line.substr(0, open);
+        if (!isClientAggregateFamily(name))
+            return false;
+        std::map<std::string, std::string> labels;
+        const std::string text = line.substr(open + 1, close - open - 1);
+        std::size_t pos = 0;
+        while (pos < text.size())
+        {
+            const auto eq = text.find('=', pos);
+            if (eq == std::string::npos || eq == pos || eq + 1 >= text.size() || text[eq + 1] != '"')
+                return false;
+            const auto quote = text.find('"', eq + 2);
+            if (quote == std::string::npos)
+                return false;
+            if (!labels.emplace(text.substr(pos, eq - pos), text.substr(eq + 2, quote - eq - 2)).second)
+                return false;
+            pos = quote + 1;
+            if (pos < text.size())
+            {
+                if (text[pos] != ',' || ++pos == text.size())
+                    return false;
+            }
+        }
+        const auto operation = labels.find("operation");
+        if (operation == labels.end() ||
+            (operation->second != "introspect" && operation->second != "revoke"))
+            return false;
+        std::string error;
+        if (name == kClientErrorsName)
+        {
+            const auto found = labels.find("error");
+            if (labels.size() != 2u || found == labels.end())
+                return false;
+            error = found->second;
+            if (error != "invalid_client" && error != "unauthorized_client" && error != "other")
+                return false;
+        }
+        else if (labels.size() != 1u)
+            return false;
+        double value = 0;
+        std::istringstream number(line.substr(close + 1));
+        if (!(number >> value) || !std::isfinite(value) || value < 0)
+            return false;
+        number >> std::ws;
+        if (!number.eof() || !out.emplace(ClientKey{name, operation->second, error}, value).second)
+            return false;
+    }
+    return types[kClientRequestsName] == 1 && types[kClientErrorsName] == 1 && !out.empty();
+}
+
+ClientSamples collectClientSamples(::drogon::plugin::PromExporter &exporter)
+{
+    using namespace ::fulla::drogon::adapters::detail;
+    ClientSamples result;
+    for (const auto *name : {kClientRequestsName, kClientErrorsName})
+    {
+        for (const auto &group : exporter.getCollector(name)->collect())
+        {
+            std::map<std::string, std::string> labels;
+            for (const auto &label : group.metric->labels())
+                labels.emplace(label.first, label.second);
+            if (group.samples.size() != 1u || labels.count("operation") != 1u)
+                return {};
+            const auto error = labels.count("error") ? labels.at("error") : "";
+            if (!result.emplace(ClientKey{name, labels.at("operation"), error}, group.samples.front().value).second)
+                return {};
+        }
+    }
+    return result;
+}
 
 bool matchesExpected(const std::string &body, const Samples &expected)
 {
@@ -253,6 +357,125 @@ TEST(LatencyHistogramExport, RealHttpExportsWithInfoDisabledAtStartup)
     const auto timerSum = afterTimer.at({"oauth2_latency_seconds_sum", ""});
     EXPECT_TRUE(std::isfinite(timerSum));
     EXPECT_GE(timerSum, beforeTimer.at({"oauth2_latency_seconds_sum", ""}));
+    EXPECT_EQ(::trantor::Logger::logLevel(), ::trantor::Logger::kWarn);
+}
+TEST(ClientCounterScrape, RejectsMalformedMetadataLabelsAndNumbers)
+{
+    const std::string valid =
+      "# TYPE oauth2_client_requests_total counter\n"
+      "# TYPE oauth2_client_errors_total counter\n"
+      "oauth2_client_requests_total{operation=\"introspect\"} 2\n"
+      "oauth2_client_errors_total{operation=\"revoke\",error=\"other\"} 1\n";
+    ClientSamples samples;
+    ASSERT_TRUE(parseClientSamples(valid, samples));
+    ASSERT_EQ(samples.size(), 2u);
+    const auto replace = [&valid](const std::string &from, const std::string &to) {
+        std::string result = valid;
+        result.replace(result.find(from), from.size(), to);
+        return result;
+    };
+    for (const auto &body : {
+           replace("requests_total counter", "requests_total counter_extra"),
+           valid + "# TYPE oauth2_client_requests_total counter\n",
+           replace("operation=\"introspect\"", "operation=\"introspect\",extra=\"x\""),
+           replace("operation=\"introspect\"", "operation=\"introspect\",operation=\"revoke\""),
+           replace("operation=\"introspect\"", "wrong=\"introspect\""),
+           replace("error=\"other\"", "error=\"unbounded\""),
+           replace("} 2\n", "} 2junk\n"),
+           valid + "oauth2_client_requests_total{operation=\"introspect\"} 2\n"})
+        EXPECT_FALSE(parseClientSamples(body, samples));
+}
+
+TEST(ClientCounterExport, PreservesRawCountersAndExportsBoundedStaticEventsWithInfoDisabled)
+{
+    using namespace ::fulla::drogon::adapters::detail;
+    using ::fulla::drogon::observability::Metrics;
+    ASSERT_EQ(::trantor::Logger::logLevel(), ::trantor::Logger::kWarn);
+    auto *exporter = ::drogon::app().getPlugin<::drogon::plugin::PromExporter>();
+    ASSERT_NE(exporter, nullptr);
+    ::fulla::drogon::adapters::DrogonMetrics metrics;
+    for (const auto *name : {kClientRequestsName, kClientErrorsName})
+    {
+        metrics.incrementCounter(name, {{"operation", "attacker"}}, 99);
+        metrics.setGauge(name, {{"operation", "attacker"}}, 99);
+        EXPECT_THROW(exporter->getCollector(name), std::exception);
+    }
+    metrics.incrementCounter("oauth2_introspect_requests_total", {{"client_id", "aggregate-fixture"}}, 1);
+    metrics.incrementCounter("oauth2_introspect_errors_total",
+      {{"client_id", "aggregate-fixture"}, {"error", "invalid_client"}}, 1);
+    metrics.incrementCounter("oauth2_revocation_requests_total", {{"client_id", "aggregate-fixture"}}, 1);
+    metrics.incrementCounter("oauth2_revocation_errors_total",
+      {{"client_id", "aggregate-fixture"}, {"error", "unauthorized_client"}}, 1);
+    const std::vector<std::string> rawNames{
+      "oauth2_introspect_requests_total", "oauth2_introspect_errors_total",
+      "oauth2_revocation_requests_total", "oauth2_revocation_errors_total"
+    };
+    const auto checkRaw = [&] {
+        for (const auto &name : rawNames)
+        {
+            const auto groups = exporter->getCollector(name)->collect();
+            ASSERT_EQ(groups.size(), 1u);
+            ASSERT_EQ(groups.front().samples.size(), 1u);
+            EXPECT_DOUBLE_EQ(groups.front().samples.front().value, 1);
+        }
+    };
+    checkRaw();
+    ClientSamples expected{
+      {{kClientRequestsName, "introspect", ""}, 1},
+      {{kClientRequestsName, "revoke", ""}, 1},
+      {{kClientErrorsName, "introspect", "invalid_client"}, 1},
+      {{kClientErrorsName, "revoke", "unauthorized_client"}, 1}
+    };
+    EXPECT_EQ(collectClientSamples(*exporter), expected);
+    Metrics::incrementIntrospectRequests("static-client");
+    Metrics::incrementIntrospectErrors("static-client", "invalid_client");
+    Metrics::incrementRevocationRequests("static-client");
+    Metrics::incrementRevocationErrors("static-client", "unauthorized_client");
+    for (auto &sample : expected)
+        sample.second += 1;
+    EXPECT_EQ(collectClientSamples(*exporter), expected);
+    checkRaw();
+    Metrics::incrementIntrospectErrors("untrusted-client", "untrusted-error");
+    expected[{kClientErrorsName, "introspect", "other"}] = 1;
+    for (const auto *name : {kClientRequestsName, kClientErrorsName})
+    {
+        metrics.incrementCounter(name, {{"operation", "introspect"}}, 99);
+        metrics.setGauge(name, {{"operation", "introspect"}}, 99);
+    }
+    EXPECT_EQ(collectClientSamples(*exporter), expected);
+    checkRaw();
+
+    auto client = ::drogon::HttpClient::newHttpClient(baseUrl, ::drogon::app().getLoop());
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+    bool fresh = false;
+    std::string body;
+    while (std::chrono::steady_clock::now() < deadline)
+    {
+        const double remaining =
+          std::chrono::duration<double>(deadline - std::chrono::steady_clock::now()).count();
+        if (remaining <= 0)
+            break;
+        auto request = ::drogon::HttpRequest::newHttpRequest();
+        request->setPath("/metrics");
+        auto [result, response] = client->sendRequest(request, (std::min)(remaining, 3.0));
+        ASSERT_EQ(result, ::drogon::ReqResult::Ok);
+        ASSERT_NE(response, nullptr);
+        ASSERT_EQ(response->statusCode(), ::drogon::k200OK);
+        body = std::string(response->body());
+        ClientSamples actual;
+        if (parseClientSamples(body, actual) && actual == expected)
+        {
+            fresh = true;
+            break;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= deadline)
+            break;
+        std::this_thread::sleep_until((std::min)(deadline, now + std::chrono::milliseconds(50)));
+    }
+    EXPECT_TRUE(fresh) << "Last client /metrics response:\n" << body;
+    EXPECT_EQ(collectClientSamples(*exporter), expected);
+    checkRaw();
     EXPECT_EQ(::trantor::Logger::logLevel(), ::trantor::Logger::kWarn);
 }
 }  // namespace

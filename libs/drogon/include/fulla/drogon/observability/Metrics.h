@@ -17,8 +17,8 @@ namespace fulla::drogon::observability
 //     already configured in config.json).
 //   * Do NOT introduce non-atomic shared mutable state in this component.
 //
-// Legacy counters/gauges remain log-only. Latency observations reuse the
-// adapter's thread-safe bounded native histogram and retain the INFO log.
+// Client statics emit bounded native aggregates; request/login/gauge statics
+// remain log-only. Latency uses the bounded native histogram. INFO logs stay.
 // No mutable counter or plugin pointer is cached by this facade.
 // =============================================================================
 class Metrics
@@ -43,6 +43,8 @@ class Metrics
     static void updateActiveTokens(int count);
 
     // ========== P1: Token Introspection & Revocation Metrics ==========
+    // These four methods add aggregate client counters, without exporting
+    // raw client_id series. Their original per-client INFO logs are retained.
 
     // Counter: oauth2_introspect_requests_total{client_id}
     static void incrementIntrospectRequests(const std::string &clientId);

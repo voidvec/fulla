@@ -64,7 +64,7 @@ PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_
 
 回调副本共享一次观测尝试。重复调用仍会转发原响应回调，但不再新增样本；指标失败不影响响应路径。
 
-显式端口观测、旧 `Metrics::observeLatency` 调用和 `OperationTimer` 同样共享上述有界原生 Histogram。每次有效显式调用增加一个观测样本；单个作用域计时器在析构时增加一个样本。无效标签或数值不会改变原生样本，原有 legacy INFO 日志仍保留。其余七个旧 counter/gauge 方法仍仅记录日志。本仓库未发现旧延迟 API 的生产调用者，外部消费者仍可能使用它。手动调用/计时器和自动计时是独立观测：同一测量范围应选择一种入口，避免重复计数。已有 `client_id` 计数器标签仍无基数上限，本次变更也未修正活跃 Token gauge 的测量语义。
+显式端口观测、旧 `Metrics::observeLatency` 调用和 `OperationTimer` 同样共享上述有界原生 Histogram。每次有效显式调用增加一个观测样本；单个作用域计时器在析构时增加一个样本。无效标签或数值不会改变原生样本，原有 legacy INFO 日志仍保留。旧 request/login/gauge 方法仍仅记录日志；四个旧客户端 counter 方法还会发射下述有界聚合指标。本仓库未发现旧延迟 API 的生产调用者，外部消费者仍可能使用它。手动调用/计时器和自动计时是独立观测：同一测量范围应选择一种入口，避免重复计数。本次变更未修正活跃 Token gauge 的测量语义。
 
 > 适配器指标独立于原生导出发射 `[METRIC]` INFO 日志。旧延迟入口保留单条 `oauth2_latency_seconds operation=... storage=... val=...` 日志尝试，包括不符合原生字典的输入。它直接使用共享原生 helper，避免再产生一条 adapter 日志。旧入口定义仍位于 `libs/drogon/include/fulla/drogon/observability/Metrics.h`。
 
@@ -77,6 +77,23 @@ PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_
 - **Business**: Active Tokens trend.
 
 不要再把 `[METRIC]` 日志中的同一观测导入这些原生指标族，否则会重复计数。关闭 INFO 后原生导出仍可用。PromExporter 的 HTTP scrape 响应缓存五秒，因此 scrape 可能短暂落后于 collector 快照。
+
+### 1.4 客户端有界聚合与迁移
+
+新增两类不含客户端身份标签的 Counter：
+
+| 指标 | 标签 | 允许值 | 最大序列数 |
+|------|------|--------|------------|
+| `oauth2_client_requests_total` | `operation` | `introspect`、`revoke` | 2 |
+| `oauth2_client_errors_total` | `operation`、`error` | 相同 operation；`invalid_client`、`unauthorized_client`、`other` | 6 |
+
+适配器从已有四类 introspection/revocation Counter 的每次有效发射派生一个聚合增量，保留原 raw family、标签、日志和业务计数位置。请求源标签必须恰为 `client_id`；错误源必须恰为 `client_id` 和 `error`。有限非负增量（包括零和小数）保留原值；其他错误文本折叠为 `other`，客户端身份不进入新序列。这里统计已有发射事件，不覆盖全部 HTTP 完成：原本没有 counter 的验证早退仍不计数，request family 不是计算 HTTP 错误率的完整分母。
+
+四个旧客户端 counter 静态方法仅增加这些聚合原生观测，并保留原有逐客户端 INFO 日志，不新增 raw 原生样本。不要将新旧 family 相加求总数，也不要再次把日志导入原生 family。仅在受控同源事件、输入有效、没有额外 static 发射者且两路导出成功时，才对比聚合与 raw 求和结果。外部 static 事件和独立的 best-effort 导出失败可以造成差异，不能直接判为丢计或重复计数。
+
+例如，`rate(oauth2_client_requests_total{operation="introspect"}[5m])` 表示已有 introspection 请求事件速率；`sum by (operation) (rate(oauth2_client_errors_total[5m]))` 表示已记录的客户端错误。迁移验证时，应在相同实例和时间窗内，将对应旧 family 跨 `client_id` 求和，并把未知旧 error 值折叠到 `other`。新聚合视图无法等价替代逐客户端过滤条件。
+
+八条序列上限仅适用于这两类新指标。**兼容阶段原有四类 `client_id` 指标仍然无界。** 切换或关闭其导出、选择有界逐客户端 allowlist、改变默认策略均需要独立迁移方案；本步不修改配置或默认值。不要直接预注册或写入新聚合名称：通用 Counter/Gauge 不能绕过固定策略；类型/schema 冲突会跳过聚合观测，不覆盖 collector，也不阻断原导出与日志路径。
 
 ## 2. Structured Logging (结构化日志)
 
