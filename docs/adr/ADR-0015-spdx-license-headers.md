@@ -8,13 +8,13 @@ status: Proposed
 ## Context
 
 Fulla is dual-licensed by policy: AGPL-3.0 for the open-source distribution and
-a separate commercial license offered for closed-source use (see the
-[CLA](../../CLA.md) preamble). Today this claim exists only in prose —
-[LICENSE](../../LICENSE), [THIRD-PARTY-NOTICES.md](../../THIRD-PARTY-NOTICES.md),
-README — while **zero** of the tracked source files carry a
-`SPDX-License-Identifier`. Automated consumers of the tree (FOSSA, ScanCode,
-clearlydefined, GitHub's license detection, future acquirers' compliance
-review) classify per file and currently have nothing machine-readable to read.
+a separate commercial license offered for closed-source use (see `CLA.md` at
+the repo root). Today this claim exists only in prose — `LICENSE`,
+`THIRD-PARTY-NOTICES.md`, README — while **zero** of the tracked source files
+carry a `SPDX-License-Identifier`. Automated consumers of the tree (FOSSA,
+ScanCode, clearlydefined, GitHub's license detection, future acquirers'
+compliance review) classify per file and currently have nothing
+machine-readable to read.
 
 Audited 2026-12-08, the tracked tree holds approximately:
 
