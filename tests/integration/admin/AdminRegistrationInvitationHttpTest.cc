@@ -308,13 +308,29 @@ DROGON_TEST(Integration_P2_AdminRegistrationInvitation_GateLifecycle)
         CHECK(scalar(reUsers).value_or(-1) == 0);
 
         // used_count + last_used_by landed.
-        auto inv = sqlRows(
-          "SELECT used_count, (last_used_by IS NOT NULL) FROM registration_invitations "
-          "WHERE id = $1",
-          invitationId
-        );
+        // Attribution is asynchronous; observe it without retrying registration.
+        const auto readInvitationState = [invitationId] {
+            return sqlRows(
+              "SELECT used_count, (last_used_by IS NOT NULL) FROM registration_invitations "
+              "WHERE id = $1",
+              invitationId
+            );
+        };
+        auto inv = readInvitationState();
+        const auto attributionDeadline =
+          std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        while (
+          inv.has_value() && inv->size() == 1 && (*inv)[0].size() == 2 &&
+          (*inv)[0][0] == "1" && (*inv)[0][1] == "f" &&
+          std::chrono::steady_clock::now() < attributionDeadline
+        )
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(25));
+            inv = readInvitationState();
+        }
         REQUIRE(inv.has_value());
         REQUIRE(inv->size() == 1);
+        REQUIRE((*inv)[0].size() == 2);
         CHECK((*inv)[0][0] == "1");
         CHECK((*inv)[0][1] == "t");
 

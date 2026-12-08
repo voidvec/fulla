@@ -23,6 +23,12 @@ on:
       - "tools/openapi-governance/**"
       - ".github/workflows/openapi-governance.yml"
   workflow_dispatch:
+    inputs:
+      base_ref:
+        description: 'Base commit or fetched ref to compare'
+        type: string
+        required: true
+        default: 'origin/master'
 
 concurrency:
   group: openapi-governance-${{ github.ref }}
@@ -36,12 +42,40 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0  # need origin/master for the base spec
+          fetch-depth: 0  # resolve the exact PR base or an explicit dispatch ref
 
       - name: Extract base-branch spec
+        env:
+          FULLA_PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          FULLA_DISPATCH_BASE_REF: ${{ inputs.base_ref }}
         run: |
-          git show origin/master:apps/server/openapi.yaml > /tmp/base_openapi.yaml
-          echo "Base spec lines: $(wc -l < /tmp/base_openapi.yaml)"
+          case "$GITHUB_EVENT_NAME" in
+            pull_request)
+              FULLA_SPEC_BASE_REF="$FULLA_PR_BASE_SHA"
+              ;;
+            workflow_dispatch)
+              FULLA_SPEC_BASE_REF="$FULLA_DISPATCH_BASE_REF"
+              ;;
+            *)
+              echo "::error::Unsupported event for OpenAPI comparison"
+              exit 1
+              ;;
+          esac
+          if [ -z "$FULLA_SPEC_BASE_REF" ]; then
+            echo "::error::An explicit OpenAPI comparison base is required"
+            exit 1
+          fi
+          if ! FULLA_SPEC_BASE_SHA="$(git rev-parse --verify --end-of-options "${FULLA_SPEC_BASE_REF}^{commit}")"; then
+            echo "::error::OpenAPI base must resolve to a commit"
+            exit 1
+          fi
+          if ! git show "${FULLA_SPEC_BASE_SHA}:apps/server/openapi.yaml" > "$RUNNER_TEMP/base_openapi.yaml"; then
+            echo "::error::OpenAPI spec is missing from the resolved base"
+            exit 1
+          fi
+          echo "Resolved OpenAPI base: $FULLA_SPEC_BASE_SHA"
+          echo "Compared head: $(git rev-parse HEAD)"
+          echo "Base spec lines: $(wc -l < "$RUNNER_TEMP/base_openapi.yaml")"
 
       - name: Install oasdiff (pinned v1.29.1)
         run: |
@@ -55,6 +89,6 @@ jobs:
 
       - name: Breaking-change gate
         run: |
-          oasdiff breaking /tmp/base_openapi.yaml apps/server/openapi.yaml \
+          oasdiff breaking "$RUNNER_TEMP/base_openapi.yaml" apps/server/openapi.yaml \
             --err-ignore tools/openapi-governance/oasdiff-breaking-ignore.md \
             -f githubactions -o ERR
