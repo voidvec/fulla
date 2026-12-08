@@ -46,11 +46,14 @@ set(SCHEMA_MGR_SRC "${FULLA_SERVER_SRC_DIR}/SchemaManager.cc")
 # glob, before this task). Task 24 slice 4 adds IdentityAssembly.cc
 # (test_main.cc also calls bootstrap::wireIdentityServices()). The test server
 # shares the production controller, identity, and security-header wiring.
+# Issue #391 adds LogOutputSetup.cc: the stdout buffering that main() applies
+# before the first log line, unit-tested on a pipe-backed stream.
 set(BOOTSTRAP_SRC
     "${FULLA_SERVER_SRC_DIR}/bootstrap/AdminBootstrapper.cc"
     "${FULLA_SERVER_SRC_DIR}/bootstrap/ClientSeeder.cc"
     "${FULLA_SERVER_SRC_DIR}/bootstrap/ControllerRegistration.cc"
     "${FULLA_SERVER_SRC_DIR}/bootstrap/IdentityAssembly.cc"
+    "${FULLA_SERVER_SRC_DIR}/bootstrap/LogOutputSetup.cc"
     "${FULLA_SERVER_SRC_DIR}/bootstrap/SecurityHeaders.cc"
 )
 

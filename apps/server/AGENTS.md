@@ -30,7 +30,7 @@
 | 2 | `config/config.bench.json` | 性能测试配置（高并发、连接池调优） | 仅用于 `bench` preset；生产配置在 `config.prod.json` |
 | 3 | `config/config.prod.json` | 生产配置（启用 Hodor 限流、HTTPS、严格 CORS） | 必须启用所有安全特性；敏感配置通过环境变量覆盖（`FULLA_DB_*`、`FULLA_REDIS_*`） |
 | 4 | `config/config.json` | 开发基线配置（所有环境的公共部分） | 修改需同步到 `config.dev.json`、`config.ci.json`、`config.prod.json` |
-| 5 | `CMakeLists.txt` | 构建配置（可执行目标、链接依赖） | 新增 bootstrap 模块需更新 `target_sources`；链接 `fulla::drogon`（传递依赖所有 libs） |
+| 5 | `CMakeLists.txt` | 构建配置（可执行目标、链接依赖） | 新增 bootstrap 模块经 GLOB 自动进可执行目标；测试二进制要链接它时须登记到 `tests/CMakeLists.txt` 的 `BOOTSTRAP_SRC`；链接 `fulla::drogon`（传递依赖所有 libs） |
 
 ## 关键文件路由
 
@@ -38,6 +38,7 @@
 **纯装配**：`main()` 按顺序调用 bootstrap 模块，不包含业务逻辑。
 
 **启动流程**：
+0. 配置 stdout 日志缓冲（`bootstrap::configureLogStreamBuffering(stdout)`，早于任何日志输出，#391）
 1. 加载配置（`ConfigManager::load()` + 验证）
 2. 注册 Controller（`bootstrap::registerAllControllers()`）
 3. 设置跨切面（CORS、安全头、异常处理）
@@ -50,7 +51,8 @@
 5. 初始化 OpenAPI 文档（显式调用每个 Controller 的 `initApiDocs()`）
 6. 构建 ResourceScopeRegistry（从 EndpointInfo 集合）
 7. 设置数据库迁移（`bootstrap::setupMigrations()`）
-8. 启动服务器（`drogon::app().run()`）
+8. 在主线程初始化 libcurl 并构造全局邮件服务（早于 `run()` 起工作线程，#391）
+9. 启动服务器（`drogon::app().run()`）
 
 **特殊模式**：`--migrate-only` 参数仅运行迁移后退出（Helm pre-install/pre-upgrade hook 使用）。
 
@@ -83,6 +85,10 @@
 
 #### OpenApiSetup（`OpenApiSetup.cc/.h`）
 - `setupOpenApi()`：配置 Swagger UI 路由（`/docs/api` → `static/swagger-ui/`）
+
+#### LogOutputSetup（`LogOutputSetup.cc/.h`）
+- `configureLogStreamBuffering(stream, name)`：把日志流设为行缓冲（Windows 关缓冲），管道下的 stdout 逐行 flush（#391）
+- `main()` 在写任何日志之前用 `stdout` 调用；回归测试见 `tests/unit/utils/LogOutputSetupTest.cc`
 
 ### Schema 管理（`src/SchemaManager.cc/.h`）
 - `SchemaManager`：执行 SQL 迁移脚本，记录迁移状态
@@ -176,6 +182,7 @@
 
 ### 6. 启动顺序
 `main.cc` 的启动顺序严格固定：
+0. 配置 stdout 日志缓冲（#391）
 1. 加载配置
 2. 注册 Controller
 3. 设置跨切面（CORS、安全头、异常处理）
@@ -183,7 +190,8 @@
 5. 初始化 OpenAPI 文档
 6. 构建 ResourceScopeRegistry
 7. 设置数据库迁移
-8. 启动服务器
+8. 在主线程初始化 libcurl / 邮件服务（#391）
+9. 启动服务器
 
 **禁止**调整顺序（会导致依赖未初始化的组件被访问）。
 
