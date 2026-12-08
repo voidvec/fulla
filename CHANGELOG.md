@@ -15,6 +15,8 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 - **CLA check on pull requests** (`.github/workflows/cla.yml`): a bot comments on pull requests listing the commit authors who have not signed the [CLA](CLA.md); a contributor signs by replying with one sentence, and signatures are recorded on the `cla-signatures` branch. Each GitHub account signs once per CLA version (see [CONTRIBUTING.md](CONTRIBUTING.md#contributor-license-agreement)).
 - **CLA signature backup tool** (`scripts/cla/export-signatures.sh`): exports the signature record from the `cla-signatures` branch into a dated local backup — raw `cla.json`, a readable index, a snapshot of the CLA text, and forward-only restore instructions (the branch is append-only). Run it before repository transfers or migrations, or on a schedule of your choosing.
+- **Third-party notices** ([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)): records that the repository tree is entirely first-party (AGPL-3.0; the Python client package MIT), audits the near-miss directories, and points artifact-level attribution at the dependency manifests and the per-image SPDX SBOMs attached to each GitHub Release.
+- **SPDX license header design** ([ADR-0015](docs/adr/ADR-0015-spdx-license-headers.md)): proposed per-file `SPDX-License-Identifier` scheme for first-party sources — identifier value (with the or-later vs only decision left to the maintainer), coverage matrix, generated-tree exemptions (ORM models, SDK clients), CI check design and staged rollout. Bulk application is future work; no source file changes in this release.
 
 ### Changed
 
