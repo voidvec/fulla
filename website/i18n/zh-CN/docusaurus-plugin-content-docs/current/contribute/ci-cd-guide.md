@@ -34,7 +34,7 @@ Push/PR 到 master (及 workflow_dispatch)
               └── sdk-smoke (_sdk-smoke.yml) — 全栈 find_package 冒烟
 ```
 
-> `ci.yml` 只是 **per-PR 入口**。`.github/workflows/` 下共有 **13 个工作流文件**；其余的各有自己的触发（路径过滤的 PR 门、定时、Tag 或手动 dispatch）。第 3 节全量覆盖。
+> `ci.yml` 只是 **per-PR 入口**。`.github/workflows/` 下共有 **17 个工作流文件**；其余的各有自己的触发（路径过滤的 PR 门、定时、Tag 或手动 dispatch）。第 3 节全量覆盖。
 
 ---
 
@@ -60,9 +60,9 @@ concurrency:
 
 ---
 
-## 3. 工作流全量清单（`.github/workflows/` 下全部 13 个文件）
+## 3. 工作流全量清单（`.github/workflows/` 下全部 17 个文件）
 
-13 个文件中有 3 个是**可复用工作流**（`_build-test.yml`、`_frontend.yml`、`_sdk-smoke.yml`，均为 `on: workflow_call`）——只在 `ci.yml` 调用时运行；其余 10 个是独立顶层工作流，各有自己的触发条件与路径过滤。
+17 个文件中有 4 个是**可复用工作流**（`_build-test.yml`、`_coverage-run.yml`、`_frontend.yml`、`_sdk-smoke.yml`，均为 `on: workflow_call`）——只在被其它工作流调用时运行（`ci.yml`，`_coverage-run.yml` 则由 `coverage.yml` 调用）；其余 13 个是独立顶层工作流，各有自己的触发条件与路径过滤。§3.15–3.18（2026-12 补）覆盖初版清单尚未收录的四个文件。
 
 下文使用的分类口径：
 
@@ -78,10 +78,14 @@ concurrency:
 | `_build-test.yml` | `workflow_call`（被 `ci.yml` 调用） | Conan + `cmake --preset` 构建、全量 ctest、命名门禁、日志 Artifact | 门禁 |
 | `_frontend.yml` | `workflow_call`（被 `ci.yml` 调用） | UI-kit 同步、vitest、ESLint、tsc 构建、包体积预算、Playwright e2e、前端镜像冒烟 | 门禁 |
 | `_sdk-smoke.yml` | `workflow_call`（被 `ci.yml` 调用） | 全栈构建 + `SdkSmoke.FullStack` 外部 `find_package` 消费者 | 门禁 |
+| `_coverage-run.yml` | `workflow_call`（被 `coverage.yml` 调用） | coverage 各腿共用的插桩构建 + 覆盖率报告体（见 §3.9 / §3.15） | push/每夜为门禁；PR 参考口径继承 §3.9 |
 | `openapi-governance.yml` | PR master / dispatch（路径：`apps/server/openapi.yaml`、`tools/openapi-governance/**`、自身） | oasdiff 破坏性变更门，base vs PR | 门禁 |
 | `clients-sdk.yml` | PR master / push master / dispatch（路径：`clients/**`、`tools/clients/**`、`apps/server/openapi.yaml`、自身） | Python/Go/TS 三客户端：生成树漂移门 + 版本联动 + 单元测试 | 门禁 |
 | `security.yml` | push master / PR master / 每周 cron（周一 03:00 UTC）/ dispatch（无路径） | `conan.lock` 依赖 EOL 扫描 + 密钥/敏感文件卫生检查 | 门禁（cron 腿：对新增 EOL 依赖报警） |
+| `cla.yml` | `pull_request_target`（opened/synchronize/reopened）+ `issue_comment`（created）；无路径过滤——**依赖仓库 Actions 策略放行这两个事件** | CLA 检查：机器人评论列出未签署的提交作者；签一句话即完成；签署记录落在只增不删的 `cla-signatures` 分支 | 门禁（暂未列为 required check） |
 | `sanitizer.yml` | PR master / push master / 每夜 / dispatch（路径：`libs/**`、`apps/server/**`、`tests/**`、`cmake/**`、`CMakePresets.json`，PR 时含自身） | `asan-ubsan`：真实 Postgres+Redis 下的全量 ctest；`tsan-nightly`：TSan 全量 ctest | `asan-ubsan`：门禁；`tsan-nightly`：每夜 cron + dispatch（2026-11-07 补上 cron）|
+| `feature-matrix.yml` | PR master / push master / dispatch（路径：`CMakeLists.txt`、`conanfile.py`、`conan.lock`、`cmake/**`、`libs/**`、`apps/server/**`、`tests/**`、`examples/full-stack-host/**`、`tools/feature-matrix/**`、自身） | 可选功能矩阵（social × WebAuthn 组合）：`tools/feature-matrix` 单元探针（安装树隔离、SDK 缓存回归）+ 已安装 SDK 消费构建，按组合留证据 Artifact | 门禁（路径过滤） |
+| `capacity-tools.yml` | PR master / push master / dispatch（路径：`benchmarks/capacity/**`、自身） | 容量压测驱动检查：导入语法（`compileall`）+ 行为单元测试（协议、deadline、隔离、准入） | 门禁（路径过滤） |
 | `coverage.yml` | PR master / push master / 每夜 / dispatch（路径：`libs/**`、`apps/server/**`、`tests/**`、`tools/coverage/**`，PR 时另含脚本/cmake/自身） | gcov 插桩构建、逐库覆盖率报告、对基线的 ratchet 比对 | PR 腿：参考（60 分钟）；**gate 腿：套件完成 + ratchet 硬门禁**（push master + 每夜，150 分钟） |
 | `website.yml` | push master / PR（任意分支，路径：`docs/**`、`blog/**`、`website/**`、`scripts/gen-llms-txt.mjs`、自身）/ dispatch | llms.txt 新鲜度门 + Docusaurus 构建（`onBrokenLinks: 'throw'`）；master/dispatch 时部署 Pages | 门禁（build）；deploy：仅 master push / dispatch |
 | `interop.yml` | push master / push `release/**` / dispatch（无路径） | RP 互操作冒烟：三个 RP 库 + nextjs-demo 浏览器驱动对真实 fulla 栈 | 合并后 / release 分支门禁（刻意不进 PR 热路径） |
@@ -190,6 +194,22 @@ concurrency:
 ### 3.14 刻意不用 GitHub Actions 工作流的门
 
 - **HTTP 性能基准**——`benchmarks/`（`benchmarks/fulla/setup.sh` 起栈、`benchmarks/fulla/run-scenario.sh` 跑场景）是**手动的、带外发布的门禁**（五场景对上一版本回归，同机背靠背臂）。CI 共享 runner 的绝对数字不可信，因此没有基准工作流；未来的相对差值 `benchmarks-regression.yml` 只是设计项（见 `benchmarks/README.md` "Known limitations"）。`_build-test.yml` 跑的 `Performance_P1_Benchmark_*` 是进程内 ctest 条目，不是吞吐门禁。
+
+### 3.15 `_coverage-run.yml` — 可复用 Coverage 本体
+
+**触发**：`workflow_call`，由 `coverage.yml` 调用。承载 §3.9 描述的共享覆盖实现——插桩构建、ctest 执行、对空数据硬失败的 `gcov -j -p` JSON 步骤、逐库汇总与 ratchet；调用方按触发决定该腿是参考（PR）还是硬门禁（push master / 每夜）。
+
+### 3.16 `capacity-tools.yml` — 容量压测驱动检查
+
+**触发**：PR master / push master / dispatch，路径过滤为 `benchmarks/capacity/**` 及自身。不跑基准本身，只保证压测驱动不烂：对包做 `python -m compileall` 导入语法检查 + 行为单元测试（协议、deadline、隔离、准入）。基准**数字**仍是手动、带外的发布门禁（§3.14）。
+
+### 3.17 `cla.yml` — CLA 检查
+
+**触发**：`pull_request_target`（opened / synchronize / reopened）+ `issue_comment`（created）。仓库依赖：GitHub 对公开仓库的默认 Actions 策略会拦 `pull_request_target`，仓库 Actions 策略必须对本文件放行这两个事件，否则每次运行都在起跑前 `startup_failure`。`pull_request_target` 执行 PR **基分支**上的工作流文件；`issue_comment` 用默认分支的。Job 先确保 `cla-signatures` 分支存在，再跑钉死版本的 contributor-assistant action：机器人对有未签署作者 PR 评论，贡献者发一条包含引用句的新评论即完成签署；签署记录写入只增不删的 `cla-signatures` 分支（规则集：禁删除、禁 force-push）。免签账号收口在工作流的 `CLA_EXEMPT_ACCOUNTS`；后置步骤会在机器人评论顶部 @-提醒仍未签署的作者并给出签署方法。治理文件：`CLA.md`；流程：`CONTRIBUTING.md`。
+
+### 3.18 `feature-matrix.yml` — 可选功能矩阵
+
+**触发**：PR master / push master / dispatch，路径过滤为构建/配置面（`CMakeLists.txt`、`conanfile.py`、`conan.lock`、`cmake/**`）与消费方代码（`libs/**`、`apps/server/**`、`tests/**`、`examples/full-stack-host/**`、`tools/feature-matrix/**`、自身）。按 social × WebAuthn 组合运行 `tools/feature-matrix` 单元套件（安装树隔离探针、SDK 缓存回归）+ 已安装 SDK 消费构建，按组合上传证据 Artifact——这是"裁掉可选后端的构建仍然可用"的安全网。
 
 ---
 

@@ -35,7 +35,7 @@ Push/PR to master (and workflow_dispatch)
               └── sdk-smoke (_sdk-smoke.yml) — full-stack find_package smoke test
 ```
 
-> `ci.yml` is only the **per-PR entry point**. `.github/workflows/` holds **13 workflow files** in total; the rest run on their own triggers (path-filtered PR gates, schedules, tags, or manual dispatch). Section 3 covers all of them.
+> `ci.yml` is only the **per-PR entry point**. `.github/workflows/` holds **17 workflow files** in total; the rest run on their own triggers (path-filtered PR gates, schedules, tags, or manual dispatch). Section 3 covers all of them.
 
 ---
 
@@ -61,9 +61,9 @@ concurrency:
 
 ---
 
-## 3. Workflow Inventory (all 13 files under `.github/workflows/`)
+## 3. Workflow Inventory (all 17 files under `.github/workflows/`)
 
-Three of the 13 files are **reusable workflows** (`_build-test.yml`, `_frontend.yml`, `_sdk-smoke.yml`, all `on: workflow_call`) — they run only when `ci.yml` calls them. The other ten are independent top-level workflows with their own triggers and path filters.
+Four of the 17 files are **reusable workflows** (`_build-test.yml`, `_coverage-run.yml`, `_frontend.yml`, `_sdk-smoke.yml`, all `on: workflow_call`) — they run only when another workflow calls them (`ci.yml`, or `coverage.yml` for `_coverage-run.yml`). The other thirteen are independent top-level workflows with their own triggers and path filters. Sections 3.15–3.18 (added 2026-12) cover the four files the original inventory predated.
 
 Classification used below:
 
@@ -79,10 +79,14 @@ Classification used below:
 | `_build-test.yml` | `workflow_call` (from `ci.yml`) | Conan + `cmake --preset` build, full ctest, named test gates, log artifacts | Gate |
 | `_frontend.yml` | `workflow_call` (from `ci.yml`) | UI-kit sync, vitest, ESLint, tsc builds, bundle budget, Playwright e2e, frontend image smoke | Gate |
 | `_sdk-smoke.yml` | `workflow_call` (from `ci.yml`) | Full-stack build + `SdkSmoke.FullStack` external `find_package` consumer | Gate |
+| `_coverage-run.yml` | `workflow_call` (from `coverage.yml`) | Instrumented build + coverage-report body shared by the coverage legs (see §3.9 / §3.15) | Gate on push/nightly; advisory on PRs (inherits §3.9) |
 | `openapi-governance.yml` | PR master / dispatch (paths: `apps/server/openapi.yaml`, `tools/openapi-governance/**`, self) | oasdiff breaking-change gate, base vs PR spec | Gate |
 | `clients-sdk.yml` | PR master / push master / dispatch (paths: `clients/**`, `tools/clients/**`, `apps/server/openapi.yaml`, self) | Python/Go/TS clients: generated-tree drift gate + version linkage + unit tests | Gate |
 | `security.yml` | push master / PR master / weekly cron (Mon 03:00 UTC) / dispatch (no paths) | Dependency EOL scan over `conan.lock` + secret/sensitive-file hygiene | Gate (cron leg: alert for newly-EOL'd deps) |
+| `cla.yml` | `pull_request_target` (opened/synchronize/reopened) + `issue_comment` (created); no path filter — needs the repository Actions policy to allow both events for this file | CLA check: bot comment lists the commit authors who have not signed; signing is one new comment; signatures recorded on the append-only `cla-signatures` branch | Gate (not yet a required check) |
 | `sanitizer.yml` | PR master / push master / nightly / dispatch (paths: `libs/**`, `apps/server/**`, `tests/**`, `cmake/**`, `CMakePresets.json`, self on PR) | `asan-ubsan`: full ctest under ASan+UBSan vs real Postgres+Redis; `tsan-nightly`: full ctest under TSan | `asan-ubsan`: Gate; `tsan-nightly`: nightly (cron added 2026-11-07) + dispatch |
+| `feature-matrix.yml` | PR master / push master / dispatch (paths: `CMakeLists.txt`, `conanfile.py`, `conan.lock`, `cmake/**`, `libs/**`, `apps/server/**`, `tests/**`, `examples/full-stack-host/**`, `tools/feature-matrix/**`, self) | Optional feature matrix (social × WebAuthn combos): `tools/feature-matrix` unit probes (install-tree isolation, SDK cache regression) + installed-SDK consume build, per-combo evidence artifact | Gate (path-filtered) |
+| `capacity-tools.yml` | PR master / push master / dispatch (paths: `benchmarks/capacity/**`, self) | Capacity-harness driver checks: import syntax (`compileall`) + behavior unit tests (protocol, deadlines, isolation, admission) | Gate (path-filtered) |
 | `coverage.yml` | PR master / push master / nightly / dispatch (paths: `libs/**`, `apps/server/**`, `tests/**`, `tools/coverage/**`, + script/cmake/self on PR) | gcov instrumented build, per-library coverage report, ratchet vs baseline | PR leg: advisory (60 min); **gate leg: suite completion + ratchet enforced** (push master + nightly, 150 min) |
 | `website.yml` | push master / PR (any branch, paths: `docs/**`, `blog/**`, `website/**`, `scripts/gen-llms-txt.mjs`, self) / dispatch | llms.txt freshness gate + Docusaurus build (`onBrokenLinks: 'throw'`); Pages deploy on master/dispatch | Gate (build); deploy: master push / dispatch only |
 | `interop.yml` | push master / push `release/**` / dispatch (no paths) | RP interop smoke: three RP libraries + nextjs-demo browser driver vs a real fulla stack | Post-merge / release-branch gate (deliberately off the PR hot path) |
@@ -191,6 +195,22 @@ Per the workflow's own header: the **v1.5.0 P0 exit gate** ("three libraries, ze
 ### 3.14 What is deliberately NOT a GitHub Actions workflow
 
 - **HTTP performance benchmarks** — `benchmarks/` (setup via `benchmarks/fulla/setup.sh`, scenarios via `benchmarks/fulla/run-scenario.sh`) is a **manual, out-of-band release gate** (five-scenario regression vs the prior release, same-machine back-to-back arms). CI shared runners give non-credible absolute numbers, so no benchmark workflow exists; a future relative-delta `benchmarks-regression.yml` is only a design item (`benchmarks/README.md` "Known limitations"). The `Performance_P1_Benchmark_*` cases run by `_build-test.yml` are in-process ctest entries, not throughput gates.
+
+### 3.15 `_coverage-run.yml` — Reusable Coverage Body
+
+**Trigger**: `workflow_call`, called by `coverage.yml`. Holds the shared coverage implementation — instrumented build, ctest execution, the hard-fail `gcov -j -p` JSON pass, per-library summary and ratchet — described in §3.9; the caller decides per trigger whether the leg is advisory (PR) or gating (push master / nightly).
+
+### 3.16 `capacity-tools.yml` — Capacity Harness Checks
+
+**Trigger**: PR master / push master / dispatch, path-filtered to `benchmarks/capacity/**` and itself. Keeps the capacity-harness driver honest without running benchmarks: `python -m compileall` over the package plus its unit tests (protocol, deadlines, isolation, admission behavior). Benchmark *numbers* remain a manual, out-of-band release gate (§3.14).
+
+### 3.17 `cla.yml` — CLA check
+
+**Trigger**: `pull_request_target` (opened / synchronize / reopened) + `issue_comment` (created). Repository dependency: GitHub's default Actions policy blocks `pull_request_target` on public repos, so the repository Actions policy must allow both events for this file, or every run ends in `startup_failure` before any job starts. `pull_request_target` executes the workflow file from the PR's **base** branch; `issue_comment` runs it from the default branch. The job ensures the `cla-signatures` branch exists, then runs the pinned contributor-assistant action: the bot comments on PRs with unsigned commit authors, and a contributor signs by posting one new comment containing the quoted line; signatures land in `signatures/version1/cla.json` on the append-only `cla-signatures` branch (ruleset: no deletion, no force-push). Exempt accounts live in the workflow's `CLA_EXEMPT_ACCOUNTS` env; a follow-up step @-mentions the still-unsigned authors in the bot comment with signing instructions. Governing document: [CLA.md](../../CLA.md); process: [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+### 3.18 `feature-matrix.yml` — Optional Feature Matrix
+
+**Trigger**: PR master / push master / dispatch, path-filtered to build/config surfaces (`CMakeLists.txt`, `conanfile.py`, `conan.lock`, `cmake/**`) and consumer code (`libs/**`, `apps/server/**`, `tests/**`, `examples/full-stack-host/**`, `tools/feature-matrix/**`, itself). Per social × WebAuthn combo it runs the `tools/feature-matrix` unit suite (install-tree isolation probes, SDK cache regression) and an installed-SDK consume build, uploading per-combo evidence artifacts — the safety net for builds that drop optional backends.
 
 ---
 
