@@ -28,6 +28,12 @@ Contributions are merged through the standard
 | Security fixes | Private channel per [SECURITY.md](SECURITY.md); coordinated disclosure, then public PR/release |
 | Governance itself (this file, MAINTAINERS.md, CODE_OF_CONDUCT.md) | Maintainer consensus |
 
+Before any pull request is merged, every commit author must have signed the
+[Contributor License Agreement](CLA.md) — the CLA check on the pull request
+records who has signed, and
+[CONTRIBUTING.md](CONTRIBUTING.md#contributor-license-agreement) explains how
+to sign.
+
 Maintainers seek consensus. If consensus cannot be reached on a matter that
 must be decided, the final call rests with the project founder (@voidvec),
 who records the rationale in the relevant issue.
