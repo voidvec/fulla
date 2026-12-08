@@ -7179,7 +7179,7 @@ Elapsed time uses a steady clock, from the controller-entry observer to the firs
 
 Callback copies share one observation attempt. Repeated callback invocations still forward the original response callback, while adding no further sample. Metrics failures leave the response path operational.
 
-Explicit port observations, legacy `Metrics::observeLatency` calls and `OperationTimer` also share this bounded native histogram. A valid explicit call adds one observation; a scoped timer adds one on destruction. Invalid labels or values do not change native samples, while the original legacy INFO log remains available. The seven other legacy counter/gauge methods remain log-only. No production callers of the legacy latency API were found in this repository; external consumers may still use it. Manual calls/timers and automatic controller timing are independent observations: choose one entry point for the same measurement scope to avoid double-counting. Existing `client_id` counter labels remain unbounded, and this change does not correct the active-token gauge's measurement semantics.
+Explicit port observations, legacy `Metrics::observeLatency` calls and `OperationTimer` also share this bounded native histogram. A valid explicit call adds one observation; a scoped timer adds one on destruction. Invalid labels or values do not change native samples, while the original legacy INFO log remains available. Legacy request/login/gauge methods remain log-only; the four legacy client-counter methods also emit the bounded aggregates described below. No production callers of the legacy latency API were found in this repository; external consumers may still use it. Manual calls/timers and automatic controller timing are independent observations: choose one entry point for the same measurement scope to avoid double-counting. This change does not correct the active-token gauge's measurement semantics.
 
 > Adapter metrics emit `[METRIC]` INFO logs independently of native export. The legacy latency entry point retains its single `oauth2_latency_seconds operation=... storage=... val=...` log attempt, including for inputs outside the native dictionary. It uses the shared native helper directly to avoid a second adapter log. Legacy definitions remain in `libs/drogon/include/fulla/drogon/observability/Metrics.h`.
 
@@ -7192,6 +7192,23 @@ Recommended panels (latency series appear lazily after observations from the act
 - **Business**: Active tokens trend.
 
 Do not import the same observations again from `[METRIC]` logs into these native families; that would double-count them. Native export works with INFO disabled. PromExporter caches HTTP scrape responses for five seconds, so a scrape can briefly lag the collector snapshot.
+
+### 1.4 Bounded Client Aggregates and Migration
+
+Two additional Counter families provide views without a client-identity label:
+
+| Metric | Labels | Allowed values | Maximum series |
+|--------|--------|----------------|----------------|
+| `oauth2_client_requests_total` | `operation` | `introspect`, `revoke` | 2 |
+| `oauth2_client_errors_total` | `operation`, `error` | same operations; `invalid_client`, `unauthorized_client`, `other` | 6 |
+
+The adapter derives one aggregate increment from each valid emission of the four existing introspection/revocation Counter families. It preserves the original raw families, labels, logs and business count points. Request source labels must be exactly `client_id`; error sources require exactly `client_id` and `error`. Finite nonnegative increments, including zero and fractions, keep their original values. Other error strings map to `other`; client identity never enters the new series. These are existing emission events, not all HTTP completions: validation early exits without an existing counter stay uncounted, and the request family is not a complete denominator for an HTTP error ratio.
+
+The four legacy client-counter static methods emit only these aggregate native observations and retain their original per-client INFO logs. They do not add raw native samples. Do not combine old and new families in a total or import those logs into the native families again. Compare aggregate and raw sums only for controlled, same-source events with valid inputs, no extra static emitters and successful export on both paths. External static events and independent best-effort export failures can explain differences; they are not automatically lost or duplicate increments.
+
+For example, use `rate(oauth2_client_requests_total{operation="introspect"}[5m])` for the existing introspection-request event rate, and `sum by (operation) (rate(oauth2_client_errors_total[5m]))` for recorded client errors. To validate a migration, sum each corresponding raw family across `client_id` over the same instances and time window; fold unknown raw error values into `other`. Per-client filters have no equivalent in the new aggregate view.
+
+The eight-series limit applies only to these two new families. **The original four `client_id` families remain unbounded during this compatibility phase.** Switching or disabling their export, selecting a bounded per-client allowlist and changing default policy require a separate migration plan. No configuration or default is changed here. Do not pre-register or write the aggregate names directly: generic Counter/Gauge writes cannot bypass the fixed policy, and type/schema conflicts suppress aggregate observations without replacing collectors or stopping the original export/log path.
 
 ## 2. Structured Logging
 

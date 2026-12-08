@@ -1,5 +1,6 @@
 #include <fulla/drogon/observability/Metrics.h>
 #include "../adapters/LatencyHistogram.h"
+#include "../adapters/ClientCounter.h"
 #include <drogon/drogon.h>
 #include <drogon/plugins/PromExporter.h>
 
@@ -13,8 +14,8 @@ namespace fulla::drogon::observability
 // thread-safe; any future process-wide shared counter MUST use std::atomic<...>
 // (or a thread-safe metrics library such as Drogon's PromExporter
 // Counter/Gauge, already configured in config.json). Do NOT introduce
-// non-atomic shared mutable state here. Legacy counters/gauges remain log-only;
-// latency observations share the adapter's thread-safe native histogram.
+// non-atomic shared mutable state here. Client events and latency reuse bounded
+// native collectors; request/login/gauge statics retain their log-only path.
 
 void Metrics::incRequest(const std::string &endpoint, int statusCode)
 {
@@ -84,22 +85,54 @@ void Metrics::updateActiveTokens(int count)
 
 void Metrics::incrementIntrospectRequests(const std::string &clientId)
 {
+    try
+    {
+        ::fulla::drogon::adapters::detail::recordClientAggregate(
+          "oauth2_introspect_requests_total", {{"client_id", clientId}});
+    }
+    catch (...)
+    {
+    }
     LOG_INFO << "[METRIC] oauth2_introspect_requests_total client_id=" << clientId;
 }
 
 void Metrics::incrementIntrospectErrors(const std::string &clientId, const std::string &error)
 {
+    try
+    {
+        ::fulla::drogon::adapters::detail::recordClientAggregate(
+          "oauth2_introspect_errors_total", {{"client_id", clientId}, {"error", error}});
+    }
+    catch (...)
+    {
+    }
     LOG_INFO << "[METRIC] oauth2_introspect_errors_total client_id=" << clientId
              << " error=" << error;
 }
 
 void Metrics::incrementRevocationRequests(const std::string &clientId)
 {
+    try
+    {
+        ::fulla::drogon::adapters::detail::recordClientAggregate(
+          "oauth2_revocation_requests_total", {{"client_id", clientId}});
+    }
+    catch (...)
+    {
+    }
     LOG_INFO << "[METRIC] oauth2_revocation_requests_total client_id=" << clientId;
 }
 
 void Metrics::incrementRevocationErrors(const std::string &clientId, const std::string &error)
 {
+    try
+    {
+        ::fulla::drogon::adapters::detail::recordClientAggregate(
+          "oauth2_revocation_errors_total", {{"client_id", clientId}, {"error", error}});
+    }
+    catch (...)
+    {
+    }
     LOG_INFO << "[METRIC] oauth2_revocation_errors_total client_id=" << clientId
              << " error=" << error;
 }

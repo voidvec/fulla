@@ -1,6 +1,7 @@
 #include <fulla/drogon/adapters/DrogonMetrics.h>
 
 #include "CacheCounter.h"
+#include "ClientCounter.h"
 #include "LatencyHistogram.h"
 #include "MetricLabelSchema.h"
 
@@ -90,6 +91,7 @@ void DrogonMetrics::incrementCounter(
   double value
 )
 {
+    detail::recordClientAggregate(name, labels, value);
     // Export is best-effort: a collector/label mismatch must never break
     // the request path; the [METRIC] log line below remains the fallback.
     if (detail::isReservedCacheFamily(name))
@@ -114,7 +116,7 @@ void DrogonMetrics::incrementCounter(
         {
         }
     }
-    else if (!detail::isReservedLatencyFamily(name))
+    else if (!detail::isReservedLatencyFamily(name) && !detail::isClientAggregateFamily(name))
     {
         try
         {
