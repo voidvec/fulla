@@ -792,22 +792,25 @@ onMounted(() => {
           {{ $t('account.security.social.empty') }}
         </div>
 
-        <AppButton
-          v-if="!unlinkingProvider"
-          :disabled="linkingProvider !== ''"
-          @click="beginSocialLink('github')"
-        >
-          {{ linkingProvider === 'github' ? $t('account.security.social.redirecting') : $t('account.security.social.linkGithub') }}
-        </AppButton>
+        <!-- AppButton is inline-flex, so the link buttons flowed side by side
+             with no gap; a flex container gives them proper spacing. -->
+        <div class="flex flex-wrap gap-2">
+          <AppButton
+            v-if="!unlinkingProvider"
+            :disabled="linkingProvider !== ''"
+            @click="beginSocialLink('github')"
+          >
+            {{ linkingProvider === 'github' ? $t('account.security.social.redirecting') : $t('account.security.social.linkGithub') }}
+          </AppButton>
 
-        <AppButton
-          v-if="!unlinkingProvider"
-          class="mt-2"
-          :disabled="linkingProvider !== ''"
-          @click="beginSocialLink('google')"
-        >
-          {{ linkingProvider === 'google' ? $t('account.security.social.redirecting') : $t('account.security.social.linkGoogle') }}
-        </AppButton>
+          <AppButton
+            v-if="!unlinkingProvider"
+            :disabled="linkingProvider !== ''"
+            @click="beginSocialLink('google')"
+          >
+            {{ linkingProvider === 'google' ? $t('account.security.social.redirecting') : $t('account.security.social.linkGoogle') }}
+          </AppButton>
+        </div>
       </AppCard>
 
       <!-- Active Sessions (P2-3b) -->
