@@ -481,4 +481,4 @@ See [Commercial Licensing](https://fulla.dev/commercial) for details and contact
 
 ---
 
-**Project Status**: Production Ready | **Version**: v1.7.0
+**Project Status**: Production Ready | **Version**: v1.7.1

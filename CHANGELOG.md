@@ -11,6 +11,8 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-09
+
 ### Added
 
 - **CLA check on pull requests** (`.github/workflows/cla.yml`): a bot comments on pull requests listing the commit authors who have not signed the [CLA](CLA.md); a contributor signs by replying with one sentence, and signatures are recorded on the `cla-signatures` branch. Each GitHub account signs once per CLA version (see [CONTRIBUTING.md](CONTRIBUTING.md#contributor-license-agreement)).
@@ -27,6 +29,7 @@ Changelog entries are written in English (see CONTRIBUTING).
 - **Production stdout logging stall after SMTP sends (#391)**:
   - Configure `stdout` line buffering (`_IOLBF`) and unbuffered `stderr` at `fulla-server` startup on POSIX so `INFO`/`WARN` log lines flush immediately when `stdout` is piped (Docker `json-file` / systemd) instead of sitting in glibc's 4 KiB full buffer until an `ERROR` triggers `fflush`.
   - Initialize libcurl and the global email service on the main thread before `drogon::app().run()` spawns worker threads (the SMTP and webhook paths would otherwise call the non-thread-safe `curl_global_init()` lazily from a worker thread), set `CURLOPT_NOSIGNAL=1` alongside libcurl SMTP timeouts, and install a discard `CURLOPT_WRITEFUNCTION` so libcurl never falls back to writing to `stdout`.
+- **SCIM requests never reached the backend behind reverse proxies (#465)**: `/scim/*` now routes to the `fulla-server` backend everywhere `/api/*` already did — the deploy nginx gateway config, both SPA frontend nginx templates, and the Helm ingress path list — with the same API rate-limit zone, so SCIM clients work in every packaged deployment. A CI parity guard (`tools/deploy/check_proxy_route_parity.py`) extracts the controllers' top-level route prefixes from the source and fails when any of the four proxy configs drifts from them.
 
 ## [1.7.0] - 2026-12-04
 

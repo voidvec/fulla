@@ -24,8 +24,8 @@ body:
     id: version
     attributes:
       label: Version
-      description: "Server version (GitHub Release tag) and, if relevant, client package version. e.g. v1.7.0 / fulla-oauth2 1.7.0"
-      placeholder: "v1.7.0"
+      description: "Server version (GitHub Release tag) and, if relevant, client package version. e.g. v1.7.1 / fulla-oauth2 1.7.1"
+      placeholder: "v1.7.1"
     validations:
       required: true
 
