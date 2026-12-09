@@ -104,99 +104,190 @@ async function testSend(row: TemplateRow) {
 }
 
 onMounted(fetchTemplates)
+
+// Raw updated_at strings ("2026-12-07 02:53:35.772453") overflow the column;
+// render them locale-formatted like the audit-log page does.
+function formatUpdatedAt(ts: string): string {
+  try {
+    return new Date(ts).toLocaleString()
+  } catch {
+    return ts
+  }
+}
 </script>
 
 <template>
-  <div class="p-6">
-    <h1 class="text-2xl font-bold mb-4">{{ t('admin.emailTemplates.title') }}</h1>
-    <p class="text-sm text-base-content/70 mb-4">{{ t('admin.emailTemplates.subtitle') }}</p>
+  <!-- This page previously used DaisyUI component classes (table-zebra, btn,
+       input-bordered, modal-box…), but the admin console has no DaisyUI —
+       only the Tailwind design tokens — so everything rendered unstyled.
+       Rewritten with the same utilities as the other admin pages. -->
+  <div>
+    <h2 class="text-2xl font-bold text-neutral-900">
+      {{ t('admin.emailTemplates.title') }}
+    </h2>
+    <p class="text-sm text-neutral-500 mt-1 mb-6">
+      {{ t('admin.emailTemplates.subtitle') }}
+    </p>
 
-    <div v-if="successMessage" class="alert alert-success mb-4">{{ successMessage }}</div>
-    <div v-if="errorText" class="alert alert-error mb-4">{{ errorText }}</div>
+    <div
+      v-if="successMessage"
+      class="mb-4 p-3 bg-success-50 border border-success-200 text-success-700 rounded-md text-sm"
+    >
+      {{ successMessage }}
+    </div>
+    <div
+      v-if="errorText"
+      class="mb-4 p-3 bg-error-50 border border-error-200 text-error-700 rounded-md text-sm"
+    >
+      {{ errorText }}
+    </div>
 
-    <div class="flex items-center gap-2 mb-4">
+    <div class="flex items-center gap-3 mb-4">
       <input
         v-model="testTo"
         type="email"
-        class="input input-bordered input-sm w-72"
+        class="w-72 border border-neutral-300 rounded-md px-3 py-2 text-sm focus:ring-brand-500 focus:border-brand-500"
         :placeholder="t('admin.emailTemplates.testRecipientPlaceholder')"
-      />
-      <span class="text-xs text-base-content/60">{{ t('admin.emailTemplates.testRecipientHint') }}</span>
+      >
+      <span class="text-xs text-neutral-500">{{ t('admin.emailTemplates.testRecipientHint') }}</span>
     </div>
 
-    <div v-if="loading" class="loading loading-spinner" />
-    <div v-else class="overflow-x-auto">
-      <table class="table table-zebra">
-        <thead>
-          <tr>
-            <th>{{ t('admin.emailTemplates.key') }}</th>
-            <th>{{ t('admin.emailTemplates.locale') }}</th>
-            <th>{{ t('admin.emailTemplates.subject') }}</th>
-            <th>{{ t('admin.emailTemplates.updatedAt') }}</th>
-            <th class="text-right">{{ t('common.actions') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in templates" :key="`${row.template_key}/${row.locale}`">
-            <td class="font-mono text-sm">{{ row.template_key }}</td>
-            <td>{{ row.locale }}</td>
-            <td class="max-w-[20rem] truncate">{{ row.subject }}</td>
-            <td class="text-sm text-base-content/70">{{ row.updated_at }}</td>
-            <td class="text-right space-x-2 whitespace-nowrap">
-              <button class="btn btn-xs btn-primary" @click="openEdit(row)">
-                {{ t('common.edit') }}
-              </button>
-              <button class="btn btn-xs btn-outline" @click="testSend(row)">
-                {{ t('admin.emailTemplates.testSend') }}
-              </button>
-            </td>
-          </tr>
-          <tr v-if="templates.length === 0">
-            <td colspan="5" class="text-center text-base-content/60 py-8">
-              {{ t('admin.emailTemplates.empty') }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div
+      v-if="loading"
+      class="text-center py-12 text-neutral-500"
+    >
+      {{ t('common.loading') }}
     </div>
 
-    <dialog :class="['modal', { 'modal-open': showEditModal }]">
-      <div class="modal-box max-w-3xl">
-        <h3 class="font-bold text-lg mb-2">
+    <div
+      v-else
+      class="bg-surface shadow rounded-lg overflow-hidden"
+    >
+      <div class="overflow-x-auto">
+        <table class="min-w-full divide-y divide-neutral-200">
+          <thead class="bg-neutral-50">
+            <tr>
+              <th class="px-6 py-3 text-left text-xs font-medium text-neutral-500 uppercase">
+                {{ t('admin.emailTemplates.key') }}
+              </th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-neutral-500 uppercase">
+                {{ t('admin.emailTemplates.locale') }}
+              </th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-neutral-500 uppercase">
+                {{ t('admin.emailTemplates.subject') }}
+              </th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-neutral-500 uppercase">
+                {{ t('admin.emailTemplates.updatedAt') }}
+              </th>
+              <th class="px-6 py-3 text-left text-xs font-medium text-neutral-500 uppercase">
+                {{ t('common.actions') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody class="bg-surface divide-y divide-neutral-200">
+            <tr
+              v-for="row in templates"
+              :key="`${row.template_key}/${row.locale}`"
+              class="hover:bg-neutral-50"
+            >
+              <td class="px-6 py-3">
+                <span class="text-sm font-medium text-neutral-900 font-mono">{{ row.template_key }}</span>
+              </td>
+              <td class="px-6 py-3 text-sm text-neutral-500 whitespace-nowrap">
+                {{ row.locale }}
+              </td>
+              <td
+                class="px-6 py-3 text-sm text-neutral-500 max-w-[20rem] truncate"
+                :title="row.subject"
+              >
+                {{ row.subject }}
+              </td>
+              <td class="px-6 py-3 text-sm text-neutral-500 whitespace-nowrap">
+                {{ formatUpdatedAt(row.updated_at) }}
+              </td>
+              <td class="px-6 py-3 text-sm space-x-3 whitespace-nowrap">
+                <button
+                  class="text-brand-600 hover:text-brand-900 transition-colors"
+                  @click="openEdit(row)"
+                >
+                  {{ t('common.edit') }}
+                </button>
+                <button
+                  class="text-brand-600 hover:text-brand-900 transition-colors"
+                  @click="testSend(row)"
+                >
+                  {{ t('admin.emailTemplates.testSend') }}
+                </button>
+              </td>
+            </tr>
+            <tr v-if="templates.length === 0">
+              <td
+                colspan="5"
+                class="px-6 py-12 text-center text-neutral-500"
+              >
+                {{ t('admin.emailTemplates.empty') }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Edit modal -->
+    <div
+      v-if="showEditModal"
+      class="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+      @click.self="showEditModal = false"
+    >
+      <div class="bg-surface rounded-lg shadow-xl p-6 w-full max-w-3xl max-h-[85vh] overflow-y-auto">
+        <h3 class="text-lg font-semibold mb-4">
           {{ t('admin.emailTemplates.editTitle', { key: editing?.template_key ?? '', locale: editing?.locale ?? '' }) }}
         </h3>
-        <div class="form-control mb-3">
-          <label class="label"><span class="label-text">{{ t('admin.emailTemplates.subject') }}</span></label>
-          <input v-model="editForm.subject" type="text" class="input input-bordered w-full" />
+        <div class="space-y-4">
+          <div>
+            <label class="block text-sm font-medium text-neutral-700 mb-1">{{ t('admin.emailTemplates.subject') }}</label>
+            <input
+              v-model="editForm.subject"
+              type="text"
+              class="w-full border border-neutral-300 rounded-md px-3 py-2 text-sm focus:ring-brand-500 focus:border-brand-500"
+            >
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-neutral-700 mb-1">HTML</label>
+            <textarea
+              v-model="editForm.body_html"
+              rows="10"
+              class="w-full border border-neutral-300 rounded-md px-3 py-2 text-xs font-mono focus:ring-brand-500 focus:border-brand-500"
+            />
+          </div>
+          <div>
+            <label class="block text-sm font-medium text-neutral-700 mb-1">{{ t('admin.emailTemplates.plainText') }}</label>
+            <textarea
+              v-model="editForm.body_text"
+              rows="6"
+              class="w-full border border-neutral-300 rounded-md px-3 py-2 text-xs font-mono focus:ring-brand-500 focus:border-brand-500"
+            />
+          </div>
         </div>
-        <div class="form-control mb-3">
-          <label class="label"><span class="label-text">HTML</span></label>
-          <textarea
-            v-model="editForm.body_html"
-            class="textarea textarea-bordered w-full font-mono text-xs"
-            rows="10"
-          />
-        </div>
-        <div class="form-control mb-3">
-          <label class="label"><span class="label-text">{{ t('admin.emailTemplates.plainText') }}</span></label>
-          <textarea
-            v-model="editForm.body_text"
-            class="textarea textarea-bordered w-full font-mono text-xs"
-            rows="6"
-          />
-        </div>
-        <p class="text-xs text-base-content/60 mb-2">{{ t('admin.emailTemplates.policyHint') }}</p>
-        <div class="modal-action">
-          <button class="btn btn-ghost" @click="showEditModal = false">{{ t('common.cancel') }}</button>
-          <button class="btn btn-primary" :disabled="saving" @click="saveTemplate">
-            <span v-if="saving" class="loading loading-spinner loading-xs" />
-            {{ t('common.save') }}
+        <p class="mt-3 text-xs text-neutral-500">
+          {{ t('admin.emailTemplates.policyHint') }}
+        </p>
+        <div class="mt-6 flex justify-end space-x-3">
+          <button
+            class="px-4 py-2 border border-neutral-300 rounded-md text-sm text-neutral-700 hover:bg-neutral-50"
+            @click="showEditModal = false"
+          >
+            {{ t('common.cancel') }}
+          </button>
+          <button
+            :disabled="saving"
+            class="px-4 py-2 bg-brand-600 text-white rounded-md text-sm hover:bg-brand-700 disabled:opacity-50"
+            @click="saveTemplate"
+          >
+            {{ saving ? t('common.saving') : t('common.save') }}
           </button>
         </div>
       </div>
-      <form method="dialog" class="modal-backdrop" @click="showEditModal = false">
-        <button>close</button>
-      </form>
-    </dialog>
+    </div>
   </div>
 </template>
