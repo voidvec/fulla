@@ -20,6 +20,7 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ### Changed
 
+- **Theme toggle on the login screens**: the user portal's auth layout (login/register/callback — every page outside the app shell) and the admin console's login page now carry a dark/light toggle next to the locale switcher; both previously had no way to switch theme before signing in.
 - **Contributor License Agreement finalized (v1.0)**: [CLA.md](CLA.md) supersedes the v0.1 framework draft. The patent grant now covers recipients of the commercial distribution as well as AGPL recipients; contributors confirm their submissions are original (or licensed so the project can be dual-licensed) and disclose third-party code; organizations sign the Entity CLA in the same document (§10); revocation names the release test and when it takes effect; signing no longer depends on a specific tool. Copyright ownership of existing code is unchanged.
 
 ### Fixed
