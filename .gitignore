@@ -53,6 +53,7 @@ Release_v1.0.0.zip
 
 # Temporary Outputs
 tmp_output/
+.deploy-tmp/
 
 # Test Runtime Files
 test_config_env_runtime.json
