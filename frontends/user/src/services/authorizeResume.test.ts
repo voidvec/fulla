@@ -59,7 +59,7 @@ describe('buildAuthorizeResumeUrl', () => {
     }
   })
 
-  it('forwards only whitelisted keys', () => {
+  it('forwards only whitelisted keys (plus the v1.7.2 prompt flag)', () => {
     const params = paramsOf(buildAuthorizeResumeUrl({
       ...request,
       redirect: 'https://evil.example.com/',
@@ -69,12 +69,26 @@ describe('buildAuthorizeResumeUrl', () => {
     expect(params.has('redirect')).toBe(false)
     expect(params.has('must_change_password')).toBe(false)
     expect(params.has('consent_csrf')).toBe(false)
-    expect([...params.keys()].every((key) => (AUTHORIZE_CARRY_KEYS as readonly string[]).includes(key))).toBe(true)
+    expect([...params.keys()].every((key) =>
+      [...AUTHORIZE_CARRY_KEYS, 'prompt'].includes(key))).toBe(true)
   })
 
   it('omits optional keys that are absent or empty', () => {
     const params = paramsOf(buildAuthorizeResumeUrl({ client_id: 'rp-app', response_type: 'code', state: '' }))
-    expect([...params.keys()]).toEqual(['client_id', 'response_type'])
+    expect([...params.keys()]).toEqual(['client_id', 'response_type', 'prompt'])
+  })
+
+  // v1.7.2: a fresh login for a third-party client forces the consent
+  // screen on resume (prompt=consent — F-022 server-side re-prompts even
+  // when recorded consent covers every scope); the portal's own client is a
+  // first-party flow and must keep resuming silently.
+  it('adds prompt=consent for a third-party client', () => {
+    expect(paramsOf(buildAuthorizeResumeUrl(request)).get('prompt')).toBe('consent')
+  })
+
+  it('never forces consent for the portal itself (first-party exemption)', () => {
+    const params = paramsOf(buildAuthorizeResumeUrl({ ...request, client_id: 'fulla-portal' }))
+    expect(params.has('prompt')).toBe(false)
   })
 
   it('returns an empty string when the query is not a resumable request', () => {

@@ -67,6 +67,49 @@ inline std::string mustChangePasswordRedirectUrl(const std::string &clientId)
     return origin + path + "?must_change_password=1";
 }
 
+// v1.7.2: first-party clients are the operator's own SPAs (the user portal
+// and the admin console). Their logins POST /oauth2/login with json=true
+// and consume the authorization code from the JSON body, so the
+// fresh-login consent re-prompt (third-party clients re-confirm
+// authorization on every re-authentication, Google-style) must exempt
+// them. Membership = the built-in defaults UNION
+// custom_config.oauth2.first_party_client_ids UNION
+// custom_config.admin_console.client_ids (a configured console client is
+// first-party by definition — the same list mustChangePasswordRedirectUrl
+// reads).
+inline bool isFirstPartyClient(const std::string &clientId)
+{
+    auto customConfig = ::drogon::app().getCustomConfig();
+
+    if (clientId == "fulla-portal" || clientId == "fulla-admin-console")
+        return true;
+    if (
+      customConfig.isMember("oauth2") &&
+      customConfig["oauth2"].isMember("first_party_client_ids") &&
+      customConfig["oauth2"]["first_party_client_ids"].isArray()
+    )
+    {
+        for (const auto &id : customConfig["oauth2"]["first_party_client_ids"])
+        {
+            if (id.asString() == clientId)
+                return true;
+        }
+    }
+    if (
+      customConfig.isMember("admin_console") &&
+      customConfig["admin_console"].isMember("client_ids") &&
+      customConfig["admin_console"]["client_ids"].isArray()
+    )
+    {
+        for (const auto &id : customConfig["admin_console"]["client_ids"])
+        {
+            if (id.asString() == clientId)
+                return true;
+        }
+    }
+    return false;
+}
+
 // The login and consent pages of an
 // authorize flow may live on another origin than the backend -- the SPA
 // behind its own port in a stack without a shared gateway, say -- where the

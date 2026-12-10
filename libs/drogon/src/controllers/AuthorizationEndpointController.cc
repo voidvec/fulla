@@ -17,6 +17,7 @@
 #include <fulla/drogon/utils/PortalUrl.h>
 #include <fulla/identity/ISessionStore.h>
 #include "AuthorizationCodeResponse.h"
+#include "ConsentRedirect.h"
 #include "ParAuthTxStore.h"
 #include "SessionAuthority.h"
 #include <drogon/drogon.h>
@@ -932,160 +933,26 @@ void AuthorizationEndpointController::authorize(
                           // relative /consent) and may already carry a query
                           // string -- the backend itself serves no GET
                           // /consent.
-                          std::string consentUrl =
-                            ::fulla::drogon::utils::authorizeConsentUrl();
-                          auto emitConsentRedirect =
-                            [consentUrl, consentStore, req, clientId, publicSub, scope,
-                             redirectUri, state, codeChallenge, codeChallengeMethod, nonce,
-                             orgId, usedPar,
-                             callback = std::move(callback)](const std::string &parTxId) mutable {
-                              std::string location =
-                                consentUrl +
-                                ::fulla::drogon::utils::authorizeUrlQuerySeparator(consentUrl);
-                              if (usedPar)
-                              {
-                                  // N3 (P1) fix: only pass opaque par_tx + display identifiers
-                                  // to the consent UI; authoritative OAuth2 params stay server-side.
-                                  location +=
-                                    "par_tx=" + ::drogon::utils::urlEncodeComponent(parTxId) +
-                                    "&client_id=" + ::drogon::utils::urlEncodeComponent(clientId) +
-                                    "&user_id=" + ::drogon::utils::urlEncodeComponent(publicSub);
-                              }
-                              else
-                              {
-                                  location +=
-                                    "client_id=" + ::drogon::utils::urlEncodeComponent(clientId) +
-                                    "&user_id=" + ::drogon::utils::urlEncodeComponent(publicSub) +
-                                    "&scope=" + ::drogon::utils::urlEncodeComponent(scope) +
-                                    "&redirect_uri=" + ::drogon::utils::urlEncodeComponent(redirectUri) +
-                                    "&state=" + ::drogon::utils::urlEncodeComponent(state);
-                                  if (!codeChallenge.empty())
-                                  {
-                                      location +=
-                                        "&code_challenge=" +
-                                        ::drogon::utils::urlEncodeComponent(codeChallenge) +
-                                        "&code_challenge_method=" +
-                                        ::drogon::utils::urlEncodeComponent(codeChallengeMethod);
-                                  }
-                                  if (!nonce.empty())
-                                      location += "&nonce=" + ::drogon::utils::urlEncodeComponent(nonce);
-                              }
-                              if (req->session())
-                              {
-                                  std::string consentCsrf =
-                                    ::fulla::drogon::utils::generateSecureToken();
-                                  location +=
-                                    "&consent_csrf=" + ::drogon::utils::urlEncodeComponent(consentCsrf);
-                                  if (consentStore)
-                                  {
-                                      auto sharedConsentCb = std::make_shared<
-                                        std::function<void(const ::drogon::HttpResponsePtr &)>>(
-                                        std::move(callback)
-                                      );
-                                      const std::string sid = req->session()->sessionId();
-                                      auto emitRedirect = [sharedConsentCb, location]() {
-                                          (*sharedConsentCb)(
-                                            ::drogon::HttpResponse::newRedirectionResponse(location)
-                                          );
-                                      };
-                                      auto respondStoreUnavailable = [req, sharedConsentCb]() {
-                                          ::fulla::common::error::ErrorResponder::respond(
-                                            req,
-                                            [sharedConsentCb](const ::drogon::HttpResponsePtr &r) {
-                                                (*sharedConsentCb)(r);
-                                            },
-                                            "INTERNAL_ERROR",
-                                            "authorize: consent challenge storage unavailable"
-                                          );
-                                      };
-                                      consentStore->mintCsrf(
-                                        sid,
-                                        consentCsrf,
-                                        ::fulla::drogon::utils::ConsentCsrfSlots::kTtlSeconds,
-                                        ::fulla::drogon::utils::ConsentCsrfSlots::kMaxSlots,
-                                        [consentStore,
-                                         sid,
-                                         state,
-                                         orgId,
-                                         emitRedirect,
-                                         respondStoreUnavailable](
-                                          fulla::common::ports::ConsentChallengeStatus status
-                                        ) {
-                                            if (status !=
-                                                fulla::common::ports::ConsentChallengeStatus::Ok)
-                                            {
-                                                respondStoreUnavailable();
-                                                return;
-                                            }
-                                            if (orgId.has_value() && !state.empty())
-                                            {
-                                                consentStore->mintOrgContext(
-                                                  sid,
-                                                  state,
-                                                  *orgId,
-                                                  ::fulla::drogon::utils::OrgContextSlots::kTtlSeconds,
-                                                  ::fulla::drogon::utils::OrgContextSlots::kMaxSlots,
-                                                  [emitRedirect, respondStoreUnavailable](
-                                                    fulla::common::ports::ConsentChallengeStatus
-                                                      orgStatus
-                                                  ) {
-                                                      if (orgStatus !=
-                                                          fulla::common::ports::ConsentChallengeStatus::
-                                                            Ok)
-                                                      {
-                                                          respondStoreUnavailable();
-                                                          return;
-                                                      }
-                                                      emitRedirect();
-                                                  }
-                                                );
-                                                return;
-                                            }
-                                            emitRedirect();
-                                        }
-                                      );
-                                      return;
-                                  }
-                                  ::fulla::drogon::utils::ConsentCsrfSlots::mint(
-                                    req->session(),
-                                    consentCsrf,
-                                    static_cast<int64_t>(
-                                      ::trantor::Date::now().secondsSinceEpoch()
-                                    )
-                                  );
-                              }
-                              if (req->session() && orgId.has_value() && !state.empty())
-                              {
-                                  ::fulla::drogon::utils::OrgContextSlots::mint(
-                                    req->session(),
-                                    state,
-                                    *orgId,
-                                    static_cast<int64_t>(
-                                      ::trantor::Date::now().secondsSinceEpoch()
-                                    )
-                                  );
-                              }
-                              callback(::drogon::HttpResponse::newRedirectionResponse(location));
-                          };
-
+                          // v1.7.2: the emission lives in detail::emitConsentRedirect
+                          // (ConsentRedirect.h) — extracted verbatim so the
+                          // fresh-login re-prompt path (SessionController::login,
+                          // MfaController::verifyLogin) emits the exact same
+                          // shapes this endpoint's tests pin.
+                          ::fulla::drogon::controllers::detail::ConsentRedirectContext consentCtx;
+                          consentCtx.clientId = clientId;
+                          consentCtx.publicSub = publicSub;
+                          consentCtx.scope = scope;
+                          consentCtx.redirectUri = redirectUri;
+                          consentCtx.state = state;
+                          consentCtx.codeChallenge = codeChallenge;
+                          consentCtx.codeChallengeMethod = codeChallengeMethod;
+                          consentCtx.nonce = nonce;
+                          consentCtx.orgId = orgId;
                           if (usedPar)
-                          {
-                              auto sharedEmit = std::make_shared<decltype(emitConsentRedirect)>(
-                                std::move(emitConsentRedirect));
-                              par_tx::ParAuthTxStore::instance().mint(
-                                plugin,
-                                resolvedParReq,
-                                [sharedEmit, req](std::string txId) {
-                                    if (txId.empty())
-                                    {
-                                        (*sharedEmit)("");
-                                        return;
-                                    }
-                                    (*sharedEmit)(txId);
-                                });
-                              return;
-                          }
-                          emitConsentRedirect("");
+                              consentCtx.parReq = resolvedParReq;
+                          ::fulla::drogon::controllers::detail::emitConsentRedirect(
+                            plugin, consentStore, req, std::move(consentCtx), std::move(callback)
+                          );
                           return;
                       }
 

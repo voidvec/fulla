@@ -127,6 +127,27 @@ test.describe('Authorize flow resume (U-3)', () => {
     expect(url.searchParams.get('client_id')).toBe('rp-app')
   })
 
+  // v1.7.2: a fresh login for a third-party client re-confirms authorization
+  // — the resume carries prompt=consent so the backend's F-022 handling
+  // forces the consent screen even when recorded consent covers every scope.
+  // The portal's own client is a first-party flow and resumes silently.
+  test('resume of a third-party client forces the consent screen; the portal does not', async ({ page }) => {
+    const login = async () => {
+      await page.locator('input[autocomplete="username"]').fill('testuser')
+      await page.locator('input[autocomplete="current-password"]').fill('password123')
+      await page.locator('button[type="submit"]').click()
+      await page.waitForURL(/\/oauth2\/authorize\?/, { timeout: 10000 })
+      return new URL(page.url())
+    }
+    await page.goto(authorizeQuery)
+    expect((await login()).searchParams.get('prompt')).toBe('consent')
+
+    await page.goto('/login?client_id=fulla-portal&redirect_uri=' +
+      encodeURIComponent('http://localhost:5173/callback') +
+      '&scope=openid&state=st4te123&response_type=code')
+    expect((await login()).searchParams.has('prompt')).toBe(false)
+  })
+
   test('MFA login resumes authorize with all parameters', async ({ page }) => {
     await page.route('**/oauth2/login', async (route) => {
       await route.fulfill({

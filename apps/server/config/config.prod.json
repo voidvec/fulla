@@ -307,9 +307,18 @@
         // gateway. Set FULLA_OAUTH2_LOGIN_URL + FULLA_OAUTH2_CONSENT_URL (or
         // edit here) when the two pages live on another origin. The block
         // must be present: env overrides only land on paths that exist.
+        //
+        // first_party_client_ids: the operator's own SPAs. Their logins POST
+        // /oauth2/login with json=true and consume the code from the JSON
+        // body, so the v1.7.2 fresh-login consent re-prompt (every
+        // third-party re-authentication re-shows the consent screen) exempts
+        // them. The built-ins (fulla-portal, fulla-admin-console) and
+        // admin_console.client_ids are always first-party; list anything else
+        // that should skip the re-prompt here.
         "oauth2": {
             "login_url": "",
-            "consent_url": ""
+            "consent_url": "",
+            "first_party_client_ids": []
         },
         // #142 WebAuthn: env overrides only land on config paths that exist,
         // so the block must be present. rp_origins stays empty = fail-closed;
