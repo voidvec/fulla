@@ -350,6 +350,27 @@ class Fixture
                             params, jsonBody);
     }
 
+    // v1.7.2: the hosted login form for a third-party client redirects to
+    // the consent screen (fresh-login re-prompt) instead of issuing a code
+    // directly. Approve like a user would and return the code-callback
+    // location, so the state-encoding assertions keep running against the
+    // final callback exactly as before.
+    std::string completeConsent(Browser &browser, const ::drogon::HttpResponsePtr &forward)
+    {
+        ensure(forward->getStatusCode() == ::drogon::k302Found,
+               "form login consent redirect missing");
+        const auto forwarded = queryPairs(forward->getHeader("Location"));
+        ensure(!forwarded.empty() && one(forwarded, "consent_csrf").size() >= 16,
+               "form login consent redirect malformed");
+        Params params;
+        for (const auto &key : {"client_id", "redirect_uri", "scope", "state", "nonce",
+                                "code_challenge", "code_challenge_method", "user_id", "consent_csrf"})
+            params.emplace_back(key, one(forwarded, key));
+        params.emplace_back("action", "approve");
+        const auto approved = browser.send(::drogon::Post, "/oauth2/consent", params);
+        return locationOf(approved, false, "code");
+    }
+
     ::drogon::HttpResponsePtr authorize(Browser &browser, const Client &client,
                                         const Flow &flow, const std::string &prompt = "")
     {
@@ -516,8 +537,16 @@ DROGON_TEST(Integration_P1_OpaqueState_OAuthHttpRoundTrip)
                 params.emplace_back("password", fixture.password);
                 const auto response = browser.send(
                   ::drogon::Post, "/oauth2/login?json=TRUE", params, jsonBody);
-                const auto code =
-                  checkCallback(locationOf(response, false, "code"), flow, "code");
+                // "TRUE" is not the json hint (case-sensitive), so this is the
+                // hosted form path: v1.7.2 routes a third-party form login
+                // with a non-empty scope through the consent screen; an empty
+                // scope still issues directly (nothing to consent to).
+                std::string location;
+                if (scope.empty())
+                    location = locationOf(response, false, "code");
+                else
+                    location = fixture.completeConsent(browser, response);
+                const auto code = checkCallback(location, flow, "code");
                 fixture.exchange(browser, client, flow, code);
                 CHECK(true);
             }
@@ -543,7 +572,15 @@ DROGON_TEST(Integration_P1_OpaqueState_OAuthHttpRoundTrip)
                 flow.redirect = mode % 2 ? kCallback : kQueryCallback;
                 const bool jsonMode = mode < 2;
                 const auto response = fixture.login(browser, client, flow, jsonMode);
-                const auto code = checkCallback(locationOf(response, jsonMode, "code"), flow, "code");
+                // v1.7.2: form mode (modes 2-3) is the hosted login form.
+                // A non-empty scope (mode 2) takes the third-party consent
+                // re-prompt; mode 3's empty scope still issues directly.
+                std::string location;
+                if (!jsonMode && !flow.scope.empty())
+                    location = fixture.completeConsent(browser, response);
+                else
+                    location = locationOf(response, jsonMode, "code");
+                const auto code = checkCallback(location, flow, "code");
                 fixture.exchange(browser, client, flow, code);
                 CHECK(true);
             }
@@ -689,8 +726,15 @@ DROGON_TEST(Integration_P1_OpaqueState_OAuthHttpRoundTrip)
                 {
                     optional.scope = scope;
                     const auto response = fixture.login(optionalBrowser, client, optional, jsonMode);
+                    // v1.7.2: form mode + non-empty scope takes the consent
+                    // re-prompt (see completeConsent); empty scope direct-issues.
+                    std::string location;
+                    if (!jsonMode && !optional.scope.empty())
+                        location = fixture.completeConsent(optionalBrowser, response);
+                    else
+                        location = locationOf(response, jsonMode, "code");
                     fixture.exchange(optionalBrowser, client, optional,
-                        checkCallback(locationOf(response, jsonMode, "code"), optional, "code"));
+                        checkCallback(location, optional, "code"));
                     CHECK(true);
                 }
                 optional.scope = "openid profile";

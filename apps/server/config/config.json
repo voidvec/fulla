@@ -265,7 +265,8 @@
         },
         "oauth2": {
             "login_url": "",
-            "consent_url": ""
+            "consent_url": "",
+            "first_party_client_ids": []
         },
         "webauthn": {
             "rp_id": "localhost",

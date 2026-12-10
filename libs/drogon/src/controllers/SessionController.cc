@@ -2,6 +2,7 @@
 #include "../observability/ControllerLatency.h"
 #include "ForcedPasswordChangeSessionState.h"
 #include "AuthorizationCodeResponse.h"
+#include "ConsentRedirect.h"
 #include "ParAuthTxStore.h"
 #include "SessionAuthority.h"
 
@@ -782,7 +783,8 @@ void SessionController::login(
                                 std::string codeChallenge,
                                 std::string codeChallengeMethod,
                                 std::string nonce,
-                                std::string orgIdParam) mutable {
+                                std::string orgIdParam,
+                                std::optional<fulla::oauth2::protocol::ParRequest> parReq) mutable {
     auto callback = [sharedLoginCb](const ::drogon::HttpResponsePtr &r) { (*sharedLoginCb)(r); };
 
     // Task 24 slice 4 (fulla-sdk-refactor): validateUser's continuation
@@ -805,6 +807,7 @@ void SessionController::login(
                         codeChallenge,
                         codeChallengeMethod,
                         orgIdParam,
+                        parReq,
                         callback = std::move(callback)](
                          bool success,
                          int32_t internalId,
@@ -1029,6 +1032,7 @@ void SessionController::login(
                customCfg,
                internalId,
                orgIdParam,
+               parReq,
                callback = std::move(callback)](
                 ::OAuth2Plugin::CodeIssuanceGuardResult guard) mutable {
                   if (!guard.ok)
@@ -1151,10 +1155,10 @@ void SessionController::login(
                       std::move(callback)
                     );
                   auto issueLoginCode =
-                    [plugin, req, clientId, publicSub, scope, redirectUri,
+                    [this, plugin, req, clientId, publicSub, scope, redirectUri,
                      state, codeChallenge, codeChallengeMethod, nonce,
                      sessAuthTime, sessAmr, sharedCb, internalId,
-                     commitLoginSession, sessionStore = sessionStore_](
+                     commitLoginSession, sessionStore = sessionStore_, parReq](
                       const std::optional<int32_t> &orgId) {
                       // P1-8 (#285) chain① on the login path: the code
                       // carries ONLY the scopes the three-tier engine
@@ -1245,10 +1249,82 @@ void SessionController::login(
                         clientId,
                         std::to_string(internalId),
                         requestedScopes,
-                        [plugin, clientId, publicSub, redirectUri, codeChallenge,
+                        [this, plugin, clientId, publicSub, scope, redirectUri, codeChallenge,
                          codeChallengeMethod, nonce, req, state, sessAuthTime,
-                         sessAmr, sharedCb, orgId, commitLoginSession, sendLoginResult](
+                         sessAmr, sharedCb, orgId, commitLoginSession, sendLoginResult,
+                         parReq](
                           fulla::oauth2::access::ScopeValidationSummary summary) mutable {
+                            // v1.7.2: a fresh login for a third-party client
+                            // re-confirms authorization on the consent screen
+                            // (Google-style) — even when recorded consent
+                            // already covers every scope, so an expired-SSO
+                            // re-login cannot silently mint a code for an app
+                            // the user never sees again. Scope: the HOSTED
+                            // login form (no json=true — a full-page 302
+                            // flow). The json=true API keeps the legacy
+                            // direct issuance (it is the SPA's own contract,
+                            // and programmatic login consumers — including
+                            // the integration fixtures — build on it);
+                            // first-party clients are exempt either way.
+                            if (
+                              !summary.hasErrors() &&
+                              req->getParameter("json") != "true" &&
+                              !::fulla::drogon::utils::isFirstPartyClient(clientId)
+                            )
+                            {
+                                // The consent screen requires an authenticated
+                                // session (consent Gate 1), so the login session
+                                // commits HERE — same rotate+persist+fail-closed
+                                // chain the code-issuance path runs via
+                                // sendLoginResult, just with the consent
+                                // redirect as the success payload.
+                                commitLoginSession(
+                                  [this, plugin, req, clientId, publicSub, scope, redirectUri,
+                                   state, codeChallenge, codeChallengeMethod, nonce, orgId,
+                                   parReq, sharedCb](
+                                    ::fulla::identity::SessionStoreStatus status
+                                  ) mutable {
+                                      if (status != ::fulla::identity::SessionStoreStatus::Ok)
+                                      {
+                                          ::fulla::drogon::utils::revokeRequestSession(
+                                            sessionStore_, req
+                                          );
+                                          if (req->session())
+                                              detail::clearPasswordLoginAuthenticationState(
+                                                *req->session()
+                                              );
+                                          respondError(
+                                            req,
+                                            *sharedCb,
+                                            "INTERNAL_ERROR",
+                                            "login: failed to persist authenticated session"
+                                          );
+                                          return;
+                                      }
+                                      ::fulla::drogon::controllers::detail::ConsentRedirectContext
+                                        consentCtx;
+                                      consentCtx.clientId = clientId;
+                                      consentCtx.publicSub = publicSub;
+                                      consentCtx.scope = scope;
+                                      consentCtx.redirectUri = redirectUri;
+                                      consentCtx.state = state;
+                                      consentCtx.codeChallenge = codeChallenge;
+                                      consentCtx.codeChallengeMethod = codeChallengeMethod;
+                                      consentCtx.nonce = nonce;
+                                      consentCtx.orgId = orgId;
+                                      consentCtx.parReq = parReq;
+                                      ::fulla::drogon::controllers::detail::emitConsentRedirect(
+                                        plugin,
+                                        consentChallengeStore_,
+                                        req,
+                                        std::move(consentCtx),
+                                        [sharedCb](const ::drogon::HttpResponsePtr &r) {
+                                            (*sharedCb)(r);
+                                        }
+                                      );
+                                  });
+                                return;
+                            }
                             // Legacy login semantics keep consent-tier
                             // scopes (the portal's consent state resolves
                             // downstream); ONLY tier-1/2 Invalid scopes are
@@ -1475,7 +1551,11 @@ void SessionController::login(
                 pushed->codeChallenge,
                 pushed->codeChallengeMethod,
                 pushed->nonce,
-                pushed->orgId
+                pushed->orgId,
+                // v1.7.2: keep the resolved request so a third-party login
+                // can re-mint a PAR transaction for the consent screen (the
+                // original one is consumed here).
+                pushed
               );
           });
         return;
@@ -1519,7 +1599,8 @@ void SessionController::login(
                     std::move(codeChallenge),
                     std::move(codeChallengeMethod),
                     std::move(nonce),
-                    std::move(orgIdParam)
+                    std::move(orgIdParam),
+                    std::nullopt
                   );
               });
             return;
@@ -1534,7 +1615,8 @@ void SessionController::login(
       std::move(codeChallenge),
       std::move(codeChallengeMethod),
       std::move(nonce),
-      std::move(orgIdParam)
+      std::move(orgIdParam),
+      std::nullopt
     );
 }
 
