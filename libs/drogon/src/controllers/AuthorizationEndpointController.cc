@@ -673,6 +673,18 @@ void AuthorizationEndpointController::authorize(
                         if (!orgRef.empty())
                             location += "&org_id=" + ::drogon::utils::urlEncodeComponent(orgRef);
                     }
+                    // v1.7.2 P2 review: mark first-party clients on the
+                    // login redirect so the SPA's authorize resume derives
+                    // its consent-re-prompt exemption from this registry-
+                    // backed marker instead of re-deriving the first-party
+                    // list at build time (a client configured under
+                    // oauth2.first_party_client_ids or
+                    // admin_console.client_ids would otherwise still get
+                    // prompt=consent on resume). A UX hint, not a security
+                    // boundary: the authorize endpoint re-validates every
+                    // carried parameter when the request is rebuilt.
+                    if (::fulla::drogon::utils::isFirstPartyClient(clientId))
+                        location += "&first_party=1";
                     auto resp = ::drogon::HttpResponse::newRedirectionResponse(location);
                     callback(resp);
                     return;
@@ -774,6 +786,18 @@ void AuthorizationEndpointController::authorize(
                         if (!orgRef.empty())
                             location += "&org_id=" + ::drogon::utils::urlEncodeComponent(orgRef);
                     }
+                    // v1.7.2 P2 review: mark first-party clients on the
+                    // login redirect so the SPA's authorize resume derives
+                    // its consent-re-prompt exemption from this registry-
+                    // backed marker instead of re-deriving the first-party
+                    // list at build time (a client configured under
+                    // oauth2.first_party_client_ids or
+                    // admin_console.client_ids would otherwise still get
+                    // prompt=consent on resume). A UX hint, not a security
+                    // boundary: the authorize endpoint re-validates every
+                    // carried parameter when the request is rebuilt.
+                    if (::fulla::drogon::utils::isFirstPartyClient(clientId))
+                        location += "&first_party=1";
                     auto resp = ::drogon::HttpResponse::newRedirectionResponse(location);
                     callback(resp);
                     return;
