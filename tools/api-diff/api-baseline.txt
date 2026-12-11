@@ -5766,6 +5766,8 @@ namespace fulla::drogon::utils
 {
 inline std::string mustChangePasswordRedirectUrl(const std::string &clientId)
 ;
+inline bool isFirstPartyClient(const std::string &clientId)
+;
 inline std::string authorizeLoginUrl()
 ;
 inline std::string authorizeConsentUrl()

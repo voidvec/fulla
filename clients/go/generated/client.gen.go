@@ -725,7 +725,7 @@ type LoginRequest struct {
 	Username string `json:"username"`
 }
 
-// LoginSuccessResponse /oauth2/login success when json=true (otherwise a 302 redirect with code+state query).
+// LoginSuccessResponse /oauth2/login success when json=true. Without json=true (the hosted login form), a first-party client gets a 302 redirect with code+state query; a third-party client with a non-empty scope is routed to the consent screen first (v1.7.2 fresh-login re-prompt — 302 to the configured consent URL with client_id/user_id/scope/redirect_uri/state/PKCE/nonce and a one-shot consent_csrf), and the code redirect only follows the consent approval.
 type LoginSuccessResponse struct {
 	// Code The issued authorization code.
 	Code string `json:"code"`
