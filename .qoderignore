@@ -1,0 +1,8 @@
+# Qoder workspace index exclusions (Settings → Coding → Workspace index → Ignore files).
+# .gitignore entries are excluded from the index by default, so this file only adds
+# tracked generated/vendored artifacts that .gitignore cannot cover.
+
+apps/server/static/swagger-ui/
+clients/go/generated/
+website/static/llms-full.txt
+tools/api-diff/api-baseline.txt
