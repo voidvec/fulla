@@ -91,6 +91,21 @@ describe('buildAuthorizeResumeUrl', () => {
     expect(params.has('prompt')).toBe(false)
   })
 
+  // v1.7.2 P2 review: first-party is the server's registry decision. The
+  // authorize→login redirect marks it with first_party=1, which must exempt
+  // the client even when the SPA cannot know the configured list — and the
+  // marker itself is not an authorize parameter, so it is never forwarded.
+  it('exempts a server-marked first-party client without forcing consent', () => {
+    const params = paramsOf(buildAuthorizeResumeUrl({ ...request, first_party: '1' }))
+    expect(params.has('prompt')).toBe(false)
+    expect(params.has('first_party')).toBe(false)
+  })
+
+  it('keeps the re-prompt when the marker is absent for a non-portal client', () => {
+    expect(paramsOf(buildAuthorizeResumeUrl({ ...request, first_party: '' })).get('prompt')).toBe('consent')
+    expect(paramsOf(buildAuthorizeResumeUrl({ ...request, first_party: '0' })).get('prompt')).toBe('consent')
+  })
+
   it('returns an empty string when the query is not a resumable request', () => {
     expect(buildAuthorizeResumeUrl({ client_id: 'rp-app' })).toBe('')
     expect(buildAuthorizeResumeUrl({})).toBe('')

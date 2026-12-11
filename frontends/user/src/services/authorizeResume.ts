@@ -18,8 +18,9 @@ export const AUTHORIZE_CARRY_KEYS = [
 
 // The portal's own client id, read from the same env authService.ts uses —
 // importing authService here would drag axios into the router's guest-guard
-// path. A first-party client's login is the SPA's own json=true code flow,
-// so its authorize resume must NOT force the consent screen (v1.7.2).
+// path. Fallback exemption only: the authoritative first-party signal is
+// the authorize→login redirect's `first_party=1` marker (server registry),
+// so this guess covers just the marker-less portal login URL (v1.7.2).
 const PORTAL_CLIENT_ID = (import.meta.env.VITE_CLIENT_ID as string | undefined) || 'fulla-portal'
 
 /** The single string value of a query key ('' when absent or repeated). */
@@ -48,8 +49,16 @@ export function isAuthorizeResumeRequest(query: Record<string, unknown>): boolea
  * consent screen even when recorded consent covers every scope — an
  * expired-SSO re-login re-confirms the app authorization (Google-style)
  * instead of silently minting a code. The authorize→login redirect never
- * carries `prompt`, so this is a set, not a merge; the portal's own client
- * is exempt (first-party, and its SPA login consumes the code itself).
+ * carries `prompt`, so this is a set, not a merge.
+ *
+ * Which clients are exempt is the SERVER's decision, not this page's: the
+ * authorize→login redirect marks first-party clients (built-ins ∪
+ * `oauth2.first_party_client_ids` ∪ `admin_console.client_ids`) with
+ * `first_party=1`, so an operator-configured first-party client is exempt
+ * too — the SPA cannot re-derive that list at build time. The portal's own
+ * client id stays as a fallback for a login URL without the marker (the
+ * portal is first-party in every registry). `first_party` itself is not an
+ * authorize parameter and is never forwarded.
  */
 export function buildAuthorizeResumeUrl(query: Record<string, unknown>): string {
   if (!isAuthorizeResumeRequest(query)) return ''
@@ -58,7 +67,7 @@ export function buildAuthorizeResumeUrl(query: Record<string, unknown>): string 
     const value = single(query, key)
     if (value !== '') params.set(key, value)
   }
-  if (single(query, 'client_id') !== PORTAL_CLIENT_ID) {
+  if (single(query, 'first_party') !== '1' && single(query, 'client_id') !== PORTAL_CLIENT_ID) {
     params.set('prompt', 'consent')
   }
   return `/oauth2/authorize?${params.toString()}`
