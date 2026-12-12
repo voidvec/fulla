@@ -1,6 +1,7 @@
 #include <fulla/drogon/adapters/DrogonMetrics.h>
 #include <fulla/drogon/observability/Metrics.h>
 #include "../src/adapters/ClientCounterPolicy.h"
+#include "InProcessListenerGate.h"
 #include <drogon/drogon.h>
 #include <drogon/HttpClient.h>
 #include <drogon/plugins/PromExporter.h>
@@ -528,6 +529,9 @@ int main(int argc, char **argv)
         if (port == 0)
             throw std::runtime_error("Metrics fixture did not bind an ephemeral port");
         baseUrl = "http://127.0.0.1:" + std::to_string(port);
+        std::string listenerError;
+        if (!::fulla::drogon::test::waitForInProcessListener(baseUrl, listenerError))
+            throw std::runtime_error("listener not ready: " + listenerError);
         result = RUN_ALL_TESTS();
     }
     catch (const std::exception &error)
