@@ -12,6 +12,8 @@
 #include "bootstrap/ControllerRegistration.h"
 #include "bootstrap/IdentityAssembly.h"
 
+#include "../../libs/drogon/test/InProcessListenerGate.h"
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -230,6 +232,13 @@ bool runHttpScenario(const std::string &mode, const std::string &baseUrl)
     );
     if (!exporter)
         return false;
+
+    std::string listenerError;
+    if (!::fulla::drogon::test::waitForInProcessListener(baseUrl, listenerError))
+    {
+        std::cerr << "Listener not ready: " << listenerError << "\n";
+        return false;
+    }
 
     auto client = ::drogon::HttpClient::newHttpClient(baseUrl, ::drogon::app().getLoop());
     auto postForm = [&](const std::string &path, const std::string &auth, const std::string &body) {
