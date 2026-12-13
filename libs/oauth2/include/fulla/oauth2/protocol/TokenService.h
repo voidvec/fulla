@@ -150,6 +150,22 @@ class TokenService : public std::enable_shared_from_this<TokenService>
         subjectNormalizer_ = std::move(normalizer);
     }
 
+    /// RFC 8707 (v1.8.0 R2): Decision 2 — legacy pre-R2 grants (NULL
+    /// approved_resources) default to strict (false: cannot invent a new
+    /// resource on exchange/refresh). Operators needing a rolling-upgrade
+    /// transition for pre-V052 long-lived refresh tokens may opt in explicitly.
+    void setAllowLegacyUnboundResourceRebind(bool allow)
+    {
+        allowLegacyUnboundResourceRebind_ = allow;
+    }
+
+    /// RFC 8707 (v1.8.0 R2): whether plain http:// (non-loopback) resource URIs
+    /// are permitted (custom_config.auth.allow_insecure_resource_uri, default false).
+    void setAllowInsecureResourceUri(bool allow)
+    {
+        allowInsecureResourceUri_ = allow;
+    }
+
     /// Generate an Authorization Code. Original:
     /// oauth2::TokenService::generateAuthorizationCode.
     void generateAuthorizationCode(
@@ -164,6 +180,24 @@ class TokenService : public std::enable_shared_from_this<TokenService>
       int64_t authTime = 0,
       const std::string &amr = "",
       const std::optional<int32_t> &orgId = std::nullopt
+    );
+
+    /// RFC 8707 (v1.8.0 R2): additive authorization-code generator that persists
+    /// the three-state approvedResources set onto the code row (nullopt = legacy,
+    /// empty vector = post-R2 no-resource grant, non-empty = bound target set).
+    void generateAuthorizationCodeWithResources(
+      const std::string &clientId,
+      const std::string &subject,
+      const std::string &scope,
+      const std::string &redirectUri,
+      const std::string &codeChallenge,
+      const std::string &codeChallengeMethod,
+      const std::string &nonce,
+      std::function<void(bool, std::string, std::string)> &&callback,
+      int64_t authTime,
+      const std::string &amr,
+      const std::optional<int32_t> &orgId,
+      const std::optional<std::vector<std::string>> &approvedResources
     );
 
     /// Exchange an authorization code for an access/refresh token pair.
@@ -272,6 +306,8 @@ class TokenService : public std::enable_shared_from_this<TokenService>
     int64_t refreshTokenTtl_;
     std::string issuer_;
     std::shared_ptr<const fulla::oauth2::JwkManager> jwkManager_;
+    bool allowLegacyUnboundResourceRebind_ = false;
+    bool allowInsecureResourceUri_ = false;
 
     /// Resolve `subject`'s roles via subjectResolver_ -> roleProvider_,
     /// invoking `cb` with an empty list if either port is unset or the

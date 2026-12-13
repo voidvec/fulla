@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace fulla::oauth2::protocol
 {
@@ -29,6 +30,8 @@ struct ParRequest
     std::string prompt;
     std::string maxAge;
     std::string orgId;
+    std::vector<std::string> resources;
+    bool fromPar = false;
 };
 
 struct ParRecord

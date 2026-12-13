@@ -184,6 +184,13 @@ void RedisTokenRepository::saveRefreshToken(const OAuth2RefreshToken &token, Voi
     {
         val["org_id"] = (Json::Int64)*token.orgId;
     }
+    if (token.approvedResources.has_value())
+    {
+        Json::Value resArr(Json::arrayValue);
+        for (const auto &r : *token.approvedResources)
+            resArr.append(r);
+        val["approved_resources"] = resArr;
+    }
 
     const std::string jsonStr = jsonToString(val);
     const auto nowSec = static_cast<int64_t>(
@@ -281,6 +288,16 @@ void RedisTokenRepository::getRefreshToken(const std::string &token, RefreshToke
           rt.familyId = json["family_id"].asString();
           if (json.isMember("org_id"))
               rt.orgId = json["org_id"].asInt();
+          if (json.isMember("approved_resources") && json["approved_resources"].isArray())
+          {
+              std::vector<std::string> resources;
+              for (const auto &item : json["approved_resources"])
+              {
+                  if (item.isString())
+                      resources.push_back(item.asString());
+              }
+              rt.approvedResources = std::move(resources);
+          }
 
           const auto nowSec = static_cast<int64_t>(
             std::chrono::duration_cast<std::chrono::seconds>(

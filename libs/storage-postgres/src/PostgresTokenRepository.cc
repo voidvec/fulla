@@ -1,4 +1,5 @@
 #include <fulla/oauth2/protocol/RefreshScope.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/storage/postgres/PostgresTokenRepository.h>
 #include <drogon/drogon.h>
 #include <atomic>
@@ -196,6 +197,12 @@ OAuth2RefreshToken refreshDto(const Oauth2RefreshTokens &row)
     rt.familyId = row.getValueOfFamilyId();
     if (row.getOrgId())
         rt.orgId = *row.getOrgId();
+    if (row.getApprovedResources() != nullptr)
+    {
+        rt.approvedResources = fulla::oauth2::protocol::parseResourceListJson(
+          row.getValueOfApprovedResources()
+        );
+    }
     return rt;
 }
 
@@ -296,6 +303,12 @@ void insertPair(
                       next.setFamilyId(rt.familyId);
                   if (rt.orgId)
                       next.setOrgId(*rt.orgId);
+                  if (rt.approvedResources.has_value())
+                  {
+                      next.setApprovedResources(
+                        fulla::oauth2::protocol::serializeResourceListJson(*rt.approvedResources)
+                      );
+                  }
                   refresh.insert(
                     next,
                     [](const Oauth2RefreshTokens &) {},
@@ -428,12 +441,19 @@ void PostgresTokenRepository::rotateRefreshToken(
                           const auto &old = *current.token;
                           if (old.familyId != family || old.familyId != expected.familyId ||
                               old.userId != expected.userId || old.scope != expected.scope ||
-                              old.orgId != expected.orgId || at.clientId != old.clientId ||
+                              old.orgId != expected.orgId ||
+                              old.approvedResources != expected.approvedResources ||
+                              at.clientId != old.clientId ||
                               rt.clientId != old.clientId ||
                               !fulla::oauth2::protocol::isRefreshAccessScopeAllowed(
                                 at.scope, old.scope
                               ) ||
-                              rt.scope != old.scope || at.orgId != old.orgId ||
+                              !fulla::oauth2::protocol::isRefreshAccessAudienceAllowed(
+                                at.audience, old.clientId, old.approvedResources
+                              ) ||
+                              rt.scope != old.scope ||
+                              rt.approvedResources != old.approvedResources ||
+                              at.orgId != old.orgId ||
                               rt.orgId != old.orgId || rt.familyId != old.familyId ||
                               at.userId != rt.userId || rt.accessToken != at.token ||
                               at.token.empty() || rt.token.empty() || at.revoked || rt.revoked)
@@ -523,6 +543,8 @@ void PostgresTokenRepository::getAccessToken(const std::string &token, AccessTok
               t.revoked = row.getValueOfRevoked();
               t.issuedAt = row.getValueOfIssuedAt();
               t.notBefore = row.getValueOfNotBefore();
+              t.issuer = row.getValueOfIssuer();
+              t.audience = row.getValueOfAudience();
               // v1.4.0 M1: org binding round-trips (NULL -> nullopt).
               t.orgId = row.getOrgId() ? std::optional<int32_t>(*row.getOrgId())
                                        : std::nullopt;
@@ -568,6 +590,14 @@ void PostgresTokenRepository::saveRefreshToken(const OAuth2RefreshToken &token, 
         newToken.setRevoked(token.revoked);
         if (!token.familyId.empty())
             newToken.setFamilyId(token.familyId);
+        if (token.orgId.has_value())
+            newToken.setOrgId(*token.orgId);
+        if (token.approvedResources.has_value())
+        {
+            newToken.setApprovedResources(
+              fulla::oauth2::protocol::serializeResourceListJson(*token.approvedResources)
+            );
+        }
 
         mapper.insert(
           newToken,
@@ -622,6 +652,12 @@ void PostgresTokenRepository::getRefreshToken(const std::string &token, RefreshT
               // v1.4.0 M1: org binding round-trips (NULL -> nullopt).
               t.orgId = row.getOrgId() ? std::optional<int32_t>(*row.getOrgId())
                                        : std::nullopt;
+              if (row.getApprovedResources() != nullptr)
+              {
+                  t.approvedResources = fulla::oauth2::protocol::parseResourceListJson(
+                    row.getValueOfApprovedResources()
+                  );
+              }
               (*sharedCb)(t);
           },
           [sharedCb](const DrogonDbException &e) {
@@ -704,7 +740,7 @@ void PostgresTokenRepository::atomicRevokeRefreshToken(
         "UPDATE oauth2_refresh_tokens SET revoked = true "
         "WHERE token = $1 AND revoked = false "
         "RETURNING token, access_token, client_id, user_id, scope, expires_at, family_id, "
-        "org_id",
+        "org_id, approved_resources",
       [sharedCb](const ::drogon::orm::Result &r) {
           if (r.empty())
           {
@@ -725,6 +761,12 @@ void PostgresTokenRepository::atomicRevokeRefreshToken(
           rt.orgId =
             row["org_id"].isNull() ? std::nullopt
                                    : std::optional<int32_t>(row["org_id"].as<int32_t>());
+          if (!row["approved_resources"].isNull())
+          {
+              rt.approvedResources = fulla::oauth2::protocol::parseResourceListJson(
+                row["approved_resources"].as<std::string>()
+              );
+          }
           rt.revoked = true;
           (*sharedCb)(rt);
       },

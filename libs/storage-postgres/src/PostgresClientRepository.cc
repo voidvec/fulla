@@ -1,5 +1,6 @@
 #include <fulla/storage/postgres/PostgresClientRepository.h>
 #include <fulla/common/utils/ConstantTimeCompare.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <drogon/drogon.h>
 #include <drogon/utils/Utilities.h>
 
@@ -108,6 +109,15 @@ void PostgresClientRepository::getClient(const std::string &clientId, ClientCall
                   client.jwksJson = row.getValueOfJwks();
                   client.requirePushedAuthorizationRequests =
                     row.getValueOfRequirePushedAuthorizationRequests();
+                  // RFC 8707 (v1.8.0 R2): map V052 allowed_resources JSONB allowlist.
+                  if (row.getAllowedResources() != nullptr)
+                  {
+                      if (auto parsed = fulla::oauth2::protocol::parseResourceListJson(
+                            row.getValueOfAllowedResources()))
+                      {
+                          client.allowedResources = std::move(*parsed);
+                      }
+                  }
 
                   std::string uris = row.getValueOfRedirectUris();
                   LOG_DEBUG << "Postgres getClient: Redirect URIs -> " << uris;

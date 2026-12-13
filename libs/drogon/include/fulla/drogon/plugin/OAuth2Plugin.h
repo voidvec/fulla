@@ -266,6 +266,23 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
       const std::optional<int32_t> &orgId = std::nullopt
     );
 
+    /// RFC 8707 (v1.8.0 R2): additive authorization-code generator carrying
+    /// three-state approved resource indicators onto oauth2_codes.
+    void generateAuthorizationCodeWithResources(
+      const std::string &clientId,
+      const std::string &subject,
+      const std::string &scope,
+      const std::string &redirectUri,
+      const std::string &codeChallenge,
+      const std::string &codeChallengeMethod,
+      const std::string &nonce,
+      std::function<void(bool, std::string, std::string)> &&callback,
+      int64_t authTime,
+      const std::string &amr,
+      const std::optional<int32_t> &orgId,
+      const std::optional<std::vector<std::string>> &approvedResources
+    );
+
     /**
      * @brief Exchange Code for Access Token (Async)
      * Returns JSON with {access_token, refresh_token, expires_in} or {error}

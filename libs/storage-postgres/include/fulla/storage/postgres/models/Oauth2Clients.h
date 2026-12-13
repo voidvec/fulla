@@ -65,6 +65,7 @@ class Oauth2Clients
         static const std::string _logo_uri;
         static const std::string _jwks;
         static const std::string _require_pushed_authorization_requests;
+        static const std::string _allowed_resources;
     };
 
     static const int primaryKeyNumber;
@@ -258,8 +259,18 @@ class Oauth2Clients
     ///Set the value of the column require_pushed_authorization_requests
     void setRequirePushedAuthorizationRequests(const bool &pRequirePushedAuthorizationRequests) noexcept;
 
+    /**  For column allowed_resources  */
+    ///Get the value of the column allowed_resources, returns the default value if the column is null
+    const std::string &getValueOfAllowedResources() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<std::string> &getAllowedResources() const noexcept;
+    ///Set the value of the column allowed_resources
+    void setAllowedResources(const std::string &pAllowedResources) noexcept;
+    void setAllowedResources(std::string &&pAllowedResources) noexcept;
+    void setAllowedResourcesToNull() noexcept;
 
-    static size_t getColumnNumber() noexcept {  return 15;  }
+
+    static size_t getColumnNumber() noexcept {  return 16;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
     Json::Value toJson() const;
@@ -316,6 +327,7 @@ class Oauth2Clients
     std::shared_ptr<std::string> logoUri_;
     std::shared_ptr<std::string> jwks_;
     std::shared_ptr<bool> requirePushedAuthorizationRequests_;
+    std::shared_ptr<std::string> allowedResources_;
     struct MetaData
     {
         const std::string colName_;
@@ -327,7 +339,7 @@ class Oauth2Clients
         const bool notNull_;
     };
     static const std::vector<MetaData> metaData_;
-    bool dirtyFlag_[15]={ false };
+    bool dirtyFlag_[16]={ false };
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
@@ -422,6 +434,11 @@ class Oauth2Clients
         if(!dirtyFlag_[14])
         {
             needSelection=true;
+        }
+        if(dirtyFlag_[15])
+        {
+            sql += "allowed_resources,";
+            ++parametersCount;
         }
         if(parametersCount > 0)
         {
@@ -520,6 +537,11 @@ class Oauth2Clients
         else
         {
             sql +="default,";
+        }
+        if(dirtyFlag_[15])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
         }
         if(parametersCount > 0)
         {

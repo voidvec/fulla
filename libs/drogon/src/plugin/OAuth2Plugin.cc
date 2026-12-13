@@ -267,6 +267,24 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
       issuer
     );
     tokenService_->setJwkManager(jwkManager_);
+    // RFC 8707 (v1.8.0 R2): wire strict default (false) and optional operator
+    // transition flags from custom_config.auth.
+    {
+        bool allowLegacyRebind = false;
+        bool allowInsecureResourceUri = false;
+        auto customConfig = ::drogon::app().getCustomConfig();
+        if (customConfig.isMember("auth"))
+        {
+            if (customConfig["auth"].isMember("allow_legacy_unbound_resource_rebind"))
+                allowLegacyRebind =
+                  customConfig["auth"]["allow_legacy_unbound_resource_rebind"].asBool();
+            if (customConfig["auth"].isMember("allow_insecure_resource_uri"))
+                allowInsecureResourceUri =
+                  customConfig["auth"]["allow_insecure_resource_uri"].asBool();
+        }
+        tokenService_->setAllowLegacyUnboundResourceRebind(allowLegacyRebind);
+        tokenService_->setAllowInsecureResourceUri(allowInsecureResourceUri);
+    }
     // N2 (P1) fix: wire shared persistent stores for PAR (V049 Postgres) and
     // private_key_jwt JTI replay protection (Redis SET NX EX preferred,
     // Postgres V051 fallback, memory only in storage_type=memory).
@@ -1113,6 +1131,37 @@ void OAuth2Plugin::generateAuthorizationCode(
       authTime,
       amr,
       orgId
+    );
+}
+
+void OAuth2Plugin::generateAuthorizationCodeWithResources(
+  const std::string &clientId,
+  const std::string &subject,
+  const std::string &scope,
+  const std::string &redirectUri,
+  const std::string &codeChallenge,
+  const std::string &codeChallengeMethod,
+  const std::string &nonce,
+  std::function<void(bool, std::string, std::string)> &&callback,
+  int64_t authTime,
+  const std::string &amr,
+  const std::optional<int32_t> &orgId,
+  const std::optional<std::vector<std::string>> &approvedResources
+)
+{
+    tokenService_->generateAuthorizationCodeWithResources(
+      clientId,
+      subject,
+      scope,
+      redirectUri,
+      codeChallenge,
+      codeChallengeMethod,
+      nonce,
+      std::move(callback),
+      authTime,
+      amr,
+      orgId,
+      approvedResources
     );
 }
 

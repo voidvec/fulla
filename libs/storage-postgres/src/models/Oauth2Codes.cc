@@ -28,6 +28,7 @@ const std::string Oauth2Codes::Cols::_auth_time = "\"auth_time\"";
 const std::string Oauth2Codes::Cols::_amr = "\"amr\"";
 const std::string Oauth2Codes::Cols::_nonce = "\"nonce\"";
 const std::string Oauth2Codes::Cols::_org_id = "\"org_id\"";
+const std::string Oauth2Codes::Cols::_approved_resources = "\"approved_resources\"";
 const std::string Oauth2Codes::primaryKeyName = "code";
 const bool Oauth2Codes::hasPrimaryKey = true;
 const std::string Oauth2Codes::tableName = "\"oauth2_codes\"";
@@ -45,7 +46,8 @@ const std::vector<typename Oauth2Codes::MetaData> Oauth2Codes::metaData_={
 {"auth_time","int64_t","bigint",8,0,0,0},
 {"amr","std::string","character varying",128,0,0,0},
 {"nonce","std::string","character varying",512,0,0,0},
-{"org_id","int32_t","integer",4,0,0,0}
+{"org_id","int32_t","integer",4,0,0,0},
+{"approved_resources","std::string","jsonb",0,0,0,0}
 };
 const std::string &Oauth2Codes::getColumnName(size_t index) noexcept(false)
 {
@@ -108,11 +110,15 @@ Oauth2Codes::Oauth2Codes(const Row &r, const ssize_t indexOffset) noexcept
         {
             orgId_=std::make_shared<int32_t>(r["org_id"].as<int32_t>());
         }
+        if(!r["approved_resources"].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(r["approved_resources"].as<std::string>());
+        }
     }
     else
     {
         size_t offset = (size_t)indexOffset;
-        if(offset + 13 > r.size())
+        if(offset + 14 > r.size())
         {
             LOG_FATAL << "Invalid SQL result for this model";
             return;
@@ -183,13 +189,18 @@ Oauth2Codes::Oauth2Codes(const Row &r, const ssize_t indexOffset) noexcept
         {
             orgId_=std::make_shared<int32_t>(r[index].as<int32_t>());
         }
+        index = offset + 13;
+        if(!r[index].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(r[index].as<std::string>());
+        }
     }
 
 }
 
 Oauth2Codes::Oauth2Codes(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 13)
+    if(pMasqueradingVector.size() != 14)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -296,6 +307,14 @@ Oauth2Codes::Oauth2Codes(const Json::Value &pJson, const std::vector<std::string
         if(!pJson[pMasqueradingVector[12]].isNull())
         {
             orgId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[12]].asInt64());
+        }
+    }
+    if(!pMasqueradingVector[13].empty() && pJson.isMember(pMasqueradingVector[13]))
+    {
+        dirtyFlag_[13] = true;
+        if(!pJson[pMasqueradingVector[13]].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(pJson[pMasqueradingVector[13]].asString());
         }
     }
 }
@@ -406,12 +425,20 @@ Oauth2Codes::Oauth2Codes(const Json::Value &pJson) noexcept(false)
             orgId_=std::make_shared<int32_t>((int32_t)pJson["org_id"].asInt64());
         }
     }
+    if(pJson.isMember("approved_resources"))
+    {
+        dirtyFlag_[13]=true;
+        if(!pJson["approved_resources"].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(pJson["approved_resources"].asString());
+        }
+    }
 }
 
 void Oauth2Codes::updateByMasqueradedJson(const Json::Value &pJson,
                                             const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 13)
+    if(pMasqueradingVector.size() != 14)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -519,6 +546,14 @@ void Oauth2Codes::updateByMasqueradedJson(const Json::Value &pJson,
             orgId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[12]].asInt64());
         }
     }
+    if(!pMasqueradingVector[13].empty() && pJson.isMember(pMasqueradingVector[13]))
+    {
+        dirtyFlag_[13] = true;
+        if(!pJson[pMasqueradingVector[13]].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(pJson[pMasqueradingVector[13]].asString());
+        }
+    }
 }
 
 void Oauth2Codes::updateByJson(const Json::Value &pJson) noexcept(false)
@@ -624,6 +659,14 @@ void Oauth2Codes::updateByJson(const Json::Value &pJson) noexcept(false)
         if(!pJson["org_id"].isNull())
         {
             orgId_=std::make_shared<int32_t>((int32_t)pJson["org_id"].asInt64());
+        }
+    }
+    if(pJson.isMember("approved_resources"))
+    {
+        dirtyFlag_[13] = true;
+        if(!pJson["approved_resources"].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(pJson["approved_resources"].asString());
         }
     }
 }
@@ -949,6 +992,33 @@ void Oauth2Codes::setOrgIdToNull() noexcept
     dirtyFlag_[12] = true;
 }
 
+const std::string &Oauth2Codes::getValueOfApprovedResources() const noexcept
+{
+    static const std::string defaultValue = std::string();
+    if(approvedResources_)
+        return *approvedResources_;
+    return defaultValue;
+}
+const std::shared_ptr<std::string> &Oauth2Codes::getApprovedResources() const noexcept
+{
+    return approvedResources_;
+}
+void Oauth2Codes::setApprovedResources(const std::string &pApprovedResources) noexcept
+{
+    approvedResources_ = std::make_shared<std::string>(pApprovedResources);
+    dirtyFlag_[13] = true;
+}
+void Oauth2Codes::setApprovedResources(std::string &&pApprovedResources) noexcept
+{
+    approvedResources_ = std::make_shared<std::string>(std::move(pApprovedResources));
+    dirtyFlag_[13] = true;
+}
+void Oauth2Codes::setApprovedResourcesToNull() noexcept
+{
+    approvedResources_.reset();
+    dirtyFlag_[13] = true;
+}
+
 void Oauth2Codes::updateId(const uint64_t id)
 {
 }
@@ -968,7 +1038,8 @@ const std::vector<std::string> &Oauth2Codes::insertColumns() noexcept
         "auth_time",
         "amr",
         "nonce",
-        "org_id"
+        "org_id",
+        "approved_resources"
     };
     return inCols;
 }
@@ -1118,6 +1189,17 @@ void Oauth2Codes::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[13])
+    {
+        if(getApprovedResources())
+        {
+            binder << getValueOfApprovedResources();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 
 const std::vector<std::string> Oauth2Codes::updateColumns() const
@@ -1174,6 +1256,10 @@ const std::vector<std::string> Oauth2Codes::updateColumns() const
     if(dirtyFlag_[12])
     {
         ret.push_back(getColumnName(12));
+    }
+    if(dirtyFlag_[13])
+    {
+        ret.push_back(getColumnName(13));
     }
     return ret;
 }
@@ -1323,6 +1409,17 @@ void Oauth2Codes::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[13])
+    {
+        if(getApprovedResources())
+        {
+            binder << getValueOfApprovedResources();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 Json::Value Oauth2Codes::toJson() const
 {
@@ -1431,6 +1528,14 @@ Json::Value Oauth2Codes::toJson() const
     {
         ret["org_id"]=Json::Value();
     }
+    if(getApprovedResources())
+    {
+        ret["approved_resources"]=getValueOfApprovedResources();
+    }
+    else
+    {
+        ret["approved_resources"]=Json::Value();
+    }
     return ret;
 }
 
@@ -1443,7 +1548,7 @@ Json::Value Oauth2Codes::toMasqueradedJson(
     const std::vector<std::string> &pMasqueradingVector) const
 {
     Json::Value ret;
-    if(pMasqueradingVector.size() == 13)
+    if(pMasqueradingVector.size() == 14)
     {
         if(!pMasqueradingVector[0].empty())
         {
@@ -1588,6 +1693,17 @@ Json::Value Oauth2Codes::toMasqueradedJson(
                 ret[pMasqueradingVector[12]]=Json::Value();
             }
         }
+        if(!pMasqueradingVector[13].empty())
+        {
+            if(getApprovedResources())
+            {
+                ret[pMasqueradingVector[13]]=getValueOfApprovedResources();
+            }
+            else
+            {
+                ret[pMasqueradingVector[13]]=Json::Value();
+            }
+        }
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
@@ -1695,6 +1811,14 @@ Json::Value Oauth2Codes::toMasqueradedJson(
     {
         ret["org_id"]=Json::Value();
     }
+    if(getApprovedResources())
+    {
+        ret["approved_resources"]=getValueOfApprovedResources();
+    }
+    else
+    {
+        ret["approved_resources"]=Json::Value();
+    }
     return ret;
 }
 
@@ -1780,13 +1904,18 @@ bool Oauth2Codes::validateJsonForCreation(const Json::Value &pJson, std::string 
         if(!validJsonOfField(12, "org_id", pJson["org_id"], err, true))
             return false;
     }
+    if(pJson.isMember("approved_resources"))
+    {
+        if(!validJsonOfField(13, "approved_resources", pJson["approved_resources"], err, true))
+            return false;
+    }
     return true;
 }
 bool Oauth2Codes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
                                                      const std::vector<std::string> &pMasqueradingVector,
                                                      std::string &err)
 {
-    if(pMasqueradingVector.size() != 13)
+    if(pMasqueradingVector.size() != 14)
     {
         err = "Bad masquerading vector";
         return false;
@@ -1911,6 +2040,14 @@ bool Oauth2Codes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
                   return false;
           }
       }
+      if(!pMasqueradingVector[13].empty())
+      {
+          if(pJson.isMember(pMasqueradingVector[13]))
+          {
+              if(!validJsonOfField(13, pMasqueradingVector[13], pJson[pMasqueradingVector[13]], err, true))
+                  return false;
+          }
+      }
     }
     catch(const Json::LogicError &e)
     {
@@ -1991,13 +2128,18 @@ bool Oauth2Codes::validateJsonForUpdate(const Json::Value &pJson, std::string &e
         if(!validJsonOfField(12, "org_id", pJson["org_id"], err, false))
             return false;
     }
+    if(pJson.isMember("approved_resources"))
+    {
+        if(!validJsonOfField(13, "approved_resources", pJson["approved_resources"], err, false))
+            return false;
+    }
     return true;
 }
 bool Oauth2Codes::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
                                                    const std::vector<std::string> &pMasqueradingVector,
                                                    std::string &err)
 {
-    if(pMasqueradingVector.size() != 13)
+    if(pMasqueradingVector.size() != 14)
     {
         err = "Bad masquerading vector";
         return false;
@@ -2071,6 +2213,11 @@ bool Oauth2Codes::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
       if(!pMasqueradingVector[12].empty() && pJson.isMember(pMasqueradingVector[12]))
       {
           if(!validJsonOfField(12, pMasqueradingVector[12], pJson[pMasqueradingVector[12]], err, false))
+              return false;
+      }
+      if(!pMasqueradingVector[13].empty() && pJson.isMember(pMasqueradingVector[13]))
+      {
+          if(!validJsonOfField(13, pMasqueradingVector[13], pJson[pMasqueradingVector[13]], err, false))
               return false;
       }
     }
@@ -2286,6 +2433,17 @@ bool Oauth2Codes::validJsonOfField(size_t index,
                 return true;
             }
             if(!pJson.isInt())
+            {
+                err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            break;
+        case 13:
+            if(pJson.isNull())
+            {
+                return true;
+            }
+            if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
