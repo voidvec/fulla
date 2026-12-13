@@ -1,5 +1,6 @@
 #include <fulla/drogon/services/DeviceCodeService.h>
 
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/storage/postgres/models/Oauth2DeviceCodes.h>
 
 #include <drogon/drogon.h>
@@ -22,6 +23,31 @@ void DeviceCodeService::createDeviceCode(
   std::function<void(bool)> &&callback
 )
 {
+    createDeviceCodeWithResources(
+      deviceCodeHash,
+      userCode,
+      clientId,
+      scope,
+      expiresAt,
+      intervalSeconds,
+      std::vector<std::string>{},
+      std::move(db),
+      std::move(callback)
+    );
+}
+
+void DeviceCodeService::createDeviceCodeWithResources(
+  const std::string &deviceCodeHash,
+  const std::string &userCode,
+  const std::string &clientId,
+  const std::string &scope,
+  int64_t expiresAt,
+  int32_t intervalSeconds,
+  const std::optional<std::vector<std::string>> &approvedResources,
+  ::drogon::orm::DbClientPtr db,
+  std::function<void(bool)> &&callback
+)
+{
     Oauth2DeviceCodes code;
     code.setDeviceCodeHash(deviceCodeHash);
     code.setClientId(clientId);
@@ -30,11 +56,17 @@ void DeviceCodeService::createDeviceCode(
     code.setIntervalSeconds(intervalSeconds);
     code.setUserCode(userCode);
     code.setStatus("pending");
+    if (approvedResources.has_value())
+    {
+        code.setApprovedResources(
+          fulla::oauth2::protocol::serializeResourceListJson(*approvedResources)
+        );
+    }
 
+    auto sharedCb = std::make_shared<std::function<void(bool)>>(std::move(callback));
     try
     {
         Mapper<Oauth2DeviceCodes> mapper(db);
-        auto sharedCb = std::make_shared<std::function<void(bool)>>(std::move(callback));
         mapper.insert(
           code,
           [sharedCb](const Oauth2DeviceCodes &) { (*sharedCb)(true); },
@@ -47,14 +79,14 @@ void DeviceCodeService::createDeviceCode(
     catch (const std::exception &e)
     {
         LOG_ERROR << "DeviceCodeService::createDeviceCode Exception: " << e.what();
-        if (callback)
-            callback(false);
+        if (sharedCb && *sharedCb)
+            (*sharedCb)(false);
     }
     catch (...)
     {
         LOG_ERROR << "DeviceCodeService::createDeviceCode Unknown Exception";
-        if (callback)
-            callback(false);
+        if (sharedCb && *sharedCb)
+            (*sharedCb)(false);
     }
 }
 

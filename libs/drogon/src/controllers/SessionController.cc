@@ -4,6 +4,7 @@
 #include "AuthorizationCodeResponse.h"
 #include "ConsentRedirect.h"
 #include "ParAuthTxStore.h"
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include "SessionAuthority.h"
 
 #include <mutex>
@@ -944,6 +945,14 @@ void SessionController::login(
                     req->session()->insert("mfa_code_challenge", codeChallenge);
                     req->session()->erase("mfa_code_challenge_method");
                     req->session()->insert("mfa_code_challenge_method", codeChallengeMethod);
+                    req->session()->erase("mfa_resources");
+                    if (parReq && !parReq->resources.empty())
+                    {
+                        req->session()->insert(
+                          "mfa_resources",
+                          fulla::oauth2::protocol::serializeResourceListJson(parReq->resources)
+                        );
+                    }
                     req->session()->insert("mfa_pending", true);
                 }
                 // users.id is a Postgres `integer` (32-bit) column; internalId
@@ -1201,7 +1210,9 @@ void SessionController::login(
                       {
                           // No scopes requested: nothing to tier (the
                           // historical shape mints an empty-scope code).
-                          plugin->generateAuthorizationCode(
+                          const std::vector<std::string> approvedResources =
+                            parReq ? parReq->resources : std::vector<std::string>{};
+                          plugin->generateAuthorizationCodeWithResources(
                             clientId, publicSub, "", redirectUri, codeChallenge,
                             codeChallengeMethod, nonce,
                             [sharedCb, req, commitLoginSession, sendLoginResult](
@@ -1220,7 +1231,7 @@ void SessionController::login(
                                 );
                                 return;
                             },
-                            sessAuthTime, sessAmr, orgId);
+                            sessAuthTime, sessAmr, orgId, approvedResources);
                           return;
                       }
                       std::vector<std::string> requestedScopes;
@@ -1351,7 +1362,9 @@ void SessionController::login(
                                   "for this user");
                                 return;
                             }
-                            plugin->generateAuthorizationCode(
+                            const std::vector<std::string> approvedResources =
+                              parReq ? parReq->resources : std::vector<std::string>{};
+                            plugin->generateAuthorizationCodeWithResources(
                               clientId,
                               publicSub,
                               validScope,
@@ -1381,7 +1394,8 @@ void SessionController::login(
                               },
                               sessAuthTime,
                               sessAmr,
-                              orgId
+                              orgId,
+                              approvedResources
                             );
                         });
                   };
@@ -1526,12 +1540,12 @@ void SessionController::login(
 
     if (!parTx.empty())
     {
-        // N3 (P1) fix: consume server-side PAR transaction and overwrite all
-        // OAuth2 parameters with the authoritative pushed values.
+        // N3 (P1) fix + R2b: consume server-side authorization transaction and
+        // overwrite all OAuth2 parameters with the authoritative stored values.
         par_tx::ParAuthTxStore::instance().consume(
           resolvePlugin(),
           parTx,
-          [req, sharedLoginCb, runLoginWithParams = std::move(runLoginWithParams)](
+          [this, req, sharedLoginCb, runLoginWithParams = std::move(runLoginWithParams)](
             std::optional<fulla::oauth2::protocol::ParRequest> pushed) mutable {
               if (!pushed)
               {
@@ -1543,20 +1557,48 @@ void SessionController::login(
                   );
                   return;
               }
-              runLoginWithParams(
-                pushed->clientId,
-                pushed->redirectUri,
-                pushed->scope,
-                pushed->state,
-                pushed->codeChallenge,
-                pushed->codeChallengeMethod,
-                pushed->nonce,
-                pushed->orgId,
-                // v1.7.2: keep the resolved request so a third-party login
-                // can re-mint a PAR transaction for the consent screen (the
-                // original one is consumed here).
-                pushed
-              );
+              auto dispatchPushed =
+                [pushed = *pushed, runLoginWithParams = std::move(runLoginWithParams)]() mutable {
+                    runLoginWithParams(
+                      pushed.clientId,
+                      pushed.redirectUri,
+                      pushed.scope,
+                      pushed.state,
+                      pushed.codeChallenge,
+                      pushed.codeChallengeMethod,
+                      pushed.nonce,
+                      pushed.orgId,
+                      pushed
+                    );
+                };
+              // R2b: non-PAR resource flows reuse par_tx with fromPar=false;
+              // enforce RFC 9126 require_pushed_authorization_requests against fromPar.
+              if (!pushed->fromPar)
+              {
+                  if (auto *plugin = resolvePlugin())
+                  {
+                      plugin->getClient(
+                        pushed->clientId,
+                        [req, sharedLoginCb, dispatchPushed = std::move(dispatchPushed)](
+                          std::optional<fulla::oauth2::model::OAuth2Client> client
+                        ) mutable {
+                            if (client && client->requirePushedAuthorizationRequests)
+                            {
+                                respondError(
+                                  req,
+                                  *sharedLoginCb,
+                                  "VALIDATION_INVALID_INPUT",
+                                  "Client requires Pushed Authorization Requests (RFC 9126)"
+                                );
+                                return;
+                            }
+                            dispatchPushed();
+                        }
+                      );
+                      return;
+                  }
+              }
+              dispatchPushed();
           });
         return;
     }
@@ -1744,7 +1786,8 @@ void SessionController::consent(
         std::string state,
         std::string codeChallenge,
         std::string codeChallengeMethod,
-        std::string nonce) mutable {
+        std::string nonce,
+        std::vector<std::string> approvedResources) mutable {
 
     // F-022 (OIDC Core §3.1.3.7): read auth_time/amr from the session so the
     // consent-issued code carries them to the id_token. Consent always
@@ -1868,6 +1911,7 @@ void SessionController::consent(
        codeChallenge,
        codeChallengeMethod,
        nonce,
+       approvedResources,
        sessAuthTime,
        sessAmr,
        jsonMode,
@@ -1918,6 +1962,7 @@ void SessionController::consent(
              codeChallenge,
              codeChallengeMethod,
              nonce,
+             approvedResources,
              req,
              sessAuthTime,
              sessAmr,
@@ -1941,6 +1986,7 @@ void SessionController::consent(
              codeChallenge,
              codeChallengeMethod,
              nonce,
+             approvedResources,
              req,
              sessAuthTime,
              sessAmr,
@@ -1955,10 +2001,10 @@ void SessionController::consent(
           // correct form).
           auto mintCode =
             [plugin, clientId, userId, scope, redirectUri, state, codeChallenge,
-             codeChallengeMethod, nonce, req, sharedCb, sessAuthTime, sessAmr,
+             codeChallengeMethod, nonce, approvedResources, req, sharedCb, sessAuthTime, sessAmr,
              jsonMode](
               std::optional<int32_t> orgId) {
-              plugin->generateAuthorizationCode(
+              plugin->generateAuthorizationCodeWithResources(
                 clientId,
                 userId,
                 scope,
@@ -2019,7 +2065,8 @@ void SessionController::consent(
                 },
                 sessAuthTime,
                 sessAmr,
-                orgId
+                orgId,
+                approvedResources
               );
             };
           // writeOrgConsent (R-M2-2, v1.4.0 M2): an org-bound approve
@@ -2382,7 +2429,7 @@ void SessionController::consent(
               par_tx::ParAuthTxStore::instance().consume(
                 resolvePlugin(),
                 parTx,
-                [req, cb, runConsentWithParams = std::move(runConsentWithParams)](
+                [this, req, cb, runConsentWithParams = std::move(runConsentWithParams)](
                   std::optional<fulla::oauth2::protocol::ParRequest> pushed) mutable {
                     if (!pushed)
                     {
@@ -2394,15 +2441,46 @@ void SessionController::consent(
                         );
                         return;
                     }
-                    runConsentWithParams(
-                      pushed->clientId,
-                      pushed->scope,
-                      pushed->redirectUri,
-                      pushed->state,
-                      pushed->codeChallenge,
-                      pushed->codeChallengeMethod,
-                      pushed->nonce
-                    );
+                    auto dispatchPushed =
+                      [pushed = *pushed,
+                       runConsentWithParams = std::move(runConsentWithParams)]() mutable {
+                          runConsentWithParams(
+                            pushed.clientId,
+                            pushed.scope,
+                            pushed.redirectUri,
+                            pushed.state,
+                            pushed.codeChallenge,
+                            pushed.codeChallengeMethod,
+                            pushed.nonce,
+                            std::move(pushed.resources)
+                          );
+                      };
+                    if (!pushed->fromPar)
+                    {
+                        if (auto *plugin = resolvePlugin())
+                        {
+                            plugin->getClient(
+                              pushed->clientId,
+                              [req, cb, dispatchPushed = std::move(dispatchPushed)](
+                                std::optional<fulla::oauth2::model::OAuth2Client> client
+                              ) mutable {
+                                  if (client && client->requirePushedAuthorizationRequests)
+                                  {
+                                      respondError(
+                                        req,
+                                        *cb,
+                                        "VALIDATION_INVALID_INPUT",
+                                        "Client requires Pushed Authorization Requests (RFC 9126)"
+                                      );
+                                      return;
+                                  }
+                                  dispatchPushed();
+                              }
+                            );
+                            return;
+                        }
+                    }
+                    dispatchPushed();
                 });
               return;
           }
@@ -2440,7 +2518,8 @@ void SessionController::consent(
                           std::move(state),
                           std::move(codeChallenge),
                           std::move(codeChallengeMethod),
-                          std::move(nonce)
+                          std::move(nonce),
+                          {}
                         );
                     });
                   return;
@@ -2453,7 +2532,8 @@ void SessionController::consent(
             std::move(state),
             std::move(codeChallenge),
             std::move(codeChallengeMethod),
-            std::move(nonce)
+            std::move(nonce),
+            {}
           );
       };  // afterCsrfGate3
 

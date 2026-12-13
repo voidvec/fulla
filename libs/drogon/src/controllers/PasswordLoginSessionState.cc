@@ -42,5 +42,6 @@ void clearPasswordLoginAuthenticationState(::drogon::Session &session)
     session.erase("must_change_password");
     session.erase("mfa_code_challenge");
     session.erase("mfa_code_challenge_method");
+    session.erase("mfa_resources");
 }
 }  // namespace fulla::drogon::controllers::detail

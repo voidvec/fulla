@@ -158,6 +158,11 @@ class ParService
       std::function<void(ParConsumeResult)> &&cb
     );
 
+    void setAllowInsecureResourceUri(bool allow)
+    {
+        allowInsecureResourceUri_ = allow;
+    }
+
   private:
     ParCreateResult validateAndBuildRecord(
       const ParRequest &request,
@@ -170,6 +175,7 @@ class ParService
     std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto_;
     std::shared_ptr<IParStore> store_;
     int64_t ttlSeconds_;
+    bool allowInsecureResourceUri_ = false;
 };
 
 }  // namespace fulla::oauth2::protocol

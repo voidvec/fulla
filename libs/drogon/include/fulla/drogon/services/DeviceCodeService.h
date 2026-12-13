@@ -10,7 +10,9 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace drogon
 {
@@ -41,6 +43,20 @@ class DeviceCodeService
       const std::string &scope,
       int64_t expiresAt,
       int32_t intervalSeconds,
+      ::drogon::orm::DbClientPtr db,
+      std::function<void(bool)> &&callback
+    );
+
+    /// RFC 8707 (v1.8.0 R2): additive device-code creator persisting
+    /// three-state approved_resources JSONB on oauth2_device_codes.
+    static void createDeviceCodeWithResources(
+      const std::string &deviceCodeHash,
+      const std::string &userCode,
+      const std::string &clientId,
+      const std::string &scope,
+      int64_t expiresAt,
+      int32_t intervalSeconds,
+      const std::optional<std::vector<std::string>> &approvedResources,
       ::drogon::orm::DbClientPtr db,
       std::function<void(bool)> &&callback
     );

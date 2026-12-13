@@ -190,6 +190,7 @@ export default {
       providedBy: 'Offered by {owner}',
       orgBanner: 'You are authorizing as a member of {org}',
       permissionsHeading: 'It will be able to',
+      resourcesHeading: 'Target resource servers',
       missingUser: 'Your session could not be identified. Please sign in again.',
       deny: 'Deny',
       authorize: 'Authorize',
