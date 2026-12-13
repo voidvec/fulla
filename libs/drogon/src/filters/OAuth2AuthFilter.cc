@@ -5,7 +5,99 @@
 #include <fulla/drogon/authz/ResourceScopeRegistry.h>
 #include <fulla/drogon/authz/ScopeResolver.h>
 #include <fulla/drogon/authz/InsufficientScopeResponder.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <drogon/drogon.h>
+
+namespace
+{
+
+bool isAudienceEnforcedByConfig()
+{
+    auto cfg = ::drogon::app().getCustomConfig();
+    if (
+      cfg.isMember("oauth2") &&
+      cfg["oauth2"].isMember("enforce_audience") &&
+      cfg["oauth2"]["enforce_audience"].isBool()
+    )
+    {
+        return cfg["oauth2"]["enforce_audience"].asBool();
+    }
+    return true;
+}
+
+std::string configuredResourceIndicator()
+{
+    auto cfg = ::drogon::app().getCustomConfig();
+    if (
+      cfg.isMember("oauth2") &&
+      cfg["oauth2"].isMember("resource_indicator") &&
+      cfg["oauth2"]["resource_indicator"].isString()
+    )
+    {
+        return cfg["oauth2"]["resource_indicator"].asString();
+    }
+    return "";
+}
+
+bool allowInsecureResourceUriByConfig()
+{
+    auto cfg = ::drogon::app().getCustomConfig();
+    if (
+      cfg.isMember("auth") &&
+      cfg["auth"].isMember("allow_insecure_resource_uri") &&
+      cfg["auth"]["allow_insecure_resource_uri"].isBool()
+    )
+    {
+        return cfg["auth"]["allow_insecure_resource_uri"].asBool();
+    }
+    return false;
+}
+
+bool isTokenAudienceAccepted(
+  const std::string &tokenAudience,
+  const std::string &tokenClientId,
+  const std::string &expectedAudience,
+  const std::string &issuer,
+  bool allowInsecure
+)
+{
+    if (!expectedAudience.empty())
+    {
+        auto normExp = fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
+          expectedAudience, allowInsecure
+        );
+        const std::string target = normExp.ok ? normExp.normalized : expectedAudience;
+        auto normTok = fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
+          tokenAudience, allowInsecure
+        );
+        const std::string actual = normTok.ok ? normTok.normalized : tokenAudience;
+        return !actual.empty() && actual == target;
+    }
+
+    // Fail-closed cross-RS protection on default AS endpoints: reject any token
+    // bound to an external resource URI (audience != clientId && audience != issuer).
+    if (tokenAudience.empty() || tokenAudience == tokenClientId)
+        return true;
+
+    auto normTok = fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
+      tokenAudience, true /* accept http/https URIs so external http:// RS URIs are caught too */
+    );
+    if (!normTok.ok)
+        return true;
+
+    if (!issuer.empty())
+    {
+        auto normIss =
+          fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(issuer, true);
+        if (normIss.ok && normTok.normalized == normIss.normalized)
+            return true;
+        if (tokenAudience == issuer)
+            return true;
+    }
+    return false;
+}
+
+}  // namespace
 
 OAuth2Plugin *fulla::drogon::filters::OAuth2AuthFilter::resolvePlugin() const
 {
@@ -67,9 +159,19 @@ void fulla::drogon::filters::OAuth2AuthFilter::doFilter(
         }
 
         // Async Token Validation
+        const std::string expectedAud =
+          !expectedAudience_.empty() ? expectedAudience_ : configuredResourceIndicator();
+        const bool enforceAud = !expectedAudience_.empty() || isAudienceEnforcedByConfig();
+        const bool allowInsecure = allowInsecureResourceUriByConfig();
+        const std::string issuer = plugin->getIssuer();
+
         plugin->validateAccessToken(
           token,
           [req,
+           expectedAud,
+           enforceAud,
+           allowInsecure,
+           issuer,
            fcb = std::move(fcb),
            fccb = std::move(fccb)](std::shared_ptr<OAuth2Plugin::AccessToken> tokenInfo) {
               if (!tokenInfo)
@@ -93,11 +195,36 @@ void fulla::drogon::filters::OAuth2AuthFilter::doFilter(
                   return;
               }
 
+              // RFC 8707 (v1.8.0 R2c): fail-closed audience verification.
+              if (
+                enforceAud &&
+                !isTokenAudienceAccepted(
+                  tokenInfo->audience, tokenInfo->clientId, expectedAud, issuer, allowInsecure
+                )
+              )
+              {
+                  LOG_WARN << "OAuth2AuthFilter: Token audience mismatch (aud='"
+                           << tokenInfo->audience << "', expected='" << expectedAud << "')";
+                  auto error = fulla::common::error::Error::fromCode(
+                    "AUTH_TOKEN_INVALID", fulla::common::error::RequestId::resolve(req)
+                  );
+                  error.message = "Token audience mismatch";
+                  auto resp = fulla::common::error::ErrorResponder::buildResponse(req, error);
+                  resp->addHeader(
+                    "WWW-Authenticate",
+                    "Bearer realm=\"fulla\", error=\"invalid_token\", "
+                    "error_description=\"Token audience mismatch\""
+                  );
+                  fcb(resp);
+                  return;
+              }
+
               // Success: token validated. Persist the principal for the
               // downstream handler.
               (*req->getAttributes())["userId"] = tokenInfo->userId;
               (*req->getAttributes())["scope"] = tokenInfo->scope;
               (*req->getAttributes())["clientId"] = tokenInfo->clientId;
+              (*req->getAttributes())["audience"] = tokenInfo->audience;
               // v1.4.0 M1 (review nit 6): expose the token's org binding so
               // org-aware handlers (userinfo's org_ctx) skip a second
               // introspection round-trip. Stringified for attribute-shape

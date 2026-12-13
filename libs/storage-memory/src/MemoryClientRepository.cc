@@ -170,6 +170,15 @@ void MemoryClientRepository::initFromConfig(const Json::Value &clientsConfig)
             client.requirePushedAuthorizationRequests =
               clientData["require_pushed_authorization_requests"].asBool();
         }
+        // RFC 8707 (v1.8.0 R2): per-client allowed resource indicators.
+        if (clientData.isMember("allowed_resources") && clientData["allowed_resources"].isArray())
+        {
+            for (const auto &res : clientData["allowed_resources"])
+            {
+                if (res.isString() && !res.asString().empty())
+                    client.allowedResources.push_back(res.asString());
+            }
+        }
 
         LOG_DEBUG << "MemoryClientRepository: Loaded client " << clientId << " with "
                   << client.allowedScopes.size() << " allowed scopes";

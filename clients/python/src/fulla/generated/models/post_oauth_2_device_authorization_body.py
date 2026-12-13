@@ -18,11 +18,14 @@ class PostOauth2DeviceAuthorizationBody:
         client_id (str):
         client_secret (str | Unset): Required for CONFIDENTIAL clients (send via HTTP Basic when possible).
         scope (str | Unset): Space-separated requested scopes (optional).
+        resource (str | Unset): RFC 8707 §2 target resource indicator (absolute URI without fragment; repeatable up to 8
+            times in the form body; rejected if passed in query string).
     """
 
     client_id: str
     client_secret: str | Unset = UNSET
     scope: str | Unset = UNSET
+    resource: str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -31,6 +34,8 @@ class PostOauth2DeviceAuthorizationBody:
         client_secret = self.client_secret
 
         scope = self.scope
+
+        resource = self.resource
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
@@ -43,6 +48,8 @@ class PostOauth2DeviceAuthorizationBody:
             field_dict["client_secret"] = client_secret
         if scope is not UNSET:
             field_dict["scope"] = scope
+        if resource is not UNSET:
+            field_dict["resource"] = resource
 
         return field_dict
 
@@ -55,10 +62,13 @@ class PostOauth2DeviceAuthorizationBody:
 
         scope = d.pop("scope", UNSET)
 
+        resource = d.pop("resource", UNSET)
+
         post_oauth_2_device_authorization_body = cls(
             client_id=client_id,
             client_secret=client_secret,
             scope=scope,
+            resource=resource,
         )
 
         post_oauth_2_device_authorization_body.additional_properties = d

@@ -880,6 +880,9 @@ type PushedAuthorizationRequest struct {
 	// RedirectUri Registered redirect URI.
 	RedirectUri string `json:"redirect_uri"`
 
+	// Resource RFC 8707 §2 target resource indicator (absolute URI without fragment; repeatable up to 8 times in the form body; rejected if passed in query string).
+	Resource *string `json:"resource,omitempty"`
+
 	// ResponseType Response type, must be 'code'.
 	ResponseType string `json:"response_type"`
 
@@ -1271,6 +1274,9 @@ type PutApiAdminClaimMappingsMappingIdJSONBody struct {
 type PostApiAdminClientsJSONBody struct {
 	AllowedGrantTypes *string `json:"allowed_grant_types,omitempty"`
 
+	// AllowedResources RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator URIs permitted for this client (empty array = unrestricted).
+	AllowedResources *[]string `json:"allowed_resources,omitempty"`
+
 	// BackchannelLogoutUri OIDC Back-Channel Logout 1.0 RP endpoint. MUST use https (spec §2.3). When set, the OP POSTs a signed logout_token here on user logout.
 	BackchannelLogoutUri *string                                `json:"backchannel_logout_uri,omitempty"`
 	ClientType           *PostApiAdminClientsJSONBodyClientType `json:"client_type,omitempty"`
@@ -1290,6 +1296,9 @@ type PostApiAdminClientsJSONBodyClientType string
 // PutApiAdminClientsClientIdJSONBody defines parameters for PutApiAdminClientsClientId.
 type PutApiAdminClientsClientIdJSONBody struct {
 	AllowedGrantTypes *string `json:"allowed_grant_types,omitempty"`
+
+	// AllowedResources RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator URIs permitted for this client (empty array clears restriction).
+	AllowedResources *[]string `json:"allowed_resources,omitempty"`
 
 	// BackchannelLogoutUri Set to an https URI to enable OIDC back-channel logout notifications to this RP; an empty string clears it.
 	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
@@ -1750,6 +1759,9 @@ type GetOauth2AuthorizeParams struct {
 
 	// OrgId Organization context hint (v1.4.0): integer id or slug of the organization this authorization is made in. Accepted only when the user is a current member and the client belongs to that organization; every rejection renders the same inline 400 (no redirect). Combine with the org scope to receive org_ctx claims.
 	OrgId *string `form:"org_id,omitempty" json:"org_id,omitempty"`
+
+	// Resource RFC 8707 §2 target resource indicator (absolute URI without fragment; repeatable up to 8 times; forbidden when using request_uri).
+	Resource *string `form:"resource,omitempty" json:"resource,omitempty"`
 }
 
 // GetOauth2AuthorizeContextParams defines parameters for GetOauth2AuthorizeContext.
@@ -1806,6 +1818,9 @@ type GetOauth2ConsentContextParams struct {
 
 	// Locale P1-1 (#279): page locale (a "zh*" prefix selects the zh-CN description column; anything else selects the en column)
 	Locale *string `form:"locale,omitempty" json:"locale,omitempty"`
+
+	// ParTx Opaque server-side authorization transaction handle for PAR or RFC 8707 resource flows (read-only peek; does not consume par_tx)
+	ParTx *string `form:"par_tx,omitempty" json:"par_tx,omitempty"`
 }
 
 // PostOauth2DeviceApproveFormdataBody defines parameters for PostOauth2DeviceApprove.
@@ -1823,6 +1838,9 @@ type PostOauth2DeviceAuthorizationFormdataBody struct {
 
 	// ClientSecret Required for CONFIDENTIAL clients (send via HTTP Basic when possible).
 	ClientSecret *string `form:"client_secret,omitempty" json:"client_secret,omitempty"`
+
+	// Resource RFC 8707 §2 target resource indicator (absolute URI without fragment; repeatable up to 8 times in the form body; rejected if passed in query string).
+	Resource *string `form:"resource,omitempty" json:"resource,omitempty"`
 
 	// Scope Space-separated requested scopes (optional).
 	Scope *string `form:"scope,omitempty" json:"scope,omitempty"`
@@ -1890,9 +1908,11 @@ type PostOauth2PasswordChangeJSONBody struct {
 
 // PostOauth2RegisterJSONBody defines parameters for PostOauth2Register.
 type PostOauth2RegisterJSONBody struct {
-	ClientName *string                               `json:"client_name,omitempty"`
-	ClientType *PostOauth2RegisterJSONBodyClientType `json:"client_type,omitempty"`
-	GrantTypes *[]string                             `json:"grant_types,omitempty"`
+	// AllowedResources RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator URIs permitted for this client (empty array = unrestricted).
+	AllowedResources *[]string                             `json:"allowed_resources,omitempty"`
+	ClientName       *string                               `json:"client_name,omitempty"`
+	ClientType       *PostOauth2RegisterJSONBodyClientType `json:"client_type,omitempty"`
+	GrantTypes       *[]string                             `json:"grant_types,omitempty"`
 
 	// PostLogoutRedirectUris P0-7b: dedicated post-logout redirect registrations (comma-joined at rest). Empty/unset: end_session validates post_logout_redirect_uri against the login redirect_uris (pre-v1.6.0 behavior).
 	PostLogoutRedirectUris  *[]string `json:"post_logout_redirect_uris,omitempty"`
@@ -14835,6 +14855,18 @@ func NewGetOauth2AuthorizeRequest(server string, params *GetOauth2AuthorizeParam
 
 		}
 
+		if params.Resource != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "resource", *params.Resource, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uri"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -15088,6 +15120,18 @@ func NewGetOauth2ConsentContextRequest(server string, params *GetOauth2ConsentCo
 		if params.Locale != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "locale", *params.Locale, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ParTx != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "par_tx", *params.ParTx, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -25732,6 +25776,12 @@ type GetOauth2ConsentContextResponse struct {
 		// OwnerName Attribution label: org name for org apps, the creator's display name for personal apps; empty for admin-seeded clients and on storage degradation.
 		OwnerName *string `json:"owner_name,omitempty"`
 
+		// Resources RFC 8707 (v1.8.0 R2): target resource indicators bound to this consent flow (hydrated from par_tx when present).
+		Resources *[]string `json:"resources,omitempty"`
+
+		// Scope Authoritative space-separated scopes when hydrated from par_tx.
+		Scope *string `json:"scope,omitempty"`
+
 		// ScopeDescriptions P1-1: localized descriptions for the scopes named in the `scope` parameter (unknown names omitted; the frontend dictionary is the missing-key fallback).
 		ScopeDescriptions *[]struct {
 			DescriptionI18n *string `json:"description_i18n,omitempty"`
@@ -25758,6 +25808,12 @@ func (r GetOauth2ConsentContextResponse) GetJSON200() *struct {
 
 	// OwnerName Attribution label: org name for org apps, the creator's display name for personal apps; empty for admin-seeded clients and on storage degradation.
 	OwnerName *string `json:"owner_name,omitempty"`
+
+	// Resources RFC 8707 (v1.8.0 R2): target resource indicators bound to this consent flow (hydrated from par_tx when present).
+	Resources *[]string `json:"resources,omitempty"`
+
+	// Scope Authoritative space-separated scopes when hydrated from par_tx.
+	Scope *string `json:"scope,omitempty"`
 
 	// ScopeDescriptions P1-1: localized descriptions for the scopes named in the `scope` parameter (unknown names omitted; the frontend dictionary is the missing-key fallback).
 	ScopeDescriptions *[]struct {
@@ -35639,6 +35695,12 @@ func ParseGetOauth2ConsentContextResponse(rsp *http.Response) (*GetOauth2Consent
 
 			// OwnerName Attribution label: org name for org apps, the creator's display name for personal apps; empty for admin-seeded clients and on storage degradation.
 			OwnerName *string `json:"owner_name,omitempty"`
+
+			// Resources RFC 8707 (v1.8.0 R2): target resource indicators bound to this consent flow (hydrated from par_tx when present).
+			Resources *[]string `json:"resources,omitempty"`
+
+			// Scope Authoritative space-separated scopes when hydrated from par_tx.
+			Scope *string `json:"scope,omitempty"`
 
 			// ScopeDescriptions P1-1: localized descriptions for the scopes named in the `scope` parameter (unknown names omitted; the frontend dictionary is the missing-key fallback).
 			ScopeDescriptions *[]struct {
