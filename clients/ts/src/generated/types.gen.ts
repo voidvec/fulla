@@ -1375,6 +1375,10 @@ export type PostApiAdminClientsData = {
          * RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator URIs permitted for this client (empty array = unrestricted).
          */
         allowed_resources?: Array<string>;
+        /**
+         * OIDC Core 1.0 §11 (v1.8.0 R3): refresh-token issuance policy. legacy = unconditional refresh_token; strict = requires explicit offline_access scope + consent + refresh_token in allowed_grant_types.
+         */
+        offline_access_policy?: 'legacy' | 'strict';
     };
     path?: never;
     query?: never;
@@ -1476,6 +1480,10 @@ export type PutApiAdminClientsClientIdData = {
          * RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator URIs permitted for this client (empty array clears restriction).
          */
         allowed_resources?: Array<string>;
+        /**
+         * OIDC Core 1.0 §11 (v1.8.0 R3): refresh-token issuance policy (legacy or strict).
+         */
+        offline_access_policy?: 'legacy' | 'strict';
     };
     path: {
         /**
@@ -6247,6 +6255,10 @@ export type PostOauth2RegisterData = {
          * RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator URIs permitted for this client (empty array = unrestricted).
          */
         allowed_resources?: Array<string>;
+        /**
+         * OIDC Core 1.0 §11 (v1.8.0 R3): refresh-token issuance policy. legacy = unconditional refresh_token; strict = requires explicit offline_access scope + consent + refresh_token in allowed_grant_types.
+         */
+        offline_access_policy?: 'legacy' | 'strict';
     };
     path?: never;
     query?: never;

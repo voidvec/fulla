@@ -1232,7 +1232,7 @@ DROGON_TEST(Integration_P0_Rfc8707_DualRsAudienceAndTokenEndpointEnforcement)
     plugin->shutdown();
 }
 
-DROGON_TEST(Integration_R3_OfflineAccessPolicy_OidcSection11StrictAndLegacy)
+DROGON_TEST(Integration_P0_OfflineAccessPolicy_OidcSection11StrictAndLegacy)
 {
     Json::Value cfg;
     cfg["storage_type"] = "memory";
