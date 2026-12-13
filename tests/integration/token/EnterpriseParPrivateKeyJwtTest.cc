@@ -1231,3 +1231,261 @@ DROGON_TEST(Integration_P0_Rfc8707_DualRsAudienceAndTokenEndpointEnforcement)
 
     plugin->shutdown();
 }
+
+DROGON_TEST(Integration_R3_OfflineAccessPolicy_OidcSection11StrictAndLegacy)
+{
+    Json::Value cfg;
+    cfg["storage_type"] = "memory";
+    cfg["issuer"] = "http://localhost:5555";
+    cfg["access_token_ttl"] = 3600;
+    cfg["refresh_token_ttl"] = 7200;
+
+    Json::Value strictClient;
+    strictClient["client_type"] = "CONFIDENTIAL";
+    strictClient["secret"] = "r3-strict-secret";
+    strictClient["token_endpoint_auth_method"] = "client_secret_post";
+    strictClient["redirect_uri"] = "https://strict.example.test/cb";
+    strictClient["allowed_scopes"] = Json::Value(Json::arrayValue);
+    strictClient["allowed_scopes"].append("openid");
+    strictClient["allowed_scopes"].append("profile");
+    strictClient["allowed_scopes"].append("offline_access");
+    strictClient["allowed_grant_types"] = Json::Value(Json::arrayValue);
+    strictClient["allowed_grant_types"].append("authorization_code");
+    strictClient["allowed_grant_types"].append("refresh_token");
+    strictClient["allowed_grant_types"].append("client_credentials");
+    strictClient["offline_access_policy"] = "strict";
+    cfg["clients"]["r3-strict-client"] = strictClient;
+
+    Json::Value strictNoRtGrant = strictClient;
+    strictNoRtGrant["allowed_grant_types"] = Json::Value(Json::arrayValue);
+    strictNoRtGrant["allowed_grant_types"].append("authorization_code");
+    cfg["clients"]["r3-strict-no-rt-grant"] = strictNoRtGrant;
+
+    Json::Value legacyClient;
+    legacyClient["client_type"] = "CONFIDENTIAL";
+    legacyClient["secret"] = "r3-legacy-secret";
+    legacyClient["token_endpoint_auth_method"] = "client_secret_post";
+    legacyClient["redirect_uri"] = "https://legacy.example.test/cb";
+    legacyClient["allowed_scopes"] = Json::Value(Json::arrayValue);
+    legacyClient["allowed_scopes"].append("openid");
+    legacyClient["allowed_grant_types"] = Json::Value(Json::arrayValue);
+    legacyClient["allowed_grant_types"].append("authorization_code");
+    legacyClient["offline_access_policy"] = "legacy";
+    cfg["clients"]["r3-legacy-client"] = legacyClient;
+
+    auto plugin = std::make_unique<::OAuth2Plugin>();
+    plugin->initAndStart(cfg);
+
+    // 1. Discovery metadata advertises offline_access in scopes_supported.
+    {
+        fulla::drogon::controllers::DiscoveryController discCtrl;
+        discCtrl.setPlugin(plugin.get());
+        auto req = drogon::HttpRequest::newHttpRequest();
+        auto prom = std::make_shared<std::promise<drogon::HttpResponsePtr>>();
+        auto fut = prom->get_future();
+        discCtrl.oidcDiscovery(req, [prom](const drogon::HttpResponsePtr &r) { prom->set_value(r); });
+        REQUIRE(fut.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+        auto resp = fut.get();
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k200OK);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK(jsonArrayContains((*json)["scopes_supported"], "offline_access"));
+    }
+
+    fulla::drogon::controllers::TokenEndpointController tokenCtrl;
+    tokenCtrl.setPlugin(plugin.get());
+
+    // 2. client_credentials requesting offline_access -> 400 invalid_scope.
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->addHeader("Content-Type", "application/x-www-form-urlencoded");
+        req->setBody(
+          "grant_type=client_credentials"
+          "&client_id=r3-strict-client"
+          "&client_secret=r3-strict-secret"
+          "&scope=openid+offline_access"
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k400BadRequest);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_scope");
+    }
+
+    // 3. client_credentials omitting scope filters out offline_access from default allowed_scopes.
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->addHeader("Content-Type", "application/x-www-form-urlencoded");
+        req->setBody(
+          "grant_type=client_credentials"
+          "&client_id=r3-strict-client"
+          "&client_secret=r3-strict-secret"
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["scope"].asString().find("offline_access") == std::string::npos);
+        CHECK((*json)["scope"].asString().find("openid") != std::string::npos);
+    }
+
+    // 4. Strict client without refresh_token in allowed_grant_types cannot use refresh_token grant.
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->addHeader("Content-Type", "application/x-www-form-urlencoded");
+        req->setBody(
+          "grant_type=refresh_token"
+          "&client_id=r3-strict-no-rt-grant"
+          "&client_secret=r3-strict-secret"
+          "&refresh_token=dummy-refresh-token-1234567890abcdef"
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "unauthorized_client");
+    }
+
+    // 5. Strict client code without offline_access -> AT only (no refresh_token).
+    {
+        std::string code;
+        plugin->generateAuthorizationCodeWithPolicy(
+          "r3-strict-client",
+          "user-sub-r3",
+          "openid profile",
+          "https://strict.example.test/cb",
+          "",
+          "",
+          "",
+          [&](bool ok, std::string c, std::string) {
+              if (ok)
+                  code = std::move(c);
+          },
+          0,
+          "",
+          std::nullopt,
+          std::vector<std::string>{},
+          false
+        );
+        REQUIRE(!code.empty());
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->addHeader("Content-Type", "application/x-www-form-urlencoded");
+        req->setBody(
+          "grant_type=authorization_code"
+          "&client_id=r3-strict-client"
+          "&client_secret=r3-strict-secret"
+          "&redirect_uri=https%3A%2F%2Fstrict.example.test%2Fcb"
+          "&code=" + ::drogon::utils::urlEncodeComponent(code)
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK(json->isMember("access_token"));
+        CHECK(!json->isMember("refresh_token"));
+    }
+
+    // 6. Strict client code WITH offline_access + offlineGranted=true -> AT + RT!
+    {
+        std::string code;
+        plugin->generateAuthorizationCodeWithPolicy(
+          "r3-strict-client",
+          "user-sub-r3",
+          "openid offline_access",
+          "https://strict.example.test/cb",
+          "",
+          "",
+          "",
+          [&](bool ok, std::string c, std::string) {
+              if (ok)
+                  code = std::move(c);
+          },
+          0,
+          "",
+          std::nullopt,
+          std::vector<std::string>{},
+          true
+        );
+        REQUIRE(!code.empty());
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->addHeader("Content-Type", "application/x-www-form-urlencoded");
+        req->setBody(
+          "grant_type=authorization_code"
+          "&client_id=r3-strict-client"
+          "&client_secret=r3-strict-secret"
+          "&redirect_uri=https%3A%2F%2Fstrict.example.test%2Fcb"
+          "&code=" + ::drogon::utils::urlEncodeComponent(code)
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK(json->isMember("access_token"));
+        CHECK(json->isMember("refresh_token"));
+    }
+
+    // 7. Legacy client without offline_access STILL receives RT (100% backward compatible).
+    {
+        std::string code;
+        plugin->generateAuthorizationCodeWithPolicy(
+          "r3-legacy-client",
+          "user-sub-r3",
+          "openid",
+          "https://legacy.example.test/cb",
+          "",
+          "",
+          "",
+          [&](bool ok, std::string c, std::string) {
+              if (ok)
+                  code = std::move(c);
+          },
+          0,
+          "",
+          std::nullopt,
+          std::vector<std::string>{},
+          std::nullopt
+        );
+        REQUIRE(!code.empty());
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->addHeader("Content-Type", "application/x-www-form-urlencoded");
+        req->setBody(
+          "grant_type=authorization_code"
+          "&client_id=r3-legacy-client"
+          "&client_secret=r3-legacy-secret"
+          "&redirect_uri=https%3A%2F%2Flegacy.example.test%2Fcb"
+          "&code=" + ::drogon::utils::urlEncodeComponent(code)
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK(json->isMember("access_token"));
+        CHECK(json->isMember("refresh_token"));
+    }
+
+    plugin->shutdown();
+}

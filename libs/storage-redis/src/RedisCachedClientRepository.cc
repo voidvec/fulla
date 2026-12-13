@@ -34,12 +34,10 @@ namespace
 std::string serializeClient(const OAuth2Client &c)
 {
     Json::Value json;
-    // v1.8.0 R2a: versioned client cache schema (mirrors RedisCachedTokenRepository's
-    // cacheSchema=2). Pre-R2 cache entries without cacheSchema==2 are treated as misses
-    // so rolling upgrades re-hydrate all policy fields from Postgres instead of silently
-    // dropping requirePushedAuthorizationRequests, jwksJson, postLogoutRedirectUris, or
-    // allowedResources.
-    json["cacheSchema"] = 2;
+    // v1.8.0 R3: versioned client cache schema=3 (adds offlineAccessPolicy).
+    // Pre-R3 cache entries are treated as misses so rolling upgrades re-hydrate
+    // all policy fields from Postgres.
+    json["cacheSchema"] = 3;
     json["clientId"] = c.clientId;
     json["clientType"] = ::fulla::oauth2::model::clientTypeToString(c.clientType);
     json["clientSecretHash"] = c.clientSecretHash;
@@ -47,6 +45,7 @@ std::string serializeClient(const OAuth2Client &c)
     json["tokenEndpointAuthMethod"] = c.tokenEndpointAuthMethod;
     json["jwksJson"] = c.jwksJson;
     json["requirePushedAuthorizationRequests"] = c.requirePushedAuthorizationRequests;
+    json["offlineAccessPolicy"] = c.offlineAccessPolicy;
 
     Json::Value redirectUris(Json::arrayValue);
     for (const auto &uri : c.redirectUris)
@@ -95,7 +94,7 @@ bool deserializeClient(const std::string &jsonStr, OAuth2Client &out)
     }
     if (!root.isMember("clientId") || !root.isMember("clientType"))
         return false;
-    if (root.get("cacheSchema", 0).asInt() != 2)
+    if (root.get("cacheSchema", 0).asInt() != 3)
         return false;
 
     out.clientId = root["clientId"].asString();
@@ -120,6 +119,9 @@ bool deserializeClient(const std::string &jsonStr, OAuth2Client &out)
     out.jwksJson = root.get("jwksJson", "").asString();
     out.requirePushedAuthorizationRequests =
       root.get("requirePushedAuthorizationRequests", false).asBool();
+    out.offlineAccessPolicy = root.get("offlineAccessPolicy", "legacy").asString();
+    if (out.offlineAccessPolicy != "strict")
+        out.offlineAccessPolicy = "legacy";
 
     if (root.isMember("redirectUris") && root["redirectUris"].isArray())
     {

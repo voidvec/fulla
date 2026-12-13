@@ -4,6 +4,7 @@
 #include "AuthorizationCodeResponse.h"
 #include "ConsentRedirect.h"
 #include "ParAuthTxStore.h"
+#include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include "SessionAuthority.h"
 
@@ -1265,138 +1266,184 @@ void SessionController::login(
                          sessAmr, sharedCb, orgId, commitLoginSession, sendLoginResult,
                          parReq](
                           fulla::oauth2::access::ScopeValidationSummary summary) mutable {
-                            // v1.7.2: a fresh login for a third-party client
-                            // re-confirms authorization on the consent screen
-                            // (Google-style) — even when recorded consent
-                            // already covers every scope, so an expired-SSO
-                            // re-login cannot silently mint a code for an app
-                            // the user never sees again. Scope: the HOSTED
-                            // login form (no json=true — a full-page 302
-                            // flow). The json=true API keeps the legacy
-                            // direct issuance (it is the SPA's own contract,
-                            // and programmatic login consumers — including
-                            // the integration fixtures — build on it);
-                            // first-party clients are exempt either way.
-                            if (
-                              !summary.hasErrors() &&
-                              req->getParameter("json") != "true" &&
-                              !::fulla::drogon::utils::isFirstPartyClient(clientId)
-                            )
-                            {
-                                // The consent screen requires an authenticated
-                                // session (consent Gate 1), so the login session
-                                // commits HERE — same rotate+persist+fail-closed
-                                // chain the code-issuance path runs via
-                                // sendLoginResult, just with the consent
-                                // redirect as the success payload.
-                                commitLoginSession(
-                                  [this, plugin, req, clientId, publicSub, scope, redirectUri,
-                                   state, codeChallenge, codeChallengeMethod, nonce, orgId,
-                                   parReq, sharedCb](
-                                    ::fulla::identity::SessionStoreStatus status
-                                  ) mutable {
-                                      if (status != ::fulla::identity::SessionStoreStatus::Ok)
-                                      {
-                                          ::fulla::drogon::utils::revokeRequestSession(
-                                            sessionStore_, req
-                                          );
-                                          if (req->session())
-                                              detail::clearPasswordLoginAuthenticationState(
-                                                *req->session()
-                                              );
-                                          respondError(
-                                            req,
-                                            *sharedCb,
-                                            "INTERNAL_ERROR",
-                                            "login: failed to persist authenticated session"
-                                          );
-                                          return;
-                                      }
-                                      ::fulla::drogon::controllers::detail::ConsentRedirectContext
-                                        consentCtx;
-                                      consentCtx.clientId = clientId;
-                                      consentCtx.publicSub = publicSub;
-                                      consentCtx.scope = scope;
-                                      consentCtx.redirectUri = redirectUri;
-                                      consentCtx.state = state;
-                                      consentCtx.codeChallenge = codeChallenge;
-                                      consentCtx.codeChallengeMethod = codeChallengeMethod;
-                                      consentCtx.nonce = nonce;
-                                      consentCtx.orgId = orgId;
-                                      consentCtx.parReq = parReq;
-                                      ::fulla::drogon::controllers::detail::emitConsentRedirect(
-                                        plugin,
-                                        consentChallengeStore_,
-                                        req,
-                                        std::move(consentCtx),
-                                        [sharedCb](const ::drogon::HttpResponsePtr &r) {
-                                            (*sharedCb)(r);
-                                        }
-                                      );
-                                  });
-                                return;
-                            }
-                            // Legacy login semantics keep consent-tier
-                            // scopes (the portal's consent state resolves
-                            // downstream); ONLY tier-1/2 Invalid scopes are
-                            // dropped (client allowlist + admin-class
-                            // determination — the P1-8 red line).
-                            std::string validScope;
-                            for (const auto &valid : summary.valid)
-                            {
-                                if (!validScope.empty())
-                                    validScope += " ";
-                                validScope += valid;
-                            }
-                            for (const auto &pending : summary.consentRequired)
-                            {
-                                if (!validScope.empty())
-                                    validScope += " ";
-                                validScope += pending;
-                            }
-                            if (validScope.empty())
-                            {
-                                respondError(
-                                  req, *sharedCb, "VALIDATION_INVALID_SCOPE",
-                                  "login: none of the requested scopes are authorized "
-                                  "for this user");
-                                return;
-                            }
-                            const std::vector<std::string> approvedResources =
-                              parReq ? parReq->resources : std::vector<std::string>{};
-                            plugin->generateAuthorizationCodeWithResources(
-                              clientId,
-                              publicSub,
-                              validScope,
-                              redirectUri,
-                              codeChallenge,
-                              codeChallengeMethod,
-                              nonce,
-                              [sharedCb, req, commitLoginSession, sendLoginResult](
-                                bool success, std::string code, std::string error) {
-                                  if (!success)
+                          plugin->getClient(
+                            clientId,
+                            [this, plugin, clientId, publicSub, scope, redirectUri, codeChallenge,
+                             codeChallengeMethod, nonce, req, state, sessAuthTime,
+                             sessAmr, sharedCb, orgId, commitLoginSession, sendLoginResult,
+                             parReq, summary = std::move(summary)](
+                              std::optional<fulla::oauth2::model::OAuth2Client> clientOpt
+                            ) mutable {
+                              const bool strictOffline =
+                                (clientOpt &&
+                                 clientOpt->offlineAccessPolicy ==
+                                   fulla::oauth2::protocol::kOfflineAccessPolicyStrict);
+                              const bool jsonMode = (req->getParameter("json") == "true");
+                              const std::string promptStr =
+                                parReq ? parReq->prompt : req->getParameter("prompt");
+                              const bool promptConsent =
+                                fulla::oauth2::protocol::hasPromptValue(promptStr, "consent");
+                              std::string effectiveScope = scope;
+                              std::optional<bool> offlineGranted = std::nullopt;
+                              bool forceConsentForOffline = false;
+
+                              if (strictOffline)
+                              {
+                                  if (fulla::oauth2::protocol::hasOfflineAccessScope(scope))
                                   {
-                                      respondError(
-                                        req,
-                                        *sharedCb,
-                                        "INTERNAL_ERROR",
-                                        "login: failed to generate authorization code: " +
-                                          error
-                                      );
-                                      return;
+                                      const bool offlineNeedsConsent =
+                                        std::find(
+                                          summary.consentRequired.begin(),
+                                          summary.consentRequired.end(),
+                                          fulla::oauth2::protocol::kOfflineAccessScope
+                                        ) != summary.consentRequired.end();
+                                      if (offlineNeedsConsent && (!promptConsent || jsonMode))
+                                      {
+                                          // OIDC Core §11 (Decision 3-Strict): close 2-step
+                                          // login consent bypass. Without persisted consent
+                                          // and interactive prompt=consent, strip offline_access
+                                          // and mark offlineGranted=false.
+                                          effectiveScope = fulla::oauth2::protocol::stripScopeToken(
+                                            scope, fulla::oauth2::protocol::kOfflineAccessScope
+                                          );
+                                          if (parReq)
+                                              parReq->scope = effectiveScope;
+                                          offlineGranted = false;
+                                      }
+                                      else if (offlineNeedsConsent && promptConsent && !jsonMode)
+                                      {
+                                          forceConsentForOffline = true;
+                                      }
+                                      else if (!offlineNeedsConsent)
+                                      {
+                                          offlineGranted = true;
+                                      }
                                   }
+                                  else
+                                  {
+                                      offlineGranted = false;
+                                  }
+                              }
+
+                              if (
+                                !summary.hasErrors() &&
+                                !jsonMode &&
+                                (forceConsentForOffline ||
+                                 !::fulla::drogon::utils::isFirstPartyClient(clientId))
+                              )
+                              {
                                   commitLoginSession(
-                                    [sendLoginResult, code](::fulla::identity::SessionStoreStatus status) {
-                                        sendLoginResult(status, code);
-                                    }
-                                  );
+                                    [this, plugin, req, clientId, publicSub, effectiveScope,
+                                     redirectUri, state, codeChallenge, codeChallengeMethod, nonce,
+                                     orgId, parReq, sharedCb](
+                                      ::fulla::identity::SessionStoreStatus status
+                                    ) mutable {
+                                        if (status != ::fulla::identity::SessionStoreStatus::Ok)
+                                        {
+                                            ::fulla::drogon::utils::revokeRequestSession(
+                                              sessionStore_, req
+                                            );
+                                            if (req->session())
+                                                detail::clearPasswordLoginAuthenticationState(
+                                                  *req->session()
+                                                );
+                                            respondError(
+                                              req,
+                                              *sharedCb,
+                                              "INTERNAL_ERROR",
+                                              "login: failed to persist authenticated session"
+                                            );
+                                            return;
+                                        }
+                                        ::fulla::drogon::controllers::detail::ConsentRedirectContext
+                                          consentCtx;
+                                        consentCtx.clientId = clientId;
+                                        consentCtx.publicSub = publicSub;
+                                        consentCtx.scope = effectiveScope;
+                                        consentCtx.redirectUri = redirectUri;
+                                        consentCtx.state = state;
+                                        consentCtx.codeChallenge = codeChallenge;
+                                        consentCtx.codeChallengeMethod = codeChallengeMethod;
+                                        consentCtx.nonce = nonce;
+                                        consentCtx.orgId = orgId;
+                                        consentCtx.parReq = parReq;
+                                        ::fulla::drogon::controllers::detail::emitConsentRedirect(
+                                          plugin,
+                                          consentChallengeStore_,
+                                          req,
+                                          std::move(consentCtx),
+                                          [sharedCb](const ::drogon::HttpResponsePtr &r) {
+                                              (*sharedCb)(r);
+                                          }
+                                        );
+                                    });
                                   return;
-                              },
-                              sessAuthTime,
-                              sessAmr,
-                              orgId,
-                              approvedResources
-                            );
+                              }
+                              std::string validScope;
+                              for (const auto &valid : summary.valid)
+                              {
+                                  if (!validScope.empty())
+                                      validScope += " ";
+                                  validScope += valid;
+                              }
+                              for (const auto &pending : summary.consentRequired)
+                              {
+                                  if (
+                                    strictOffline &&
+                                    offlineGranted.has_value() &&
+                                    !*offlineGranted &&
+                                    pending == fulla::oauth2::protocol::kOfflineAccessScope
+                                  )
+                                      continue;
+                                  if (!validScope.empty())
+                                      validScope += " ";
+                                  validScope += pending;
+                              }
+                              if (validScope.empty() && !strictOffline)
+                              {
+                                  respondError(
+                                    req, *sharedCb, "VALIDATION_INVALID_SCOPE",
+                                    "login: none of the requested scopes are authorized "
+                                    "for this user");
+                                  return;
+                              }
+                              const std::vector<std::string> approvedResources =
+                                parReq ? parReq->resources : std::vector<std::string>{};
+                              plugin->generateAuthorizationCodeWithPolicy(
+                                clientId,
+                                publicSub,
+                                validScope,
+                                redirectUri,
+                                codeChallenge,
+                                codeChallengeMethod,
+                                nonce,
+                                [sharedCb, req, commitLoginSession, sendLoginResult](
+                                  bool success, std::string code, std::string error) {
+                                    if (!success)
+                                    {
+                                        respondError(
+                                          req,
+                                          *sharedCb,
+                                          "INTERNAL_ERROR",
+                                          "login: failed to generate authorization code: " +
+                                            error
+                                        );
+                                        return;
+                                    }
+                                    commitLoginSession(
+                                      [sendLoginResult, code](::fulla::identity::SessionStoreStatus status) {
+                                          sendLoginResult(status, code);
+                                      }
+                                    );
+                                    return;
+                                },
+                                sessAuthTime,
+                                sessAmr,
+                                orgId,
+                                approvedResources,
+                                offlineGranted
+                              );
+                            });
                         });
                   };
                   if (orgIdParam.empty())
@@ -2058,7 +2105,9 @@ void SessionController::consent(
              codeChallengeMethod, nonce, approvedResources, req, sharedCb, sessAuthTime, sessAmr,
              jsonMode](
               std::optional<int32_t> orgId) {
-              plugin->generateAuthorizationCodeWithResources(
+              const std::optional<bool> offlineGranted =
+                fulla::oauth2::protocol::hasOfflineAccessScope(scope);
+              plugin->generateAuthorizationCodeWithPolicy(
                 clientId,
                 userId,
                 scope,
@@ -2120,7 +2169,8 @@ void SessionController::consent(
                 sessAuthTime,
                 sessAmr,
                 orgId,
-                approvedResources
+                approvedResources,
+                offlineGranted
               );
             };
           // writeOrgConsent (R-M2-2, v1.4.0 M2): an org-bound approve

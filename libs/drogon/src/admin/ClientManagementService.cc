@@ -9,6 +9,7 @@
 #include <fulla/drogon/utils/BrandValidator.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/validation/RuleSet.h>
+#include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
 
 #include <drogon/drogon.h>
@@ -205,6 +206,10 @@ void ClientManagementService::listClients(const ::drogon::HttpRequestPtr &req, R
                   client["backchannel_logout_uri"] = row.getValueOfBackchannelLogoutUri();
                   // RFC 8707 (v1.8.0 R2c): allowed target resource indicators.
                   client["allowed_resources"] = allowedResourcesJsonArray(row.getAllowedResources());
+                  // OIDC Core §11 (v1.8.0 R3): offline_access issuance policy.
+                  client["offline_access_policy"] = row.getValueOfOfflineAccessPolicy().empty()
+                                                      ? "legacy"
+                                                      : row.getValueOfOfflineAccessPolicy();
                   auto it = ownerByClient.find(row.getValueOfClientId());
                   client["self_registered"] = (it != ownerByClient.end());
                   if (it != ownerByClient.end())
@@ -374,6 +379,7 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
     std::string backchannelLogoutUri;
     std::string logoUri;
     std::vector<std::string> allowedResources;
+    std::string offlineAccessPolicy = fulla::oauth2::protocol::kOfflineAccessPolicyLegacy;
 
     auto jsonBody = req->getJsonObject();
     if (jsonBody)
@@ -393,6 +399,33 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
                   (*jsonBody)["allowed_resources"], allowedResources, resErr))
             {
                 respondError(req, cb, "VALIDATION_FORMAT_ERROR", "createClient: " + resErr);
+                return;
+            }
+        }
+        if (
+          jsonBody->isMember("offline_access_policy") &&
+          !(*jsonBody)["offline_access_policy"].isNull()
+        )
+        {
+            if (!(*jsonBody)["offline_access_policy"].isString())
+            {
+                respondError(
+                  req,
+                  cb,
+                  "VALIDATION_FORMAT_ERROR",
+                  "createClient: offline_access_policy must be a string ('legacy' or 'strict')"
+                );
+                return;
+            }
+            offlineAccessPolicy = (*jsonBody)["offline_access_policy"].asString();
+            if (!fulla::oauth2::protocol::isValidOfflineAccessPolicy(offlineAccessPolicy))
+            {
+                respondError(
+                  req,
+                  cb,
+                  "VALIDATION_FORMAT_ERROR",
+                  "createClient: offline_access_policy must be 'legacy' or 'strict'"
+                );
                 return;
             }
         }
@@ -479,11 +512,14 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
     row.setAllowedResources(
       fulla::oauth2::protocol::serializeResourceListJson(allowedResources)
     );
+    row.setOfflineAccessPolicy(offlineAccessPolicy);
 
     Mapper<Oauth2Clients> mapper(db);
     mapper.insert(
       row,
-      [cb, clientId, clientSecret, tokenEndpointAuthMethod, allowedResources](const Oauth2Clients &) {
+      [cb, clientId, clientSecret, tokenEndpointAuthMethod, allowedResources, offlineAccessPolicy](
+        const Oauth2Clients &
+      ) {
           Json::Value json;
           json["status"] = "success";
           json["message"] = "Client created successfully";
@@ -494,6 +530,7 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
           for (const auto &r : allowedResources)
               resArr.append(r);
           json["allowed_resources"] = resArr;
+          json["offline_access_policy"] = offlineAccessPolicy;
           json["note"] = "Store the client_secret securely. It will not be shown again.";
           auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
           resp->setStatusCode(::drogon::k201Created);
@@ -544,6 +581,9 @@ void ClientManagementService::getClient(
           json["backchannel_logout_session_required"] =
             row.getValueOfBackchannelLogoutSessionRequired();
           json["allowed_resources"] = allowedResourcesJsonArray(row.getAllowedResources());
+          json["offline_access_policy"] = row.getValueOfOfflineAccessPolicy().empty()
+                                            ? "legacy"
+                                            : row.getValueOfOfflineAccessPolicy();
 
           // Fetch scopes for this client (separate query -- JOIN-in-a-single-
           // query is forbidden per db-operations.md; the original code already
@@ -612,13 +652,40 @@ void ClientManagementService::updateClient(
     // check runs once the row (client_type) is loaded below.
     bool hasAuthMethod = jsonBody->isMember("token_endpoint_auth_method");
     bool hasAllowedResources = jsonBody->isMember("allowed_resources");
+    bool hasOfflinePolicy = jsonBody->isMember("offline_access_policy");
     if (
       !hasName && !hasRedirectUris && !hasGrantTypes && !hasBackchannelUri &&
-      !hasLogoUri && !hasAuthMethod && !hasAllowedResources
+      !hasLogoUri && !hasAuthMethod && !hasAllowedResources && !hasOfflinePolicy
     )
     {
         respondError(req, cb, "VALIDATION_INVALID_INPUT", "No fields to update");
         return;
+    }
+
+    std::string offlineAccessPolicy;
+    if (hasOfflinePolicy)
+    {
+        if (!(*jsonBody)["offline_access_policy"].isString())
+        {
+            respondError(
+              req,
+              cb,
+              "VALIDATION_FORMAT_ERROR",
+              "updateClient: offline_access_policy must be 'legacy' or 'strict'"
+            );
+            return;
+        }
+        offlineAccessPolicy = (*jsonBody)["offline_access_policy"].asString();
+        if (!fulla::oauth2::protocol::isValidOfflineAccessPolicy(offlineAccessPolicy))
+        {
+            respondError(
+              req,
+              cb,
+              "VALIDATION_FORMAT_ERROR",
+              "updateClient: offline_access_policy must be 'legacy' or 'strict'"
+            );
+            return;
+        }
     }
 
     std::vector<std::string> allowedResources;
@@ -695,7 +762,8 @@ void ClientManagementService::updateClient(
     mapper.findOne(
       Criteria(Oauth2Clients::Cols::_client_id, CompareOperator::EQ, clientId),
       [cb, req, clientId, jsonBody, hasName, hasRedirectUris, hasGrantTypes,
-       hasBackchannelUri, hasLogoUri, hasAuthMethod, hasAllowedResources, allowedResources, db](
+       hasBackchannelUri, hasLogoUri, hasAuthMethod, hasAllowedResources, allowedResources,
+       hasOfflinePolicy, offlineAccessPolicy, db](
         Oauth2Clients row
       ) {
           // Combination guard (same rule as the seeder/DCR): PUBLIC ->
@@ -761,6 +829,10 @@ void ClientManagementService::updateClient(
               row.setAllowedResources(
                 fulla::oauth2::protocol::serializeResourceListJson(allowedResources)
               );
+          }
+          if (hasOfflinePolicy)
+          {
+              row.setOfflineAccessPolicy(offlineAccessPolicy);
           }
           Mapper<Oauth2Clients> updateMapper(db);
           updateMapper.update(

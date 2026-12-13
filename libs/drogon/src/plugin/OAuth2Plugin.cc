@@ -1180,6 +1180,39 @@ void OAuth2Plugin::generateAuthorizationCodeWithResources(
     );
 }
 
+void OAuth2Plugin::generateAuthorizationCodeWithPolicy(
+  const std::string &clientId,
+  const std::string &subject,
+  const std::string &scope,
+  const std::string &redirectUri,
+  const std::string &codeChallenge,
+  const std::string &codeChallengeMethod,
+  const std::string &nonce,
+  std::function<void(bool, std::string, std::string)> &&callback,
+  int64_t authTime,
+  const std::string &amr,
+  const std::optional<int32_t> &orgId,
+  const std::optional<std::vector<std::string>> &approvedResources,
+  const std::optional<bool> &offlineGranted
+)
+{
+    tokenService_->generateAuthorizationCodeWithPolicy(
+      clientId,
+      subject,
+      scope,
+      redirectUri,
+      codeChallenge,
+      codeChallengeMethod,
+      nonce,
+      std::move(callback),
+      authTime,
+      amr,
+      orgId,
+      approvedResources,
+      offlineGranted
+    );
+}
+
 void OAuth2Plugin::exchangeCodeForToken(
   const std::string &code,
   const std::string &clientId,

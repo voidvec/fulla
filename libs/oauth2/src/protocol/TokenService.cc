@@ -1,4 +1,5 @@
 #include <fulla/oauth2/protocol/TokenService.h>
+#include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
 #include <fulla/common/observability/AuditActions.h>
 
 #include <fulla/common/model/Subject.h>
@@ -330,6 +331,39 @@ void TokenService::generateAuthorizationCodeWithResources(
   const std::optional<std::vector<std::string>> &approvedResources
 )
 {
+    generateAuthorizationCodeWithPolicy(
+      clientId,
+      subject,
+      scope,
+      redirectUri,
+      codeChallenge,
+      codeChallengeMethod,
+      nonce,
+      std::move(callback),
+      authTime,
+      amr,
+      orgId,
+      approvedResources,
+      std::nullopt
+    );
+}
+
+void TokenService::generateAuthorizationCodeWithPolicy(
+  const std::string &clientId,
+  const std::string &subject,
+  const std::string &scope,
+  const std::string &redirectUri,
+  const std::string &codeChallenge,
+  const std::string &codeChallengeMethod,
+  const std::string &nonce,
+  std::function<void(bool, std::string, std::string)> &&callback,
+  int64_t authTime,
+  const std::string &amr,
+  const std::optional<int32_t> &orgId,
+  const std::optional<std::vector<std::string>> &approvedResources,
+  const std::optional<bool> &offlineGranted
+)
+{
     if (!grants_ || !crypto_)
     {
         callback(false, "", "Storage not initialized");
@@ -382,6 +416,8 @@ void TokenService::generateAuthorizationCodeWithResources(
         }
         authCode.approvedResources = std::move(canon.resources);
     }
+    // OIDC Core 1.0 §11 (v1.8.0 R3): offline_access consent/grant marker.
+    authCode.offlineGranted = offlineGranted;
 
     grants_->saveAuthCode(authCode, [callback = std::move(callback), code]() {
         callback(true, code, "");
@@ -495,7 +531,9 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                   resource.empty() ? std::nullopt : std::optional<std::string>(resource);
 
                 auto proceedWithResolvedAudience =
-                  [self, callback, authCode, now](std::string resolvedAudience) {
+                  [self, callback, authCode, now](
+                    std::string resolvedAudience, bool issueRefreshToken
+                  ) {
                       // v1.4.0 M1 (design §2.1): resolve the org_ctx claim data
                       // first -- a nullopt hop when the code carries no org
                       // binding, the granted scopes lack `org`, or no resolver
@@ -504,12 +542,18 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                         authCode.userId,
                         authCode.orgId,
                         authCode.scope,
-                        [self, callback, authCode, now, resolvedAudience](
+                        [self, callback, authCode, now, resolvedAudience, issueRefreshToken](
                           std::optional<fulla::common::ports::OrgContextInfo> orgCtx
                         ) {
                             self->resolveRoles(
                               authCode.userId,
-                              [self, callback, authCode, now, orgCtx, resolvedAudience](
+                              [self,
+                               callback,
+                               authCode,
+                               now,
+                               orgCtx,
+                               resolvedAudience,
+                               issueRefreshToken](
                                 std::vector<std::string> roles
                               ) {
                                   Json::Value rolesJson(Json::arrayValue);
@@ -517,10 +561,19 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                                       rolesJson.append(r);
 
                                   auto tokenStr = generateSecureToken(*self->crypto_);
-                                  auto refreshTokenStr = generateSecureToken(*self->crypto_);
-                                  auto familyId = generateSecureToken(*self->crypto_, 16);
+                                  std::string refreshTokenStr;
+                                  std::string familyId;
+                                  if (issueRefreshToken)
+                                  {
+                                      refreshTokenStr = generateSecureToken(*self->crypto_);
+                                      familyId = generateSecureToken(*self->crypto_, 16);
+                                  }
                                   // P2-1: refuse issuance on CSPRNG failure ("" results).
-                                  if (tokenStr.empty() || refreshTokenStr.empty() || familyId.empty())
+                                  if (
+                                    tokenStr.empty() ||
+                                    (issueRefreshToken &&
+                                     (refreshTokenStr.empty() || familyId.empty()))
+                                  )
                                   {
                                       self->audit(
                                         ae::kTokenIssued, "failure", authCode.userId, "token", ""
@@ -550,57 +603,43 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                                   // from approvedResources + client allowlist + request.
                                   token.audience = resolvedAudience;
 
-                                  fulla::oauth2::model::OAuth2RefreshToken refreshToken;
-                                  refreshToken.token = hashToken(*self->crypto_, refreshTokenStr);
-                                  refreshToken.accessToken = token.token;
-                                  refreshToken.clientId = authCode.clientId;
-                                  refreshToken.userId = authCode.userId;
-                                  refreshToken.scope = authCode.scope;
-                                  refreshToken.expiresAt = now + self->refreshTokenTtl_;
-                                  refreshToken.familyId = familyId;
-                                  refreshToken.orgId = authCode.orgId;
-                                  // RFC 8707 (v1.8.0 R2): preserve approved resource set
-                                  // unchanged onto the refresh token family.
-                                  refreshToken.approvedResources = authCode.approvedResources;
-
-                            self->tokens_->saveTokenPair(
-                              token,
-                              refreshToken,
-                              [self,
-                               callback,
-                               tokenStr,
-                               refreshTokenStr,
-                               rolesJson,
-                               authCode,
-                               now,
-                               orgCtx](bool ok) {
-                                  if (!ok)
-                                  {
-                                      // Persistence failed: the tokens we would
-                                      // hand out were never stored, so issuing
-                                      // them anyway would be a silent failure
-                                      // (introspection/refresh lookups all miss).
-                                      self->audit(
-                                        ae::kTokenIssued,
-                                        "failure",
-                                        authCode.userId,
-                                        "token",
-                                        ""
-                                      );
-                                      callback(
-                                        makeError("server_error", "Failed to persist token pair")
-                                      );
-                                      return;
-                                  }
-                                  Json::Value json;
-                                  json["access_token"] = tokenStr;
-                                  json["token_type"] = "Bearer";
-                                  // P1 #6: advertise the real configured lifetime, not a
-                                  // hardcoded 3600 (RFC 6749 §5.1 requires expires_in to
-                                  // be the token's actual remaining lifetime).
-                                  json["expires_in"] = (Json::Int64)(self->accessTokenTtl_);
-                                  json["refresh_token"] = refreshTokenStr;
-                                  json["roles"] = rolesJson;
+                                  auto finishIssuance =
+                                    [self,
+                                     callback,
+                                     tokenStr,
+                                     refreshTokenStr,
+                                     rolesJson,
+                                     authCode,
+                                     now,
+                                     orgCtx](bool ok) {
+                                        if (!ok)
+                                        {
+                                            // Persistence failed: the tokens we would
+                                            // hand out were never stored, so issuing
+                                            // them anyway would be a silent failure
+                                            // (introspection/refresh lookups all miss).
+                                            self->audit(
+                                              ae::kTokenIssued,
+                                              "failure",
+                                              authCode.userId,
+                                              "token",
+                                              ""
+                                            );
+                                            callback(
+                                              makeError("server_error", "Failed to persist token pair")
+                                            );
+                                            return;
+                                        }
+                                        Json::Value json;
+                                        json["access_token"] = tokenStr;
+                                        json["token_type"] = "Bearer";
+                                        // P1 #6: advertise the real configured lifetime, not a
+                                        // hardcoded 3600 (RFC 6749 §5.1 requires expires_in to
+                                        // be the token's actual remaining lifetime).
+                                        json["expires_in"] = (Json::Int64)(self->accessTokenTtl_);
+                                        if (!refreshTokenStr.empty())
+                                            json["refresh_token"] = refreshTokenStr;
+                                        json["roles"] = rolesJson;
 
                                   if (
                                     self->jwkManager_ && self->jwkManager_->isInitialized() &&
@@ -717,12 +756,41 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                                       return;
                                   }
 
-                                  self->audit(
-                                    ae::kTokenIssued, "success", authCode.userId, "token", ""
-                                  );
-                                  callback(json);
-                              }
-                            );
+                                        self->audit(
+                                          ae::kTokenIssued, "success", authCode.userId, "token", ""
+                                        );
+                                        callback(json);
+                                    };
+
+                                  if (issueRefreshToken)
+                                  {
+                                      fulla::oauth2::model::OAuth2RefreshToken refreshToken;
+                                      refreshToken.token = hashToken(*self->crypto_, refreshTokenStr);
+                                      refreshToken.accessToken = token.token;
+                                      refreshToken.clientId = authCode.clientId;
+                                      refreshToken.userId = authCode.userId;
+                                      refreshToken.scope = authCode.scope;
+                                      refreshToken.expiresAt = now + self->refreshTokenTtl_;
+                                      refreshToken.familyId = familyId;
+                                      refreshToken.orgId = authCode.orgId;
+                                      // RFC 8707 (v1.8.0 R2): preserve approved resource set
+                                      // unchanged onto the refresh token family.
+                                      refreshToken.approvedResources = authCode.approvedResources;
+
+                                      self->tokens_->saveTokenPair(
+                                        token, refreshToken, std::move(finishIssuance)
+                                      );
+                                  }
+                                  else
+                                  {
+                                      auto sharedFinish =
+                                        std::make_shared<decltype(finishIssuance)>(
+                                          std::move(finishIssuance)
+                                        );
+                                      self->tokens_->saveAccessToken(
+                                        token, [sharedFinish]() { (*sharedFinish)(true); }
+                                      );
+                                  }
                         }
                       );
                     }
@@ -739,8 +807,14 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                     std::optional<fulla::oauth2::model::OAuth2Client> clientOpt
                   ) mutable {
                       std::vector<std::string> clientAllowedResources;
+                      std::string offlinePolicy = kOfflineAccessPolicyLegacy;
+                      std::vector<std::string> allowedGrantTypes;
                       if (clientOpt)
+                      {
                           clientAllowedResources = clientOpt->allowedResources;
+                          offlinePolicy = clientOpt->offlineAccessPolicy;
+                          allowedGrantTypes = clientOpt->allowedGrantTypes;
+                      }
                       auto audRes = resolveIssuedAccessTokenAudience(
                         authCode.clientId,
                         authCode.approvedResources,
@@ -754,7 +828,10 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                           callback(makeError("invalid_target", audRes.error));
                           return;
                       }
-                      proceedWithResolvedAudience(std::move(audRes.audience));
+                      const bool issueRefresh = shouldIssueRefreshToken(
+                        offlinePolicy, authCode.scope, authCode.offlineGranted, allowedGrantTypes
+                      );
+                      proceedWithResolvedAudience(std::move(audRes.audience), issueRefresh);
                   }
                 );
             }

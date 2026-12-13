@@ -200,6 +200,24 @@ class TokenService : public std::enable_shared_from_this<TokenService>
       const std::optional<std::vector<std::string>> &approvedResources
     );
 
+    /// OIDC Core 1.0 §11 (v1.8.0 R3): additive authorization-code generator that
+    /// carries both approvedResources (RFC 8707) and offlineGranted (OIDC §11).
+    void generateAuthorizationCodeWithPolicy(
+      const std::string &clientId,
+      const std::string &subject,
+      const std::string &scope,
+      const std::string &redirectUri,
+      const std::string &codeChallenge,
+      const std::string &codeChallengeMethod,
+      const std::string &nonce,
+      std::function<void(bool, std::string, std::string)> &&callback,
+      int64_t authTime,
+      const std::string &amr,
+      const std::optional<int32_t> &orgId,
+      const std::optional<std::vector<std::string>> &approvedResources,
+      const std::optional<bool> &offlineGranted
+    );
+
     /// Exchange an authorization code for an access/refresh token pair.
     /// Original: oauth2::TokenService::exchangeCodeForToken.
     /// RFC 8707 §2: a non-empty `resource` overrides the P0-4 default

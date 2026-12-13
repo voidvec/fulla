@@ -142,6 +142,7 @@ const scopeDescriptions = computed<Record<string, string>>(() => ({
   openid: t('oauth.scopes.openid'),
   profile: t('oauth.scopes.profile'),
   email: t('oauth.scopes.email'),
+  offline_access: t('oauth.scopes.offline_access'),
   admin: t('oauth.scopes.admin'),
   'users:read': t('oauth.scopes.users:read'),
   'users:write': t('oauth.scopes.users:write'),

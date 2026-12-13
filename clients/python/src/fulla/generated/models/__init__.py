@@ -138,6 +138,7 @@ from .post_api_admin_claim_mappings_body import PostApiAdminClaimMappingsBody
 from .post_api_admin_claim_mappings_body_include_in import PostApiAdminClaimMappingsBodyIncludeIn
 from .post_api_admin_clients_body import PostApiAdminClientsBody
 from .post_api_admin_clients_body_client_type import PostApiAdminClientsBodyClientType
+from .post_api_admin_clients_body_offline_access_policy import PostApiAdminClientsBodyOfflineAccessPolicy
 from .post_api_admin_clients_client_id_reset_secret_body import PostApiAdminClientsClientIdResetSecretBody
 from .post_api_admin_clients_client_id_resume_body import PostApiAdminClientsClientIdResumeBody
 from .post_api_admin_clients_client_id_resume_response_200 import PostApiAdminClientsClientIdResumeResponse200
@@ -235,11 +236,15 @@ from .post_oauth_2_mfa_verify_response_200 import PostOauth2MfaVerifyResponse200
 from .post_oauth_2_password_change_body import PostOauth2PasswordChangeBody
 from .post_oauth_2_register_body import PostOauth2RegisterBody
 from .post_oauth_2_register_body_client_type import PostOauth2RegisterBodyClientType
+from .post_oauth_2_register_body_offline_access_policy import PostOauth2RegisterBodyOfflineAccessPolicy
 from .post_oauth_2_revoke_body import PostOauth2RevokeBody
 from .pushed_authorization_request import PushedAuthorizationRequest
 from .pushed_authorization_response import PushedAuthorizationResponse
 from .put_api_admin_claim_mappings_mapping_id_body import PutApiAdminClaimMappingsMappingIdBody
 from .put_api_admin_clients_client_id_body import PutApiAdminClientsClientIdBody
+from .put_api_admin_clients_client_id_body_offline_access_policy import (
+    PutApiAdminClientsClientIdBodyOfflineAccessPolicy,
+)
 from .put_api_admin_clients_client_id_body_token_endpoint_auth_method import (
     PutApiAdminClientsClientIdBodyTokenEndpointAuthMethod,
 )
@@ -385,6 +390,7 @@ __all__ = (
     "PostApiAdminClaimMappingsBodyIncludeIn",
     "PostApiAdminClientsBody",
     "PostApiAdminClientsBodyClientType",
+    "PostApiAdminClientsBodyOfflineAccessPolicy",
     "PostApiAdminClientsClientIdResetSecretBody",
     "PostApiAdminClientsClientIdResumeBody",
     "PostApiAdminClientsClientIdResumeResponse200",
@@ -460,11 +466,13 @@ __all__ = (
     "PostOauth2PasswordChangeBody",
     "PostOauth2RegisterBody",
     "PostOauth2RegisterBodyClientType",
+    "PostOauth2RegisterBodyOfflineAccessPolicy",
     "PostOauth2RevokeBody",
     "PushedAuthorizationRequest",
     "PushedAuthorizationResponse",
     "PutApiAdminClaimMappingsMappingIdBody",
     "PutApiAdminClientsClientIdBody",
+    "PutApiAdminClientsClientIdBodyOfflineAccessPolicy",
     "PutApiAdminClientsClientIdBodyTokenEndpointAuthMethod",
     "PutApiAdminClientsClientIdScopesBody",
     "PutApiAdminEmailTemplatesKeyLocaleBody",

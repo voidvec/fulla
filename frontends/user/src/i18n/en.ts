@@ -201,6 +201,7 @@ export default {
       openid: 'Verify your identity',
       profile: 'Access your basic profile (username)',
       email: 'Access your email address',
+      offline_access: 'Keep you signed in and access your data offline',
       admin: 'Administrative access',
       'users:read': 'Read user accounts',
       'users:write': 'Manage user accounts',

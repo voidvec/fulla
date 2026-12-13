@@ -82,6 +82,9 @@ struct OAuth2Client
     // RFC 8707 (v1.8.0 R2): client-registered allowed resource indicators
     // (normalized absolute URIs). Empty = no client-level allowlist configured.
     std::vector<std::string> allowedResources;
+    // OIDC Core 1.0 §11 (v1.8.0 R3): refresh-token issuance policy
+    // ("legacy" = unconditional RT; "strict" = requires offline_access + consent + refresh_token grant).
+    std::string offlineAccessPolicy = "legacy";
 };
 
 /**
@@ -114,6 +117,9 @@ struct OAuth2AuthCode
     // nullopt = legacy pre-R2 row; empty vector = post-R2 no-resource grant;
     // non-empty sorted unique vector = approved resource target set.
     std::optional<std::vector<std::string>> approvedResources;
+    // OIDC Core 1.0 §11 (v1.8.0 R3): whether offline_access was legitimately
+    // authorized on this authorization code (nullopt = legacy pre-R3 code).
+    std::optional<bool> offlineGranted;
 };
 
 /**

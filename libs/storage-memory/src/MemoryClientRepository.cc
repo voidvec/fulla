@@ -179,6 +179,16 @@ void MemoryClientRepository::initFromConfig(const Json::Value &clientsConfig)
                     client.allowedResources.push_back(res.asString());
             }
         }
+        // OIDC Core §11 (v1.8.0 R3): per-client offline_access policy.
+        if (
+          clientData.isMember("offline_access_policy") &&
+          clientData["offline_access_policy"].isString()
+        )
+        {
+            const std::string pol = clientData["offline_access_policy"].asString();
+            if (pol == "legacy" || pol == "strict")
+                client.offlineAccessPolicy = pol;
+        }
 
         LOG_DEBUG << "MemoryClientRepository: Loaded client " << clientId << " with "
                   << client.allowedScopes.size() << " allowed scopes";

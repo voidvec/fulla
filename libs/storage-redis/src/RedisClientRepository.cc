@@ -108,6 +108,11 @@ void RedisClientRepository::getClient(const std::string &clientId, ClientCallbac
                       }
                   }
               }
+              else if (key == "offline_access_policy")
+              {
+                  if (val == "legacy" || val == "strict")
+                      client.offlineAccessPolicy = val;
+              }
           }
           cb(client);
       },

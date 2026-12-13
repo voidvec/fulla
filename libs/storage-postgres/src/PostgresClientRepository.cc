@@ -118,6 +118,13 @@ void PostgresClientRepository::getClient(const std::string &clientId, ClientCall
                           client.allowedResources = std::move(*parsed);
                       }
                   }
+                  if (
+                    row.getOfflineAccessPolicy() != nullptr &&
+                    !row.getValueOfOfflineAccessPolicy().empty()
+                  )
+                  {
+                      client.offlineAccessPolicy = row.getValueOfOfflineAccessPolicy();
+                  }
 
                   std::string uris = row.getValueOfRedirectUris();
                   LOG_DEBUG << "Postgres getClient: Redirect URIs -> " << uris;

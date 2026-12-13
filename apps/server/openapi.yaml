@@ -1826,6 +1826,13 @@ paths:
                     type: string
                     format: uri
                   description: 'RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator URIs permitted for this client (empty array = unrestricted).'
+                offline_access_policy:
+                  type: string
+                  enum:
+                  - legacy
+                  - strict
+                  default: legacy
+                  description: 'OIDC Core 1.0 §11 (v1.8.0 R3): refresh-token issuance policy. legacy = unconditional refresh_token; strict = requires explicit offline_access scope + consent + refresh_token in allowed_grant_types.'
       responses:
         '201':
           description: Client created successfully
@@ -1936,6 +1943,12 @@ paths:
                     type: string
                     format: uri
                   description: 'RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator URIs permitted for this client (empty array clears restriction).'
+                offline_access_policy:
+                  type: string
+                  enum:
+                  - legacy
+                  - strict
+                  description: 'OIDC Core 1.0 §11 (v1.8.0 R3): refresh-token issuance policy (legacy or strict).'
       responses:
         '200':
           description: Client updated successfully
@@ -7696,6 +7709,13 @@ paths:
                     type: string
                     format: uri
                   description: 'RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator URIs permitted for this client (empty array = unrestricted).'
+                offline_access_policy:
+                  type: string
+                  enum:
+                  - legacy
+                  - strict
+                  default: legacy
+                  description: 'OIDC Core 1.0 §11 (v1.8.0 R3): refresh-token issuance policy. legacy = unconditional refresh_token; strict = requires explicit offline_access scope + consent + refresh_token in allowed_grant_types.'
       responses:
         '201':
           description: Client registered successfully
