@@ -607,7 +607,7 @@ DROGON_TEST(Integration_P1_Postgres_DynamicRegisterPrivateKeyJwtAndParPersistenc
     CHECK(directAuthResp->getStatusCode() == ::drogon::k400BadRequest);
 }
 
-DROGON_TEST(Integration_R2b_Rfc8707_ParAuthorizeAndDeviceResources)
+DROGON_TEST(Integration_P0_Rfc8707_ParAuthorizeAndDeviceResources)
 {
     TestRsaKeyPair keyPair("r2b-kid-1");
     Json::Value cfg;
@@ -813,7 +813,7 @@ DROGON_TEST(Integration_R2b_Rfc8707_ParAuthorizeAndDeviceResources)
     plugin->shutdown();
 }
 
-DROGON_TEST(Integration_R2c_Rfc8707_DualRsAudienceAndTokenEndpointEnforcement)
+DROGON_TEST(Integration_P0_Rfc8707_DualRsAudienceAndTokenEndpointEnforcement)
 {
     TestRsaKeyPair keyPair("r2c-kid-1");
     Json::Value cfg;

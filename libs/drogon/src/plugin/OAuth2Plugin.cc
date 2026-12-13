@@ -272,7 +272,6 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
     {
         bool allowLegacyRebind = false;
         bool allowInsecureResourceUri = false;
-        auto customConfig = ::drogon::app().getCustomConfig();
         if (customConfig.isMember("auth"))
         {
             if (customConfig["auth"].isMember("allow_legacy_unbound_resource_rebind"))
@@ -344,7 +343,6 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
           cryptoProvider, std::move(parStore));
         {
             bool allowInsecureResourceUri = false;
-            auto customConfig = ::drogon::app().getCustomConfig();
             if (customConfig.isMember("auth") &&
                 customConfig["auth"].isMember("allow_insecure_resource_uri"))
             {
