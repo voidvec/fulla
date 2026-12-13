@@ -668,6 +668,10 @@ export type PushedAuthorizationRequest = {
      */
     code_challenge_method?: string;
     /**
+     * RFC 8707 §2 target resource indicator (absolute URI without fragment; repeatable up to 8 times in the form body; rejected if passed in query string).
+     */
+    resource?: string;
+    /**
      * OIDC nonce.
      */
     nonce?: string;
@@ -1367,6 +1371,10 @@ export type PostApiAdminClientsData = {
          * P1-1 (#279): client brand image for the login/consent screens. https-only (loopback hosts exempt for dev); no userinfo/fragment. NOT the redirect registration rule.
          */
         logo_uri?: string;
+        /**
+         * RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator URIs permitted for this client (empty array = unrestricted).
+         */
+        allowed_resources?: Array<string>;
     };
     path?: never;
     query?: never;
@@ -1464,6 +1472,10 @@ export type PutApiAdminClientsClientIdData = {
          * Per-client token-endpoint auth method (RFC 7591 §2). Combination rule: PUBLIC clients accept only "none"; CONFIDENTIAL clients accept client_secret_basic/client_secret_post. Changing this takes effect at the token/introspect/revoke endpoints immediately (F-017 enforcement reads the client row).
          */
         token_endpoint_auth_method?: 'none' | 'client_secret_basic' | 'client_secret_post';
+        /**
+         * RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator URIs permitted for this client (empty array clears restriction).
+         */
+        allowed_resources?: Array<string>;
     };
     path: {
         /**
@@ -5656,6 +5668,10 @@ export type GetOauth2AuthorizeData = {
          * Organization context hint (v1.4.0): integer id or slug of the organization this authorization is made in. Accepted only when the user is a current member and the client belongs to that organization; every rejection renders the same inline 400 (no redirect). Combine with the org scope to receive org_ctx claims.
          */
         org_id?: string;
+        /**
+         * RFC 8707 §2 target resource indicator (absolute URI without fragment; repeatable up to 8 times; forbidden when using request_uri).
+         */
+        resource?: string;
     };
     url: '/oauth2/authorize';
 };
@@ -5790,6 +5806,10 @@ export type GetOauth2ConsentContextData = {
          * P1-1 (#279): page locale (a "zh*" prefix selects the zh-CN description column; anything else selects the en column)
          */
         locale?: string;
+        /**
+         * Opaque server-side authorization transaction handle for PAR or RFC 8707 resource flows (read-only peek; does not consume par_tx)
+         */
+        par_tx?: string;
     };
     url: '/oauth2/consent/context';
 };
@@ -5826,6 +5846,14 @@ export type GetOauth2ConsentContextResponses = {
          * P1-1: the client's brand image (absent when unset).
          */
         logo_uri?: string;
+        /**
+         * RFC 8707 (v1.8.0 R2): target resource indicators bound to this consent flow (hydrated from par_tx when present).
+         */
+        resources?: Array<string>;
+        /**
+         * Authoritative space-separated scopes when hydrated from par_tx.
+         */
+        scope?: string;
         /**
          * P1-1: localized descriptions for the scopes named in the `scope` parameter (unknown names omitted; the frontend dictionary is the missing-key fallback).
          */
@@ -5903,6 +5931,10 @@ export type PostOauth2DeviceAuthorizationData = {
          * Space-separated requested scopes (optional).
          */
         scope?: string;
+        /**
+         * RFC 8707 §2 target resource indicator (absolute URI without fragment; repeatable up to 8 times in the form body; rejected if passed in query string).
+         */
+        resource?: string;
     };
     path?: never;
     query?: never;
@@ -6211,6 +6243,10 @@ export type PostOauth2RegisterData = {
          * P0-7b: dedicated post-logout redirect registrations (comma-joined at rest). Empty/unset: end_session validates post_logout_redirect_uri against the login redirect_uris (pre-v1.6.0 behavior).
          */
         post_logout_redirect_uris?: Array<string>;
+        /**
+         * RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator URIs permitted for this client (empty array = unrestricted).
+         */
+        allowed_resources?: Array<string>;
     };
     path?: never;
     query?: never;
