@@ -57,6 +57,7 @@ class Oauth2RefreshTokens
         static const std::string _revoked_by;
         static const std::string _family_id;
         static const std::string _org_id;
+        static const std::string _approved_resources;
     };
 
     static const int primaryKeyNumber;
@@ -210,8 +211,18 @@ class Oauth2RefreshTokens
     void setOrgId(const int32_t &pOrgId) noexcept;
     void setOrgIdToNull() noexcept;
 
+    /**  For column approved_resources  */
+    ///Get the value of the column approved_resources, returns the default value if the column is null
+    const std::string &getValueOfApprovedResources() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<std::string> &getApprovedResources() const noexcept;
+    ///Set the value of the column approved_resources
+    void setApprovedResources(const std::string &pApprovedResources) noexcept;
+    void setApprovedResources(std::string &&pApprovedResources) noexcept;
+    void setApprovedResourcesToNull() noexcept;
 
-    static size_t getColumnNumber() noexcept {  return 11;  }
+
+    static size_t getColumnNumber() noexcept {  return 12;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
     Json::Value toJson() const;
@@ -252,6 +263,7 @@ class Oauth2RefreshTokens
     std::shared_ptr<std::string> revokedBy_;
     std::shared_ptr<std::string> familyId_;
     std::shared_ptr<int32_t> orgId_;
+    std::shared_ptr<std::string> approvedResources_;
     struct MetaData
     {
         const std::string colName_;
@@ -263,7 +275,7 @@ class Oauth2RefreshTokens
         const bool notNull_;
     };
     static const std::vector<MetaData> metaData_;
-    bool dirtyFlag_[11]={ false };
+    bool dirtyFlag_[12]={ false };
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
@@ -337,6 +349,11 @@ class Oauth2RefreshTokens
             sql += "org_id,";
             ++parametersCount;
         }
+        if(dirtyFlag_[11])
+        {
+            sql += "approved_resources,";
+            ++parametersCount;
+        }
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -403,6 +420,11 @@ class Oauth2RefreshTokens
             sql.append(placeholderStr, n);
         }
         if(dirtyFlag_[10])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        if(dirtyFlag_[11])
         {
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);

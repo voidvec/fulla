@@ -55,6 +55,7 @@ class Oauth2DeviceCodes
         static const std::string _interval_seconds;
         static const std::string _last_polled_at;
         static const std::string _created_at;
+        static const std::string _approved_resources;
     };
 
     static const int primaryKeyNumber;
@@ -198,8 +199,18 @@ class Oauth2DeviceCodes
     void setCreatedAt(const ::trantor::Date &pCreatedAt) noexcept;
     void setCreatedAtToNull() noexcept;
 
+    /**  For column approved_resources  */
+    ///Get the value of the column approved_resources, returns the default value if the column is null
+    const std::string &getValueOfApprovedResources() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<std::string> &getApprovedResources() const noexcept;
+    ///Set the value of the column approved_resources
+    void setApprovedResources(const std::string &pApprovedResources) noexcept;
+    void setApprovedResources(std::string &&pApprovedResources) noexcept;
+    void setApprovedResourcesToNull() noexcept;
 
-    static size_t getColumnNumber() noexcept {  return 10;  }
+
+    static size_t getColumnNumber() noexcept {  return 11;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
     Json::Value toJson() const;
@@ -235,6 +246,7 @@ class Oauth2DeviceCodes
     std::shared_ptr<int32_t> intervalSeconds_;
     std::shared_ptr<int64_t> lastPolledAt_;
     std::shared_ptr<::trantor::Date> createdAt_;
+    std::shared_ptr<std::string> approvedResources_;
     struct MetaData
     {
         const std::string colName_;
@@ -246,7 +258,7 @@ class Oauth2DeviceCodes
         const bool notNull_;
     };
     static const std::vector<MetaData> metaData_;
-    bool dirtyFlag_[10]={ false };
+    bool dirtyFlag_[11]={ false };
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
@@ -317,6 +329,11 @@ class Oauth2DeviceCodes
         if(!dirtyFlag_[9])
         {
             needSelection=true;
+        }
+        if(dirtyFlag_[10])
+        {
+            sql += "approved_resources,";
+            ++parametersCount;
         }
         if(parametersCount > 0)
         {
@@ -394,6 +411,11 @@ class Oauth2DeviceCodes
         else
         {
             sql +="default,";
+        }
+        if(dirtyFlag_[10])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
         }
         if(parametersCount > 0)
         {

@@ -87,6 +87,13 @@ void RedisGrantRepository::saveAuthCode(const OAuth2AuthCode &code, VoidCallback
     {
         val["org_id"] = (Json::Int64)*code.orgId;
     }
+    if (code.approvedResources.has_value())
+    {
+        Json::Value resArr(Json::arrayValue);
+        for (const auto &r : *code.approvedResources)
+            resArr.append(r);
+        val["approved_resources"] = resArr;
+    }
     std::string jsonStr = jsonToString(val);
 
     auto now = std::chrono::system_clock::now();
@@ -164,6 +171,16 @@ void RedisGrantRepository::getAuthCode(const std::string &code, AuthCodeCallback
           // v1.4.0 M1: org binding (absent in pre-M1 cached entries).
           if (json.isMember("org_id"))
               authCode.orgId = json["org_id"].asInt();
+          if (json.isMember("approved_resources") && json["approved_resources"].isArray())
+          {
+              std::vector<std::string> resources;
+              for (const auto &item : json["approved_resources"])
+              {
+                  if (item.isString())
+                      resources.push_back(item.asString());
+              }
+              authCode.approvedResources = std::move(resources);
+          }
           cb(authCode);
       },
       [cb, codeStr = code](const RedisException &e) {
@@ -313,6 +330,16 @@ void RedisGrantRepository::consumeAuthCode(
           if (json.isMember("org_id"))
           {
               authCode.orgId = json["org_id"].asInt();
+          }
+          if (json.isMember("approved_resources") && json["approved_resources"].isArray())
+          {
+              std::vector<std::string> resources;
+              for (const auto &item : json["approved_resources"])
+              {
+                  if (item.isString())
+                      resources.push_back(item.asString());
+              }
+              authCode.approvedResources = std::move(resources);
           }
 
           cb(authCode);

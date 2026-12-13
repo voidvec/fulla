@@ -3,6 +3,7 @@
 
 #include <fulla/common/model/Subject.h>
 #include <fulla/oauth2/pkce/Pkce.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/oauth2/protocol/TokenCrypto.h>
 
 #include <chrono>
@@ -298,6 +299,37 @@ void TokenService::generateAuthorizationCode(
   const std::optional<int32_t> &orgId
 )
 {
+    generateAuthorizationCodeWithResources(
+      clientId,
+      subject,
+      scope,
+      redirectUri,
+      codeChallenge,
+      codeChallengeMethod,
+      nonce,
+      std::move(callback),
+      authTime,
+      amr,
+      orgId,
+      std::nullopt
+    );
+}
+
+void TokenService::generateAuthorizationCodeWithResources(
+  const std::string &clientId,
+  const std::string &subject,
+  const std::string &scope,
+  const std::string &redirectUri,
+  const std::string &codeChallenge,
+  const std::string &codeChallengeMethod,
+  const std::string &nonce,
+  std::function<void(bool, std::string, std::string)> &&callback,
+  int64_t authTime,
+  const std::string &amr,
+  const std::optional<int32_t> &orgId,
+  const std::optional<std::vector<std::string>> &approvedResources
+)
+{
     if (!grants_ || !crypto_)
     {
         callback(false, "", "Storage not initialized");
@@ -338,6 +370,18 @@ void TokenService::generateAuthorizationCode(
     // v1.4.0 M1 (design §2.1 item 4): the org binding picked at authorize
     // time rides the code row; token exchange inherits it down the chain.
     authCode.orgId = orgId;
+    // RFC 8707 (v1.8.0 R2): three-state approved resource indicators.
+    if (approvedResources.has_value())
+    {
+        auto canon =
+          canonicalizeResourceIndicators(*approvedResources, allowInsecureResourceUri_);
+        if (!canon.ok)
+        {
+            callback(false, "", canon.error);
+            return;
+        }
+        authCode.approvedResources = std::move(canon.resources);
+    }
 
     grants_->saveAuthCode(authCode, [callback = std::move(callback), code]() {
         callback(true, code, "");
@@ -447,70 +491,77 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                 }
 
                 auto authCode = *authCodeOpt;
-                // v1.4.0 M1 (design §2.1): resolve the org_ctx claim data
-                // first -- a nullopt hop when the code carries no org
-                // binding, the granted scopes lack `org`, or no resolver
-                // is wired -- then roles, then issuance.
-                self->resolveOrgContextForClaims(
-                  authCode.userId,
-                  authCode.orgId,
-                  authCode.scope,
-                  [self, callback, authCode, now, resource](
-                    std::optional<fulla::common::ports::OrgContextInfo> orgCtx
-                  ) {
-                      self->resolveRoles(
+                auto requestedResourceOpt =
+                  resource.empty() ? std::nullopt : std::optional<std::string>(resource);
+
+                auto proceedWithResolvedAudience =
+                  [self, callback, authCode, now](std::string resolvedAudience) {
+                      // v1.4.0 M1 (design §2.1): resolve the org_ctx claim data
+                      // first -- a nullopt hop when the code carries no org
+                      // binding, the granted scopes lack `org`, or no resolver
+                      // is wired -- then roles, then issuance.
+                      self->resolveOrgContextForClaims(
                         authCode.userId,
-                        [self, callback, authCode, now, orgCtx, resource](std::vector<std::string> roles) {
-                            Json::Value rolesJson(Json::arrayValue);
-                            for (const auto &r : roles)
-                                rolesJson.append(r);
+                        authCode.orgId,
+                        authCode.scope,
+                        [self, callback, authCode, now, resolvedAudience](
+                          std::optional<fulla::common::ports::OrgContextInfo> orgCtx
+                        ) {
+                            self->resolveRoles(
+                              authCode.userId,
+                              [self, callback, authCode, now, orgCtx, resolvedAudience](
+                                std::vector<std::string> roles
+                              ) {
+                                  Json::Value rolesJson(Json::arrayValue);
+                                  for (const auto &r : roles)
+                                      rolesJson.append(r);
 
-                            auto tokenStr = generateSecureToken(*self->crypto_);
-                            auto refreshTokenStr = generateSecureToken(*self->crypto_);
-                            auto familyId = generateSecureToken(*self->crypto_, 16);
-                            // P2-1: refuse issuance on CSPRNG failure ("" results).
-                            if (tokenStr.empty() || refreshTokenStr.empty() || familyId.empty())
-                            {
-                                self->audit(
-                                  ae::kTokenIssued, "failure", authCode.userId, "token", ""
-                                );
-                                callback(makeError("server_error", "Token generation failed"));
-                                return;
-                            }
-                            fulla::oauth2::model::OAuth2AccessToken token;
-                            token.token = hashToken(*self->crypto_, tokenStr);
-                            token.clientId = authCode.clientId;
-                            token.userId = authCode.userId;
-                            token.scope = authCode.scope;
-                            // P2 #10: record the real issue time so introspection's
-                            // iat (RFC 7662 §2.2) is populated, not left at the 0
-                            // default (which the introspect endpoint silently omits).
-                            token.issuedAt = now;
-                            token.expiresAt = now + self->accessTokenTtl_;
-                            // F-016: stamp the configured issuer at issuance so
-                            // introspection's iss matches the discovery document
-                            // (previously the column was never written and the DB
-                            // default leaked a hardcoded example.com URL).
-                            token.issuer = self->issuer_;
-                            // v1.4.0 M1 (design §2.1 item 4): the org binding
-                            // inherited from the code rides the token pair.
-                            token.orgId = authCode.orgId;
-                            // P0-4 (#258): the audience column finally earns its
-                            // keep — aud = the client the token was issued to, so
-                            // introspection's aud stops being permanently empty.
-                            // RFC 8707 §2: an explicit resource indicator at the
-                            // token request overrides the client default.
-                            token.audience = resource.empty() ? authCode.clientId : resource;
+                                  auto tokenStr = generateSecureToken(*self->crypto_);
+                                  auto refreshTokenStr = generateSecureToken(*self->crypto_);
+                                  auto familyId = generateSecureToken(*self->crypto_, 16);
+                                  // P2-1: refuse issuance on CSPRNG failure ("" results).
+                                  if (tokenStr.empty() || refreshTokenStr.empty() || familyId.empty())
+                                  {
+                                      self->audit(
+                                        ae::kTokenIssued, "failure", authCode.userId, "token", ""
+                                      );
+                                      callback(makeError("server_error", "Token generation failed"));
+                                      return;
+                                  }
+                                  fulla::oauth2::model::OAuth2AccessToken token;
+                                  token.token = hashToken(*self->crypto_, tokenStr);
+                                  token.clientId = authCode.clientId;
+                                  token.userId = authCode.userId;
+                                  token.scope = authCode.scope;
+                                  // P2 #10: record the real issue time so introspection's
+                                  // iat (RFC 7662 §2.2) is populated, not left at the 0
+                                  // default (which the introspect endpoint silently omits).
+                                  token.issuedAt = now;
+                                  token.expiresAt = now + self->accessTokenTtl_;
+                                  // F-016: stamp the configured issuer at issuance so
+                                  // introspection's iss matches the discovery document
+                                  // (previously the column was never written and the DB
+                                  // default leaked a hardcoded example.com URL).
+                                  token.issuer = self->issuer_;
+                                  // v1.4.0 M1 (design §2.1 item 4): the org binding
+                                  // inherited from the code rides the token pair.
+                                  token.orgId = authCode.orgId;
+                                  // RFC 8707 (v1.8.0 R2): single-target audience resolved
+                                  // from approvedResources + client allowlist + request.
+                                  token.audience = resolvedAudience;
 
-                            fulla::oauth2::model::OAuth2RefreshToken refreshToken;
-                            refreshToken.token = hashToken(*self->crypto_, refreshTokenStr);
-                            refreshToken.accessToken = token.token;
-                            refreshToken.clientId = authCode.clientId;
-                            refreshToken.userId = authCode.userId;
-                            refreshToken.scope = authCode.scope;
-                            refreshToken.expiresAt = now + self->refreshTokenTtl_;
-                            refreshToken.familyId = familyId;
-                            refreshToken.orgId = authCode.orgId;
+                                  fulla::oauth2::model::OAuth2RefreshToken refreshToken;
+                                  refreshToken.token = hashToken(*self->crypto_, refreshTokenStr);
+                                  refreshToken.accessToken = token.token;
+                                  refreshToken.clientId = authCode.clientId;
+                                  refreshToken.userId = authCode.userId;
+                                  refreshToken.scope = authCode.scope;
+                                  refreshToken.expiresAt = now + self->refreshTokenTtl_;
+                                  refreshToken.familyId = familyId;
+                                  refreshToken.orgId = authCode.orgId;
+                                  // RFC 8707 (v1.8.0 R2): preserve approved resource set
+                                  // unchanged onto the refresh token family.
+                                  refreshToken.approvedResources = authCode.approvedResources;
 
                             self->tokens_->saveTokenPair(
                               token,
@@ -674,8 +725,38 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                             );
                         }
                       );
+                    }
+                  );
+                };
+
+                self->clients_->getClient(
+                  authCode.clientId,
+                  [self,
+                   callback,
+                   authCode,
+                   requestedResourceOpt,
+                   proceedWithResolvedAudience = std::move(proceedWithResolvedAudience)](
+                    std::optional<fulla::oauth2::model::OAuth2Client> clientOpt
+                  ) mutable {
+                      std::vector<std::string> clientAllowedResources;
+                      if (clientOpt)
+                          clientAllowedResources = clientOpt->allowedResources;
+                      auto audRes = resolveIssuedAccessTokenAudience(
+                        authCode.clientId,
+                        authCode.approvedResources,
+                        clientAllowedResources,
+                        requestedResourceOpt,
+                        self->allowLegacyUnboundResourceRebind_,
+                        self->allowInsecureResourceUri_
+                      );
+                      if (!audRes.ok)
+                      {
+                          callback(makeError("invalid_target", audRes.error));
+                          return;
+                      }
+                      proceedWithResolvedAudience(std::move(audRes.audience));
                   }
-                );  // resolveOrgContextForClaims (v1.4.0 M1 org_ctx hop)
+                );
             }
           );
     }
@@ -801,81 +882,94 @@ void TokenService::refreshAccessTokenWithScope(
               effectiveScope = std::move(*canonical);
           }
           const auto expected = *storedRt;
+          auto requestedResourceOpt =
+            resource.empty() ? std::nullopt : std::optional<std::string>(resource);
 
-          // P0-1 (#255): the rotation body below runs with a (possibly
-          // normalized) subject. Legacy pre-hard-cut refresh families minted
-          // the NUMERIC internal id as the subject; every issuance path now
-          // unifies on the UUID public_sub, so a numeric subject is
-          // translated once through the injected normalizer
-          // (oauth2_subject_mappings -> users.public_sub) and the rotated
-          // pair carries the UUID from then on. An unresolvable numeric
-          // subject is rejected fail-closed (audited), never guessed.
-          const bool numericSubject =
-            !storedRt->userId.empty() &&
-            storedRt->userId.find_first_not_of("0123456789") == std::string::npos;
-          auto withSubject = std::make_shared<std::function<void(std::string)>>(
+          auto continueAfterAudienceCheck =
             [self,
              callback,
              storedRt,
              now,
              expected,
              reject,
-             resource,
              effectiveScope,
-             explicitScope](std::string subject) mutable {
-                storedRt->userId = std::move(subject);
-                // v1.4.0 M1 (design §2.1 item 4): refresh preserves the org
-                // binding along the family and re-resolves org_ctx (O7: a
-                // member removed from the org stops getting org_ctx on
-                // refresh-issued id_tokens immediately). Nullopt hop when not
-                // applicable.
-                self->resolveOrgContextForClaims(
-                  storedRt->userId,
-                  storedRt->orgId,
-                  effectiveScope,
+             explicitScope](std::string resolvedAudience) mutable {
+                // P0-1 (#255): the rotation body below runs with a (possibly
+                // normalized) subject. Legacy pre-hard-cut refresh families minted
+                // the NUMERIC internal id as the subject; every issuance path now
+                // unifies on the UUID public_sub, so a numeric subject is
+                // translated once through the injected normalizer
+                // (oauth2_subject_mappings -> users.public_sub) and the rotated
+                // pair carries the UUID from then on. An unresolvable numeric
+                // subject is rejected fail-closed (audited), never guessed.
+                const bool numericSubject =
+                  !storedRt->userId.empty() &&
+                  storedRt->userId.find_first_not_of("0123456789") == std::string::npos;
+                auto withSubject = std::make_shared<std::function<void(std::string)>>(
                   [self,
                    callback,
                    storedRt,
                    now,
                    expected,
                    reject,
-                   resource,
+                   resolvedAudience,
                    effectiveScope,
-                   explicitScope](std::optional<fulla::common::ports::OrgContextInfo> orgCtx) {
-                      auto newTokenStr = generateSecureToken(*self->crypto_);
-                      auto newRefreshTokenStr = generateSecureToken(*self->crypto_);
-                      // P2-1: refuse issuance on CSPRNG failure ("" results).
-                      if (newTokenStr.empty() || newRefreshTokenStr.empty())
-                      {
-                          callback(makeError("server_error", "Token generation failed"));
-                          return;
-                      }
-                      fulla::oauth2::model::OAuth2AccessToken token;
-                      token.token = hashToken(*self->crypto_, newTokenStr);
-                      token.clientId = storedRt->clientId;
-                      token.userId = storedRt->userId;
-                      token.scope = effectiveScope;
-                      // P2 #10: record real issue time for introspection iat.
-                      token.issuedAt = now;
-                      token.expiresAt = now + self->accessTokenTtl_;
-                      // F-016: same issuer stamping as the authorization_code path above.
-                      token.issuer = self->issuer_;
-                      // v1.4.0 M1: the org binding survives rotation.
-                      token.orgId = storedRt->orgId;
-                      // P0-4 (#258): audience survives rotation with the same value
-                      // (aud = issuing client). RFC 8707 §2.1: an explicit resource
-                      // indicator on the refresh request rebinds the audience.
-                      token.audience = resource.empty() ? storedRt->clientId : resource;
+                   explicitScope](std::string subject) mutable {
+                      storedRt->userId = std::move(subject);
+                      // v1.4.0 M1 (design §2.1 item 4): refresh preserves the org
+                      // binding along the family and re-resolves org_ctx (O7: a
+                      // member removed from the org stops getting org_ctx on
+                      // refresh-issued id_tokens immediately). Nullopt hop when not
+                      // applicable.
+                      self->resolveOrgContextForClaims(
+                        storedRt->userId,
+                        storedRt->orgId,
+                        effectiveScope,
+                        [self,
+                         callback,
+                         storedRt,
+                         now,
+                         expected,
+                         reject,
+                         resolvedAudience,
+                         effectiveScope,
+                         explicitScope](std::optional<fulla::common::ports::OrgContextInfo> orgCtx) {
+                            auto newTokenStr = generateSecureToken(*self->crypto_);
+                            auto newRefreshTokenStr = generateSecureToken(*self->crypto_);
+                            // P2-1: refuse issuance on CSPRNG failure ("" results).
+                            if (newTokenStr.empty() || newRefreshTokenStr.empty())
+                            {
+                                callback(makeError("server_error", "Token generation failed"));
+                                return;
+                            }
+                            fulla::oauth2::model::OAuth2AccessToken token;
+                            token.token = hashToken(*self->crypto_, newTokenStr);
+                            token.clientId = storedRt->clientId;
+                            token.userId = storedRt->userId;
+                            token.scope = effectiveScope;
+                            // P2 #10: record real issue time for introspection iat.
+                            token.issuedAt = now;
+                            token.expiresAt = now + self->accessTokenTtl_;
+                            // F-016: same issuer stamping as the authorization_code path above.
+                            token.issuer = self->issuer_;
+                            // v1.4.0 M1: the org binding survives rotation.
+                            token.orgId = storedRt->orgId;
+                            // RFC 8707 (v1.8.0 R2): single-target audience resolved
+                            // against approvedResources + live client.allowedResources.
+                            token.audience = resolvedAudience;
 
-                      fulla::oauth2::model::OAuth2RefreshToken newRt;
-                      newRt.token = hashToken(*self->crypto_, newRefreshTokenStr);
-                      newRt.accessToken = token.token;
-                      newRt.clientId = storedRt->clientId;
-                      newRt.userId = storedRt->userId;
-                      newRt.scope = storedRt->scope;
-                      newRt.expiresAt = now + self->refreshTokenTtl_;
-                      newRt.familyId = storedRt->familyId;
-                      newRt.orgId = storedRt->orgId;
+                            fulla::oauth2::model::OAuth2RefreshToken newRt;
+                            newRt.token = hashToken(*self->crypto_, newRefreshTokenStr);
+                            newRt.accessToken = token.token;
+                            newRt.clientId = storedRt->clientId;
+                            newRt.userId = storedRt->userId;
+                            newRt.scope = storedRt->scope;
+                            newRt.expiresAt = now + self->refreshTokenTtl_;
+                            newRt.familyId = storedRt->familyId;
+                            newRt.orgId = storedRt->orgId;
+                            // RFC 8707 (v1.8.0 R2): preserve approved resource set
+                            // unchanged across every refresh rotation.
+                            newRt.approvedResources = storedRt->approvedResources;
 
                       self->tokens_->rotateRefreshToken(
                         expected,
@@ -1004,6 +1098,48 @@ void TokenService::refreshAccessTokenWithScope(
                 }
                 (*withSubject)(*normalized);
             });
+          };  // close continueAfterAudienceCheck
+
+          auto runAudienceCheck =
+            [self,
+             callback,
+             storedRt,
+             requestedResourceOpt,
+             continueAfterAudienceCheck = std::move(continueAfterAudienceCheck)](
+              const std::vector<std::string> &clientAllowedResources
+            ) mutable {
+                auto audRes = resolveIssuedAccessTokenAudience(
+                  storedRt->clientId,
+                  storedRt->approvedResources,
+                  clientAllowedResources,
+                  requestedResourceOpt,
+                  self->allowLegacyUnboundResourceRebind_,
+                  self->allowInsecureResourceUri_
+                );
+                if (!audRes.ok)
+                {
+                    callback(makeError("invalid_target", audRes.error));
+                    return;
+                }
+                continueAfterAudienceCheck(std::move(audRes.audience));
+            };
+
+          if (!self->clients_)
+          {
+              runAudienceCheck({});
+              return;
+          }
+          self->clients_->getClient(
+            storedRt->clientId,
+            [runAudienceCheck = std::move(runAudienceCheck)](
+              std::optional<fulla::oauth2::model::OAuth2Client> clientOpt
+            ) mutable {
+                if (clientOpt)
+                    runAudienceCheck(clientOpt->allowedResources);
+                else
+                    runAudienceCheck({});
+            }
+          );
       }
     );
 }

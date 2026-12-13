@@ -1,4 +1,5 @@
 #include <fulla/oauth2/protocol/RefreshScope.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/storage/memory/MemoryTokenRepository.h>
 #include <drogon/drogon.h>
 #include <chrono>
@@ -66,9 +67,14 @@ void MemoryTokenRepository::rotateRefreshToken(
             if (result.status == RefreshTokenStatus::Ready &&
                 (old.familyId != expected.familyId || old.scope != expected.scope ||
                  old.orgId != expected.orgId || old.userId != expected.userId ||
+                 old.approvedResources != expected.approvedResources ||
                  at.clientId != old.clientId || rt.clientId != old.clientId ||
                  !fulla::oauth2::protocol::isRefreshAccessScopeAllowed(at.scope, old.scope) ||
-                 rt.scope != old.scope || at.orgId != old.orgId || rt.orgId != old.orgId ||
+                 !fulla::oauth2::protocol::isRefreshAccessAudienceAllowed(
+                   at.audience, old.clientId, old.approvedResources
+                 ) ||
+                 rt.scope != old.scope || rt.approvedResources != old.approvedResources ||
+                 at.orgId != old.orgId || rt.orgId != old.orgId ||
                  rt.familyId != old.familyId || at.userId != rt.userId ||
                  rt.accessToken != at.token || at.token.empty() || rt.token.empty() || at.revoked ||
                  rt.revoked))

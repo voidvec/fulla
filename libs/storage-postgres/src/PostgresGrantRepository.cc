@@ -1,4 +1,5 @@
 #include <fulla/storage/postgres/PostgresGrantRepository.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <drogon/drogon.h>
 
 #include <fulla/storage/postgres/models/Oauth2Codes.h>
@@ -72,6 +73,14 @@ void PostgresGrantRepository::saveAuthCode(const OAuth2AuthCode &code, VoidCallb
         {
             newCode.setOrgId(*code.orgId);
         }
+        // RFC 8707 (v1.8.0 R2): persist three-state approved_resources JSONB.
+        // nullopt -> NULL (legacy), empty/non-empty -> JSON array ('[]' / '["u",...]').
+        if (code.approvedResources.has_value())
+        {
+            newCode.setApprovedResources(
+              fulla::oauth2::protocol::serializeResourceListJson(*code.approvedResources)
+            );
+        }
 
         mapper.insert(
           newCode,
@@ -130,6 +139,13 @@ void PostgresGrantRepository::getAuthCode(const std::string &code, AuthCodeCallb
               // v1.4.0 M1: org binding round-trips (NULL -> nullopt).
               c.orgId = row.getOrgId() ? std::optional<int32_t>(*row.getOrgId())
                                        : std::nullopt;
+              // RFC 8707 (v1.8.0 R2): three-state approved_resources round-trips.
+              if (row.getApprovedResources() != nullptr)
+              {
+                  c.approvedResources = fulla::oauth2::protocol::parseResourceListJson(
+                    row.getValueOfApprovedResources()
+                  );
+              }
               (*sharedCb)(c);
           },
           [sharedCb](const DrogonDbException &e) {
@@ -205,7 +221,7 @@ void PostgresGrantRepository::consumeAuthCode(
         "WHERE code = $1 AND used = false "
         "RETURNING code, client_id, user_id, scope, redirect_uri, "
         "code_challenge, code_challenge_method, expires_at, "
-        "auth_time, amr, nonce, org_id",
+        "auth_time, amr, nonce, org_id, approved_resources",
       [sharedCb, redirectUri, code](const ::drogon::orm::Result &r) {
           if (r.empty())
           {
@@ -253,6 +269,13 @@ void PostgresGrantRepository::consumeAuthCode(
           c.orgId =
             row["org_id"].isNull() ? std::nullopt
                                    : std::optional<int32_t>(row["org_id"].as<int32_t>());
+          // RFC 8707 (v1.8.0 R2): three-state approved_resources round-trips.
+          if (!row["approved_resources"].isNull())
+          {
+              c.approvedResources = fulla::oauth2::protocol::parseResourceListJson(
+                row["approved_resources"].as<std::string>()
+              );
+          }
           (*sharedCb)(c);
       },
       [sharedCb, code](const DrogonDbException &e) {

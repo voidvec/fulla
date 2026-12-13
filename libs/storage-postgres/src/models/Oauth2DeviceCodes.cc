@@ -24,6 +24,7 @@ const std::string Oauth2DeviceCodes::Cols::_expires_at = "\"expires_at\"";
 const std::string Oauth2DeviceCodes::Cols::_interval_seconds = "\"interval_seconds\"";
 const std::string Oauth2DeviceCodes::Cols::_last_polled_at = "\"last_polled_at\"";
 const std::string Oauth2DeviceCodes::Cols::_created_at = "\"created_at\"";
+const std::string Oauth2DeviceCodes::Cols::_approved_resources = "\"approved_resources\"";
 const std::string Oauth2DeviceCodes::primaryKeyName = "device_code_hash";
 const bool Oauth2DeviceCodes::hasPrimaryKey = true;
 const std::string Oauth2DeviceCodes::tableName = "\"oauth2_device_codes\"";
@@ -38,7 +39,8 @@ const std::vector<typename Oauth2DeviceCodes::MetaData> Oauth2DeviceCodes::metaD
 {"expires_at","int64_t","bigint",8,0,0,1},
 {"interval_seconds","int32_t","integer",4,0,0,0},
 {"last_polled_at","int64_t","bigint",8,0,0,0},
-{"created_at","::trantor::Date","timestamp without time zone",0,0,0,0}
+{"created_at","::trantor::Date","timestamp without time zone",0,0,0,0},
+{"approved_resources","std::string","jsonb",0,0,0,0}
 };
 const std::string &Oauth2DeviceCodes::getColumnName(size_t index) noexcept(false)
 {
@@ -107,11 +109,15 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Row &r, const ssize_t indexOffset) no
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+        if(!r["approved_resources"].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(r["approved_resources"].as<std::string>());
+        }
     }
     else
     {
         size_t offset = (size_t)indexOffset;
-        if(offset + 10 > r.size())
+        if(offset + 11 > r.size())
         {
             LOG_FATAL << "Invalid SQL result for this model";
             return;
@@ -185,13 +191,18 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Row &r, const ssize_t indexOffset) no
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+        index = offset + 10;
+        if(!r[index].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(r[index].as<std::string>());
+        }
     }
 
 }
 
 Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 10)
+    if(pMasqueradingVector.size() != 11)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -292,6 +303,14 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
                 }
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
+        }
+    }
+    if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
+    {
+        dirtyFlag_[10] = true;
+        if(!pJson[pMasqueradingVector[10]].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(pJson[pMasqueradingVector[10]].asString());
         }
     }
 }
@@ -396,12 +415,20 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+    if(pJson.isMember("approved_resources"))
+    {
+        dirtyFlag_[10]=true;
+        if(!pJson["approved_resources"].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(pJson["approved_resources"].asString());
+        }
+    }
 }
 
 void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
                                             const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 10)
+    if(pMasqueradingVector.size() != 11)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -503,6 +530,14 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+    if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
+    {
+        dirtyFlag_[10] = true;
+        if(!pJson[pMasqueradingVector[10]].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(pJson[pMasqueradingVector[10]].asString());
+        }
+    }
 }
 
 void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
@@ -602,6 +637,14 @@ void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
                 }
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
+        }
+    }
+    if(pJson.isMember("approved_resources"))
+    {
+        dirtyFlag_[10] = true;
+        if(!pJson["approved_resources"].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(pJson["approved_resources"].asString());
         }
     }
 }
@@ -841,6 +884,33 @@ void Oauth2DeviceCodes::setCreatedAtToNull() noexcept
     dirtyFlag_[9] = true;
 }
 
+const std::string &Oauth2DeviceCodes::getValueOfApprovedResources() const noexcept
+{
+    static const std::string defaultValue = std::string();
+    if(approvedResources_)
+        return *approvedResources_;
+    return defaultValue;
+}
+const std::shared_ptr<std::string> &Oauth2DeviceCodes::getApprovedResources() const noexcept
+{
+    return approvedResources_;
+}
+void Oauth2DeviceCodes::setApprovedResources(const std::string &pApprovedResources) noexcept
+{
+    approvedResources_ = std::make_shared<std::string>(pApprovedResources);
+    dirtyFlag_[10] = true;
+}
+void Oauth2DeviceCodes::setApprovedResources(std::string &&pApprovedResources) noexcept
+{
+    approvedResources_ = std::make_shared<std::string>(std::move(pApprovedResources));
+    dirtyFlag_[10] = true;
+}
+void Oauth2DeviceCodes::setApprovedResourcesToNull() noexcept
+{
+    approvedResources_.reset();
+    dirtyFlag_[10] = true;
+}
+
 void Oauth2DeviceCodes::updateId(const uint64_t id)
 {
 }
@@ -857,7 +927,8 @@ const std::vector<std::string> &Oauth2DeviceCodes::insertColumns() noexcept
         "expires_at",
         "interval_seconds",
         "last_polled_at",
-        "created_at"
+        "created_at",
+        "approved_resources"
     };
     return inCols;
 }
@@ -974,6 +1045,17 @@ void Oauth2DeviceCodes::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[10])
+    {
+        if(getApprovedResources())
+        {
+            binder << getValueOfApprovedResources();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 
 const std::vector<std::string> Oauth2DeviceCodes::updateColumns() const
@@ -1018,6 +1100,10 @@ const std::vector<std::string> Oauth2DeviceCodes::updateColumns() const
     if(dirtyFlag_[9])
     {
         ret.push_back(getColumnName(9));
+    }
+    if(dirtyFlag_[10])
+    {
+        ret.push_back(getColumnName(10));
     }
     return ret;
 }
@@ -1134,6 +1220,17 @@ void Oauth2DeviceCodes::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[10])
+    {
+        if(getApprovedResources())
+        {
+            binder << getValueOfApprovedResources();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 Json::Value Oauth2DeviceCodes::toJson() const
 {
@@ -1218,6 +1315,14 @@ Json::Value Oauth2DeviceCodes::toJson() const
     {
         ret["created_at"]=Json::Value();
     }
+    if(getApprovedResources())
+    {
+        ret["approved_resources"]=getValueOfApprovedResources();
+    }
+    else
+    {
+        ret["approved_resources"]=Json::Value();
+    }
     return ret;
 }
 
@@ -1230,7 +1335,7 @@ Json::Value Oauth2DeviceCodes::toMasqueradedJson(
     const std::vector<std::string> &pMasqueradingVector) const
 {
     Json::Value ret;
-    if(pMasqueradingVector.size() == 10)
+    if(pMasqueradingVector.size() == 11)
     {
         if(!pMasqueradingVector[0].empty())
         {
@@ -1342,6 +1447,17 @@ Json::Value Oauth2DeviceCodes::toMasqueradedJson(
                 ret[pMasqueradingVector[9]]=Json::Value();
             }
         }
+        if(!pMasqueradingVector[10].empty())
+        {
+            if(getApprovedResources())
+            {
+                ret[pMasqueradingVector[10]]=getValueOfApprovedResources();
+            }
+            else
+            {
+                ret[pMasqueradingVector[10]]=Json::Value();
+            }
+        }
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
@@ -1425,6 +1541,14 @@ Json::Value Oauth2DeviceCodes::toMasqueradedJson(
     {
         ret["created_at"]=Json::Value();
     }
+    if(getApprovedResources())
+    {
+        ret["approved_resources"]=getValueOfApprovedResources();
+    }
+    else
+    {
+        ret["approved_resources"]=Json::Value();
+    }
     return ret;
 }
 
@@ -1500,13 +1624,18 @@ bool Oauth2DeviceCodes::validateJsonForCreation(const Json::Value &pJson, std::s
         if(!validJsonOfField(9, "created_at", pJson["created_at"], err, true))
             return false;
     }
+    if(pJson.isMember("approved_resources"))
+    {
+        if(!validJsonOfField(10, "approved_resources", pJson["approved_resources"], err, true))
+            return false;
+    }
     return true;
 }
 bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
                                                            const std::vector<std::string> &pMasqueradingVector,
                                                            std::string &err)
 {
-    if(pMasqueradingVector.size() != 10)
+    if(pMasqueradingVector.size() != 11)
     {
         err = "Bad masquerading vector";
         return false;
@@ -1612,6 +1741,14 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
                   return false;
           }
       }
+      if(!pMasqueradingVector[10].empty())
+      {
+          if(pJson.isMember(pMasqueradingVector[10]))
+          {
+              if(!validJsonOfField(10, pMasqueradingVector[10], pJson[pMasqueradingVector[10]], err, true))
+                  return false;
+          }
+      }
     }
     catch(const Json::LogicError &e)
     {
@@ -1677,13 +1814,18 @@ bool Oauth2DeviceCodes::validateJsonForUpdate(const Json::Value &pJson, std::str
         if(!validJsonOfField(9, "created_at", pJson["created_at"], err, false))
             return false;
     }
+    if(pJson.isMember("approved_resources"))
+    {
+        if(!validJsonOfField(10, "approved_resources", pJson["approved_resources"], err, false))
+            return false;
+    }
     return true;
 }
 bool Oauth2DeviceCodes::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
                                                          const std::vector<std::string> &pMasqueradingVector,
                                                          std::string &err)
 {
-    if(pMasqueradingVector.size() != 10)
+    if(pMasqueradingVector.size() != 11)
     {
         err = "Bad masquerading vector";
         return false;
@@ -1742,6 +1884,11 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForUpdate(const Json::Value &pJso
       if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
       {
           if(!validJsonOfField(9, pMasqueradingVector[9], pJson[pMasqueradingVector[9]], err, false))
+              return false;
+      }
+      if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
+      {
+          if(!validJsonOfField(10, pMasqueradingVector[10], pJson[pMasqueradingVector[10]], err, false))
               return false;
       }
     }
@@ -1904,6 +2051,17 @@ bool Oauth2DeviceCodes::validJsonOfField(size_t index,
             }
             break;
         case 9:
+            if(pJson.isNull())
+            {
+                return true;
+            }
+            if(!pJson.isString())
+            {
+                err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            break;
+        case 10:
             if(pJson.isNull())
             {
                 return true;

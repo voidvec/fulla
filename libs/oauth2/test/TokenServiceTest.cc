@@ -528,13 +528,30 @@ TEST(TokenServiceTest, ExchangeCode_ResourceIndicator_BindsAudienceOverride)
 
     const std::string redirectUri = "https://example.test/cb";
     const std::string resource = "https://mcp.example.test/mcp";
-    std::string rawCode = issueAuthCode(*svc, "test-client", "alice", "profile", redirectUri);
+    std::string rawCode;
+    svc->generateAuthorizationCodeWithResources(
+      "test-client",
+      "alice",
+      "profile",
+      redirectUri,
+      "",
+      "",
+      "",
+      [&](bool ok, std::string code, std::string) {
+          ASSERT_TRUE(ok);
+          rawCode = std::move(code);
+      },
+      0,
+      "",
+      std::nullopt,
+      std::vector<std::string>{resource}
+    );
     ASSERT_FALSE(rawCode.empty());
 
     Json::Value result;
     bool called = false;
-    // RFC 8707 §2: the resource indicator rides the token request; the issued
-    // access token's audience must be the resource, not the client default.
+    // RFC 8707 §2: an authorized resource indicator binds the issued access
+    // token's audience to the resource, not the client default.
     svc->exchangeCodeForToken(
       rawCode, "test-client", "secret", redirectUri, "", [&](const Json::Value &json) {
           result = json;
@@ -563,26 +580,53 @@ TEST(TokenServiceTest, RefreshToken_ResourceIndicator_RebindsAudience)
     auto svc = makeService(clients, grants, tokens);
 
     const std::string redirectUri = "https://example.test/cb";
-    std::string rawCode = issueAuthCode(*svc, "test-client", "alice", "profile", redirectUri);
+    const std::string rsA = "https://mcp.example.test/mcp";
+    const std::string rsB = "https://billing.example.test/api";
+    std::string rawCode;
+    svc->generateAuthorizationCodeWithResources(
+      "test-client",
+      "alice",
+      "profile",
+      redirectUri,
+      "",
+      "",
+      "",
+      [&](bool ok, std::string code, std::string) {
+          ASSERT_TRUE(ok);
+          rawCode = std::move(code);
+      },
+      0,
+      "",
+      std::nullopt,
+      std::vector<std::string>{rsA, rsB}
+    );
     ASSERT_FALSE(rawCode.empty());
 
+    // Initial exchange picks rsA from the approved set {rsA, rsB}.
     Json::Value first;
     svc->exchangeCodeForToken(
-      rawCode, "test-client", "secret", redirectUri, "", [&](const Json::Value &j) { first = j; }
+      rawCode,
+      "test-client",
+      "secret",
+      redirectUri,
+      "",
+      [&](const Json::Value &j) { first = j; },
+      rsA
     );
     ASSERT_TRUE(first.isMember("refresh_token"));
 
-    // RFC 8707 §2.1: a resource on the refresh request rebinds the rotated
-    // access token's audience.
-    const std::string resource = "https://mcp.example.test/mcp";
+    // RFC 8707 §2.1: refresh can target another resource in the approved set
+    // while preserving the full approved resource set along the refresh family.
     Json::Value rotated;
     bool called = false;
     svc->refreshAccessToken(
-      first["refresh_token"].asString(), "test-client", [&](const Json::Value &j) {
+      first["refresh_token"].asString(),
+      "test-client",
+      [&](const Json::Value &j) {
           rotated = j;
           called = true;
       },
-      resource
+      rsB
     );
 
     ASSERT_TRUE(called);
@@ -591,7 +635,236 @@ TEST(TokenServiceTest, RefreshToken_ResourceIndicator_RebindsAudience)
     std::shared_ptr<OAuth2AccessToken> validated;
     svc->validateAccessToken(rotated["access_token"].asString(), [&](auto at) { validated = at; });
     ASSERT_NE(validated, nullptr);
-    EXPECT_EQ(validated->audience, resource);
+    EXPECT_EQ(validated->audience, rsB);
+
+    // Next refresh can switch back to rsA (approved set was not narrowed).
+    Json::Value rotatedBack;
+    svc->refreshAccessToken(
+      rotated["refresh_token"].asString(),
+      "test-client",
+      [&](const Json::Value &j) { rotatedBack = j; },
+      rsA
+    );
+    EXPECT_FALSE(rotatedBack.isMember("error"));
+    svc->validateAccessToken(
+      rotatedBack["access_token"].asString(), [&](auto at) { validated = at; }
+    );
+    ASSERT_NE(validated, nullptr);
+    EXPECT_EQ(validated->audience, rsA);
+}
+
+TEST(TokenServiceTest, Rfc8707_ThreeStateBinding_StrictEnforcementAndLegacyOptIn)
+{
+    auto clients = makeSeededClients();
+    auto grants = std::make_shared<FakeGrantRepo>();
+    auto tokens = std::make_shared<FakeTokenRepo>();
+    auto svc = makeService(clients, grants, tokens);
+
+    const std::string redirectUri = "https://example.test/cb";
+    const std::string rsA = "https://rs-a.example.test/api";
+    const std::string rsB = "https://rs-b.example.test/api";
+    const std::string rsC = "https://rs-c.example.test/api";
+
+    // 1. State B: post-R2 no-resource grant ('[]') rejects inventing a resource.
+    {
+        std::string rawCode;
+        svc->generateAuthorizationCodeWithResources(
+          "test-client",
+          "alice",
+          "profile",
+          redirectUri,
+          "",
+          "",
+          "",
+          [&](bool ok, std::string code, std::string) {
+              ASSERT_TRUE(ok);
+              rawCode = std::move(code);
+          },
+          0,
+          "",
+          std::nullopt,
+          std::vector<std::string>{}
+        );
+        Json::Value err;
+        svc->exchangeCodeForToken(
+          rawCode,
+          "test-client",
+          "secret",
+          redirectUri,
+          "",
+          [&](const Json::Value &j) { err = j; },
+          rsA
+        );
+        EXPECT_EQ(err["error"].asString(), "invalid_target");
+    }
+
+    // 2. State A: legacy NULL grant rejects inventing resource by default (Decision 2),
+    //    and permits it only when allow_legacy_unbound_resource_rebind is explicitly enabled.
+    {
+        std::string codeStrict = issueAuthCode(*svc, "test-client", "alice", "profile", redirectUri);
+        Json::Value strictErr;
+        svc->exchangeCodeForToken(
+          codeStrict,
+          "test-client",
+          "secret",
+          redirectUri,
+          "",
+          [&](const Json::Value &j) { strictErr = j; },
+          rsA
+        );
+        EXPECT_EQ(strictErr["error"].asString(), "invalid_target");
+
+        svc->setAllowLegacyUnboundResourceRebind(true);
+        std::string codeOptIn = issueAuthCode(*svc, "test-client", "alice", "profile", redirectUri);
+        Json::Value optInOk;
+        svc->exchangeCodeForToken(
+          codeOptIn,
+          "test-client",
+          "secret",
+          redirectUri,
+          "",
+          [&](const Json::Value &j) { optInOk = j; },
+          rsA
+        );
+        EXPECT_FALSE(optInOk.isMember("error"));
+        svc->setAllowLegacyUnboundResourceRebind(false);
+    }
+
+    // 3. State C single target: omitted resource at exchange AND refresh inherits rsA.
+    {
+        std::string rawCode;
+        svc->generateAuthorizationCodeWithResources(
+          "test-client",
+          "alice",
+          "profile",
+          redirectUri,
+          "",
+          "",
+          "",
+          [&](bool ok, std::string code, std::string) {
+              ASSERT_TRUE(ok);
+              rawCode = std::move(code);
+          },
+          0,
+          "",
+          std::nullopt,
+          std::vector<std::string>{rsA}
+        );
+        Json::Value exchanged;
+        svc->exchangeCodeForToken(
+          rawCode,
+          "test-client",
+          "secret",
+          redirectUri,
+          "",
+          [&](const Json::Value &j) { exchanged = j; }
+        );
+        ASSERT_FALSE(exchanged.isMember("error"));
+        std::shared_ptr<OAuth2AccessToken> at;
+        svc->validateAccessToken(exchanged["access_token"].asString(), [&](auto t) { at = t; });
+        ASSERT_NE(at, nullptr);
+        EXPECT_EQ(at->audience, rsA);
+
+        Json::Value refreshed;
+        svc->refreshAccessToken(
+          exchanged["refresh_token"].asString(),
+          "test-client",
+          [&](const Json::Value &j) { refreshed = j; }
+        );
+        ASSERT_FALSE(refreshed.isMember("error"));
+        svc->validateAccessToken(refreshed["access_token"].asString(), [&](auto t) { at = t; });
+        ASSERT_NE(at, nullptr);
+        EXPECT_EQ(at->audience, rsA);
+    }
+
+    // 4. State C multi target: omitted resource rejected; bad refresh target does NOT consume RT;
+    //    admin allowlist removal blocks next refresh.
+    {
+        std::string rawCode;
+        svc->generateAuthorizationCodeWithResources(
+          "test-client",
+          "alice",
+          "profile",
+          redirectUri,
+          "",
+          "",
+          "",
+          [&](bool ok, std::string code, std::string) {
+              ASSERT_TRUE(ok);
+              rawCode = std::move(code);
+          },
+          0,
+          "",
+          std::nullopt,
+          std::vector<std::string>{rsA, rsB}
+        );
+        Json::Value ambiguousErr;
+        svc->exchangeCodeForToken(
+          rawCode,
+          "test-client",
+          "secret",
+          redirectUri,
+          "",
+          [&](const Json::Value &j) { ambiguousErr = j; }
+        );
+        EXPECT_EQ(ambiguousErr["error"].asString(), "invalid_target");
+
+        std::string rawCode2;
+        svc->generateAuthorizationCodeWithResources(
+          "test-client",
+          "alice",
+          "profile",
+          redirectUri,
+          "",
+          "",
+          "",
+          [&](bool ok, std::string code, std::string) {
+              ASSERT_TRUE(ok);
+              rawCode2 = std::move(code);
+          },
+          0,
+          "",
+          std::nullopt,
+          std::vector<std::string>{rsA, rsB}
+        );
+        Json::Value issued;
+        svc->exchangeCodeForToken(
+          rawCode2,
+          "test-client",
+          "secret",
+          redirectUri,
+          "",
+          [&](const Json::Value &j) { issued = j; },
+          rsA
+        );
+        ASSERT_FALSE(issued.isMember("error"));
+        const std::string rt = issued["refresh_token"].asString();
+
+        const int rotationsBefore = tokens->rotationAttempts;
+        // Bad resource on refresh returns invalid_target WITHOUT consuming the refresh token.
+        Json::Value badRefresh;
+        svc->refreshAccessToken(
+          rt, "test-client", [&](const Json::Value &j) { badRefresh = j; }, rsC
+        );
+        EXPECT_EQ(badRefresh["error"].asString(), "invalid_target");
+        EXPECT_EQ(tokens->rotationAttempts, rotationsBefore);
+
+        // Admin removes rsB from client.allowedResources -> refreshing to rsB is rejected.
+        clients->clients["test-client"].allowedResources = {rsA};
+        Json::Value allowlistBlocked;
+        svc->refreshAccessToken(
+          rt, "test-client", [&](const Json::Value &j) { allowlistBlocked = j; }, rsB
+        );
+        EXPECT_EQ(allowlistBlocked["error"].asString(), "invalid_target");
+        EXPECT_EQ(tokens->rotationAttempts, rotationsBefore);
+
+        // Original refresh token still works for rsA!
+        Json::Value stillValid;
+        svc->refreshAccessToken(
+          rt, "test-client", [&](const Json::Value &j) { stillValid = j; }, rsA
+        );
+        EXPECT_FALSE(stillValid.isMember("error"));
+    }
 }
 
 TEST(TokenServiceTest, ExchangeCode_WrongSecret_ReturnsInvalidClient)
@@ -2311,6 +2584,7 @@ TEST(TokenServiceTest, RefreshScopeCanonicalizesOnlyAccessAndPreservesOriginalGr
     original.scope = "profile openid email org";
     original.orgId = 42;
     original.userId = "42";
+    original.approvedResources = std::vector<std::string>{"https://api.example.test"};
     repo->refreshTokens[original.token] = original;
     auto svc = std::make_shared<TokenService>(
       makeSeededClients(), std::make_shared<FakeGrantRepo>(), repo, crypto
