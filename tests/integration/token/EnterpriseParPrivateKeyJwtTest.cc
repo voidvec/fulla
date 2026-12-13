@@ -2,6 +2,7 @@
 #include <drogon/HttpRequest.h>
 #include <drogon/HttpResponse.h>
 #include <fulla/drogon/controllers/AuthorizationEndpointController.h>
+#include <fulla/drogon/controllers/DeviceAuthController.h>
 #include <fulla/drogon/controllers/DiscoveryController.h>
 #include <fulla/drogon/controllers/SessionController.h>
 #include <fulla/drogon/controllers/TokenEndpointController.h>
@@ -603,4 +604,210 @@ DROGON_TEST(Integration_P1_Postgres_DynamicRegisterPrivateKeyJwtAndParPersistenc
       "&state=direct-pg-123456");
     REQUIRE(directAuthResp != nullptr);
     CHECK(directAuthResp->getStatusCode() == ::drogon::k400BadRequest);
+}
+
+DROGON_TEST(Integration_R2b_Rfc8707_ParAuthorizeAndDeviceResources)
+{
+    TestRsaKeyPair keyPair("r2b-kid-1");
+    Json::Value cfg;
+    cfg["storage_type"] = "memory";
+    cfg["issuer"] = "http://localhost:5555";
+    cfg["access_token_ttl"] = 3600;
+    cfg["refresh_token_ttl"] = 7200;
+
+    Json::Value jwtClient;
+    jwtClient["client_type"] = "CONFIDENTIAL";
+    jwtClient["token_endpoint_auth_method"] = "private_key_jwt";
+    jwtClient["jwks"] = keyPair.jwksObj;
+    jwtClient["redirect_uri"] = "https://enterprise.example.com/callback";
+    jwtClient["allowed_scopes"] = Json::Value(Json::arrayValue);
+    jwtClient["allowed_scopes"].append("openid");
+    jwtClient["allowed_scopes"].append("profile");
+    jwtClient["allowed_grant_types"] = Json::Value(Json::arrayValue);
+    jwtClient["allowed_grant_types"].append("authorization_code");
+    jwtClient["allowed_grant_types"].append("urn:ietf:params:oauth:grant-type:device_code");
+    jwtClient["require_pushed_authorization_requests"] = true;
+    cfg["clients"]["r2b-par-client"] = jwtClient;
+
+    Json::Value directClient;
+    directClient["client_type"] = "PUBLIC";
+    directClient["token_endpoint_auth_method"] = "none";
+    directClient["redirect_uri"] = "https://direct.example.com/cb";
+    directClient["allowed_scopes"] = Json::Value(Json::arrayValue);
+    directClient["allowed_scopes"].append("openid");
+    directClient["allowed_grant_types"] = Json::Value(Json::arrayValue);
+    directClient["allowed_grant_types"].append("authorization_code");
+    directClient["allowed_grant_types"].append("urn:ietf:params:oauth:grant-type:device_code");
+    cfg["clients"]["r2b-direct-client"] = directClient;
+
+    auto plugin = std::make_unique<::OAuth2Plugin>();
+    plugin->initAndStart(cfg);
+
+    fulla::drogon::controllers::AuthorizationEndpointController authCtrl;
+    authCtrl.setPlugin(plugin.get());
+
+    // 1. PAR with multi-resource in form body -> 201 Created.
+    std::string requestUri;
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        const std::string assertion =
+          keyPair.signAssertion("r2b-par-client", "http://localhost:5555/oauth2/par", "jti-r2b-1");
+        req->setBody(
+          "response_type=code"
+          "&redirect_uri=https%3A%2F%2Fenterprise.example.com%2Fcallback"
+          "&scope=openid+profile"
+          "&state=r2b-par-state-123456"
+          "&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+          "&code_challenge_method=S256"
+          "&resource=https%3A%2F%2Frs-b.example.test%3A443"
+          "&resource=https%3A%2F%2Frs-a.example.test"
+          "&client_assertion_type=" +
+          ::drogon::utils::urlEncodeComponent(fulla::oauth2::protocol::kJwtBearerClientAssertionType) +
+          "&client_assertion=" + ::drogon::utils::urlEncodeComponent(assertion)
+        );
+        drogon::HttpResponsePtr captured;
+        authCtrl.pushedAuthorizationRequest(req, [&](const drogon::HttpResponsePtr &r) {
+            captured = r;
+        });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k201Created);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        requestUri = (*json)["request_uri"].asString();
+        CHECK(!requestUri.empty());
+    }
+
+    // 2. PAR authorize with extra `resource` override -> 400 invalid_request without consuming request_uri.
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setParameter("client_id", "r2b-par-client");
+        req->setParameter("request_uri", requestUri);
+        req->setParameter("resource", "https://evil.example.test");
+        drogon::HttpResponsePtr captured;
+        authCtrl.authorize(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k400BadRequest);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_request");
+    }
+
+    // 3. Valid PAR authorize still succeeds (request_uri was NOT consumed by the rejected override).
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setParameter("client_id", "r2b-par-client");
+        req->setParameter("request_uri", requestUri);
+        drogon::HttpResponsePtr captured;
+        authCtrl.authorize(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k302Found);
+        CHECK(captured->getHeader("Location").find("par_tx=") != std::string::npos);
+    }
+
+    // 4. PAR with invalid resource fragment -> 400 invalid_target.
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        const std::string assertion =
+          keyPair.signAssertion("r2b-par-client", "http://localhost:5555/oauth2/par", "jti-r2b-2");
+        req->setBody(
+          "response_type=code"
+          "&redirect_uri=https%3A%2F%2Fenterprise.example.com%2Fcallback"
+          "&scope=openid"
+          "&state=r2b-par-state-123456"
+          "&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+          "&code_challenge_method=S256"
+          "&resource=https%3A%2F%2Frs-a.example.test%23frag"
+          "&client_assertion_type=" +
+          ::drogon::utils::urlEncodeComponent(fulla::oauth2::protocol::kJwtBearerClientAssertionType) +
+          "&client_assertion=" + ::drogon::utils::urlEncodeComponent(assertion)
+        );
+        drogon::HttpResponsePtr captured;
+        authCtrl.pushedAuthorizationRequest(req, [&](const drogon::HttpResponsePtr &r) {
+            captured = r;
+        });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k400BadRequest);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_target");
+    }
+
+    // 5. Non-PAR authorize with invalid resource + valid redirect_uri -> 302 invalid_target (F-007).
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setParameter("client_id", "r2b-direct-client");
+        req->setParameter("response_type", "code");
+        req->setParameter("redirect_uri", "https://direct.example.com/cb");
+        req->setParameter("scope", "openid");
+        req->setParameter("state", "r2b-direct-state-1234");
+        req->setParameter("resource", "https://rs-a.example.test#frag");
+        drogon::HttpResponsePtr captured;
+        authCtrl.authorize(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k302Found);
+        const std::string loc = captured->getHeader("Location");
+        CHECK(loc.rfind("https://direct.example.com/cb", 0) == 0u);
+        CHECK(loc.find("error=invalid_target") != std::string::npos);
+    }
+
+    // 6. Non-PAR authorize with invalid resource + INVALID redirect_uri -> 400 Bad Request (never redirect).
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setParameter("client_id", "r2b-direct-client");
+        req->setParameter("response_type", "code");
+        req->setParameter("redirect_uri", "https://attacker.example.com/cb");
+        req->setParameter("scope", "openid");
+        req->setParameter("state", "r2b-direct-state-1234");
+        req->setParameter("resource", "https://rs-a.example.test#frag");
+        drogon::HttpResponsePtr captured;
+        authCtrl.authorize(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k400BadRequest);
+    }
+
+    // 7. Non-PAR authorize with valid resource -> redirects to login with opaque par_tx (not raw resource).
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setParameter("client_id", "r2b-direct-client");
+        req->setParameter("response_type", "code");
+        req->setParameter("redirect_uri", "https://direct.example.com/cb");
+        req->setParameter("scope", "openid");
+        req->setParameter("state", "r2b-direct-state-1234");
+        req->setParameter("resource", "https://rs-a.example.test");
+        drogon::HttpResponsePtr captured;
+        authCtrl.authorize(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k302Found);
+        const std::string loc = captured->getHeader("Location");
+        CHECK(loc.find("par_tx=") != std::string::npos);
+        CHECK(loc.find("rs-a.example.test") == std::string::npos);
+    }
+
+    // 8. POST /oauth2/device_authorization with malformed resource in body -> 400 invalid_target.
+    {
+        fulla::drogon::controllers::DeviceAuthController devCtrl;
+        devCtrl.setPlugin(plugin.get());
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody("client_id=r2b-direct-client&scope=openid&resource=https%3A%2F%2Fbad.example.test%23frag");
+        drogon::HttpResponsePtr captured;
+        devCtrl.deviceAuthorization(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k400BadRequest);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_target");
+    }
+
+    plugin->shutdown();
 }

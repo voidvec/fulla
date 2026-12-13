@@ -184,6 +184,7 @@ export default {
       providedBy: '由 {owner} 提供',
       orgBanner: '您正以「{org}」成员身份授权',
       permissionsHeading: '该应用将能够',
+      resourcesHeading: '目标资源服务器',
       missingUser: '无法识别您的会话，请重新登录。',
       deny: '拒绝',
       authorize: '授权',

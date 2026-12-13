@@ -1,4 +1,5 @@
 #include <fulla/drogon/controllers/MfaController.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/common/observability/AuditActions.h>
 #include <fulla/common/ports/IFailureRateLimiter.h>
 #include <fulla/common/utils/RateLimiter.h>
@@ -1008,6 +1009,7 @@ void MfaController::verifyLoginAfterRateLimit(
                   req->session()->erase("mfa_pending");
                   req->session()->erase("mfa_code_challenge");
                   req->session()->erase("mfa_code_challenge_method");
+                  req->session()->erase("mfa_resources");
                   done();
               });
         }
@@ -1076,6 +1078,7 @@ void MfaController::verifyLoginAfterRateLimit(
                     // the MFA path generated+exchanged with empty PKCE params.
                     std::string sessCodeChallenge;
                     std::string sessCodeChallengeMethod;
+                    std::vector<std::string> sessApprovedResources;
                     if (req->session())
                     {
                         if (req->session()->find("mfa_code_challenge"))
@@ -1083,6 +1086,14 @@ void MfaController::verifyLoginAfterRateLimit(
                         if (req->session()->find("mfa_code_challenge_method"))
                             sessCodeChallengeMethod =
                               req->session()->get<std::string>("mfa_code_challenge_method");
+                        if (req->session()->find("mfa_resources"))
+                        {
+                            if (auto parsed = fulla::oauth2::protocol::parseResourceListJson(
+                                  req->session()->get<std::string>("mfa_resources")))
+                            {
+                                sessApprovedResources = std::move(*parsed);
+                            }
+                        }
                     }
 
                     if (!sessCodeChallenge.empty() && sessCodeChallengeMethod != "S256")
@@ -1096,7 +1107,7 @@ void MfaController::verifyLoginAfterRateLimit(
                         return;
                     }
 
-                    plugin->generateAuthorizationCode(
+                    plugin->generateAuthorizationCodeWithResources(
                       clientId,
                       publicSub,
                       scope,
@@ -1184,7 +1195,9 @@ void MfaController::verifyLoginAfterRateLimit(
                           );
                       },
                       mfaAuthTime,
-                      mfaAmr
+                      mfaAmr,
+                      std::nullopt,
+                      sessApprovedResources
                     );
               }
           );
@@ -1416,7 +1429,17 @@ void MfaController::verifyLoginAfterRateLimit(
                               return;
                           }
 
-                          plugin->generateAuthorizationCode(
+                          std::vector<std::string> legacyApprovedResources;
+                          if (req->session() && req->session()->find("mfa_resources"))
+                          {
+                              if (auto parsed = fulla::oauth2::protocol::parseResourceListJson(
+                                    req->session()->get<std::string>("mfa_resources")))
+                              {
+                                  legacyApprovedResources = std::move(*parsed);
+                              }
+                          }
+
+                          plugin->generateAuthorizationCodeWithResources(
                             clientId,
                             publicSub,
                             scope,
@@ -1546,7 +1569,9 @@ void MfaController::verifyLoginAfterRateLimit(
                                 );
                             },
                             mfaAuthTime,
-                            mfaAmr
+                            mfaAmr,
+                            std::nullopt,
+                            legacyApprovedResources
                           );
                     }
                 );

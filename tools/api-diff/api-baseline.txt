@@ -5081,7 +5081,9 @@ static void registerClient(const ::drogon::HttpRequestPtr &req, ResponseCallback
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 namespace drogon
 {
 namespace orm
@@ -5106,6 +5108,17 @@ const std::string &clientId,
 const std::string &scope,
 int64_t expiresAt,
 int32_t intervalSeconds,
+::drogon::orm::DbClientPtr db,
+std::function<void(bool)> &&callback
+);
+static void createDeviceCodeWithResources(
+const std::string &deviceCodeHash,
+const std::string &userCode,
+const std::string &clientId,
+const std::string &scope,
+int64_t expiresAt,
+int32_t intervalSeconds,
+const std::optional<std::vector<std::string>> &approvedResources,
 ::drogon::orm::DbClientPtr db,
 std::function<void(bool)> &&callback
 );
@@ -8969,6 +8982,8 @@ const std::string &clientId,
 int64_t nowSecs,
 std::function<void(ParConsumeResult)> &&cb
 );
+void setAllowInsecureResourceUri(bool allow)
+;
 private:
 ParCreateResult validateAndBuildRecord(
 const ParRequest &request,
@@ -8980,6 +8995,7 @@ ParRecord &outRecord
 std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto_;
 std::shared_ptr<IParStore> store_;
 int64_t ttlSeconds_;
+bool allowInsecureResourceUri_ = false;
 };
 }
 === libs/oauth2/include/fulla/oauth2/protocol/RefreshScope.h

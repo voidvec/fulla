@@ -181,6 +181,91 @@ class ParAuthTxStore
         }
     }
 
+    /// Read-only peek of an unconsumed, unexpired server-side authorization
+    /// transaction (used by GET /oauth2/consent/context to render authoritative
+    /// scope/resources without consuming the one-shot par_tx).
+    void peek(
+      const ::OAuth2Plugin *plugin,
+      const std::string &txId,
+      std::function<void(std::optional<fulla::oauth2::protocol::ParRequest>)> &&cb)
+    {
+        auto sharedCb =
+          std::make_shared<std::function<void(std::optional<fulla::oauth2::protocol::ParRequest>)>>(
+            std::move(cb));
+        if (txId.empty())
+        {
+            if (*sharedCb)
+                (*sharedCb)(std::nullopt);
+            return;
+        }
+        const int64_t nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
+                                  std::chrono::system_clock::now().time_since_epoch())
+                                  .count();
+
+        auto db = resolveDbClient(plugin);
+        if (!db)
+        {
+            std::optional<fulla::oauth2::protocol::ParRequest> out;
+            {
+                std::lock_guard<std::mutex> lock(memMutex_);
+                auto it = memTxs_.find(txId);
+                if (it != memTxs_.end() && nowSecs < it->second.expiresAt)
+                    out = it->second.request;
+            }
+            if (*sharedCb)
+                (*sharedCb)(std::move(out));
+            return;
+        }
+
+        const std::string keyHash = ::fulla::drogon::utils::hashToken(
+          std::string(kParTxHashPrefix) + txId);
+        try
+        {
+            ::drogon::orm::Mapper<::drogon_model::fulla_db::Oauth2PushedAuthorizationRequests> mapper(db);
+            mapper.findOne(
+              ::drogon::orm::Criteria(
+                ::drogon_model::fulla_db::Oauth2PushedAuthorizationRequests::Cols::_request_uri_hash,
+                ::drogon::orm::CompareOperator::EQ,
+                keyHash) &&
+                ::drogon::orm::Criteria(
+                  ::drogon_model::fulla_db::Oauth2PushedAuthorizationRequests::Cols::_consumed,
+                  ::drogon::orm::CompareOperator::EQ,
+                  false) &&
+                ::drogon::orm::Criteria(
+                  ::drogon_model::fulla_db::Oauth2PushedAuthorizationRequests::Cols::_expires_at,
+                  ::drogon::orm::CompareOperator::GT,
+                  nowSecs),
+              [sharedCb](const ::drogon_model::fulla_db::Oauth2PushedAuthorizationRequests &row) {
+                  if (!*sharedCb)
+                      return;
+                  fulla::oauth2::protocol::ParRequest parsed;
+                  if (!::fulla::drogon::plugin_detail::deserializeParRequest(
+                        row.getValueOfPayloadJson(), parsed))
+                  {
+                      (*sharedCb)(std::nullopt);
+                      return;
+                  }
+                  (*sharedCb)(std::move(parsed));
+              },
+              [sharedCb](const ::drogon::orm::DrogonDbException &) {
+                  if (*sharedCb)
+                      (*sharedCb)(std::nullopt);
+              });
+        }
+        catch (const std::exception &e)
+        {
+            LOG_ERROR << "ParAuthTxStore::peek Mapper construction failed: " << e.what();
+            if (*sharedCb)
+                (*sharedCb)(std::nullopt);
+        }
+        catch (...)
+        {
+            LOG_ERROR << "ParAuthTxStore::peek Mapper construction failed";
+            if (*sharedCb)
+                (*sharedCb)(std::nullopt);
+        }
+    }
+
   private:
     struct MemEntry
     {

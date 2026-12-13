@@ -1,5 +1,6 @@
 #include <fulla/oauth2/protocol/ParService.h>
 #include <fulla/oauth2/pkce/Pkce.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/oauth2/protocol/TokenCrypto.h>
 
 #include <algorithm>
@@ -122,12 +123,37 @@ ParCreateResult ParService::validateAndBuildRecord(
     if (!request.scope.empty() && !aggregate.allowsAllScopes(request.scope))
         return {false, "", 0, "invalid_scope", "requested scope exceeds client allowed scopes"};
 
+    // RFC 8707 (v1.8.0 R2): validate, canonicalize, and authorize pushed resource indicators.
+    std::vector<std::string> canonicalResources;
+    if (!request.resources.empty())
+    {
+        auto canon = canonicalizeResourceIndicators(request.resources, allowInsecureResourceUri_);
+        if (!canon.ok)
+            return {false, "", 0, "invalid_target", canon.error};
+        for (const auto &r : canon.resources)
+        {
+            if (!isResourceAllowedForClient(r, client.allowedResources, allowInsecureResourceUri_))
+            {
+                return {
+                  false,
+                  "",
+                  0,
+                  "invalid_target",
+                  "requested resource is not allowed for this client"
+                };
+            }
+        }
+        canonicalResources = std::move(canon.resources);
+    }
+
     const std::string handle = generateSecureToken(*crypto_, 32);
     if (handle.empty())
         return {false, "", 0, "server_error", "CSPRNG failure"};
 
     outRecord.requestUri = std::string(kParRequestUriPrefix) + handle;
     outRecord.request = request;
+    outRecord.request.resources = std::move(canonicalResources);
+    outRecord.request.fromPar = true;
     outRecord.expiresAt = nowSecs + ttlSeconds_;
     outRecord.consumed = false;
     return {true, outRecord.requestUri, ttlSeconds_, "", ""};

@@ -342,6 +342,17 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
           std::make_shared<fulla::oauth2::protocol::ClientAssertionVerifier>(std::move(jtiCache));
         parService_ = std::make_shared<fulla::oauth2::protocol::ParService>(
           cryptoProvider, std::move(parStore));
+        {
+            bool allowInsecureResourceUri = false;
+            auto customConfig = ::drogon::app().getCustomConfig();
+            if (customConfig.isMember("auth") &&
+                customConfig["auth"].isMember("allow_insecure_resource_uri"))
+            {
+                allowInsecureResourceUri =
+                  customConfig["auth"]["allow_insecure_resource_uri"].asBool();
+            }
+            parService_->setAllowInsecureResourceUri(allowInsecureResourceUri);
+        }
     }
     // v1.4.0 M1 (design §2.1 item 3; review 1.4): the org_ctx claim
     // resolver for id_tokens issued in org context (org name + CURRENT
