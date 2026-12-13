@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
@@ -26,6 +26,8 @@ class PostApiAdminClientsBody:
             set, the OP POSTs a signed logout_token here on user logout.
         logo_uri (str | Unset): P1-1 (#279): client brand image for the login/consent screens. https-only (loopback
             hosts exempt for dev); no userinfo/fragment. NOT the redirect registration rule.
+        allowed_resources (list[str] | Unset): RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator
+            URIs permitted for this client (empty array = unrestricted).
     """
 
     name: str
@@ -35,6 +37,7 @@ class PostApiAdminClientsBody:
     token_endpoint_auth_method: str | Unset = UNSET
     backchannel_logout_uri: str | Unset = UNSET
     logo_uri: str | Unset = UNSET
+    allowed_resources: list[str] | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -53,6 +56,10 @@ class PostApiAdminClientsBody:
         backchannel_logout_uri = self.backchannel_logout_uri
 
         logo_uri = self.logo_uri
+
+        allowed_resources: list[str] | Unset = UNSET
+        if not isinstance(self.allowed_resources, Unset):
+            allowed_resources = self.allowed_resources
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
@@ -73,6 +80,8 @@ class PostApiAdminClientsBody:
             field_dict["backchannel_logout_uri"] = backchannel_logout_uri
         if logo_uri is not UNSET:
             field_dict["logo_uri"] = logo_uri
+        if allowed_resources is not UNSET:
+            field_dict["allowed_resources"] = allowed_resources
 
         return field_dict
 
@@ -98,6 +107,8 @@ class PostApiAdminClientsBody:
 
         logo_uri = d.pop("logo_uri", UNSET)
 
+        allowed_resources = cast(list[str], d.pop("allowed_resources", UNSET))
+
         post_api_admin_clients_body = cls(
             name=name,
             client_type=client_type,
@@ -106,6 +117,7 @@ class PostApiAdminClientsBody:
             token_endpoint_auth_method=token_endpoint_auth_method,
             backchannel_logout_uri=backchannel_logout_uri,
             logo_uri=logo_uri,
+            allowed_resources=allowed_resources,
         )
 
         post_api_admin_clients_body.additional_properties = d

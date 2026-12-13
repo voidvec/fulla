@@ -28,6 +28,8 @@ class PushedAuthorizationRequest:
             state (str | Unset): Opaque CSRF state value (8-512 chars).
             code_challenge (str | Unset): PKCE code challenge (S256).
             code_challenge_method (str | Unset): PKCE code challenge method (must be S256).
+            resource (str | Unset): RFC 8707 §2 target resource indicator (absolute URI without fragment; repeatable up to 8
+                times in the form body; rejected if passed in query string).
             nonce (str | Unset): OIDC nonce.
             prompt (str | Unset): Space-separated prompt values (none, login, consent).
             max_age (str | Unset): Maximum authentication age in seconds.
@@ -44,6 +46,7 @@ class PushedAuthorizationRequest:
     state: str | Unset = UNSET
     code_challenge: str | Unset = UNSET
     code_challenge_method: str | Unset = UNSET
+    resource: str | Unset = UNSET
     nonce: str | Unset = UNSET
     prompt: str | Unset = UNSET
     max_age: str | Unset = UNSET
@@ -70,6 +73,8 @@ class PushedAuthorizationRequest:
         code_challenge = self.code_challenge
 
         code_challenge_method = self.code_challenge_method
+
+        resource = self.resource
 
         nonce = self.nonce
 
@@ -103,6 +108,8 @@ class PushedAuthorizationRequest:
             field_dict["code_challenge"] = code_challenge
         if code_challenge_method is not UNSET:
             field_dict["code_challenge_method"] = code_challenge_method
+        if resource is not UNSET:
+            field_dict["resource"] = resource
         if nonce is not UNSET:
             field_dict["nonce"] = nonce
         if prompt is not UNSET:
@@ -137,6 +144,8 @@ class PushedAuthorizationRequest:
 
         code_challenge_method = d.pop("code_challenge_method", UNSET)
 
+        resource = d.pop("resource", UNSET)
+
         nonce = d.pop("nonce", UNSET)
 
         prompt = d.pop("prompt", UNSET)
@@ -156,6 +165,7 @@ class PushedAuthorizationRequest:
             state=state,
             code_challenge=code_challenge,
             code_challenge_method=code_challenge_method,
+            resource=resource,
             nonce=nonce,
             prompt=prompt,
             max_age=max_age,

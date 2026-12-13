@@ -26,6 +26,9 @@ class GetOauth2ConsentContextResponse200:
             apps; empty for admin-seeded clients and on storage degradation.
         client_name (str | Unset): P1-1: the client's display name (falls back to the client_id).
         logo_uri (str | Unset): P1-1: the client's brand image (absent when unset).
+        resources (list[str] | Unset): RFC 8707 (v1.8.0 R2): target resource indicators bound to this consent flow
+            (hydrated from par_tx when present).
+        scope (str | Unset): Authoritative space-separated scopes when hydrated from par_tx.
         scope_descriptions (list[GetOauth2ConsentContextResponse200ScopeDescriptionsItem] | Unset): P1-1: localized
             descriptions for the scopes named in the `scope` parameter (unknown names omitted; the frontend dictionary is
             the missing-key fallback).
@@ -36,6 +39,8 @@ class GetOauth2ConsentContextResponse200:
     owner_name: str | Unset = UNSET
     client_name: str | Unset = UNSET
     logo_uri: str | Unset = UNSET
+    resources: list[str] | Unset = UNSET
+    scope: str | Unset = UNSET
     scope_descriptions: list[GetOauth2ConsentContextResponse200ScopeDescriptionsItem] | Unset = UNSET
     org: GetOauth2ConsentContextResponse200OrgType0 | None | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
@@ -50,6 +55,12 @@ class GetOauth2ConsentContextResponse200:
         client_name = self.client_name
 
         logo_uri = self.logo_uri
+
+        resources: list[str] | Unset = UNSET
+        if not isinstance(self.resources, Unset):
+            resources = self.resources
+
+        scope = self.scope
 
         scope_descriptions: list[dict[str, Any]] | Unset = UNSET
         if not isinstance(self.scope_descriptions, Unset):
@@ -75,6 +86,10 @@ class GetOauth2ConsentContextResponse200:
             field_dict["client_name"] = client_name
         if logo_uri is not UNSET:
             field_dict["logo_uri"] = logo_uri
+        if resources is not UNSET:
+            field_dict["resources"] = resources
+        if scope is not UNSET:
+            field_dict["scope"] = scope
         if scope_descriptions is not UNSET:
             field_dict["scope_descriptions"] = scope_descriptions
         if org is not UNSET:
@@ -97,6 +112,10 @@ class GetOauth2ConsentContextResponse200:
         client_name = d.pop("client_name", UNSET)
 
         logo_uri = d.pop("logo_uri", UNSET)
+
+        resources = cast(list[str], d.pop("resources", UNSET))
+
+        scope = d.pop("scope", UNSET)
 
         _scope_descriptions = d.pop("scope_descriptions", UNSET)
         scope_descriptions: list[GetOauth2ConsentContextResponse200ScopeDescriptionsItem] | Unset = UNSET
@@ -130,6 +149,8 @@ class GetOauth2ConsentContextResponse200:
             owner_name=owner_name,
             client_name=client_name,
             logo_uri=logo_uri,
+            resources=resources,
+            scope=scope,
             scope_descriptions=scope_descriptions,
             org=org,
         )

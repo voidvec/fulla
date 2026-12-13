@@ -21,6 +21,7 @@ def _get_kwargs(
     prompt: str | Unset = UNSET,
     max_age: int | Unset = UNSET,
     org_id: str | Unset = UNSET,
+    resource: str | Unset = UNSET,
 ) -> dict[str, Any]:
 
     params: dict[str, Any] = {}
@@ -46,6 +47,8 @@ def _get_kwargs(
     params["max_age"] = max_age
 
     params["org_id"] = org_id
+
+    params["resource"] = resource
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -94,6 +97,7 @@ def sync_detailed(
     prompt: str | Unset = UNSET,
     max_age: int | Unset = UNSET,
     org_id: str | Unset = UNSET,
+    resource: str | Unset = UNSET,
 ) -> Response[Any]:
     """Request authorization
 
@@ -114,6 +118,7 @@ def sync_detailed(
         prompt (str | Unset):
         max_age (int | Unset):
         org_id (str | Unset):
+        resource (str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -135,6 +140,7 @@ def sync_detailed(
         prompt=prompt,
         max_age=max_age,
         org_id=org_id,
+        resource=resource,
     )
 
     response = client.get_httpx_client().request(
@@ -158,6 +164,7 @@ async def asyncio_detailed(
     prompt: str | Unset = UNSET,
     max_age: int | Unset = UNSET,
     org_id: str | Unset = UNSET,
+    resource: str | Unset = UNSET,
 ) -> Response[Any]:
     """Request authorization
 
@@ -178,6 +185,7 @@ async def asyncio_detailed(
         prompt (str | Unset):
         max_age (int | Unset):
         org_id (str | Unset):
+        resource (str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -199,6 +207,7 @@ async def asyncio_detailed(
         prompt=prompt,
         max_age=max_age,
         org_id=org_id,
+        resource=resource,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)

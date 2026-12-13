@@ -1,4 +1,5 @@
 #include "RefreshScopeRequest.h"
+#include "ResourceIndicatorRequest.h"
 #include <fulla/drogon/controllers/TokenEndpointController.h>
 
 #include "../observability/ControllerLatency.h"
@@ -18,6 +19,7 @@
 #include <fulla/oauth2/model/Client.h>
 #include <fulla/common/ports/IFailureRateLimiter.h>
 #include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/common/utils/RateLimiter.h>
 #include <drogon/drogon.h>
 #include <drogon/utils/Utilities.h>
@@ -35,6 +37,34 @@ using namespace ::drogon::orm;
 
 namespace
 {
+
+bool allowInsecureResourceUriFromConfig()
+{
+    auto customConfig = ::drogon::app().getCustomConfig();
+    if (
+      customConfig.isMember("auth") &&
+      customConfig["auth"].isMember("allow_insecure_resource_uri") &&
+      customConfig["auth"]["allow_insecure_resource_uri"].isBool()
+    )
+    {
+        return customConfig["auth"]["allow_insecure_resource_uri"].asBool();
+    }
+    return false;
+}
+
+bool allowLegacyUnboundResourceRebindFromConfig()
+{
+    auto customConfig = ::drogon::app().getCustomConfig();
+    if (
+      customConfig.isMember("auth") &&
+      customConfig["auth"].isMember("allow_legacy_unbound_resource_rebind") &&
+      customConfig["auth"]["allow_legacy_unbound_resource_rebind"].isBool()
+    )
+    {
+        return customConfig["auth"]["allow_legacy_unbound_resource_rebind"].asBool();
+    }
+    return false;
+}
 
 // RFC 7523 section 2.2: when client_id is omitted on a private_key_jwt
 // request, extract the unverified `sub` claim from the JWT payload as the
@@ -1370,27 +1400,85 @@ void TokenEndpointController::token(
         resource = req->getParameter("resource");
     }
 
-    // RFC 8707 §2: a non-empty resource indicator binds the issued access
-    // token's audience to the requested resource (overriding the P0-4 default
-    // aud = client id). Validated once here — before the F-017/F-018 gates —
-    // so all four grants share identical audience-binding semantics and a
-    // malformed indicator is a protocol invalid_target (RFC 8707 §2.1 via
-    // RFC 6749 §5.2), not invalid_request.
-    if (!resource.empty())
+    // RFC 8707 §2 (v1.8.0 R2c / Decision 1A): parse raw `resource` strictly from
+    // the POST form body (rejecting any query-string `resource` with
+    // invalid_request, rejecting malformed or multi-target `resource` with
+    // invalid_target). Falls back to `resource` parameter only for synthetic
+    // in-process unit requests where both query and body are empty.
     {
-        auto resourceError =
-          fulla::drogon::validation::RuleSet::validateResourceIndicator(resource);
-        if (resourceError)
+        const bool allowInsecure = allowInsecureResourceUriFromConfig();
+        if (req->body().empty() && req->query().empty())
         {
-            fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
-              std::move(callback), "invalid_target", *resourceError
-            );
-            if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
-                m->incrementCounter(
-                  "oauth2_requests_total",
-                  fulla::common::ports::MetricLabels{{"endpoint", "token"}, {"status", "400"}}
+            if (!resource.empty())
+            {
+                auto validated = fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
+                  resource, allowInsecure
                 );
-            return;
+                if (!validated.ok)
+                {
+                    fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                      std::move(callback), "invalid_target", validated.error
+                    );
+                    if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
+                        m->incrementCounter(
+                          "oauth2_requests_total",
+                          fulla::common::ports::MetricLabels{{"endpoint", "token"}, {"status", "400"}}
+                        );
+                    return;
+                }
+                resource = std::move(validated.normalized);
+            }
+        }
+        else
+        {
+            const std::string contentType =
+              !req->getHeader("Content-Type").empty()
+                ? req->getHeader("Content-Type")
+                : (req->getContentType() == ::drogon::CT_APPLICATION_X_FORM
+                     ? "application/x-www-form-urlencoded"
+                     : "");
+            auto parsedRes = ::fulla::drogon::controllers::detail::parseFormResourceIndicators(
+              req->query(), req->body(), contentType, allowInsecure
+            );
+            if (parsedRes.invalidRequest)
+            {
+                fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                  std::move(callback), "invalid_request", parsedRes.errorDescription
+                );
+                if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
+                    m->incrementCounter(
+                      "oauth2_requests_total",
+                      fulla::common::ports::MetricLabels{{"endpoint", "token"}, {"status", "400"}}
+                    );
+                return;
+            }
+            if (parsedRes.invalidTarget)
+            {
+                fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                  std::move(callback), "invalid_target", parsedRes.errorDescription
+                );
+                if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
+                    m->incrementCounter(
+                      "oauth2_requests_total",
+                      fulla::common::ports::MetricLabels{{"endpoint", "token"}, {"status", "400"}}
+                    );
+                return;
+            }
+            if (parsedRes.resources.size() > 1)
+            {
+                fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                  std::move(callback),
+                  "invalid_target",
+                  "Token endpoint accepts at most one resource indicator per access token"
+                );
+                if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
+                    m->incrementCounter(
+                      "oauth2_requests_total",
+                      fulla::common::ports::MetricLabels{{"endpoint", "token"}, {"status", "400"}}
+                    );
+                return;
+            }
+            resource = parsedRes.resources.empty() ? "" : parsedRes.resources[0];
         }
     }
 
@@ -1610,7 +1698,7 @@ void TokenEndpointController::token(
           std::move(callback)
         );
 
-        auto onClientCredsAuth = [plugin, clientId, authScheme, req, sharedCb](bool valid) {
+        auto onClientCredsAuth = [plugin, clientId, authScheme, resource, req, sharedCb](bool valid) {
               if (!valid)
               {
                   fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
@@ -1630,7 +1718,7 @@ void TokenEndpointController::token(
               // shared_ptr capture of storage is needed across this async hop.
               plugin->getClient(
                 clientId,
-                [plugin, clientId, req, sharedCb](
+                [plugin, clientId, resource, req, sharedCb](
                   std::optional<fulla::oauth2::model::OAuth2Client> client
                 ) {
                     if (!client)
@@ -1664,8 +1752,26 @@ void TokenEndpointController::token(
                     //   server has no pre-defined default to fall back on)
                     fulla::oauth2::model::Client aggregate(*client);
                     std::string requestedScope = req->getParameter("scope");
-                    // RFC 8707 §2: audience indicator for the minted M2M token.
-                    std::string ccResource = req->getParameter("resource");
+                    // RFC 8707 §2 (v1.8.0 R2c): resolve M2M audience strictly
+                    // against client.allowedResources using the canonicalized
+                    // form-body `resource` parameter.
+                    auto ccAudRes = fulla::oauth2::protocol::resolveClientCredentialsAudience(
+                      clientId,
+                      client->allowedResources,
+                      resource.empty() ? std::nullopt : std::optional<std::string>(resource),
+                      allowInsecureResourceUriFromConfig()
+                    );
+                    if (!ccAudRes.ok)
+                    {
+                        Json::Value error;
+                        error["error"] = "invalid_target";
+                        error["error_description"] = ccAudRes.error;
+                        auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
+                        resp->setStatusCode(::drogon::k400BadRequest);
+                        (*sharedCb)(resp);
+                        return;
+                    }
+                    const std::string resolvedCcAudience = std::move(ccAudRes.audience);
                     std::string grantedScope;
                     if (!requestedScope.empty())
                     {
@@ -1720,7 +1826,7 @@ void TokenEndpointController::token(
                     // caps introspection at org_id; org_name is dropped
                     // from the CC surface (PR body records this).
                     auto mintCcToken =
-                      [plugin, clientId, grantedScope, ccResource, sharedCb](
+                      [plugin, clientId, grantedScope, resolvedCcAudience, sharedCb](
                           std::optional<int32_t> orgId) {
                         // Generate access token (no refresh token for client_credentials)
                         auto tokenStr = fulla::drogon::utils::generateSecureToken();
@@ -1745,10 +1851,8 @@ void TokenEndpointController::token(
                         // so the stamp happens here via plugin->getIssuer()).
                         token.issuer = plugin->getIssuer();
                         token.orgId = orgId;  // M3 org anchor (nullopt = personal)
-                        // P0-4 (#258): M2M audience = the client itself, same
-                        // as the authorization_code path. RFC 8707 §2: an
-                        // explicit resource indicator overrides that default.
-                        token.audience = ccResource.empty() ? clientId : ccResource;
+                        // P0-4 (#258) + RFC 8707 §2 (v1.8.0 R2c): resolved M2M audience.
+                        token.audience = resolvedCcAudience;
 
                         // Phase 4.3: route through plugin->saveAccessToken (NEW
                         // ITokenRepository) instead of getStorage()->saveAccessToken.
@@ -1885,7 +1989,12 @@ void TokenEndpointController::token(
         //   PUBLIC       -> current behavior (client_id bound to the device row)
         // The device-code lookup (Mapper::findBy + atomic consume) is the same
         // for both; wrapped in a local lambda so both paths converge on it.
-        auto runDeviceCodeLookup = [plugin, sharedCb, clientId, deviceCodeHash, deviceResource, dbClient]() {
+        auto runDeviceCodeLookup =
+          [plugin, sharedCb, clientId, deviceCodeHash, deviceResource, dbClient](
+            std::vector<std::string> clientAllowedResources
+          ) {
+            try
+            {
             Mapper<drogon_model::fulla_db::Oauth2DeviceCodes> mapper(dbClient);
             mapper.findBy(
               Criteria(
@@ -1893,7 +2002,13 @@ void TokenEndpointController::token(
                 CompareOperator::EQ,
                 deviceCodeHash
               ),
-              [plugin, sharedCb, clientId, deviceCodeHash, deviceResource, dbClient](
+              [plugin,
+               sharedCb,
+               clientId,
+               deviceCodeHash,
+               deviceResource,
+               clientAllowedResources = std::move(clientAllowedResources),
+               dbClient](
                 const std::vector<drogon_model::fulla_db::Oauth2DeviceCodes> &results
               ) {
                   if (results.empty())
@@ -2078,6 +2193,53 @@ void TokenEndpointController::token(
                       return;
                   }
 
+                  // RFC 8707 (v1.8.0 R2c): resolve three-state approved_resources
+                  // BEFORE atomically consuming the approved device code so an
+                  // invalid_target failure never burns the user's approval.
+                  std::optional<std::vector<std::string>> approvedResources;
+                  if (row.getApprovedResources() != nullptr)
+                  {
+                      auto parsed =
+                        fulla::oauth2::protocol::parseResourceListJson(*row.getApprovedResources());
+                      if (!parsed)
+                      {
+                          Json::Value error;
+                          error["error"] = "invalid_target";
+                          error["error_description"] =
+                            "Corrupted approved_resources binding on device code";
+                          auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
+                          resp->setStatusCode(::drogon::k400BadRequest);
+                          (*sharedCb)(resp);
+                          return;
+                      }
+                      approvedResources = std::move(*parsed);
+                  }
+                  auto devAudRes = fulla::oauth2::protocol::resolveIssuedAccessTokenAudience(
+                    clientId,
+                    approvedResources,
+                    clientAllowedResources,
+                    deviceResource.empty() ? std::nullopt : std::optional<std::string>(deviceResource),
+                    allowLegacyUnboundResourceRebindFromConfig(),
+                    allowInsecureResourceUriFromConfig()
+                  );
+                  if (!devAudRes.ok)
+                  {
+                      Json::Value error;
+                      error["error"] = "invalid_target";
+                      error["error_description"] = devAudRes.error;
+                      auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
+                      resp->setStatusCode(::drogon::k400BadRequest);
+                      if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
+                          m->incrementCounter(
+                            "oauth2_requests_total",
+                            fulla::common::ports::MetricLabels{
+                              {"endpoint", "token"}, {"status", "400"}}
+                          );
+                      (*sharedCb)(resp);
+                      return;
+                  }
+                  const std::string resolvedDeviceAudience = std::move(devAudRes.audience);
+
                   // Status is "approved" -- attempt atomic consume before issuing.
                   // P1 #3: the previous flow trusted the in-memory status read and
                   // only deleted the row *after* issuance, so two concurrent
@@ -2105,7 +2267,8 @@ void TokenEndpointController::token(
                          userId,
                          scope,
                          now,
-                         deviceResource,
+                         resolvedDeviceAudience,
+                         approvedResources,
                          accessTokenTtl,
                          refreshTokenTtl](const ::drogon::orm::Result &r) {
                             if (r.empty())
@@ -2146,12 +2309,8 @@ void TokenEndpointController::token(
                             // F-016: device-code tokens are constructed here
                             // (outside TokenService), stamp the issuer too.
                             accessToken.issuer = plugin->getIssuer();
-                            // P0-4 (#258) completion: the device path missed the
-                            // default audience stamp the code/CC paths got; give
-                            // it the same aud = client default, with RFC 8707 §2
-                            // overriding it when a resource indicator was sent.
-                            accessToken.audience =
-                              deviceResource.empty() ? clientId : deviceResource;
+                            // P0-4 (#258) + RFC 8707 §2 (v1.8.0 R2c): resolved device audience.
+                            accessToken.audience = resolvedDeviceAudience;
 
                             fulla::oauth2::model::OAuth2RefreshToken refreshToken;
                             refreshToken.token =
@@ -2162,6 +2321,7 @@ void TokenEndpointController::token(
                             refreshToken.scope = scope;
                             refreshToken.expiresAt = now + refreshTokenTtl;
                             refreshToken.familyId = familyId;
+                            refreshToken.approvedResources = approvedResources;
 
                             // Phase 4.3: route through plugin->saveTokenPair (NEW
                             // ITokenRepository) instead of getStorage()->saveTokenPair.
@@ -2273,6 +2433,26 @@ void TokenEndpointController::token(
                   (*sharedCb)(resp);
               }
             );
+            }
+            catch (const std::exception &e)
+            {
+                LOG_ERROR << "Device code lookup setup failed: " << e.what();
+                Json::Value error;
+                error["error"] = "server_error";
+                error["error_description"] = "Failed to process device code";
+                auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
+                resp->setStatusCode(::drogon::k500InternalServerError);
+                (*sharedCb)(resp);
+            }
+            catch (...)
+            {
+                Json::Value error;
+                error["error"] = "server_error";
+                error["error_description"] = "Failed to process device code";
+                auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
+                resp->setStatusCode(::drogon::k500InternalServerError);
+                (*sharedCb)(resp);
+            }
         };  // end runDeviceCodeLookup
 
         plugin->getClient(
@@ -2296,6 +2476,7 @@ void TokenEndpointController::token(
                   return;
               }
 
+              auto allowedResources = client->allowedResources;
               // PUBLIC clients (or confidential clients already verified via
               // private_key_jwt): proceed straight to the device-code lookup.
               if (
@@ -2303,7 +2484,7 @@ void TokenEndpointController::token(
                 *privateKeyJwtVerified
               )
               {
-                  runDeviceCodeLookup();
+                  runDeviceCodeLookup(std::move(allowedResources));
                   return;
               }
 
@@ -2313,6 +2494,7 @@ void TokenEndpointController::token(
                 clientSecret,
                 [plugin,
                  sharedCb,
+                 allowedResources = std::move(allowedResources),
                  runDeviceCodeLookup = std::move(runDeviceCodeLookup)](bool valid) mutable {
                     if (!valid)
                     {
@@ -2324,7 +2506,7 @@ void TokenEndpointController::token(
                         (*sharedCb)(resp);
                         return;
                     }
-                    runDeviceCodeLookup();
+                    runDeviceCodeLookup(std::move(allowedResources));
                 }
               );
           }

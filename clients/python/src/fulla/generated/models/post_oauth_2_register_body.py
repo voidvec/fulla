@@ -24,6 +24,8 @@ class PostOauth2RegisterBody:
         post_logout_redirect_uris (list[str] | Unset): P0-7b: dedicated post-logout redirect registrations (comma-joined
             at rest). Empty/unset: end_session validates post_logout_redirect_uri against the login redirect_uris
             (pre-v1.6.0 behavior).
+        allowed_resources (list[str] | Unset): RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator
+            URIs permitted for this client (empty array = unrestricted).
     """
 
     client_name: str | Unset = UNSET
@@ -32,6 +34,7 @@ class PostOauth2RegisterBody:
     redirect_uris: list[str] | Unset = UNSET
     grant_types: list[str] | Unset = UNSET
     post_logout_redirect_uris: list[str] | Unset = UNSET
+    allowed_resources: list[str] | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -55,6 +58,10 @@ class PostOauth2RegisterBody:
         if not isinstance(self.post_logout_redirect_uris, Unset):
             post_logout_redirect_uris = self.post_logout_redirect_uris
 
+        allowed_resources: list[str] | Unset = UNSET
+        if not isinstance(self.allowed_resources, Unset):
+            allowed_resources = self.allowed_resources
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({})
@@ -70,6 +77,8 @@ class PostOauth2RegisterBody:
             field_dict["grant_types"] = grant_types
         if post_logout_redirect_uris is not UNSET:
             field_dict["post_logout_redirect_uris"] = post_logout_redirect_uris
+        if allowed_resources is not UNSET:
+            field_dict["allowed_resources"] = allowed_resources
 
         return field_dict
 
@@ -93,6 +102,8 @@ class PostOauth2RegisterBody:
 
         post_logout_redirect_uris = cast(list[str], d.pop("post_logout_redirect_uris", UNSET))
 
+        allowed_resources = cast(list[str], d.pop("allowed_resources", UNSET))
+
         post_oauth_2_register_body = cls(
             client_name=client_name,
             client_type=client_type,
@@ -100,6 +111,7 @@ class PostOauth2RegisterBody:
             redirect_uris=redirect_uris,
             grant_types=grant_types,
             post_logout_redirect_uris=post_logout_redirect_uris,
+            allowed_resources=allowed_resources,
         )
 
         post_oauth_2_register_body.additional_properties = d

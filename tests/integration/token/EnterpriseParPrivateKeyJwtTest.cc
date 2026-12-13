@@ -6,6 +6,7 @@
 #include <fulla/drogon/controllers/DiscoveryController.h>
 #include <fulla/drogon/controllers/SessionController.h>
 #include <fulla/drogon/controllers/TokenEndpointController.h>
+#include <fulla/drogon/filters/OAuth2AuthFilter.h>
 #include "../../common/HttpTestClient.h"
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
@@ -807,6 +808,342 @@ DROGON_TEST(Integration_R2b_Rfc8707_ParAuthorizeAndDeviceResources)
         auto json = captured->getJsonObject();
         REQUIRE(json != nullptr);
         CHECK((*json)["error"].asString() == "invalid_target");
+    }
+
+    plugin->shutdown();
+}
+
+DROGON_TEST(Integration_R2c_Rfc8707_DualRsAudienceAndTokenEndpointEnforcement)
+{
+    TestRsaKeyPair keyPair("r2c-kid-1");
+    Json::Value cfg;
+    cfg["storage_type"] = "memory";
+    cfg["issuer"] = "http://localhost:5555";
+    cfg["access_token_ttl"] = 3600;
+    cfg["refresh_token_ttl"] = 7200;
+
+    Json::Value rsClient;
+    rsClient["client_type"] = "CONFIDENTIAL";
+    rsClient["secret"] = "r2c-secret-123";
+    rsClient["token_endpoint_auth_method"] = "client_secret_post";
+    rsClient["redirect_uri"] = "https://client.example.test/cb";
+    rsClient["allowed_scopes"] = Json::Value(Json::arrayValue);
+    rsClient["allowed_scopes"].append("openid");
+    rsClient["allowed_scopes"].append("profile");
+    rsClient["allowed_grant_types"] = Json::Value(Json::arrayValue);
+    rsClient["allowed_grant_types"].append("authorization_code");
+    rsClient["allowed_grant_types"].append("refresh_token");
+    rsClient["allowed_grant_types"].append("client_credentials");
+    rsClient["allowed_resources"] = Json::Value(Json::arrayValue);
+    rsClient["allowed_resources"].append("https://rs-a.example.test");
+    rsClient["allowed_resources"].append("https://rs-b.example.test");
+    rsClient["allowed_resources"].append("http://localhost:5555");
+    cfg["clients"]["r2c-client"] = rsClient;
+
+    Json::Value unboundClient;
+    unboundClient["client_type"] = "CONFIDENTIAL";
+    unboundClient["secret"] = "r2c-unbound-secret";
+    unboundClient["token_endpoint_auth_method"] = "client_secret_post";
+    unboundClient["redirect_uri"] = "https://unbound.example.test/cb";
+    unboundClient["allowed_scopes"] = Json::Value(Json::arrayValue);
+    unboundClient["allowed_scopes"].append("openid");
+    unboundClient["allowed_grant_types"] = Json::Value(Json::arrayValue);
+    unboundClient["allowed_grant_types"].append("client_credentials");
+    cfg["clients"]["r2c-unbound-client"] = unboundClient;
+
+    auto plugin = std::make_unique<::OAuth2Plugin>();
+    plugin->initAndStart(cfg);
+
+    fulla::drogon::controllers::TokenEndpointController tokenCtrl;
+    tokenCtrl.setPlugin(plugin.get());
+
+    // 1. client_credentials with allowed resource -> 200 OK, aud == rs-a.
+    std::string ccTokenA;
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody(
+          "grant_type=client_credentials"
+          "&client_id=r2c-client"
+          "&client_secret=r2c-secret-123"
+          "&scope=openid"
+          "&resource=HTTPS%3A%2F%2FRS-A.EXAMPLE.TEST%3A443"
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        ccTokenA = (*json)["access_token"].asString();
+        CHECK(!ccTokenA.empty());
+    }
+
+    // 2. client_credentials with disallowed resource -> 400 invalid_target.
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody(
+          "grant_type=client_credentials"
+          "&client_id=r2c-client"
+          "&client_secret=r2c-secret-123"
+          "&scope=openid"
+          "&resource=https%3A%2F%2Frs-c.example.test"
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k400BadRequest);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_target");
+    }
+
+    // 3. client_credentials with multiple resource params -> 400 invalid_target.
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody(
+          "grant_type=client_credentials"
+          "&client_id=r2c-client"
+          "&client_secret=r2c-secret-123"
+          "&scope=openid"
+          "&resource=https%3A%2F%2Frs-a.example.test"
+          "&resource=https%3A%2F%2Frs-b.example.test"
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k400BadRequest);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_target");
+    }
+
+    // 4a. client_credentials without resource on multi-resource allowlist client -> 400 invalid_target.
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->addHeader("Content-Type", "application/x-www-form-urlencoded");
+        req->setBody(
+          "grant_type=client_credentials"
+          "&client_id=r2c-client"
+          "&client_secret=r2c-secret-123"
+          "&scope=openid"
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k400BadRequest);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_target");
+    }
+
+    // 4b. client_credentials without resource on unrestricted client -> 200 OK (aud == client_id).
+    std::string ccTokenUnbound;
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->addHeader("Content-Type", "application/x-www-form-urlencoded");
+        req->setBody(
+          "grant_type=client_credentials"
+          "&client_id=r2c-unbound-client"
+          "&client_secret=r2c-unbound-secret"
+          "&scope=openid"
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        ccTokenUnbound = (*json)["access_token"].asString();
+        CHECK(!ccTokenUnbound.empty());
+    }
+
+    // 5. Dual-RS OAuth2AuthFilter isolation (fail-closed cross-RS protection).
+    fulla::drogon::filters::OAuth2AuthFilter filterRsA;
+    filterRsA.setPlugin(plugin.get());
+    filterRsA.setExpectedAudience("https://rs-a.example.test");
+
+    fulla::drogon::filters::OAuth2AuthFilter filterRsB;
+    filterRsB.setPlugin(plugin.get());
+    filterRsB.setExpectedAudience("https://rs-b.example.test");
+
+    fulla::drogon::filters::OAuth2AuthFilter filterDefaultAs;
+    filterDefaultAs.setPlugin(plugin.get());
+
+    auto runFilter = [](fulla::drogon::filters::OAuth2AuthFilter &filter,
+                        const std::string &token,
+                        std::string &outAttrAud,
+                        drogon::HttpResponsePtr &outDenied) -> bool {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setPath("/api/resource");
+        req->addHeader("Authorization", "Bearer " + token);
+        bool passed = false;
+        filter.doFilter(
+          req,
+          [&](const drogon::HttpResponsePtr &r) { outDenied = r; },
+          [&]() {
+              passed = true;
+              if (req->getAttributes()->find("audience"))
+                  outAttrAud = req->getAttributes()->get<std::string>("audience");
+          }
+        );
+        return passed;
+    };
+
+    // Token A accepted by RS-A, rejected by RS-B and default AS filter!
+    {
+        std::string attrAud;
+        drogon::HttpResponsePtr denied;
+        CHECK(runFilter(filterRsA, ccTokenA, attrAud, denied) == true);
+        CHECK(attrAud == "https://rs-a.example.test");
+    }
+    {
+        std::string attrAud;
+        drogon::HttpResponsePtr denied;
+        CHECK(runFilter(filterRsB, ccTokenA, attrAud, denied) == false);
+        REQUIRE(denied != nullptr);
+        CHECK(denied->getStatusCode() == drogon::k401Unauthorized);
+        CHECK(denied->getHeader("WWW-Authenticate").find("invalid_token") != std::string::npos);
+    }
+    {
+        std::string attrAud;
+        drogon::HttpResponsePtr denied;
+        CHECK(runFilter(filterDefaultAs, ccTokenA, attrAud, denied) == false);
+        REQUIRE(denied != nullptr);
+        CHECK(denied->getStatusCode() == drogon::k401Unauthorized);
+    }
+    // Unbound token (aud == client_id) accepted by default AS filter, rejected by RS-A!
+    {
+        std::string attrAud;
+        drogon::HttpResponsePtr denied;
+        CHECK(runFilter(filterDefaultAs, ccTokenUnbound, attrAud, denied) == true);
+        CHECK(attrAud == "r2c-unbound-client");
+    }
+    {
+        std::string attrAud;
+        drogon::HttpResponsePtr denied;
+        CHECK(runFilter(filterRsA, ccTokenUnbound, attrAud, denied) == false);
+        REQUIRE(denied != nullptr);
+        CHECK(denied->getStatusCode() == drogon::k401Unauthorized);
+    }
+
+    // 6. Multi-resource authorization_code -> exchange -> refresh narrowing across RS-A & RS-B.
+    std::string authCode;
+    plugin->generateAuthorizationCodeWithResources(
+      "r2c-client",
+      "user-sub-1",
+      "openid profile",
+      "https://client.example.test/cb",
+      "",
+      "",
+      "",
+      [&](bool ok, std::string code, std::string) {
+          if (ok)
+              authCode = std::move(code);
+      },
+      0,
+      "",
+      std::nullopt,
+      std::vector<std::string>{"https://rs-a.example.test", "https://rs-b.example.test"}
+    );
+    REQUIRE(!authCode.empty());
+
+    // Exchange for RS-A -> 200 OK + RT.
+    std::string codeAtA;
+    std::string rt1;
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody(
+          "grant_type=authorization_code"
+          "&client_id=r2c-client"
+          "&client_secret=r2c-secret-123"
+          "&redirect_uri=https%3A%2F%2Fclient.example.test%2Fcb"
+          "&code=" + ::drogon::utils::urlEncodeComponent(authCode) +
+          "&resource=https%3A%2F%2Frs-a.example.test"
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        codeAtA = (*json)["access_token"].asString();
+        rt1 = (*json)["refresh_token"].asString();
+        CHECK(!codeAtA.empty());
+        CHECK(!rt1.empty());
+    }
+
+    // Invalid refresh target (rs-c) MUST fail with 400 invalid_target WITHOUT consuming rt1.
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->addHeader("Content-Type", "application/x-www-form-urlencoded");
+        req->setBody(
+          "grant_type=refresh_token"
+          "&client_id=r2c-client"
+          "&client_secret=r2c-secret-123"
+          "&refresh_token=" + ::drogon::utils::urlEncodeComponent(rt1) +
+          "&resource=https%3A%2F%2Frs-c.example.test"
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k400BadRequest);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_target");
+    }
+
+    // Valid refresh narrowing to RS-B MUST succeed using unconsumed rt1!
+    std::string refreshedAtB;
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->addHeader("Content-Type", "application/x-www-form-urlencoded");
+        req->setBody(
+          "grant_type=refresh_token"
+          "&client_id=r2c-client"
+          "&client_secret=r2c-secret-123"
+          "&refresh_token=" + ::drogon::utils::urlEncodeComponent(rt1) +
+          "&resource=https%3A%2F%2Frs-b.example.test"
+        );
+        drogon::HttpResponsePtr captured;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+        auto json = captured->getJsonObject();
+        REQUIRE(json != nullptr);
+        refreshedAtB = (*json)["access_token"].asString();
+        CHECK(!refreshedAtB.empty());
+    }
+
+    // Refreshed token B passes Filter B and is rejected by Filter A!
+    {
+        std::string attrAud;
+        drogon::HttpResponsePtr denied;
+        CHECK(runFilter(filterRsB, refreshedAtB, attrAud, denied) == true);
+        CHECK(attrAud == "https://rs-b.example.test");
+    }
+    {
+        std::string attrAud;
+        drogon::HttpResponsePtr denied;
+        CHECK(runFilter(filterRsA, refreshedAtB, attrAud, denied) == false);
+        REQUIRE(denied != nullptr);
+        CHECK(denied->getStatusCode() == drogon::k401Unauthorized);
     }
 
     plugin->shutdown();

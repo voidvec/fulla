@@ -9,6 +9,7 @@
 #include <fulla/drogon/utils/BrandValidator.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/validation/RuleSet.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 
 #include <drogon/drogon.h>
 #include <drogon/utils/Utilities.h>
@@ -84,6 +85,68 @@ std::optional<std::string> validateRedirectUriList(const std::string &list)
     }
     return std::nullopt;
 }
+
+bool allowInsecureResourceUriFromConfig()
+{
+    auto cfg = ::drogon::app().getCustomConfig();
+    if (
+      cfg.isMember("auth") &&
+      cfg["auth"].isMember("allow_insecure_resource_uri") &&
+      cfg["auth"]["allow_insecure_resource_uri"].isBool()
+    )
+    {
+        return cfg["auth"]["allow_insecure_resource_uri"].asBool();
+    }
+    return false;
+}
+
+bool parseAndValidateAllowedResources(
+  const Json::Value &node,
+  std::vector<std::string> &out,
+  std::string &errorOut
+)
+{
+    if (!node.isArray())
+    {
+        errorOut = "allowed_resources must be an array of absolute URIs";
+        return false;
+    }
+    std::vector<std::string> raw;
+    raw.reserve(node.size());
+    for (Json::ArrayIndex i = 0; i < node.size(); ++i)
+    {
+        if (!node[i].isString())
+        {
+            errorOut = "allowed_resources entries must be strings";
+            return false;
+        }
+        raw.push_back(node[i].asString());
+    }
+    auto canon = fulla::oauth2::protocol::canonicalizeResourceIndicators(
+      raw, allowInsecureResourceUriFromConfig()
+    );
+    if (!canon.ok)
+    {
+        errorOut = canon.error;
+        return false;
+    }
+    out = std::move(canon.resources);
+    return true;
+}
+
+Json::Value allowedResourcesJsonArray(const std::shared_ptr<std::string> &colPtr)
+{
+    Json::Value arr(Json::arrayValue);
+    if (colPtr && !colPtr->empty())
+    {
+        if (auto parsed = fulla::oauth2::protocol::parseResourceListJson(*colPtr))
+        {
+            for (const auto &r : *parsed)
+                arr.append(r);
+        }
+    }
+    return arr;
+}
 }  // namespace
 
 // Bring the ORM + model names into scope for the out-of-class method
@@ -140,6 +203,8 @@ void ClientManagementService::listClients(const ::drogon::HttpRequestPtr &req, R
                   client["token_endpoint_auth_method"] = row.getValueOfTokenEndpointAuthMethod();
                   // B1: surface the backchannel-logout URI.
                   client["backchannel_logout_uri"] = row.getValueOfBackchannelLogoutUri();
+                  // RFC 8707 (v1.8.0 R2c): allowed target resource indicators.
+                  client["allowed_resources"] = allowedResourcesJsonArray(row.getAllowedResources());
                   auto it = ownerByClient.find(row.getValueOfClientId());
                   client["self_registered"] = (it != ownerByClient.end());
                   if (it != ownerByClient.end())
@@ -308,6 +373,7 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
     std::string tokenEndpointAuthMethod;
     std::string backchannelLogoutUri;
     std::string logoUri;
+    std::vector<std::string> allowedResources;
 
     auto jsonBody = req->getJsonObject();
     if (jsonBody)
@@ -320,6 +386,16 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
         backchannelLogoutUri = jsonBody->get("backchannel_logout_uri", "").asString();
         // P1-1 (#279): client branding (https-only; loopback exempt).
         logoUri = jsonBody->get("logo_uri", "").asString();
+        if (jsonBody->isMember("allowed_resources") && !(*jsonBody)["allowed_resources"].isNull())
+        {
+            std::string resErr;
+            if (!parseAndValidateAllowedResources(
+                  (*jsonBody)["allowed_resources"], allowedResources, resErr))
+            {
+                respondError(req, cb, "VALIDATION_FORMAT_ERROR", "createClient: " + resErr);
+                return;
+            }
+        }
     }
     // F-017: apply per-type defaults (PUBLIC -> none, CONFIDENTIAL ->
     // client_secret_basic) when the admin omits the field.
@@ -399,17 +475,25 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
     // P1-1 (#279): persist the optional logo_uri (NULL when unset).
     if (!logoUri.empty())
         row.setLogoUri(logoUri);
+    // RFC 8707 (v1.8.0 R2c): persist allowed_resources allowlist JSONB.
+    row.setAllowedResources(
+      fulla::oauth2::protocol::serializeResourceListJson(allowedResources)
+    );
 
     Mapper<Oauth2Clients> mapper(db);
     mapper.insert(
       row,
-      [cb, clientId, clientSecret, tokenEndpointAuthMethod](const Oauth2Clients &) {
+      [cb, clientId, clientSecret, tokenEndpointAuthMethod, allowedResources](const Oauth2Clients &) {
           Json::Value json;
           json["status"] = "success";
           json["message"] = "Client created successfully";
           json["client_id"] = clientId;
           json["client_secret"] = clientSecret;  // Only returned once at creation time
           json["token_endpoint_auth_method"] = tokenEndpointAuthMethod;
+          Json::Value resArr(Json::arrayValue);
+          for (const auto &r : allowedResources)
+              resArr.append(r);
+          json["allowed_resources"] = resArr;
           json["note"] = "Store the client_secret securely. It will not be shown again.";
           auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
           resp->setStatusCode(::drogon::k201Created);
@@ -459,6 +543,7 @@ void ClientManagementService::getClient(
           json["logo_uri"] = row.getValueOfLogoUri();
           json["backchannel_logout_session_required"] =
             row.getValueOfBackchannelLogoutSessionRequired();
+          json["allowed_resources"] = allowedResourcesJsonArray(row.getAllowedResources());
 
           // Fetch scopes for this client (separate query -- JOIN-in-a-single-
           // query is forbidden per db-operations.md; the original code already
@@ -526,13 +611,26 @@ void ClientManagementService::updateClient(
     // value domain as DCR (ClientRegistrationService); the per-type combination
     // check runs once the row (client_type) is loaded below.
     bool hasAuthMethod = jsonBody->isMember("token_endpoint_auth_method");
+    bool hasAllowedResources = jsonBody->isMember("allowed_resources");
     if (
       !hasName && !hasRedirectUris && !hasGrantTypes && !hasBackchannelUri &&
-      !hasLogoUri && !hasAuthMethod
+      !hasLogoUri && !hasAuthMethod && !hasAllowedResources
     )
     {
         respondError(req, cb, "VALIDATION_INVALID_INPUT", "No fields to update");
         return;
+    }
+
+    std::vector<std::string> allowedResources;
+    if (hasAllowedResources)
+    {
+        std::string resErr;
+        if (!parseAndValidateAllowedResources(
+              (*jsonBody)["allowed_resources"], allowedResources, resErr))
+        {
+            respondError(req, cb, "VALIDATION_FORMAT_ERROR", "updateClient: " + resErr);
+            return;
+        }
     }
 
     if (hasAuthMethod)
@@ -597,7 +695,7 @@ void ClientManagementService::updateClient(
     mapper.findOne(
       Criteria(Oauth2Clients::Cols::_client_id, CompareOperator::EQ, clientId),
       [cb, req, clientId, jsonBody, hasName, hasRedirectUris, hasGrantTypes,
-       hasBackchannelUri, hasLogoUri, hasAuthMethod, db](
+       hasBackchannelUri, hasLogoUri, hasAuthMethod, hasAllowedResources, allowedResources, db](
         Oauth2Clients row
       ) {
           // Combination guard (same rule as the seeder/DCR): PUBLIC ->
@@ -656,6 +754,12 @@ void ClientManagementService::updateClient(
           {
               row.setTokenEndpointAuthMethod(
                 (*jsonBody)["token_endpoint_auth_method"].asString()
+              );
+          }
+          if (hasAllowedResources)
+          {
+              row.setAllowedResources(
+                fulla::oauth2::protocol::serializeResourceListJson(allowedResources)
               );
           }
           Mapper<Oauth2Clients> updateMapper(db);

@@ -6,6 +6,7 @@
 #include <fulla/drogon/authz/ResourceScopeRegistry.h>
 #include <fulla/drogon/authz/ScopeResolver.h>
 #include <fulla/drogon/authz/InsufficientScopeResponder.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <drogon/drogon.h>
 
 #include <algorithm>
@@ -227,6 +228,90 @@ void AuthorizationFilter::doFilter(
                   return;
               }
 
+              // RFC 8707 (v1.8.0 R2c): fail-closed cross-RS audience check on
+              // RBAC-protected Fulla endpoints (e.g. /api/admin/*). A token
+              // bound to an external RS URI must never be accepted here.
+              {
+                  auto cfg = ::drogon::app().getCustomConfig();
+                  bool enforceAud = true;
+                  std::string expectedAud;
+                  bool allowInsecure = false;
+                  if (cfg.isMember("oauth2"))
+                  {
+                      if (
+                        cfg["oauth2"].isMember("enforce_audience") &&
+                        cfg["oauth2"]["enforce_audience"].isBool()
+                      )
+                          enforceAud = cfg["oauth2"]["enforce_audience"].asBool();
+                      if (
+                        cfg["oauth2"].isMember("resource_indicator") &&
+                        cfg["oauth2"]["resource_indicator"].isString()
+                      )
+                          expectedAud = cfg["oauth2"]["resource_indicator"].asString();
+                  }
+                  if (
+                    cfg.isMember("auth") &&
+                    cfg["auth"].isMember("allow_insecure_resource_uri") &&
+                    cfg["auth"]["allow_insecure_resource_uri"].isBool()
+                  )
+                      allowInsecure = cfg["auth"]["allow_insecure_resource_uri"].asBool();
+
+                  bool audOk = true;
+                  if (enforceAud)
+                  {
+                      if (!expectedAud.empty())
+                      {
+                          auto normExp =
+                            fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
+                              expectedAud, allowInsecure
+                            );
+                          auto normTok =
+                            fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
+                              at->audience, allowInsecure
+                            );
+                          const std::string target = normExp.ok ? normExp.normalized : expectedAud;
+                          const std::string actual = normTok.ok ? normTok.normalized : at->audience;
+                          audOk = (!actual.empty() && actual == target);
+                      }
+                      else if (!at->audience.empty() && at->audience != at->clientId)
+                      {
+                          auto normTok =
+                            fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
+                              at->audience, true
+                            );
+                          if (normTok.ok)
+                          {
+                              const std::string iss = plugin->getIssuer();
+                              auto normIss =
+                                fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
+                                  iss, true
+                                );
+                              audOk =
+                                (!iss.empty() &&
+                                 ((normIss.ok && normTok.normalized == normIss.normalized) ||
+                                  at->audience == iss));
+                          }
+                      }
+                  }
+                  if (!audOk)
+                  {
+                      LOG_WARN << "AuthorizationFilter: Token audience mismatch (aud='"
+                               << at->audience << "')";
+                      auto error = fulla::common::error::Error::fromCode(
+                        "AUTH_TOKEN_INVALID", fulla::common::error::RequestId::resolve(req)
+                      );
+                      error.message = "Token audience mismatch";
+                      auto resp = fulla::common::error::ErrorResponder::buildResponse(req, error);
+                      resp->addHeader(
+                        "WWW-Authenticate",
+                        "Bearer realm=\"fulla\", error=\"invalid_token\", "
+                        "error_description=\"Token audience mismatch\""
+                      );
+                      (*denyCbPtr)(resp);
+                      return;
+                  }
+              }
+
               // Persist the validated principal onto the request so downstream
               // admin handlers can identify the actor (e.g. for audit logging
               // on create/update). Mirrors OAuth2AuthFilter's attribute writes;
@@ -234,6 +319,7 @@ void AuthorizationFilter::doFilter(
               (*req->getAttributes())["userId"] = at->userId;
               (*req->getAttributes())["scope"] = at->scope;
               (*req->getAttributes())["clientId"] = at->clientId;
+              (*req->getAttributes())["audience"] = at->audience;
               // v1.4.0 M1 (review nit 6): expose the token's org binding
               // so org-aware handlers (userinfo's org_ctx) do not need a
               // second introspection round-trip for a field this filter

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
@@ -29,6 +29,8 @@ class PutApiAdminClientsClientIdBody:
             endpoint auth method (RFC 7591 §2). Combination rule: PUBLIC clients accept only "none"; CONFIDENTIAL clients
             accept client_secret_basic/client_secret_post. Changing this takes effect at the token/introspect/revoke
             endpoints immediately (F-017 enforcement reads the client row).
+        allowed_resources (list[str] | Unset): RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator
+            URIs permitted for this client (empty array clears restriction).
     """
 
     name: str | Unset = UNSET
@@ -37,6 +39,7 @@ class PutApiAdminClientsClientIdBody:
     backchannel_logout_uri: str | Unset = UNSET
     logo_uri: str | Unset = UNSET
     token_endpoint_auth_method: PutApiAdminClientsClientIdBodyTokenEndpointAuthMethod | Unset = UNSET
+    allowed_resources: list[str] | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -54,6 +57,10 @@ class PutApiAdminClientsClientIdBody:
         if not isinstance(self.token_endpoint_auth_method, Unset):
             token_endpoint_auth_method = self.token_endpoint_auth_method.value
 
+        allowed_resources: list[str] | Unset = UNSET
+        if not isinstance(self.allowed_resources, Unset):
+            allowed_resources = self.allowed_resources
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({})
@@ -69,6 +76,8 @@ class PutApiAdminClientsClientIdBody:
             field_dict["logo_uri"] = logo_uri
         if token_endpoint_auth_method is not UNSET:
             field_dict["token_endpoint_auth_method"] = token_endpoint_auth_method
+        if allowed_resources is not UNSET:
+            field_dict["allowed_resources"] = allowed_resources
 
         return field_dict
 
@@ -94,6 +103,8 @@ class PutApiAdminClientsClientIdBody:
                 _token_endpoint_auth_method
             )
 
+        allowed_resources = cast(list[str], d.pop("allowed_resources", UNSET))
+
         put_api_admin_clients_client_id_body = cls(
             name=name,
             redirect_uris=redirect_uris,
@@ -101,6 +112,7 @@ class PutApiAdminClientsClientIdBody:
             backchannel_logout_uri=backchannel_logout_uri,
             logo_uri=logo_uri,
             token_endpoint_auth_method=token_endpoint_auth_method,
+            allowed_resources=allowed_resources,
         )
 
         put_api_admin_clients_client_id_body.additional_properties = d

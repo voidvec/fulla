@@ -7,6 +7,7 @@
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/validation/RuleSet.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 
 #include <drogon/drogon.h>
 
@@ -161,6 +162,60 @@ void ClientRegistrationService::registerClient(
             return;
         }
         requirePar = (*jsonBody)["require_pushed_authorization_requests"].asBool();
+    }
+
+    // RFC 8707 (v1.8.0 R2c): validate optional allowed_resources array.
+    std::vector<std::string> allowedResources;
+    Json::Value allowedResourcesArray(Json::arrayValue);
+    if ((*jsonBody).isMember("allowed_resources") && !(*jsonBody)["allowed_resources"].isNull())
+    {
+        const Json::Value &resNode = (*jsonBody)["allowed_resources"];
+        if (!resNode.isArray())
+        {
+            respondError(
+              req,
+              sharedCb,
+              "VALIDATION_FORMAT_ERROR",
+              "registerClient: allowed_resources must be an array of absolute URIs"
+            );
+            return;
+        }
+        std::vector<std::string> rawRes;
+        rawRes.reserve(resNode.size());
+        for (Json::ArrayIndex i = 0; i < resNode.size(); ++i)
+        {
+            if (!resNode[i].isString())
+            {
+                respondError(
+                  req,
+                  sharedCb,
+                  "VALIDATION_FORMAT_ERROR",
+                  "registerClient: allowed_resources entries must be strings"
+                );
+                return;
+            }
+            rawRes.push_back(resNode[i].asString());
+        }
+        bool allowInsecure = false;
+        auto cfg = ::drogon::app().getCustomConfig();
+        if (
+          cfg.isMember("auth") &&
+          cfg["auth"].isMember("allow_insecure_resource_uri") &&
+          cfg["auth"]["allow_insecure_resource_uri"].isBool()
+        )
+            allowInsecure = cfg["auth"]["allow_insecure_resource_uri"].asBool();
+        auto canon =
+          fulla::oauth2::protocol::canonicalizeResourceIndicators(rawRes, allowInsecure);
+        if (!canon.ok)
+        {
+            respondError(
+              req, sharedCb, "VALIDATION_FORMAT_ERROR", "registerClient: " + canon.error
+            );
+            return;
+        }
+        allowedResources = std::move(canon.resources);
+        for (const auto &r : allowedResources)
+            allowedResourcesArray.append(r);
     }
 
     if (clientName.empty())
@@ -338,6 +393,9 @@ void ClientRegistrationService::registerClient(
             client.setJwks(jwksJson);
         }
         client.setRequirePushedAuthorizationRequests(requirePar);
+        client.setAllowedResources(
+          fulla::oauth2::protocol::serializeResourceListJson(allowedResources)
+        );
 
         Mapper<Oauth2Clients> mapper(db);
         mapper.insert(
@@ -350,6 +408,7 @@ void ClientRegistrationService::registerClient(
            redirectUrisArray,
            grantTypesArray,
            postLogoutUrisArray,
+           allowedResourcesArray,
            issuedAt,
            tokenEndpointAuthMethod,
            hasJwks,
@@ -369,6 +428,7 @@ void ClientRegistrationService::registerClient(
               json["token_endpoint_auth_method"] = tokenEndpointAuthMethod;
               json["post_logout_redirect_uris"] = postLogoutUrisArray;
               json["require_pushed_authorization_requests"] = requirePar;
+              json["allowed_resources"] = allowedResourcesArray;
               if (hasJwks)
               {
                   json["jwks"] = jwksValue;

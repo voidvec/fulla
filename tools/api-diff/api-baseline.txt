@@ -4469,6 +4469,7 @@ const std::string &method
 #pragma once
 #include <drogon/HttpFilter.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
+#include <string>
 using namespace drogon;
 namespace fulla::drogon::filters
 {
@@ -4479,6 +4480,8 @@ OAuth2AuthFilter()
 ;
 void setPlugin(::OAuth2Plugin *plugin)
 ;
+void setExpectedAudience(std::string expectedAudience)
+;
 void doFilter(
 const HttpRequestPtr &req,
 FilterCallback &&fcb,
@@ -4486,6 +4489,7 @@ FilterChainCallback &&fccb
 ) override;
 private:
 ::OAuth2Plugin *plugin_ = nullptr;
+std::string expectedAudience_;
 ::OAuth2Plugin *resolvePlugin() const;
 };
 }
