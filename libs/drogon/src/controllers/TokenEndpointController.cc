@@ -19,6 +19,7 @@
 #include <fulla/oauth2/model/Client.h>
 #include <fulla/common/ports/IFailureRateLimiter.h>
 #include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
+#include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/common/utils/RateLimiter.h>
 #include <drogon/drogon.h>
@@ -1775,6 +1776,17 @@ void TokenEndpointController::token(
                     std::string grantedScope;
                     if (!requestedScope.empty())
                     {
+                        if (fulla::oauth2::protocol::hasOfflineAccessScope(requestedScope))
+                        {
+                            Json::Value error;
+                            error["error"] = "invalid_scope";
+                            error["error_description"] =
+                              "offline_access scope is not permitted for client_credentials grant";
+                            auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
+                            resp->setStatusCode(::drogon::k400BadRequest);
+                            (*sharedCb)(resp);
+                            return;
+                        }
                         if (!aggregate.allowsAllScopes(requestedScope))
                         {
                             Json::Value error;
@@ -1791,7 +1803,15 @@ void TokenEndpointController::token(
                     else
                     {
                         const auto &allowed = aggregate.allowedScopes();
-                        if (allowed.empty())
+                        for (const auto &s : allowed)
+                        {
+                            if (s == fulla::oauth2::protocol::kOfflineAccessScope)
+                                continue;
+                            if (!grantedScope.empty())
+                                grantedScope += " ";
+                            grantedScope += s;
+                        }
+                        if (grantedScope.empty())
                         {
                             Json::Value error;
                             error["error"] = "invalid_scope";
@@ -1802,12 +1822,6 @@ void TokenEndpointController::token(
                             resp->setStatusCode(::drogon::k400BadRequest);
                             (*sharedCb)(resp);
                             return;
-                        }
-                        for (const auto &s : allowed)
-                        {
-                            if (!grantedScope.empty())
-                                grantedScope += " ";
-                            grantedScope += s;
                         }
                     }
 
@@ -1991,7 +2005,9 @@ void TokenEndpointController::token(
         // for both; wrapped in a local lambda so both paths converge on it.
         auto runDeviceCodeLookup =
           [plugin, sharedCb, clientId, deviceCodeHash, deviceResource, dbClient](
-            std::vector<std::string> clientAllowedResources
+            std::vector<std::string> clientAllowedResources,
+            std::string clientOfflinePolicy,
+            std::vector<std::string> clientAllowedGrantTypes
           ) {
             try
             {
@@ -2008,6 +2024,8 @@ void TokenEndpointController::token(
                deviceCodeHash,
                deviceResource,
                clientAllowedResources = std::move(clientAllowedResources),
+               clientOfflinePolicy = std::move(clientOfflinePolicy),
+               clientAllowedGrantTypes = std::move(clientAllowedGrantTypes),
                dbClient](
                 const std::vector<drogon_model::fulla_db::Oauth2DeviceCodes> &results
               ) {
@@ -2239,6 +2257,9 @@ void TokenEndpointController::token(
                       return;
                   }
                   const std::string resolvedDeviceAudience = std::move(devAudRes.audience);
+                  const bool issueDeviceRefresh = fulla::oauth2::protocol::shouldIssueRefreshToken(
+                    clientOfflinePolicy, scope, std::nullopt, clientAllowedGrantTypes
+                  );
 
                   // Status is "approved" -- attempt atomic consume before issuing.
                   // P1 #3: the previous flow trusted the in-memory status read and
@@ -2269,6 +2290,7 @@ void TokenEndpointController::token(
                          now,
                          resolvedDeviceAudience,
                          approvedResources,
+                         issueDeviceRefresh,
                          accessTokenTtl,
                          refreshTokenTtl](const ::drogon::orm::Result &r) {
                             if (r.empty())
@@ -2295,9 +2317,6 @@ void TokenEndpointController::token(
 
                             // Won the consume race -- safe to issue.
                             auto accessTokenStr = fulla::drogon::utils::generateSecureToken();
-                            auto refreshTokenStr = fulla::drogon::utils::generateSecureToken();
-                            std::string familyId =
-                              fulla::drogon::utils::generateSecureToken(16);
 
                             fulla::oauth2::model::OAuth2AccessToken accessToken;
                             accessToken.token = fulla::drogon::utils::hashToken(accessTokenStr);
@@ -2312,48 +2331,15 @@ void TokenEndpointController::token(
                             // P0-4 (#258) + RFC 8707 §2 (v1.8.0 R2c): resolved device audience.
                             accessToken.audience = resolvedDeviceAudience;
 
-                            fulla::oauth2::model::OAuth2RefreshToken refreshToken;
-                            refreshToken.token =
-                              fulla::drogon::utils::hashToken(refreshTokenStr);
-                            refreshToken.accessToken = accessToken.token;
-                            refreshToken.clientId = clientId;
-                            refreshToken.userId = userId;
-                            refreshToken.scope = scope;
-                            refreshToken.expiresAt = now + refreshTokenTtl;
-                            refreshToken.familyId = familyId;
-                            refreshToken.approvedResources = approvedResources;
-
-                            // Phase 4.3: route through plugin->saveTokenPair (NEW
-                            // ITokenRepository) instead of getStorage()->saveTokenPair.
-                            plugin->saveTokenPair(
-                              accessToken,
-                              refreshToken,
-                              [plugin, sharedCb, clientId, userId, accessTokenStr, refreshTokenStr, scope, accessTokenTtl](bool ok) {
-                                  if (!ok)
-                                  {
-                                      // Persistence failed: do NOT hand out
-                                      // tokens that were never stored (silent
-                                      // failure -- later introspection/refresh
-                                      // would all miss). Report server_error
-                                      // like the other DB failure paths here.
-                                      LOG_ERROR << "Device code flow: saveTokenPair failed";
-                                      Json::Value error;
-                                      error["error"] = "server_error";
-                                      error["error_description"] = "Failed to persist token pair";
-                                      auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
-                                      resp->setStatusCode(::drogon::k500InternalServerError);
-                                      (*sharedCb)(resp);
-                                      return;
-                                  }
+                            auto respondDeviceSuccess =
+                              [plugin, sharedCb, clientId, userId, accessTokenStr, scope, accessTokenTtl](
+                                const std::string &issuedRefreshToken
+                              ) {
                                   Json::Value json = detail::buildDeviceTokenPayload(
-                                    accessTokenStr, accessTokenTtl, refreshTokenStr, scope
+                                    accessTokenStr, accessTokenTtl, issuedRefreshToken, scope
                                   );
-                                  // F-025 (OIDC Core §5/§12): device_code grant
-                                  // with an openid scope issues an id_token,
-                                  // signed via the plugin helper (the device
-                                  // flow constructs tokens outside TokenService,
-                                  // so it cannot reuse that class's inline
-                                  // signing). No nonce on device flow.
+                                  if (issuedRefreshToken.empty())
+                                      json.removeMember("refresh_token");
                                   if (fulla::drogon::utils::hasScope(scope, "openid"))
                                   {
                                       std::string idToken =
@@ -2361,7 +2347,6 @@ void TokenEndpointController::token(
                                       if (!idToken.empty())
                                           json["id_token"] = idToken;
                                   }
-
                                   auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
                                   if (
                                     auto m =
@@ -2381,12 +2366,55 @@ void TokenEndpointController::token(
                                         fulla::common::ports::MetricLabels{},
                                         static_cast<double>(1)
                                       );
-                                  // F-019 (RFC 6749 §5.1): device-code token
-                                  // responses MUST NOT be cached.
                                   applyNoStoreHeaders(resp);
                                   (*sharedCb)(resp);
-                              }
-                            );
+                              };
+
+                            if (issueDeviceRefresh)
+                            {
+                                auto refreshTokenStr = fulla::drogon::utils::generateSecureToken();
+                                std::string familyId =
+                                  fulla::drogon::utils::generateSecureToken(16);
+
+                                fulla::oauth2::model::OAuth2RefreshToken refreshToken;
+                                refreshToken.token =
+                                  fulla::drogon::utils::hashToken(refreshTokenStr);
+                                refreshToken.accessToken = accessToken.token;
+                                refreshToken.clientId = clientId;
+                                refreshToken.userId = userId;
+                                refreshToken.scope = scope;
+                                refreshToken.expiresAt = now + refreshTokenTtl;
+                                refreshToken.familyId = familyId;
+                                refreshToken.approvedResources = approvedResources;
+
+                                plugin->saveTokenPair(
+                                  accessToken,
+                                  refreshToken,
+                                  [sharedCb, refreshTokenStr, respondDeviceSuccess](bool ok) {
+                                      if (!ok)
+                                      {
+                                          LOG_ERROR << "Device code flow: saveTokenPair failed";
+                                          Json::Value error;
+                                          error["error"] = "server_error";
+                                          error["error_description"] =
+                                            "Failed to persist token pair";
+                                          auto resp =
+                                            ::drogon::HttpResponse::newHttpJsonResponse(error);
+                                          resp->setStatusCode(::drogon::k500InternalServerError);
+                                          (*sharedCb)(resp);
+                                          return;
+                                      }
+                                      respondDeviceSuccess(refreshTokenStr);
+                                  }
+                                );
+                            }
+                            else
+                            {
+                                plugin->saveAccessToken(
+                                  accessToken,
+                                  [respondDeviceSuccess]() { respondDeviceSuccess(""); }
+                                );
+                            }
                         },
                         [sharedCb](const ::drogon::orm::DrogonDbException &e) {
                             LOG_ERROR << "Device code atomic consume failed: " << e.base().what();
@@ -2477,6 +2505,8 @@ void TokenEndpointController::token(
               }
 
               auto allowedResources = client->allowedResources;
+              auto offlinePolicy = client->offlineAccessPolicy;
+              auto allowedGrantTypes = client->allowedGrantTypes;
               // PUBLIC clients (or confidential clients already verified via
               // private_key_jwt): proceed straight to the device-code lookup.
               if (
@@ -2484,7 +2514,11 @@ void TokenEndpointController::token(
                 *privateKeyJwtVerified
               )
               {
-                  runDeviceCodeLookup(std::move(allowedResources));
+                  runDeviceCodeLookup(
+                    std::move(allowedResources),
+                    std::move(offlinePolicy),
+                    std::move(allowedGrantTypes)
+                  );
                   return;
               }
 
@@ -2495,6 +2529,8 @@ void TokenEndpointController::token(
                 [plugin,
                  sharedCb,
                  allowedResources = std::move(allowedResources),
+                 offlinePolicy = std::move(offlinePolicy),
+                 allowedGrantTypes = std::move(allowedGrantTypes),
                  runDeviceCodeLookup = std::move(runDeviceCodeLookup)](bool valid) mutable {
                     if (!valid)
                     {
@@ -2506,7 +2542,11 @@ void TokenEndpointController::token(
                         (*sharedCb)(resp);
                         return;
                     }
-                    runDeviceCodeLookup(std::move(allowedResources));
+                    runDeviceCodeLookup(
+                      std::move(allowedResources),
+                      std::move(offlinePolicy),
+                      std::move(allowedGrantTypes)
+                    );
                 }
               );
           }
@@ -2581,10 +2621,13 @@ void TokenEndpointController::token(
                   if (!client->allowedGrantTypes.empty() && !grantType.empty())
                   {
                       bool grantAllowed = false;
+                      const bool allowImplicitRefresh =
+                        (client->offlineAccessPolicy !=
+                         fulla::oauth2::protocol::kOfflineAccessPolicyStrict);
                       for (const auto &registered : client->allowedGrantTypes)
                       {
                           if (registered == grantType ||
-                              (grantType == "refresh_token" &&
+                              (allowImplicitRefresh && grantType == "refresh_token" &&
                                (registered == "authorization_code" ||
                                 registered == "urn:ietf:params:oauth:grant-type:device_code")))
                           {

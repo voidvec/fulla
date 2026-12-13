@@ -4861,6 +4861,21 @@ const std::string &amr,
 const std::optional<int32_t> &orgId,
 const std::optional<std::vector<std::string>> &approvedResources
 );
+void generateAuthorizationCodeWithPolicy(
+const std::string &clientId,
+const std::string &subject,
+const std::string &scope,
+const std::string &redirectUri,
+const std::string &codeChallenge,
+const std::string &codeChallengeMethod,
+const std::string &nonce,
+std::function<void(bool, std::string, std::string)> &&callback,
+int64_t authTime,
+const std::string &amr,
+const std::optional<int32_t> &orgId,
+const std::optional<std::vector<std::string>> &approvedResources,
+const std::optional<bool> &offlineGranted
+);
 void exchangeCodeForToken(
 const std::string &code,
 const std::string &clientId,
@@ -8508,6 +8523,7 @@ std::vector<std::string> postLogoutRedirectUris;
 std::string jwksJson;
 bool requirePushedAuthorizationRequests = false;
 std::vector<std::string> allowedResources;
+std::string offlineAccessPolicy = "legacy";
 };
 struct OAuth2AuthCode
 {
@@ -8525,6 +8541,7 @@ int64_t authTime = 0;
 std::string amr;
 std::optional<int32_t> orgId;
 std::optional<std::vector<std::string>> approvedResources;
+std::optional<bool> offlineGranted;
 };
 struct OAuth2AccessToken
 {
@@ -8857,6 +8874,39 @@ std::int64_t issuedAtSeconds,
 int ttlSeconds,
 const std::string &jti);
 }
+=== libs/oauth2/include/fulla/oauth2/protocol/OfflineAccessPolicy.h
+#pragma once
+#include <algorithm>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <vector>
+namespace fulla::oauth2::protocol
+{
+inline constexpr const char *kOfflineAccessScope = "offline_access";
+inline constexpr const char *kOfflineAccessPolicyLegacy = "legacy";
+inline constexpr const char *kOfflineAccessPolicyStrict = "strict";
+inline bool isValidOfflineAccessPolicy(std::string_view policy)
+;
+inline bool hasWhitespaceToken(std::string_view list, std::string_view target)
+;
+inline bool hasOfflineAccessScope(std::string_view scope)
+;
+inline bool hasPromptValue(std::string_view prompt, std::string_view value)
+;
+inline std::string stripScopeToken(std::string_view scope, std::string_view tokenToStrip)
+;
+inline bool clientExplicitlyAllowsRefreshGrant(const std::vector<std::string> &allowedGrantTypes)
+;
+inline bool shouldIssueRefreshToken(
+std::string_view offlineAccessPolicy,
+std::string_view grantedScope,
+const std::optional<bool> &codeOfflineGranted,
+const std::vector<std::string> &allowedGrantTypes
+)
+;
+}
 === libs/oauth2/include/fulla/oauth2/protocol/ParService.h
 #pragma once
 #include <fulla/common/ports/ICryptoProvider.h>
@@ -9182,6 +9232,21 @@ int64_t authTime,
 const std::string &amr,
 const std::optional<int32_t> &orgId,
 const std::optional<std::vector<std::string>> &approvedResources
+);
+void generateAuthorizationCodeWithPolicy(
+const std::string &clientId,
+const std::string &subject,
+const std::string &scope,
+const std::string &redirectUri,
+const std::string &codeChallenge,
+const std::string &codeChallengeMethod,
+const std::string &nonce,
+std::function<void(bool, std::string, std::string)> &&callback,
+int64_t authTime,
+const std::string &amr,
+const std::optional<int32_t> &orgId,
+const std::optional<std::vector<std::string>> &approvedResources,
+const std::optional<bool> &offlineGranted
 );
 void exchangeCodeForToken(
 const std::string &code,
@@ -11915,6 +11980,7 @@ static const std::string _logo_uri;
 static const std::string _jwks;
 static const std::string _require_pushed_authorization_requests;
 static const std::string _allowed_resources;
+static const std::string _offline_access_policy;
 };
 static const int primaryKeyNumber;
 static const std::string tableName;
@@ -12014,6 +12080,10 @@ const std::shared_ptr<std::string> &getAllowedResources() const noexcept;
 void setAllowedResources(const std::string &pAllowedResources) noexcept;
 void setAllowedResources(std::string &&pAllowedResources) noexcept;
 void setAllowedResourcesToNull() noexcept;
+const std::string &getValueOfOfflineAccessPolicy() const noexcept;
+const std::shared_ptr<std::string> &getOfflineAccessPolicy() const noexcept;
+void setOfflineAccessPolicy(const std::string &pOfflineAccessPolicy) noexcept;
+void setOfflineAccessPolicy(std::string &&pOfflineAccessPolicy) noexcept;
 static size_t getColumnNumber() noexcept ;
 static const std::string &getColumnName(size_t index) noexcept(false);
 Json::Value toJson() const;
@@ -12069,6 +12139,7 @@ std::shared_ptr<std::string> logoUri_;
 std::shared_ptr<std::string> jwks_;
 std::shared_ptr<bool> requirePushedAuthorizationRequests_;
 std::shared_ptr<std::string> allowedResources_;
+std::shared_ptr<std::string> offlineAccessPolicy_;
 struct MetaData
 {
 const std::string colName_;
@@ -12080,7 +12151,7 @@ const bool isPrimaryKey_;
 const bool notNull_;
 };
 static const std::vector<MetaData> metaData_;
-bool dirtyFlag_[16]={ false };
+bool dirtyFlag_[17]={ false };
 public:
 static const std::string &sqlForFindingByPrimaryKey()
 ;
@@ -12145,6 +12216,7 @@ static const std::string _amr;
 static const std::string _nonce;
 static const std::string _org_id;
 static const std::string _approved_resources;
+static const std::string _offline_granted;
 };
 static const int primaryKeyNumber;
 static const std::string tableName;
@@ -12235,6 +12307,10 @@ const std::shared_ptr<std::string> &getApprovedResources() const noexcept;
 void setApprovedResources(const std::string &pApprovedResources) noexcept;
 void setApprovedResources(std::string &&pApprovedResources) noexcept;
 void setApprovedResourcesToNull() noexcept;
+const bool &getValueOfOfflineGranted() const noexcept;
+const std::shared_ptr<bool> &getOfflineGranted() const noexcept;
+void setOfflineGranted(const bool &pOfflineGranted) noexcept;
+void setOfflineGrantedToNull() noexcept;
 static size_t getColumnNumber() noexcept ;
 static const std::string &getColumnName(size_t index) noexcept(false);
 Json::Value toJson() const;
@@ -12276,6 +12352,7 @@ std::shared_ptr<std::string> amr_;
 std::shared_ptr<std::string> nonce_;
 std::shared_ptr<int32_t> orgId_;
 std::shared_ptr<std::string> approvedResources_;
+std::shared_ptr<bool> offlineGranted_;
 struct MetaData
 {
 const std::string colName_;
@@ -12287,7 +12364,7 @@ const bool isPrimaryKey_;
 const bool notNull_;
 };
 static const std::vector<MetaData> metaData_;
-bool dirtyFlag_[14]={ false };
+bool dirtyFlag_[15]={ false };
 public:
 static const std::string &sqlForFindingByPrimaryKey()
 ;

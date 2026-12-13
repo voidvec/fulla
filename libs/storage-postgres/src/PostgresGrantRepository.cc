@@ -81,6 +81,11 @@ void PostgresGrantRepository::saveAuthCode(const OAuth2AuthCode &code, VoidCallb
               fulla::oauth2::protocol::serializeResourceListJson(*code.approvedResources)
             );
         }
+        // OIDC Core §11 (v1.8.0 R3): persist offline_granted flag when explicitly decided.
+        if (code.offlineGranted.has_value())
+        {
+            newCode.setOfflineGranted(*code.offlineGranted);
+        }
 
         mapper.insert(
           newCode,
@@ -145,6 +150,10 @@ void PostgresGrantRepository::getAuthCode(const std::string &code, AuthCodeCallb
                   c.approvedResources = fulla::oauth2::protocol::parseResourceListJson(
                     row.getValueOfApprovedResources()
                   );
+              }
+              if (row.getOfflineGranted() != nullptr)
+              {
+                  c.offlineGranted = row.getValueOfOfflineGranted();
               }
               (*sharedCb)(c);
           },
@@ -221,7 +230,7 @@ void PostgresGrantRepository::consumeAuthCode(
         "WHERE code = $1 AND used = false "
         "RETURNING code, client_id, user_id, scope, redirect_uri, "
         "code_challenge, code_challenge_method, expires_at, "
-        "auth_time, amr, nonce, org_id, approved_resources",
+        "auth_time, amr, nonce, org_id, approved_resources, offline_granted",
       [sharedCb, redirectUri, code](const ::drogon::orm::Result &r) {
           if (r.empty())
           {
@@ -275,6 +284,10 @@ void PostgresGrantRepository::consumeAuthCode(
               c.approvedResources = fulla::oauth2::protocol::parseResourceListJson(
                 row["approved_resources"].as<std::string>()
               );
+          }
+          if (!row["offline_granted"].isNull())
+          {
+              c.offlineGranted = row["offline_granted"].as<bool>();
           }
           (*sharedCb)(c);
       },

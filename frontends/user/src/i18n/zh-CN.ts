@@ -195,6 +195,7 @@ export default {
       openid: '验证您的身份',
       profile: '访问您的基本资料（用户名）',
       email: '访问您的邮箱地址',
+      offline_access: '保持登录状态并在离线时访问您的数据',
       admin: '管理员访问权限',
       'users:read': '读取用户账户',
       'users:write': '管理用户账户',

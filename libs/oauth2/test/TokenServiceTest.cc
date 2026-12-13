@@ -2927,3 +2927,136 @@ TEST(TokenServiceTest, RefreshScopeOwnsBoundedSdkRequestAcrossDeferredInspection
         }
     }
 }
+
+TEST(TokenServiceTest, R3_OfflineAccessPolicy_StrictVsLegacy_RefreshIssuance)
+{
+    auto clients = std::make_shared<FakeClientRepo>();
+    auto grants = std::make_shared<FakeGrantRepo>();
+    auto tokens = std::make_shared<FakeTokenRepo>();
+
+    OAuth2Client legacyClient;
+    legacyClient.clientId = "legacy-c";
+    legacyClient.clientType = ClientType::CONFIDENTIAL;
+    legacyClient.clientSecretHash = "sec";
+    legacyClient.redirectUris = {"https://app.example.test/cb"};
+    legacyClient.allowedScopes = {"openid", "profile"};
+    legacyClient.allowedGrantTypes = {"authorization_code"};
+    legacyClient.offlineAccessPolicy = "legacy";
+    clients->clients["legacy-c"] = legacyClient;
+
+    OAuth2Client strictClient;
+    strictClient.clientId = "strict-c";
+    strictClient.clientType = ClientType::CONFIDENTIAL;
+    strictClient.clientSecretHash = "sec";
+    strictClient.redirectUris = {"https://app.example.test/cb"};
+    strictClient.allowedScopes = {"openid", "profile", "offline_access"};
+    strictClient.allowedGrantTypes = {"authorization_code", "refresh_token"};
+    strictClient.offlineAccessPolicy = "strict";
+    clients->clients["strict-c"] = strictClient;
+
+    OAuth2Client strictNoRefreshGrant = strictClient;
+    strictNoRefreshGrant.clientId = "strict-no-rt";
+    strictNoRefreshGrant.allowedGrantTypes = {"authorization_code"};
+    clients->clients["strict-no-rt"] = strictNoRefreshGrant;
+
+    auto svc = makeService(clients, grants, tokens);
+    const std::string cbUri = "https://app.example.test/cb";
+
+    auto issueWithPolicy = [&](const std::string &cid,
+                               const std::string &scope,
+                               std::optional<bool> offlineGranted) -> std::string {
+        std::string outCode;
+        svc->generateAuthorizationCodeWithPolicy(
+          cid,
+          "user-uuid-1",
+          scope,
+          cbUri,
+          "",
+          "",
+          "",
+          [&](bool ok, std::string code, std::string) {
+              if (ok)
+                  outCode = std::move(code);
+          },
+          0,
+          "",
+          std::nullopt,
+          std::vector<std::string>{},
+          offlineGranted
+        );
+        return outCode;
+    };
+
+    // 1. Legacy client without offline_access STILL receives a refresh_token.
+    {
+        const std::string code = issueWithPolicy("legacy-c", "openid profile", std::nullopt);
+        ASSERT_FALSE(code.empty());
+        Json::Value resp;
+        svc->exchangeCodeForAuthenticatedClient(code, "legacy-c", cbUri, "", [&](const auto &j) {
+            resp = j;
+        });
+        EXPECT_FALSE(resp.isMember("error"));
+        EXPECT_TRUE(resp.isMember("access_token"));
+        EXPECT_TRUE(resp.isMember("refresh_token"));
+    }
+
+    // 2. Strict client without offline_access -> AT ONLY, NO refresh_token.
+    {
+        const size_t rtBefore = tokens->refreshTokens.size();
+        const std::string code = issueWithPolicy("strict-c", "openid profile", false);
+        ASSERT_FALSE(code.empty());
+        Json::Value resp;
+        svc->exchangeCodeForAuthenticatedClient(code, "strict-c", cbUri, "", [&](const auto &j) {
+            resp = j;
+        });
+        EXPECT_FALSE(resp.isMember("error"));
+        EXPECT_TRUE(resp.isMember("access_token"));
+        EXPECT_FALSE(resp.isMember("refresh_token"));
+        EXPECT_EQ(tokens->refreshTokens.size(), rtBefore);
+    }
+
+    // 3. Strict client with offline_access scope but offlineGranted=false -> NO refresh_token.
+    {
+        const size_t rtBefore = tokens->refreshTokens.size();
+        const std::string code = issueWithPolicy("strict-c", "openid offline_access", false);
+        ASSERT_FALSE(code.empty());
+        Json::Value resp;
+        svc->exchangeCodeForAuthenticatedClient(code, "strict-c", cbUri, "", [&](const auto &j) {
+            resp = j;
+        });
+        EXPECT_FALSE(resp.isMember("error"));
+        EXPECT_TRUE(resp.isMember("access_token"));
+        EXPECT_FALSE(resp.isMember("refresh_token"));
+        EXPECT_EQ(tokens->refreshTokens.size(), rtBefore);
+    }
+
+    // 4. Strict client with offline_access + offlineGranted=true, missing refresh_token grant -> NO RT.
+    {
+        const size_t rtBefore = tokens->refreshTokens.size();
+        const std::string code = issueWithPolicy("strict-no-rt", "openid offline_access", true);
+        ASSERT_FALSE(code.empty());
+        Json::Value resp;
+        svc->exchangeCodeForAuthenticatedClient(
+          code, "strict-no-rt", cbUri, "", [&](const auto &j) { resp = j; }
+        );
+        EXPECT_FALSE(resp.isMember("error"));
+        EXPECT_TRUE(resp.isMember("access_token"));
+        EXPECT_FALSE(resp.isMember("refresh_token"));
+        EXPECT_EQ(tokens->refreshTokens.size(), rtBefore);
+    }
+
+    // 5. Strict client with offline_access + offlineGranted=true + refresh_token grant -> AT + RT!
+    {
+        const size_t rtBefore = tokens->refreshTokens.size();
+        const std::string code = issueWithPolicy("strict-c", "openid offline_access", true);
+        ASSERT_FALSE(code.empty());
+        Json::Value resp;
+        svc->exchangeCodeForAuthenticatedClient(code, "strict-c", cbUri, "", [&](const auto &j) {
+            resp = j;
+        });
+        EXPECT_FALSE(resp.isMember("error"));
+        EXPECT_TRUE(resp.isMember("access_token"));
+        EXPECT_TRUE(resp.isMember("refresh_token"));
+        EXPECT_EQ(tokens->refreshTokens.size(), rtBefore + 1);
+    }
+}

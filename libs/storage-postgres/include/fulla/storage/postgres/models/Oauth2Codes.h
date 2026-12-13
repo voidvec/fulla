@@ -60,6 +60,7 @@ class Oauth2Codes
         static const std::string _nonce;
         static const std::string _org_id;
         static const std::string _approved_resources;
+        static const std::string _offline_granted;
     };
 
     static const int primaryKeyNumber;
@@ -244,8 +245,17 @@ class Oauth2Codes
     void setApprovedResources(std::string &&pApprovedResources) noexcept;
     void setApprovedResourcesToNull() noexcept;
 
+    /**  For column offline_granted  */
+    ///Get the value of the column offline_granted, returns the default value if the column is null
+    const bool &getValueOfOfflineGranted() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<bool> &getOfflineGranted() const noexcept;
+    ///Set the value of the column offline_granted
+    void setOfflineGranted(const bool &pOfflineGranted) noexcept;
+    void setOfflineGrantedToNull() noexcept;
 
-    static size_t getColumnNumber() noexcept {  return 14;  }
+
+    static size_t getColumnNumber() noexcept {  return 15;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
     Json::Value toJson() const;
@@ -289,6 +299,7 @@ class Oauth2Codes
     std::shared_ptr<std::string> nonce_;
     std::shared_ptr<int32_t> orgId_;
     std::shared_ptr<std::string> approvedResources_;
+    std::shared_ptr<bool> offlineGranted_;
     struct MetaData
     {
         const std::string colName_;
@@ -300,7 +311,7 @@ class Oauth2Codes
         const bool notNull_;
     };
     static const std::vector<MetaData> metaData_;
-    bool dirtyFlag_[14]={ false };
+    bool dirtyFlag_[15]={ false };
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
@@ -389,6 +400,11 @@ class Oauth2Codes
             sql += "approved_resources,";
             ++parametersCount;
         }
+        if(dirtyFlag_[14])
+        {
+            sql += "offline_granted,";
+            ++parametersCount;
+        }
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -470,6 +486,11 @@ class Oauth2Codes
             sql.append(placeholderStr, n);
         }
         if(dirtyFlag_[13])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        if(dirtyFlag_[14])
         {
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);

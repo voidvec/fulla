@@ -7,6 +7,7 @@
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/validation/RuleSet.h>
+#include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
 
 #include <drogon/drogon.h>
@@ -218,6 +219,36 @@ void ClientRegistrationService::registerClient(
             allowedResourcesArray.append(r);
     }
 
+    // OIDC Core §11 (v1.8.0 R3): validate optional offline_access_policy.
+    std::string offlineAccessPolicy = fulla::oauth2::protocol::kOfflineAccessPolicyLegacy;
+    if (
+      (*jsonBody).isMember("offline_access_policy") &&
+      !(*jsonBody)["offline_access_policy"].isNull()
+    )
+    {
+        if (!(*jsonBody)["offline_access_policy"].isString())
+        {
+            respondError(
+              req,
+              sharedCb,
+              "VALIDATION_FORMAT_ERROR",
+              "registerClient: offline_access_policy must be 'legacy' or 'strict'"
+            );
+            return;
+        }
+        offlineAccessPolicy = (*jsonBody)["offline_access_policy"].asString();
+        if (!fulla::oauth2::protocol::isValidOfflineAccessPolicy(offlineAccessPolicy))
+        {
+            respondError(
+              req,
+              sharedCb,
+              "VALIDATION_FORMAT_ERROR",
+              "registerClient: offline_access_policy must be 'legacy' or 'strict'"
+            );
+            return;
+        }
+    }
+
     if (clientName.empty())
     {
         respondError(
@@ -396,6 +427,7 @@ void ClientRegistrationService::registerClient(
         client.setAllowedResources(
           fulla::oauth2::protocol::serializeResourceListJson(allowedResources)
         );
+        client.setOfflineAccessPolicy(offlineAccessPolicy);
 
         Mapper<Oauth2Clients> mapper(db);
         mapper.insert(
@@ -409,6 +441,7 @@ void ClientRegistrationService::registerClient(
            grantTypesArray,
            postLogoutUrisArray,
            allowedResourcesArray,
+           offlineAccessPolicy,
            issuedAt,
            tokenEndpointAuthMethod,
            hasJwks,
@@ -429,6 +462,7 @@ void ClientRegistrationService::registerClient(
               json["post_logout_redirect_uris"] = postLogoutUrisArray;
               json["require_pushed_authorization_requests"] = requirePar;
               json["allowed_resources"] = allowedResourcesArray;
+              json["offline_access_policy"] = offlineAccessPolicy;
               if (hasJwks)
               {
                   json["jwks"] = jwksValue;

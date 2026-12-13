@@ -5,6 +5,7 @@
 #include <fulla/drogon/authz/OrgContextGate.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
+#include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
 #include <fulla/oauth2/protocol/ParService.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/drogon/utils/OrgContextSlots.h>
@@ -425,7 +426,10 @@ void AuthorizationEndpointController::authorize(
              usedPar,
              parOrgId,
              resolvedParReq,
-             sharedAuthCb](std::vector<std::string> clientAllowedResources) mutable {
+             sharedAuthCb](
+              std::vector<std::string> clientAllowedResources,
+              std::string clientOfflinePolicy
+            ) mutable {
                 std::function<void(const ::drogon::HttpResponsePtr &)> callback =
                   [sharedAuthCb](const ::drogon::HttpResponsePtr &r) { (*sharedAuthCb)(r); };
           // Validate Redirect URI (Async)
@@ -452,6 +456,7 @@ void AuthorizationEndpointController::authorize(
              parOrgId,
              resolvedParReq,
              clientAllowedResources = std::move(clientAllowedResources),
+             clientOfflinePolicy = std::move(clientOfflinePolicy),
              callback = std::move(callback)](bool validUri) mutable {
                 if (!validUri)
                 {
@@ -643,6 +648,7 @@ void AuthorizationEndpointController::authorize(
                    usedPar,
                    parOrgId,
                    resolvedParReq,
+                   clientOfflinePolicy,
                    sharedCb](
                     std::string userId,
                     std::string publicSub,
@@ -744,6 +750,8 @@ void AuthorizationEndpointController::authorize(
                     }
                     if (!nonce.empty())
                         location += "&nonce=" + ::drogon::utils::urlEncodeComponent(nonce);
+                    if (promptConsent)
+                        location += "&prompt=consent";
                     // v1.4.0 M1: carry the org context hint through the
                     // login round trip; the login POST re-runs the same
                     // OrgContextGate before issuing the code.
@@ -859,6 +867,8 @@ void AuthorizationEndpointController::authorize(
                     }
                     if (!nonce.empty())
                         location += "&nonce=" + ::drogon::utils::urlEncodeComponent(nonce);
+                    if (promptConsent)
+                        location += "&prompt=consent";
                     // v1.4.0 M1: carry the org context hint through the
                     // login round trip; the login POST re-runs the same
                     // OrgContextGate before issuing the code.
@@ -899,6 +909,7 @@ void AuthorizationEndpointController::authorize(
                   [plugin, consentStore, req, clientId, userId, publicSub, redirectUri, state, scope,
                    codeChallenge, codeChallengeMethod, nonce, promptNone,
                    promptConsent, sessAuthTime, sessAmr, requestedScopes, usedPar, resolvedParReq,
+                   clientOfflinePolicy,
                    callback = std::move(callback)](
                     const ::fulla::drogon::authz::OrgContextDecision &decision) mutable {
                   std::optional<int32_t> orgId;
@@ -989,6 +1000,7 @@ void AuthorizationEndpointController::authorize(
                    orgId,
                    usedPar,
                    resolvedParReq,
+                   clientOfflinePolicy,
                    callback = std::move(callback)](
                     fulla::oauth2::access::ScopeValidationSummary summary
                   ) mutable {
@@ -1010,11 +1022,66 @@ void AuthorizationEndpointController::authorize(
                           return;
                       }
 
+                      // OIDC Core 1.0 §11 (v1.8.0 R3 / Decision 3-Strict):
+                      // For `strict` clients requesting `offline_access`:
+                      // - If persisted `offline_access` consent already exists,
+                      //   §11 "other conditions in place" is satisfied -> keep
+                      //   `offline_access`, offlineGranted = true (prompt=consent
+                      //   still forces re-prompt per §3.1.2.1).
+                      // - If NO persisted `offline_access` consent exists and
+                      //   prompt=consent is present -> route to consent screen.
+                      // - If NO persisted `offline_access` consent exists and
+                      //   prompt=consent is ABSENT -> IGNORE `offline_access`
+                      //   (strip from effective scope, offlineGranted = false)
+                      //   and complete authorization normally without issuing RT.
+                      const bool strictOffline =
+                        (clientOfflinePolicy == fulla::oauth2::protocol::kOfflineAccessPolicyStrict);
+                      std::string effectiveScope = scope;
+                      std::optional<bool> offlineGranted = std::nullopt;
+                      bool effectiveNeedsConsent = summary.needsConsent() || promptConsent;
+                      if (strictOffline)
+                      {
+                          if (fulla::oauth2::protocol::hasOfflineAccessScope(scope))
+                          {
+                              const bool offlineNeedsConsent =
+                                std::find(
+                                  summary.consentRequired.begin(),
+                                  summary.consentRequired.end(),
+                                  fulla::oauth2::protocol::kOfflineAccessScope
+                                ) != summary.consentRequired.end();
+                              if (offlineNeedsConsent && !promptConsent)
+                              {
+                                  effectiveScope = fulla::oauth2::protocol::stripScopeToken(
+                                    scope, fulla::oauth2::protocol::kOfflineAccessScope
+                                  );
+                                  resolvedParReq.scope = effectiveScope;
+                                  offlineGranted = false;
+                                  bool otherNeedsConsent = false;
+                                  for (const auto &s : summary.consentRequired)
+                                  {
+                                      if (s != fulla::oauth2::protocol::kOfflineAccessScope)
+                                      {
+                                          otherNeedsConsent = true;
+                                          break;
+                                      }
+                                  }
+                                  effectiveNeedsConsent = otherNeedsConsent;
+                              }
+                              else if (!offlineNeedsConsent)
+                              {
+                                  offlineGranted = true;
+                              }
+                          }
+                          else
+                          {
+                              offlineGranted = false;
+                          }
+                      }
+
                       // F-022 (OIDC Core §3.1.2.1): prompt=consent forces the
                       // consent screen even if prior consent covers every scope;
                       // the OR makes the engine treat consent as required.
-                      bool needsConsent = summary.needsConsent() || promptConsent;
-                      if (needsConsent)
+                      if (effectiveNeedsConsent)
                       {
                           // F-022: prompt=none forbids any UI. If consent is
                           // required (either by the engine or prompt=consent),
@@ -1046,7 +1113,7 @@ void AuthorizationEndpointController::authorize(
                           ::fulla::drogon::controllers::detail::ConsentRedirectContext consentCtx;
                           consentCtx.clientId = clientId;
                           consentCtx.publicSub = publicSub;
-                          consentCtx.scope = scope;
+                          consentCtx.scope = effectiveScope;
                           consentCtx.redirectUri = redirectUri;
                           consentCtx.state = state;
                           consentCtx.codeChallenge = codeChallenge;
@@ -1099,10 +1166,10 @@ void AuthorizationEndpointController::authorize(
                       // canProceed(): every scope Valid -> issue an auth code.
                       // P0-1 (#255): the subject is the UUID public_sub —
                       // never the numeric internal id.
-                      plugin->generateAuthorizationCodeWithResources(
+                      plugin->generateAuthorizationCodeWithPolicy(
                         clientId,
                         publicSub,
-                        scope,
+                        effectiveScope,
                         redirectUri,
                         codeChallenge,
                         codeChallengeMethod,
@@ -1145,7 +1212,8 @@ void AuthorizationEndpointController::authorize(
                         sessAuthTime,
                         sessAmr,
                         orgId,
-                        resolvedParReq.resources
+                        resolvedParReq.resources,
+                        offlineGranted
                       );
                   }
                 );
@@ -1257,21 +1325,16 @@ void AuthorizationEndpointController::authorize(
           );
             };  // close continueWithRedirectValidation
 
-          if (usedPar)
-          {
-              continueWithRedirectValidation({});
-              return;
-          }
-
-          // RFC 9126 section 4: reject non-PAR authorize requests when the
-          // client requires pushed authorization requests.
+          // Fetch client metadata (needed for both PAR offline_access_policy
+          // and non-PAR require_par + allowed_resources enforcement).
           plugin->getClient(
             clientId,
-            [sharedAuthCb,
+            [usedPar,
+             sharedAuthCb,
              continueWithRedirectValidation = std::move(continueWithRedirectValidation)](
               std::optional<fulla::oauth2::model::OAuth2Client> client
             ) mutable {
-                if (client && client->requirePushedAuthorizationRequests)
+                if (!usedPar && client && client->requirePushedAuthorizationRequests)
                 {
                     fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
                       [sharedAuthCb](const ::drogon::HttpResponsePtr &r) { (*sharedAuthCb)(r); },
@@ -1281,7 +1344,9 @@ void AuthorizationEndpointController::authorize(
                     return;
                 }
                 continueWithRedirectValidation(
-                  client ? client->allowedResources : std::vector<std::string>{}
+                  (!usedPar && client) ? client->allowedResources : std::vector<std::string>{},
+                  client ? client->offlineAccessPolicy
+                         : std::string(fulla::oauth2::protocol::kOfflineAccessPolicyLegacy)
                 );
             }
           );

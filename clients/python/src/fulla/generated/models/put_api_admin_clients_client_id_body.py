@@ -6,6 +6,9 @@ from typing import Any, TypeVar, cast
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
+from ..models.put_api_admin_clients_client_id_body_offline_access_policy import (
+    PutApiAdminClientsClientIdBodyOfflineAccessPolicy,
+)
 from ..models.put_api_admin_clients_client_id_body_token_endpoint_auth_method import (
     PutApiAdminClientsClientIdBodyTokenEndpointAuthMethod,
 )
@@ -31,6 +34,8 @@ class PutApiAdminClientsClientIdBody:
             endpoints immediately (F-017 enforcement reads the client row).
         allowed_resources (list[str] | Unset): RFC 8707 (v1.8.0 R2): optional allowlist of target resource indicator
             URIs permitted for this client (empty array clears restriction).
+        offline_access_policy (PutApiAdminClientsClientIdBodyOfflineAccessPolicy | Unset): OIDC Core 1.0 §11 (v1.8.0
+            R3): refresh-token issuance policy (legacy or strict).
     """
 
     name: str | Unset = UNSET
@@ -40,6 +45,7 @@ class PutApiAdminClientsClientIdBody:
     logo_uri: str | Unset = UNSET
     token_endpoint_auth_method: PutApiAdminClientsClientIdBodyTokenEndpointAuthMethod | Unset = UNSET
     allowed_resources: list[str] | Unset = UNSET
+    offline_access_policy: PutApiAdminClientsClientIdBodyOfflineAccessPolicy | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -61,6 +67,10 @@ class PutApiAdminClientsClientIdBody:
         if not isinstance(self.allowed_resources, Unset):
             allowed_resources = self.allowed_resources
 
+        offline_access_policy: str | Unset = UNSET
+        if not isinstance(self.offline_access_policy, Unset):
+            offline_access_policy = self.offline_access_policy.value
+
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
         field_dict.update({})
@@ -78,6 +88,8 @@ class PutApiAdminClientsClientIdBody:
             field_dict["token_endpoint_auth_method"] = token_endpoint_auth_method
         if allowed_resources is not UNSET:
             field_dict["allowed_resources"] = allowed_resources
+        if offline_access_policy is not UNSET:
+            field_dict["offline_access_policy"] = offline_access_policy
 
         return field_dict
 
@@ -105,6 +117,13 @@ class PutApiAdminClientsClientIdBody:
 
         allowed_resources = cast(list[str], d.pop("allowed_resources", UNSET))
 
+        _offline_access_policy = d.pop("offline_access_policy", UNSET)
+        offline_access_policy: PutApiAdminClientsClientIdBodyOfflineAccessPolicy | Unset
+        if isinstance(_offline_access_policy, Unset):
+            offline_access_policy = UNSET
+        else:
+            offline_access_policy = PutApiAdminClientsClientIdBodyOfflineAccessPolicy(_offline_access_policy)
+
         put_api_admin_clients_client_id_body = cls(
             name=name,
             redirect_uris=redirect_uris,
@@ -113,6 +132,7 @@ class PutApiAdminClientsClientIdBody:
             logo_uri=logo_uri,
             token_endpoint_auth_method=token_endpoint_auth_method,
             allowed_resources=allowed_resources,
+            offline_access_policy=offline_access_policy,
         )
 
         put_api_admin_clients_client_id_body.additional_properties = d

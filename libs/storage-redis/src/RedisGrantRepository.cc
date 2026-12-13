@@ -94,6 +94,10 @@ void RedisGrantRepository::saveAuthCode(const OAuth2AuthCode &code, VoidCallback
             resArr.append(r);
         val["approved_resources"] = resArr;
     }
+    if (code.offlineGranted.has_value())
+    {
+        val["offline_granted"] = *code.offlineGranted;
+    }
     std::string jsonStr = jsonToString(val);
 
     auto now = std::chrono::system_clock::now();
@@ -180,6 +184,10 @@ void RedisGrantRepository::getAuthCode(const std::string &code, AuthCodeCallback
                       resources.push_back(item.asString());
               }
               authCode.approvedResources = std::move(resources);
+          }
+          if (json.isMember("offline_granted") && json["offline_granted"].isBool())
+          {
+              authCode.offlineGranted = json["offline_granted"].asBool();
           }
           cb(authCode);
       },
@@ -340,6 +348,10 @@ void RedisGrantRepository::consumeAuthCode(
                       resources.push_back(item.asString());
               }
               authCode.approvedResources = std::move(resources);
+          }
+          if (json.isMember("offline_granted") && json["offline_granted"].isBool())
+          {
+              authCode.offlineGranted = json["offline_granted"].asBool();
           }
 
           cb(authCode);

@@ -287,6 +287,42 @@ func (e PostApiAdminClientsJSONBodyClientType) Valid() bool {
 	}
 }
 
+// Defines values for PostApiAdminClientsJSONBodyOfflineAccessPolicy.
+const (
+	PostApiAdminClientsJSONBodyOfflineAccessPolicyLegacy PostApiAdminClientsJSONBodyOfflineAccessPolicy = "legacy"
+	PostApiAdminClientsJSONBodyOfflineAccessPolicyStrict PostApiAdminClientsJSONBodyOfflineAccessPolicy = "strict"
+)
+
+// Valid indicates whether the value is a known member of the PostApiAdminClientsJSONBodyOfflineAccessPolicy enum.
+func (e PostApiAdminClientsJSONBodyOfflineAccessPolicy) Valid() bool {
+	switch e {
+	case PostApiAdminClientsJSONBodyOfflineAccessPolicyLegacy:
+		return true
+	case PostApiAdminClientsJSONBodyOfflineAccessPolicyStrict:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PutApiAdminClientsClientIdJSONBodyOfflineAccessPolicy.
+const (
+	PutApiAdminClientsClientIdJSONBodyOfflineAccessPolicyLegacy PutApiAdminClientsClientIdJSONBodyOfflineAccessPolicy = "legacy"
+	PutApiAdminClientsClientIdJSONBodyOfflineAccessPolicyStrict PutApiAdminClientsClientIdJSONBodyOfflineAccessPolicy = "strict"
+)
+
+// Valid indicates whether the value is a known member of the PutApiAdminClientsClientIdJSONBodyOfflineAccessPolicy enum.
+func (e PutApiAdminClientsClientIdJSONBodyOfflineAccessPolicy) Valid() bool {
+	switch e {
+	case PutApiAdminClientsClientIdJSONBodyOfflineAccessPolicyLegacy:
+		return true
+	case PutApiAdminClientsClientIdJSONBodyOfflineAccessPolicyStrict:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PutApiAdminClientsClientIdJSONBodyTokenEndpointAuthMethod.
 const (
 	ClientSecretBasic PutApiAdminClientsClientIdJSONBodyTokenEndpointAuthMethod = "client_secret_basic"
@@ -569,6 +605,24 @@ func (e PostOauth2RegisterJSONBodyClientType) Valid() bool {
 	case PostOauth2RegisterJSONBodyClientTypeCONFIDENTIAL:
 		return true
 	case PostOauth2RegisterJSONBodyClientTypePUBLIC:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostOauth2RegisterJSONBodyOfflineAccessPolicy.
+const (
+	PostOauth2RegisterJSONBodyOfflineAccessPolicyLegacy PostOauth2RegisterJSONBodyOfflineAccessPolicy = "legacy"
+	PostOauth2RegisterJSONBodyOfflineAccessPolicyStrict PostOauth2RegisterJSONBodyOfflineAccessPolicy = "strict"
+)
+
+// Valid indicates whether the value is a known member of the PostOauth2RegisterJSONBodyOfflineAccessPolicy enum.
+func (e PostOauth2RegisterJSONBodyOfflineAccessPolicy) Valid() bool {
+	switch e {
+	case PostOauth2RegisterJSONBodyOfflineAccessPolicyLegacy:
+		return true
+	case PostOauth2RegisterJSONBodyOfflineAccessPolicyStrict:
 		return true
 	default:
 		return false
@@ -1285,6 +1339,9 @@ type PostApiAdminClientsJSONBody struct {
 	LogoUri *string `json:"logo_uri,omitempty"`
 	Name    string  `json:"name"`
 
+	// OfflineAccessPolicy OIDC Core 1.0 §11 (v1.8.0 R3): refresh-token issuance policy. legacy = unconditional refresh_token; strict = requires explicit offline_access scope + consent + refresh_token in allowed_grant_types.
+	OfflineAccessPolicy *PostApiAdminClientsJSONBodyOfflineAccessPolicy `json:"offline_access_policy,omitempty"`
+
 	// RedirectUris Comma-separated redirect URIs (https required).
 	RedirectUris            *string `json:"redirect_uris,omitempty"`
 	TokenEndpointAuthMethod *string `json:"token_endpoint_auth_method,omitempty"`
@@ -1292,6 +1349,9 @@ type PostApiAdminClientsJSONBody struct {
 
 // PostApiAdminClientsJSONBodyClientType defines parameters for PostApiAdminClients.
 type PostApiAdminClientsJSONBodyClientType string
+
+// PostApiAdminClientsJSONBodyOfflineAccessPolicy defines parameters for PostApiAdminClients.
+type PostApiAdminClientsJSONBodyOfflineAccessPolicy string
 
 // PutApiAdminClientsClientIdJSONBody defines parameters for PutApiAdminClientsClientId.
 type PutApiAdminClientsClientIdJSONBody struct {
@@ -1304,13 +1364,19 @@ type PutApiAdminClientsClientIdJSONBody struct {
 	BackchannelLogoutUri *string `json:"backchannel_logout_uri,omitempty"`
 
 	// LogoUri P1-1 (#279): client brand image (https-only, loopback exempt). An empty string clears it.
-	LogoUri      *string `json:"logo_uri,omitempty"`
-	Name         *string `json:"name,omitempty"`
-	RedirectUris *string `json:"redirect_uris,omitempty"`
+	LogoUri *string `json:"logo_uri,omitempty"`
+	Name    *string `json:"name,omitempty"`
+
+	// OfflineAccessPolicy OIDC Core 1.0 §11 (v1.8.0 R3): refresh-token issuance policy (legacy or strict).
+	OfflineAccessPolicy *PutApiAdminClientsClientIdJSONBodyOfflineAccessPolicy `json:"offline_access_policy,omitempty"`
+	RedirectUris        *string                                                `json:"redirect_uris,omitempty"`
 
 	// TokenEndpointAuthMethod Per-client token-endpoint auth method (RFC 7591 §2). Combination rule: PUBLIC clients accept only "none"; CONFIDENTIAL clients accept client_secret_basic/client_secret_post. Changing this takes effect at the token/introspect/revoke endpoints immediately (F-017 enforcement reads the client row).
 	TokenEndpointAuthMethod *PutApiAdminClientsClientIdJSONBodyTokenEndpointAuthMethod `json:"token_endpoint_auth_method,omitempty"`
 }
+
+// PutApiAdminClientsClientIdJSONBodyOfflineAccessPolicy defines parameters for PutApiAdminClientsClientId.
+type PutApiAdminClientsClientIdJSONBodyOfflineAccessPolicy string
 
 // PutApiAdminClientsClientIdJSONBodyTokenEndpointAuthMethod defines parameters for PutApiAdminClientsClientId.
 type PutApiAdminClientsClientIdJSONBodyTokenEndpointAuthMethod string
@@ -1914,6 +1980,9 @@ type PostOauth2RegisterJSONBody struct {
 	ClientType       *PostOauth2RegisterJSONBodyClientType `json:"client_type,omitempty"`
 	GrantTypes       *[]string                             `json:"grant_types,omitempty"`
 
+	// OfflineAccessPolicy OIDC Core 1.0 §11 (v1.8.0 R3): refresh-token issuance policy. legacy = unconditional refresh_token; strict = requires explicit offline_access scope + consent + refresh_token in allowed_grant_types.
+	OfflineAccessPolicy *PostOauth2RegisterJSONBodyOfflineAccessPolicy `json:"offline_access_policy,omitempty"`
+
 	// PostLogoutRedirectUris P0-7b: dedicated post-logout redirect registrations (comma-joined at rest). Empty/unset: end_session validates post_logout_redirect_uri against the login redirect_uris (pre-v1.6.0 behavior).
 	PostLogoutRedirectUris  *[]string `json:"post_logout_redirect_uris,omitempty"`
 	RedirectUris            *[]string `json:"redirect_uris,omitempty"`
@@ -1922,6 +1991,9 @@ type PostOauth2RegisterJSONBody struct {
 
 // PostOauth2RegisterJSONBodyClientType defines parameters for PostOauth2Register.
 type PostOauth2RegisterJSONBodyClientType string
+
+// PostOauth2RegisterJSONBodyOfflineAccessPolicy defines parameters for PostOauth2Register.
+type PostOauth2RegisterJSONBodyOfflineAccessPolicy string
 
 // PostOauth2RevokeFormdataBody defines parameters for PostOauth2Revoke.
 type PostOauth2RevokeFormdataBody struct {
