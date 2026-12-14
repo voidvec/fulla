@@ -466,6 +466,19 @@ Full index: [docs/README.md](docs/README.md)
 
 ---
 
+## Support
+
+Fulla is free and open source. If it is useful to you:
+
+- Use it, report, answer — a reproducible bug report or an answer in
+  [Discussions](https://github.com/voidvec/fulla/discussions) is the most direct
+  help. Channels are listed in [SUPPORT.md](SUPPORT.md).
+- Commercial licensing — for closed-source embedding, commercial terms, or
+  enterprise support, reach the maintainer privately through
+  [Commercial Licensing](https://fulla.dev/commercial).
+
+---
+
 ## License
 
 AGPL-3.0 — see [LICENSE](LICENSE). Prior releases (v1.0.0) remain MIT.

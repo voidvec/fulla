@@ -109,6 +109,28 @@ A PR that changes a document under `docs/` **must update its Chinese
 counterpart in the same PR** (and vice versa). Full rules:
 [docs/documentation-governance.md](docs/documentation-governance.md) §4.
 
+### AI-assisted contributions
+
+<!-- The two rules below are adapted from the AI policy in Vite's CONTRIBUTING.md
+     (https://github.com/vitejs/vite, MIT License). -->
+
+AI tools are welcome when they help you contribute, with two rules:
+
+1. **Never let a model speak for you.** Issue reports, comments, and pull request
+   descriptions must be in your own words and reflect your own understanding.
+2. **Never let a model think for you.** Only submit changes you fully understand
+   and can explain.
+
+A contribution that breaks either rule may be closed. If AI helped you with part of
+a change and you would like a closer look there, say so in the pull request.
+
+## Other ways to contribute
+
+Answering questions in
+[Discussions](https://github.com/voidvec/fulla/discussions), reproducing reported
+bugs, improving the docs or their Chinese mirror, and telling us where you deploy
+fulla all count as contributions.
+
 ## Contributor License Agreement
 
 Code contributions are accepted under the
@@ -160,6 +182,9 @@ update `tools/api-diff/api-baseline.txt` in the same PR and call it out in
 the description — breaking changes require a major version bump.
 
 ## Reporting Issues
+
+You do not need to ask for permission to work on an open issue. Investigate it or
+open a pull request directly.
 
 - Usage questions / discussions: [GitHub Discussions](https://github.com/voidvec/fulla/discussions)
   (see [SUPPORT.md](SUPPORT.md) for the full routing table).

@@ -5,12 +5,12 @@ import useDocusaurusContext from '@docusaurus/useDocusaurusContext';
 
 import styles from './commercial.module.css';
 
-// Commercial contact email. Leave empty to hide the email CTA (GitHub stays
-// the primary channel); fill in one line here and the mailto button renders.
+// Commercial contact email. Inquiries are private, so this page offers no
+// public-issue route: leave it empty to hide the email buttons (the maintainer
+// profile link in the contact section remains).
 const CONTACT_EMAIL = 'luca@c0ding.cc';
 
 const REPO_URL = 'https://github.com/voidvec/fulla';
-const ISSUE_URL = 'https://github.com/voidvec/fulla/issues/new?labels=commercial';
 const MAINTAINER_URL = 'https://github.com/voidvec';
 const LICENSE_URL = 'https://github.com/voidvec/fulla/blob/master/LICENSE';
 const CLA_URL = 'https://github.com/voidvec/fulla/blob/master/CLA.md';
@@ -23,7 +23,6 @@ const STRINGS = {
     heroTitle: 'Commercial Licensing',
     heroSubtitle:
       'fulla is an open-source IAM core under AGPL-3.0. Everything you need to run a complete identity system — including OIDC federation and SCIM 2.0 provisioning — is and stays free. A commercial license covers non-AGPL distribution terms; enterprise policy management, audit compliance, and support are planned.',
-    heroCtaIssue: 'Open an issue (commercial label)',
     heroCtaEmail: 'Email us',
     commitTitle: 'The open-core commitment',
     commitSubtitle: 'Three commitments that come before any pricing discussion.',
@@ -101,9 +100,7 @@ const STRINGS = {
       },
     ],
     contactTitle: 'Talk to us',
-    contactText:
-      'The fastest channel is GitHub: open an issue with the commercial label, or reach the maintainer directly.',
-    contactIssue: 'Open an issue (commercial label)',
+    contactText: 'The fastest channel is email: write to the maintainer directly.',
     contactProfile: 'Maintainer profile',
     legalNote:
       'The pricing structure above is illustrative and nothing on this page is a binding offer; final terms are set in a written agreement.',
@@ -115,7 +112,6 @@ const STRINGS = {
     heroTitle: '商业授权',
     heroSubtitle:
       'fulla 是 AGPL-3.0 开源的 IAM 内核。运行一套完整身份系统所需的一切（含 OIDC 联邦登录与 SCIM 2.0 供给），现在且永远免费。商业许可覆盖非 AGPL 分发条款；企业策略管理、审计合规与支持为规划项。',
-    heroCtaIssue: '提 issue（commercial 标签）',
     heroCtaEmail: '邮件联系',
     commitTitle: '开源核心承诺',
     commitSubtitle: '在任何定价讨论之前，先说清楚什么永远不收费。',
@@ -191,8 +187,7 @@ const STRINGS = {
       },
     ],
     contactTitle: '联系我们',
-    contactText: '最快的通道是 GitHub：打上 commercial 标签提一个 issue，或直接联系维护者。',
-    contactIssue: '提 issue（commercial 标签）',
+    contactText: '最快的通道是邮件：直接联系维护者。',
     contactProfile: '维护者主页',
     legalNote: '上述定价结构仅为示意，本页内容不构成有约束力的要约；最终条款以书面协议为准。',
   },
@@ -230,11 +225,8 @@ export default function Commercial() {
             <h1>{t.heroTitle}</h1>
             <p className={styles.pageHeroSubtitle}>{t.heroSubtitle}</p>
             <div className={styles.ctaRow}>
-              <a className="button button--primary button--lg" href={ISSUE_URL} target="_blank" rel="noopener">
-                {t.heroCtaIssue}
-              </a>
               {CONTACT_EMAIL ? (
-                <a className="button button--secondary button--lg" href={`mailto:${CONTACT_EMAIL}`}>
+                <a className="button button--primary button--lg" href={`mailto:${CONTACT_EMAIL}`}>
                   {t.heroCtaEmail}
                 </a>
               ) : null}
@@ -325,17 +317,14 @@ export default function Commercial() {
             <h2>{t.contactTitle}</h2>
             <p>{t.contactText}</p>
             <div className={styles.ctaRow}>
-              <a className="button button--primary button--lg" href={ISSUE_URL} target="_blank" rel="noopener">
-                {t.contactIssue}
-              </a>
-              <a className="button button--secondary button--lg" href={MAINTAINER_URL} target="_blank" rel="noopener">
-                {t.contactProfile}
-              </a>
               {CONTACT_EMAIL ? (
-                <a className="button button--secondary button--lg" href={`mailto:${CONTACT_EMAIL}`}>
+                <a className="button button--primary button--lg" href={`mailto:${CONTACT_EMAIL}`}>
                   {t.heroCtaEmail}
                 </a>
               ) : null}
+              <a className="button button--secondary button--lg" href={MAINTAINER_URL} target="_blank" rel="noopener">
+                {t.contactProfile}
+              </a>
             </div>
             <p className={styles.legalNote}>{t.legalNote}</p>
             <p className={styles.repoNote}>

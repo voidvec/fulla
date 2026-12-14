@@ -440,6 +440,18 @@ ctest --output-on-failure
 
 ---
 
+## 支持
+
+fulla 是自由开源软件。如果它对你有帮助：
+
+- 使用、反馈、答疑 — 一份可复现的 bug 报告，或在
+  [Discussions](https://github.com/voidvec/fulla/discussions) 里回答别人的问题，是最直接的帮助。
+  渠道见 [SUPPORT.md](SUPPORT.md)。
+- 商业授权 — 闭源嵌入、商业条款或企业支持，请通过
+  [商业授权页](https://fulla.dev/zh-CN/commercial) 私密联系维护者。
+
+---
+
 ## 许可证
 
 AGPL-3.0 — 详见 [LICENSE](LICENSE)。历史版本(v1.0.0)仍为 MIT。
