@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "P1-5 #282: Next.js App Router demo — login -> callback -> session -> protected API -> end-session, entirely through the fulla-oauth2 SDK.",
-  "license": "AGPL-3.0-only",
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "next dev -p 8080",

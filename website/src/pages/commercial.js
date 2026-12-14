@@ -46,7 +46,7 @@ const STRINGS = {
       {
         tag: 'Free',
         title: 'Open-source core (AGPL-3.0)',
-        body: 'The complete IAM: protocol engine, admin console, user frontend, multi-tenancy, SDKs. Use it, fork it, run it in production — under AGPL-3.0 (LICENSE).',
+        body: 'The complete IAM: protocol engine, admin console, user frontend, multi-tenancy, and the C++ SDK. Use it, fork it, run it in production — under AGPL-3.0 (LICENSE). The thin client SDKs for Python, Go, and TypeScript are MIT-licensed.',
         linkLabel: 'Read the LICENSE',
         linkUrl: LICENSE_URL,
       },
@@ -135,7 +135,7 @@ const STRINGS = {
       {
         tag: '免费',
         title: '开源核心（AGPL-3.0）',
-        body: '完整 IAM：协议引擎、管理后台、用户前端、多租户、SDK。按 AGPL-3.0 使用、fork、投入生产（见 LICENSE）。',
+        body: '完整 IAM：协议引擎、管理后台、用户前端、多租户与 C++ SDK。按 AGPL-3.0 使用、fork、投入生产（见 LICENSE）。Python、Go、TypeScript 薄客户端 SDK 采用 MIT 许可。',
         linkLabel: '阅读 LICENSE',
         linkUrl: LICENSE_URL,
       },

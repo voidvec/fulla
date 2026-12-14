@@ -26,13 +26,13 @@ Fulla 按政策双许可：开源发行走 AGPL-3.0，闭源使用另谈商业�
 本 ADR 只定**设计**；批量落地明确是后续工作（见 Rollout）。实施时必须按本节规格执行。
 
 1. **标识符取值**：第一方 AGPL 源码用 `SPDX-License-Identifier: AGPL-3.0-or-later`。依据：随仓库发布的 LICENSE 是 AGPL-3.0 正文，其 §14 允许接收方选择后续版本；CLA 也是按"AGPL v3 或后续版本"等授权给维护者的。**落地前留给维护者的开放决策**：`AGPL-3.0-or-later`（推荐——下游兼容性最大，符合 §14 默认）vs `AGPL-3.0-only`（限制接收方，未来迁许可的管控更紧）。本 ADR 不替维护者拍板；落地 PR 必须先定。
-2. **例外**：`clients/python/**` 第一方源码带 `MIT`（按其自身 LICENSE）；`clients/ts/**` 带 AGPL 标识。
+2. **例外**：薄客户端目录 `clients/python/**`、`clients/go/**`、`clients/ts/**` 自 [ADR-0016](ADR-0016-thin-client-sdk-licensing.md) 起为 MIT，其第一方源码带 `MIT` 标识。（2026-12-14 修订：本条原先只豁免 `clients/python`，并把 `clients/ts` 列为 AGPL。）
 3. **头格式**——最小化且 REUSE 可解析：
    - 必需行：`SPDX-License-Identifier: <id>`，作为文件第一行注释；有 shebang 的（`*.sh`、`*.py`）放在 shebang 之后。
    - 可选第二行：`SPDX-FileCopyrightText: <year> Fulla contributors`——只做项目级署名，绝不逐贡献者罗列（避免每个 PR 都要改）。
    - 各类型注释语法：`//`（C/C++、TS、JS、mjs）、`#`（shell、Python、PowerShell）。`.vue` 文件：放第一个 `<script>` 块内（无 script 的 SFC 才用 `<template>` 顶部的 `<!-- ... -->`）。
 4. **覆盖矩阵**：
-   - **打头**：`**/models/**` 之外的全部 C/C++；全部前端源码；脚本/工具（`scripts/`、`tools/`、`benchmarks/`、`tests/` 驱动下的 `*.sh/*.py/*.mjs/*.ps1`）；客户端第一方源码。
+   - **打头**：`**/models/**` 之外的全部 C/C++；全部前端源码；脚本/工具（`scripts/`、`tools/`、`benchmarks/`、`tests/` 驱动下的 `*.sh/*.py/*.mjs/*.ps1`）；客户端第一方源码（标识随所在目录，见第 2 条）。
    - **跳过（豁免）**：生成的 ORM 模型（`**/models/**`）直到生成器模板能带头——它们本就是 AGPL schema 的衍生物；生成的 SDK 树（`clients/*/src/**/generated/`）直到采用生成器的 license-header 选项；Markdown/文档/website；YAML/JSON/TOML/配置文件；`.github/workflows/`；CMake 文件（暂缓——价值低、churn 大）。
    - 豁免在 CI 脚本里是**显式白名单条目**：新的生成树会直接把检查打红，直到被归类（fail-closed，不静默放过）。
 5. **CI 执行**：`scripts/check-spdx-headers.sh`，接进 `ci.yml` 的 `static-checks`（纯源码 job，零编译开销）：遍历 `git ls-files`，按覆盖矩阵过滤，按文件类型校验头行位置（感知 shebang），失败时输出缺失文件清单。ASCII-only 与 LF 天然满足（脚本读的是入库字节）。

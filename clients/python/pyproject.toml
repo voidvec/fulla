@@ -8,7 +8,7 @@ version = "1.7.0"
 description = "Python client SDK for Fulla, the embeddable C++ OAuth2/OIDC authorization server"
 readme = "README.md"
 requires-python = ">=3.11"
-license = "AGPL-3.0-only"
+license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Fulla contributors" }]
 keywords = ["oauth2", "oidc", "openid-connect", "fulla", "authorization", "client", "sdk"]

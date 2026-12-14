@@ -48,9 +48,9 @@ Frontend tests: [Admin cases](contribute/admin-test-cases.md) · [User cases](co
 
 ## Decision record (ADR)
 
-[docs/adr/](adr/) — 14 current architecture decision records (SDK layering,
+[docs/adr/](adr/) — 16 current architecture decision records (SDK layering,
 ErrorCatalog, opaque tokens, coroutine exclusion, frontend i18n, RBAC
-permission enforcement, …) plus three historical
+permission enforcement, thin-client licensing, …) plus three historical
 archives: the [OAuth/OIDC compliance audit](adr/oauth-oidc-compliance-audit.md)
 (2026-08-07 baseline, all 31 findings fixed), the
 [rename impact analysis](adr/rename-impact-fulla.md), and the

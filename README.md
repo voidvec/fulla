@@ -490,6 +490,12 @@ integration or OEM redistribution that AGPL-3.0 does not permit. The planned ent
 subscription (directory sync, policy management, audit compliance, support) never gates
 login protocols: core features will not move behind a paywall.
 
+The thin client SDKs ([`clients/python`](clients/python),
+[`clients/go`](clients/go), [`clients/ts`](clients/ts)) and the
+[Next.js demo](examples/nextjs-demo) are MIT-licensed, so a closed-source
+application can call a fulla server without a commercial license.
+[LICENSING.md](LICENSING.md) maps every part of the repository to its license.
+
 See [Commercial Licensing](https://fulla.dev/commercial) for details and contact.
 
 ---

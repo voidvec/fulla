@@ -461,6 +461,10 @@ fulla 采用双许可：开源核心——运行一套完整 IAM 所需的一切
 OEM 再分发，提供商业许可。规划中的企业订阅（目录同步、策略管理、审计合规、支持）永远不给
 登录协议设门：core 功能不会移到付费层之后。
 
+薄客户端 SDK（[`clients/python`](clients/python)、[`clients/go`](clients/go)、
+[`clients/ts`](clients/ts)）与 [Next.js 示例](examples/nextjs-demo)采用 MIT 许可，
+闭源应用连接 fulla 服务端无需商业授权。仓库各部分的许可对照见 [LICENSING.md](LICENSING.md)。
+
 详情与联系方式见[商业授权页](https://fulla.dev/zh-CN/commercial)。
 
 ---

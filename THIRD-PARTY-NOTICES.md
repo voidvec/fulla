@@ -1,7 +1,8 @@
 # Third-Party Notices
 
 How third-party material relates to this repository and to distributed Fulla
-artifacts. Read together with [LICENSE](LICENSE) (AGPL-3.0), the
+artifacts. Read together with [LICENSING.md](LICENSING.md) (which part of the
+tree carries which license), [LICENSE](LICENSE) (AGPL-3.0), the
 [CLA](CLA.md), and the design record for machine-readable license
 identification ([ADR-0015](docs/adr/ADR-0015-spdx-license-headers.md)).
 
@@ -11,9 +12,9 @@ Everything tracked in this repository is **first-party**:
 
 | Tree | License |
 |---|---|
-| server, libraries, tests, tools, scripts, frontends, website, examples, benchmarks drivers | [AGPL-3.0](LICENSE) |
-| `clients/ts` | [AGPL-3.0](clients/ts/LICENSE) |
-| `clients/python` | [MIT](clients/python/LICENSE) (first-party choice for the Python package) |
+| server, libraries, tests, tools, scripts, frontends, website, benchmarks drivers, every example except `examples/nextjs-demo` | [AGPL-3.0](LICENSE) |
+| `clients/python`, `clients/go`, `clients/ts` (the thin client SDKs) | MIT — [Python](clients/python/LICENSE), [Go](clients/go/LICENSE), [TypeScript](clients/ts/LICENSE) |
+| `examples/nextjs-demo` | [MIT](examples/nextjs-demo/LICENSE) |
 
 No third-party copyrighted material is vendored into the source tree. This
 claim was audited on 2026-12-08 (tracked files only): there are no vendored

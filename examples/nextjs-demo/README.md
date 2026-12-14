@@ -82,3 +82,9 @@ browser through this app.
   transaction cookie (state + PKCE verifier) ten minutes.
 - This demo intentionally avoids NextAuth/middleware: the point is to show
   the SDK doing the protocol work.
+
+## License
+
+MIT — see [LICENSE](LICENSE). The demo exists to be copied into your own
+application, and the copy carries no AGPL obligation. The `fulla-oauth2` SDK it
+imports is MIT as well.

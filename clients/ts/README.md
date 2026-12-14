@@ -96,3 +96,10 @@ npm test        # vitest only
 
 Version linkage: `package.json` `version` must equal `cmake/Version.cmake`
 (enforced by `tools/clients/regen_clients.py --version-only` in release.yml).
+
+## License
+
+MIT — see [`LICENSE`](https://github.com/voidvec/fulla/blob/master/clients/ts/LICENSE).
+This package is a thin client for the Fulla server; the server itself and the
+embeddable C++ SDK are AGPL-3.0. The full picture is in
+[`LICENSING.md`](https://github.com/voidvec/fulla/blob/master/LICENSING.md).
