@@ -649,6 +649,10 @@ void SessionController::showLoginPage(
     // same way the PKCE pair does, or it is silently dropped on this path.
     std::string nonce = params["nonce"];
     std::string parTx = params["par_tx"];
+    // OIDC Core §11 (v1.8.0 R3): preserve prompt (e.g. prompt=consent) across
+    // the hosted login form round-trip so non-PAR strict clients can trigger
+    // interactive offline_access consent after password login.
+    std::string prompt = params["prompt"];
 
     LOG_INFO << "Showing login page with OAuth2 parameters: client_id=" << clientId
              << ", code_challenge=" << (codeChallenge.empty() ? "not provided" : "provided");
@@ -679,6 +683,7 @@ void SessionController::showLoginPage(
     data["code_challenge_method"] = ::drogon::HttpViewData::htmlTranslate(codeChallengeMethod);
     data["nonce"] = ::drogon::HttpViewData::htmlTranslate(nonce);
     data["par_tx"] = ::drogon::HttpViewData::htmlTranslate(parTx);
+    data["prompt"] = ::drogon::HttpViewData::htmlTranslate(prompt);
     data["frontend_register_url"] = ::drogon::HttpViewData::htmlTranslate(frontendRegisterUrl);
 
     // Render login.csp template
@@ -733,6 +738,8 @@ void SessionController::login(
     std::string orgIdParam;
     // N3 (P1) fix: opaque server-side PAR transaction handle.
     std::string parTx;
+    // OIDC Core §11 (v1.8.0 R3): prompt forwarded from login form / JSON body.
+    std::string promptParam;
 
     // Try JSON body first
     if (req->contentType() == ::drogon::CT_APPLICATION_JSON)
@@ -755,6 +762,8 @@ void SessionController::login(
                 orgIdParam = (*json)["org_id"].asString();
             if (json->isMember("par_tx") && (*json)["par_tx"].isString())
                 parTx = (*json)["par_tx"].asString();
+            if (json->isMember("prompt") && (*json)["prompt"].isString())
+                promptParam = (*json)["prompt"].asString();
         }
     }
     // Fallback to form data (Drogon automatically parses form-urlencoded)
@@ -772,12 +781,13 @@ void SessionController::login(
         nonce = params["nonce"];
         orgIdParam = params["org_id"];
         parTx = params["par_tx"];
+        promptParam = params["prompt"];
     }
 
     auto sharedLoginCb =
       std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
 
-    auto runLoginWithParams = [this, req, username, password, parTx, sharedLoginCb](
+    auto runLoginWithParams = [this, req, username, password, parTx, promptParam, sharedLoginCb](
                                 std::string clientId,
                                 std::string redirectUri,
                                 std::string scope,
@@ -809,6 +819,7 @@ void SessionController::login(
                         codeChallenge,
                         codeChallengeMethod,
                         orgIdParam,
+                        promptParam,
                         parReq,
                         callback = std::move(callback)](
                          bool success,
@@ -1042,6 +1053,7 @@ void SessionController::login(
                customCfg,
                internalId,
                orgIdParam,
+               promptParam,
                parReq,
                callback = std::move(callback)](
                 ::OAuth2Plugin::CodeIssuanceGuardResult guard) mutable {
@@ -1168,7 +1180,7 @@ void SessionController::login(
                     [this, plugin, req, clientId, publicSub, scope, redirectUri,
                      state, codeChallenge, codeChallengeMethod, nonce,
                      sessAuthTime, sessAmr, sharedCb, internalId,
-                     commitLoginSession, sessionStore = sessionStore_, parReq](
+                     commitLoginSession, sessionStore = sessionStore_, promptParam, parReq](
                       const std::optional<int32_t> &orgId) {
                       // P1-8 (#285) chain① on the login path: the code
                       // carries ONLY the scopes the three-tier engine
@@ -1264,14 +1276,14 @@ void SessionController::login(
                         [this, plugin, clientId, publicSub, scope, redirectUri, codeChallenge,
                          codeChallengeMethod, nonce, req, state, sessAuthTime,
                          sessAmr, sharedCb, orgId, commitLoginSession, sendLoginResult,
-                         parReq](
+                         promptParam, parReq](
                           fulla::oauth2::access::ScopeValidationSummary summary) mutable {
                           plugin->getClient(
                             clientId,
                             [this, plugin, clientId, publicSub, scope, redirectUri, codeChallenge,
                              codeChallengeMethod, nonce, req, state, sessAuthTime,
                              sessAmr, sharedCb, orgId, commitLoginSession, sendLoginResult,
-                             parReq, summary = std::move(summary)](
+                             promptParam, parReq, summary = std::move(summary)](
                               std::optional<fulla::oauth2::model::OAuth2Client> clientOpt
                             ) mutable {
                               const bool strictOffline =
@@ -1280,7 +1292,7 @@ void SessionController::login(
                                    fulla::oauth2::protocol::kOfflineAccessPolicyStrict);
                               const bool jsonMode = (req->getParameter("json") == "true");
                               const std::string promptStr =
-                                parReq ? parReq->prompt : req->getParameter("prompt");
+                                parReq ? parReq->prompt : promptParam;
                               const bool promptConsent =
                                 fulla::oauth2::protocol::hasPromptValue(promptStr, "consent");
                               std::string effectiveScope = scope;

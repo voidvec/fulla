@@ -101,6 +101,12 @@ describe('buildAuthorizeResumeUrl', () => {
     expect(params.has('first_party')).toBe(false)
   })
 
+  it('preserves explicit prompt=consent even for a first-party client', () => {
+    const params = paramsOf(buildAuthorizeResumeUrl({ ...request, first_party: '1', prompt: 'consent' }))
+    expect(params.get('prompt')).toBe('consent')
+    expect(params.has('first_party')).toBe(false)
+  })
+
   it('keeps the re-prompt when the marker is absent for a non-portal client', () => {
     expect(paramsOf(buildAuthorizeResumeUrl({ ...request, first_party: '' })).get('prompt')).toBe('consent')
     expect(paramsOf(buildAuthorizeResumeUrl({ ...request, first_party: '0' })).get('prompt')).toBe('consent')

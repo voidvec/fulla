@@ -1487,5 +1487,26 @@ DROGON_TEST(Integration_P0_OfflineAccessPolicy_OidcSection11StrictAndLegacy)
         CHECK(json->isMember("refresh_token"));
     }
 
+    // 8. R3 Codex P2: hosted login page preserves prompt=consent as a hidden form
+    //    field so non-PAR strict clients can trigger offline_access consent after login.
+    {
+        fulla::drogon::controllers::SessionController sessCtrl;
+        sessCtrl.setPlugin(plugin.get());
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setPath("/login");
+        req->setParameter("client_id", "r3-strict-client");
+        req->setParameter("redirect_uri", "https://strict.example.test/cb");
+        req->setParameter("scope", "openid offline_access");
+        req->setParameter("response_type", "code");
+        req->setParameter("prompt", "consent");
+        drogon::HttpResponsePtr captured;
+        sessCtrl.showLoginPage(req, [&](const drogon::HttpResponsePtr &r) { captured = r; });
+        REQUIRE(captured != nullptr);
+        CHECK(captured->getStatusCode() == drogon::k200OK);
+        const std::string html(captured->getBody());
+        CHECK(html.find("name=\"prompt\" value=\"consent\"") != std::string::npos);
+    }
+
     plugin->shutdown();
 }
