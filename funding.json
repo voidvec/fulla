@@ -1,0 +1,45 @@
+{
+  "$schema": "https://fundingjson.org/schema/v1.1.1.json",
+  "version": "v1.1.1",
+  "entity": {
+    "type": "individual",
+    "role": "maintainer",
+    "name": "Luca (voidvec)",
+    "email": "luca@c0ding.cc",
+    "description": "Independent maintainer of fulla, a high-performance C++17 open-source IAM core (OAuth2/OIDC authorization server and embeddable SDK).",
+    "webpageUrl": { "url": "https://fulla.dev" }
+  },
+  "projects": [
+    {
+      "guid": "fulla",
+      "name": "fulla",
+      "description": "High-performance open-source IAM core in C++17: production-grade OAuth2/OIDC authorization server and embeddable SDK.",
+      "webpageUrl": { "url": "https://fulla.dev" },
+      "repositoryUrl": { "url": "https://github.com/voidvec/fulla" },
+      "licenses": ["spdx:AGPL-3.0-only", "spdx:MIT"],
+      "tags": ["iam", "oauth2", "oidc", "security", "cpp"]
+    }
+  ],
+  "funding": {
+    "channels": [
+      {
+        "guid": "kofi",
+        "type": "payment-provider",
+        "address": "https://ko-fi.com/lucawang0420",
+        "description": "One-time or recurring individual tips via Ko-fi. No service attached."
+      }
+    ],
+    "plans": [
+      {
+        "guid": "individual-support",
+        "status": "active",
+        "name": "Individual donation",
+        "description": "Voluntary support for maintenance, test infrastructure, and the domain. No SLA or priority triage attached.",
+        "amount": 5,
+        "currency": "USD",
+        "frequency": "one-time",
+        "channels": ["kofi"]
+      }
+    ]
+  }
+}

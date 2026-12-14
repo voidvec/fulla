@@ -117,3 +117,10 @@ server API will move the module to `.../clients/go/v2` (Go module semantic impor
 If proxy.golang.org is unreachable from your network, set
 `GOPROXY=https://goproxy.cn,direct` (or another mirror) for module downloads. CI runners are
 unaffected.
+
+## License
+
+MIT — see [`LICENSE`](https://github.com/voidvec/fulla/blob/master/clients/go/LICENSE).
+This module is a thin client for the Fulla server; the server itself and the
+embeddable C++ SDK are AGPL-3.0. The full picture is in
+[`LICENSING.md`](https://github.com/voidvec/fulla/blob/master/LICENSING.md).

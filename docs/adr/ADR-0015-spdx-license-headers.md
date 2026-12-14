@@ -45,8 +45,12 @@ This ADR fixes the **design**; bulk application is explicitly future work
    (recommended — maximum downstream compatibility, matches §14 default) vs
    `AGPL-3.0-only` (restricts recipients, tighter control of future license
    migrations). This ADR does not settle it; the rollout PR must.
-2. **Exceptions**: `clients/python/**` first-party sources carry `MIT` (per
-   its own LICENSE); `clients/ts/**` carries the AGPL identifier.
+2. **Exceptions**: the thin client directories `clients/python/**`,
+   `clients/go/**` and `clients/ts/**` are MIT since
+   [ADR-0016](ADR-0016-thin-client-sdk-licensing.md), so their first-party
+   sources carry the `MIT` identifier. (Amended 2026-12-14: this item
+   previously excepted `clients/python` alone and listed `clients/ts` as
+   AGPL.)
 3. **Header format** — minimal and REUSE-parseable:
    - required line: `SPDX-License-Identifier: <id>` as the first comment
      line of the file; after the shebang where one exists (`*.sh`, `*.py`).
@@ -59,7 +63,8 @@ This ADR fixes the **design**; bulk application is explicitly future work
 4. **Coverage matrix**:
    - **Apply**: all C/C++ outside `**/models/**`; all frontend sources;
      scripts/tools (`*.sh/*.py/*.mjs/*.ps1` under `scripts/`, `tools/`,
-     `benchmarks/`, `tests/` drivers); first-party client sources.
+     `benchmarks/`, `tests/` drivers); first-party client sources (identifier
+     per directory, see 2).
    - **Skip (exempt)**: generated ORM models (`**/models/**`) until the
      generator template emits headers — they are derivative of the AGPL
      schema anyway; generated SDK trees (`clients/*/src/**/generated/`) until
