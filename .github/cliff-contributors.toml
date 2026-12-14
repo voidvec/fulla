@@ -1,0 +1,23 @@
+# Contributor credit for the GitHub Release notes (release.yml only).
+#
+# A second git-cliff run next to the main one (cliff.toml). It renders nothing
+# but the commit and pull request authors of the release being published, one
+# `@login` per line — bots and the repository owner included. release.yml
+# decides who gets credited and appends the section to the notes.
+#
+# Keep cliff.toml free of `github.*` template variables on purpose. git-cliff
+# switches on its GitHub integration for any template that reads them: the run
+# then needs network access (it aborts otherwise), and the local
+# `git cliff --unreleased --tag vX.Y.Z --prepend CHANGELOG.md` step would
+# inherit that dependency. This file is only ever used in the release job.
+
+[changelog]
+body = """
+{% for contributor in github.contributors %}@{{ contributor.username }}
+{% endfor %}
+"""
+
+[git]
+# Release tags only — the same pattern as cliff.toml, so that `--latest`
+# resolves to the same commit range as the release notes.
+tag_pattern = "v[0-9]+.[0-9]+.[0-9]+"

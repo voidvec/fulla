@@ -184,8 +184,10 @@ concurrency:
 - **`sdk-package`**——Linux x86_64 SDK tar 包（8 个静态库 + 头文件 + CMake 包配置，经 `cmake --install`），并通过在**已安装**前缀下配置 + 构建 `examples/full-stack-host` 验证可消费性；附 sha256。经 ccache 编译（缓存键带架构后缀）。
 - **`images`**——backend / frontend / admin 镜像，amd64 + arm64，各自在**原生** runner 上构建（不用 QEMU——C++ 构建在模拟下不现实），以 `<version>-<arch>` 推 GHCR（仅 Tag 运行时推）。自 2026-11-08 起 backend 在 **runner 上编译**（`scripts/backend/build.sh`，经 `EXTRA_CMAKE_ARGS` 钩子注入 ccache launcher），镜像走薄打包目标 `backend-runtime-prebuilt`（打包 `deploy/docker/prebuilt/` 里的工件）——临时 CI runner 无法导出 BuildKit 缓存挂载，旧的镜像内编译每次 Tag 都是冷启动；`backend-runtime`（镜像内编译）仍是本地 `docker compose build` 的路径。ccache 键带 `runner.arch`，因为本作业在两种架构上原生运行。前端/admin 镜像走 GHA 层缓存（lockfile 不变时 `COPY . .` 之前的 npm 层可复用）。
 - **`manifest`**（仅 Tag）——imagetools 合并多架构 manifest `<version>` + `latest`，随后对 manifest digest 做 cosign **keyless** 签名并生成逐镜像 SPDX SBOM（syft）。
-- **`github-release`**（仅 Tag）——git-cliff（约定式提交）生成 Release notes，带 CHANGELOG 回退 + 拼接破坏性变更条目 + 验证说明；附 SDK tar 包与 SBOM；同时推送 Go module proxy 需要的嵌套 `clients/go/v<version>` Tag。
+- **`github-release`**（仅 Tag）——git-cliff（约定式提交）生成 Release notes，带 CHANGELOG 回退 + 拼接破坏性变更条目 + 验证说明，末尾追加贡献者小节（由第二次 git-cliff 运行生成，配置为 `.github/cliff-contributors.toml`，列出本次发版的提交与 PR 作者；仓库所有者与 `*[bot]` 账号会被剔除；该步骤允许失败）；附 SDK tar 包与 SBOM；同时推送 Go module proxy 需要的嵌套 `clients/go/v<version>` Tag，随后把 Release 关联到 Announcements 讨论（允许失败）。该 Job 自行声明权限（`contents: write`、`discussions: write`），整体取代工作流级权限。
 - **`sdk-python`**——版本联动检查 + sdist/wheel 构建（总是执行）；仅 Tag 且配置了 `PYPI_API_TOKEN` 时发布 PyPI（普通 twine——为何不用 `pypa/gh-action-pypublish` 见工作流注释）。
+
+贡献者小节单独一份配置、`cliff.toml` 不含 `github.*` 模板变量，是有意为之。只要模板里读取这类变量，git-cliff 就会启用 GitHub 集成，运行时必须联网（否则直接中止）。两者分开之后，本地生成 `CHANGELOG.md` 的步骤离线也能跑。
 
 ### 3.13 `npm-publish.yml` — npm publish (fulla-oauth2)
 
