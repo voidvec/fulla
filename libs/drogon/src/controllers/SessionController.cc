@@ -776,7 +776,7 @@ void SessionController::login(
     auto sharedLoginCb =
       std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
 
-    auto runLoginWithParams = [this, req, username, password, sharedLoginCb](
+    auto runLoginWithParams = [this, req, username, password, parTx, sharedLoginCb](
                                 std::string clientId,
                                 std::string redirectUri,
                                 std::string scope,
@@ -1489,20 +1489,72 @@ void SessionController::login(
         }
     }
 
+    // R2 P2 fix: delay single-use par_tx consumption until after credentials
+    // validate so a wrong password never burns the user's authorization tx.
+    auto completeAfterCredentialCheck =
+      [this, req, parTx, sharedLoginCb, onValidated = std::move(onValidated)](
+        bool valid,
+        int32_t internalId,
+        std::string publicSub,
+        bool emailVerified,
+        bool mfaEnabled,
+        bool mustChangePassword
+      ) mutable {
+          if (!valid || parTx.empty())
+          {
+              onValidated(
+                valid, internalId, std::move(publicSub), emailVerified, mfaEnabled, mustChangePassword
+              );
+              return;
+          }
+          par_tx::ParAuthTxStore::instance().consume(
+            resolvePlugin(),
+            parTx,
+            [req,
+             sharedLoginCb,
+             internalId,
+             publicSub = std::move(publicSub),
+             emailVerified,
+             mfaEnabled,
+             mustChangePassword,
+             onValidated = std::move(onValidated)](
+              std::optional<fulla::oauth2::protocol::ParRequest> consumed) mutable {
+                if (!consumed)
+                {
+                    respondError(
+                      req,
+                      *sharedLoginCb,
+                      "VALIDATION_INVALID_INPUT",
+                      "login: invalid or expired PAR authorization transaction"
+                    );
+                    return;
+                }
+                onValidated(
+                  true,
+                  internalId,
+                  std::move(publicSub),
+                  emailVerified,
+                  mfaEnabled,
+                  mustChangePassword
+                );
+            }
+          );
+      };
+
     if (identityAuthService_)
     {
         identityAuthService_->validateUser(
           username,
           password,
-          [onValidated = std::move(onValidated)](
+          [completeAfterCredentialCheck = std::move(completeAfterCredentialCheck)](
             std::optional<fulla::identity::AuthResult> result
           ) mutable {
               if (!result)
               {
-                  onValidated(false, 0, "", false, false, false);
+                  completeAfterCredentialCheck(false, 0, "", false, false, false);
                   return;
               }
-              onValidated(
+              completeAfterCredentialCheck(
                 true,
                 result->internalId,
                 result->publicSub,
@@ -1518,14 +1570,15 @@ void SessionController::login(
         AuthService::validateUser(
           username,
           password,
-          [onValidated =
-             std::move(onValidated)](std::optional<services::AuthResult> result) mutable {
+          [completeAfterCredentialCheck = std::move(completeAfterCredentialCheck)](
+            std::optional<services::AuthResult> result
+          ) mutable {
               if (!result)
               {
-                  onValidated(false, 0, "", false, false, false);
+                  completeAfterCredentialCheck(false, 0, "", false, false, false);
                   return;
               }
-              onValidated(
+              completeAfterCredentialCheck(
                 true,
                 result->internalId,
                 result->publicSub,
@@ -1540,9 +1593,10 @@ void SessionController::login(
 
     if (!parTx.empty())
     {
-        // N3 (P1) fix + R2b: consume server-side authorization transaction and
-        // overwrite all OAuth2 parameters with the authoritative stored values.
-        par_tx::ParAuthTxStore::instance().consume(
+        // N3 (P1) fix + R2b + P2: peek server-side authorization transaction first
+        // to overwrite OAuth2 parameters with authoritative stored values; actual
+        // atomic consume runs only after password validation succeeds.
+        par_tx::ParAuthTxStore::instance().peek(
           resolvePlugin(),
           parTx,
           [this, req, sharedLoginCb, runLoginWithParams = std::move(runLoginWithParams)](

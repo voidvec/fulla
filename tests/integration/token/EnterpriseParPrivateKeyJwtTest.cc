@@ -6,6 +6,7 @@
 #include <fulla/drogon/controllers/DiscoveryController.h>
 #include <fulla/drogon/controllers/SessionController.h>
 #include <fulla/drogon/controllers/TokenEndpointController.h>
+#include <fulla/drogon/filters/AuthorizationFilter.h>
 #include <fulla/drogon/filters/OAuth2AuthFilter.h>
 #include "../../common/HttpTestClient.h"
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
@@ -774,7 +775,8 @@ DROGON_TEST(Integration_P0_Rfc8707_ParAuthorizeAndDeviceResources)
         CHECK(captured->getStatusCode() == drogon::k400BadRequest);
     }
 
-    // 7. Non-PAR authorize with valid resource -> redirects to login with opaque par_tx (not raw resource).
+    // 7. Non-PAR authorize with valid resource -> redirects to login with opaque par_tx (not raw resource),
+    //    and a failed password login MUST NOT burn par_tx (R2 P2 fix).
     {
         auto req = drogon::HttpRequest::newHttpRequest();
         req->setMethod(drogon::Get);
@@ -789,8 +791,41 @@ DROGON_TEST(Integration_P0_Rfc8707_ParAuthorizeAndDeviceResources)
         REQUIRE(captured != nullptr);
         CHECK(captured->getStatusCode() == drogon::k302Found);
         const std::string loc = captured->getHeader("Location");
-        CHECK(loc.find("par_tx=") != std::string::npos);
+        const auto pos = loc.find("par_tx=");
+        REQUIRE(pos != std::string::npos);
         CHECK(loc.find("rs-a.example.test") == std::string::npos);
+
+        const auto valStart = pos + 7;
+        const auto valEnd = loc.find('&', valStart);
+        const std::string parTx =
+          valEnd == std::string::npos ? loc.substr(valStart) : loc.substr(valStart, valEnd - valStart);
+        REQUIRE(!parTx.empty());
+
+        // Submit wrong credentials twice against the same par_tx: neither attempt
+        // may fail with "invalid or expired PAR authorization transaction".
+        fulla::drogon::controllers::SessionController sessCtrl;
+        sessCtrl.setPlugin(plugin.get());
+        for (int attempt = 0; attempt < 2; ++attempt)
+        {
+            auto loginReq = drogon::HttpRequest::newHttpRequest();
+            loginReq->setMethod(drogon::Post);
+            loginReq->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+            loginReq->setParameter("username", "nonexistent_user");
+            loginReq->setParameter("password", "wrong_password");
+            loginReq->setParameter("par_tx", parTx);
+            auto prom = std::make_shared<std::promise<drogon::HttpResponsePtr>>();
+            auto fut = prom->get_future();
+            sessCtrl.login(loginReq, [prom](const drogon::HttpResponsePtr &r) {
+                prom->set_value(r);
+            });
+            REQUIRE(fut.wait_for(std::chrono::seconds(10)) == std::future_status::ready);
+            auto loginResp = fut.get();
+            REQUIRE(loginResp != nullptr);
+            CHECK(loginResp->getStatusCode() != drogon::k200OK);
+            CHECK(
+              std::string(loginResp->getBody()).find("invalid or expired PAR") == std::string::npos
+            );
+        }
     }
 
     // 8. POST /oauth2/device_authorization with malformed resource in body -> 400 invalid_target.
@@ -1035,6 +1070,54 @@ DROGON_TEST(Integration_P0_Rfc8707_DualRsAudienceAndTokenEndpointEnforcement)
         CHECK(runFilter(filterRsA, ccTokenUnbound, attrAud, denied) == false);
         REQUIRE(denied != nullptr);
         CHECK(denied->getStatusCode() == drogon::k401Unauthorized);
+    }
+
+    // 5b. AuthorizationFilter (/api/admin/*) uses the same shared audience check:
+    //     external-RS token MUST be rejected with 401 Token audience mismatch,
+    //     while unbound token passes the audience gate.
+    {
+        fulla::drogon::filters::AuthorizationFilter authzFilter;
+        authzFilter.setPlugin(plugin.get());
+
+        {
+            auto req = drogon::HttpRequest::newHttpRequest();
+            req->setMethod(drogon::Get);
+            req->setPath("/api/admin/clients");
+            req->addHeader("Authorization", "Bearer " + ccTokenA);
+            bool passed = false;
+            drogon::HttpResponsePtr denied;
+            authzFilter.doFilter(
+              req,
+              [&](const drogon::HttpResponsePtr &r) { denied = r; },
+              [&]() { passed = true; }
+            );
+            CHECK(passed == false);
+            REQUIRE(denied != nullptr);
+            CHECK(denied->getStatusCode() == drogon::k401Unauthorized);
+            CHECK(
+              denied->getHeader("WWW-Authenticate").find("Token audience mismatch") !=
+              std::string::npos
+            );
+        }
+        {
+            auto req = drogon::HttpRequest::newHttpRequest();
+            req->setMethod(drogon::Get);
+            req->setPath("/api/admin/clients");
+            req->addHeader("Authorization", "Bearer " + ccTokenUnbound);
+            drogon::HttpResponsePtr denied;
+            authzFilter.doFilter(
+              req,
+              [&](const drogon::HttpResponsePtr &r) { denied = r; },
+              [&]() {}
+            );
+            if (denied != nullptr)
+            {
+                CHECK(
+                  denied->getHeader("WWW-Authenticate").find("Token audience mismatch") ==
+                  std::string::npos
+                );
+            }
+        }
     }
 
     // 6. Multi-resource authorization_code -> exchange -> refresh narrowing across RS-A & RS-B.

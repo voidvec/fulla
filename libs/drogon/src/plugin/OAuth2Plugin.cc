@@ -274,10 +274,16 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
         bool allowInsecureResourceUri = false;
         if (customConfig.isMember("auth"))
         {
-            if (customConfig["auth"].isMember("allow_legacy_unbound_resource_rebind"))
+            if (
+              customConfig["auth"].isMember("allow_legacy_unbound_resource_rebind") &&
+              customConfig["auth"]["allow_legacy_unbound_resource_rebind"].isBool()
+            )
                 allowLegacyRebind =
                   customConfig["auth"]["allow_legacy_unbound_resource_rebind"].asBool();
-            if (customConfig["auth"].isMember("allow_insecure_resource_uri"))
+            if (
+              customConfig["auth"].isMember("allow_insecure_resource_uri") &&
+              customConfig["auth"]["allow_insecure_resource_uri"].isBool()
+            )
                 allowInsecureResourceUri =
                   customConfig["auth"]["allow_insecure_resource_uri"].asBool();
         }
