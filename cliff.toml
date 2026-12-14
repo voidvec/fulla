@@ -8,6 +8,12 @@
 #
 # (CHANGELOG.md stays curated/hand-edited; the release workflow deliberately
 # does NOT push commits back from a tag ref.)
+#
+# The GitHub Release notes additionally get a contributor credit, rendered by
+# a second git-cliff run with .github/cliff-contributors.toml. Do not add
+# `github.*` variables to the templates below: git-cliff then contacts the
+# GitHub API on every run (and aborts without network access), which would
+# also affect the local command above.
 
 [changelog]
 header = """
