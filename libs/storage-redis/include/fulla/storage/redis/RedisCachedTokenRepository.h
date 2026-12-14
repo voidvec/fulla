@@ -103,6 +103,13 @@ class RedisCachedTokenRepository : public RedisCachedTokenRepositoryBase,
     ) override;
 
     // ========== Pass-through (not cached per §5.2) ==========
+    void saveAccessTokenChecked(
+      const ::fulla::oauth2::model::OAuth2AccessToken &token,
+      SaveResultCallback &&cb
+    ) override
+    {
+        impl_->saveAccessTokenChecked(token, std::move(cb));
+    }
     void saveTokenPair(
       const ::fulla::oauth2::model::OAuth2AccessToken &at,
       const ::fulla::oauth2::model::OAuth2RefreshToken &rt,

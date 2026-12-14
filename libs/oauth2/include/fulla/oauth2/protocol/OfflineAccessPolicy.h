@@ -83,8 +83,8 @@ inline bool clientExplicitlyAllowsRefreshGrant(const std::vector<std::string> &a
 /// OIDC Core 1.0 §11 refresh-token issuance decision (v1.8.0 R3).
 /// - legacy (default): preserves existing unconditional refresh_token issuance.
 /// - strict: requires explicit `refresh_token` in allowed_grant_types (when non-empty),
-///   `offline_access` present in granted scope, and (when provided on authorization code)
-///   codeOfflineGranted == true.
+///   `offline_access` present in granted scope, and explicit recorded user consent
+///   (codeOfflineGranted == true; nullopt fails closed).
 inline bool shouldIssueRefreshToken(
   std::string_view offlineAccessPolicy,
   std::string_view grantedScope,
@@ -101,7 +101,7 @@ inline bool shouldIssueRefreshToken(
     if (!hasOfflineAccessScope(grantedScope))
         return false;
 
-    if (codeOfflineGranted.has_value() && !*codeOfflineGranted)
+    if (!codeOfflineGranted.value_or(false))
         return false;
 
     return true;

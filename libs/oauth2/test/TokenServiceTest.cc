@@ -148,6 +148,7 @@ class FakeTokenRepo : public ITokenRepository
     bool rotateFailure = false;
     bool commitAcknowledgementLost = false;
     bool revokeFailure = false;
+    bool saveAccessTokenFailure = false;
     int familyRevocations = 0;
     int rotationAttempts = 0;
     std::optional<OAuth2RefreshToken> lastExpected;
@@ -238,6 +239,17 @@ class FakeTokenRepo : public ITokenRepository
     {
         accessTokens[token.token] = token;
         cb();
+    }
+
+    void saveAccessTokenChecked(const OAuth2AccessToken &token, SaveResultCallback &&cb) override
+    {
+        if (saveAccessTokenFailure)
+        {
+            cb(false);
+            return;
+        }
+        accessTokens[token.token] = token;
+        cb(true);
     }
 
     void getAccessToken(const std::string &token, AccessTokenCallback &&cb) override
@@ -3058,5 +3070,20 @@ TEST(TokenServiceTest, R3_OfflineAccessPolicy_StrictVsLegacy_RefreshIssuance)
         EXPECT_TRUE(resp.isMember("access_token"));
         EXPECT_TRUE(resp.isMember("refresh_token"));
         EXPECT_EQ(tokens->refreshTokens.size(), rtBefore + 1);
+    }
+
+    // 6. R3 P2: when strict skips RT and AT persistence fails, exchange MUST fail-visible
+    //    with server_error and never return an unpersisted access_token.
+    {
+        tokens->saveAccessTokenFailure = true;
+        const std::string code = issueWithPolicy("strict-c", "openid profile", false);
+        ASSERT_FALSE(code.empty());
+        Json::Value resp;
+        svc->exchangeCodeForAuthenticatedClient(code, "strict-c", cbUri, "", [&](const auto &j) {
+            resp = j;
+        });
+        tokens->saveAccessTokenFailure = false;
+        EXPECT_EQ(resp["error"].asString(), "server_error");
+        EXPECT_FALSE(resp.isMember("access_token"));
     }
 }

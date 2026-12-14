@@ -1476,6 +1476,21 @@ void OAuth2Plugin::saveAccessToken(
         tokenRepo_->saveAccessToken(token, std::move(callback));
 }
 
+void OAuth2Plugin::saveAccessTokenChecked(
+  const fulla::oauth2::model::OAuth2AccessToken &token,
+  std::function<void(bool ok)> &&callback
+)
+{
+    if (tokenRepo_)
+    {
+        tokenRepo_->saveAccessTokenChecked(token, std::move(callback));
+        return;
+    }
+    LOG_ERROR << "saveAccessTokenChecked: no token repository configured";
+    if (callback)
+        callback(false);
+}
+
 void OAuth2Plugin::saveTokenPair(
   const fulla::oauth2::model::OAuth2AccessToken &accessToken,
   const fulla::oauth2::model::OAuth2RefreshToken &refreshToken,
