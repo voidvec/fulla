@@ -200,8 +200,12 @@ TEST(ResourceIndicatorTest, RefreshAudienceRepositoryInvariantAndJsonRoundTrip)
     const std::string rsA = "https://rs-a.example.com";
     const std::string rsB = "https://rs-b.example.com";
 
+    EXPECT_TRUE(isRefreshAccessAudienceAllowed("", clientId, std::nullopt));
+    EXPECT_TRUE(isRefreshAccessAudienceAllowed(clientId, clientId, std::nullopt));
+    EXPECT_TRUE(isRefreshAccessAudienceAllowed("", clientId, std::vector<std::string>{}));
     EXPECT_TRUE(isRefreshAccessAudienceAllowed(clientId, clientId, std::vector<std::string>{}));
     EXPECT_FALSE(isRefreshAccessAudienceAllowed(rsA, clientId, std::vector<std::string>{}));
+    EXPECT_FALSE(isRefreshAccessAudienceAllowed("", clientId, std::vector<std::string>{rsA}));
     EXPECT_TRUE(isRefreshAccessAudienceAllowed(rsA, clientId, std::vector<std::string>{rsA, rsB}));
     EXPECT_FALSE(isRefreshAccessAudienceAllowed(clientId, clientId, std::vector<std::string>{rsA}));
 

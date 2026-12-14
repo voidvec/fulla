@@ -362,25 +362,28 @@ bool isRefreshAccessAudienceAllowed(
   const std::optional<std::vector<std::string>> &approvedResources
 )
 {
-    if (accessAudience.empty())
-        return false;
-
     if (!approvedResources.has_value())
     {
-        // Legacy pre-R2 refresh token (NULL column): accept clientId default or
-        // a valid absolute URI when TokenService explicitly allowed legacy rebind.
-        if (accessAudience == clientId)
+        // Legacy pre-R2 refresh token (NULL column): accept unbound (empty) audience
+        // from low-level repository callers, clientId default, or a valid absolute
+        // URI when TokenService explicitly allowed legacy rebind.
+        if (accessAudience.empty() || accessAudience == clientId)
             return true;
         return validateAndNormalizeResourceIndicator(accessAudience, /*allowInsecureHttp=*/true).ok;
     }
 
     if (approvedResources->empty())
     {
-        // Post-R2 grant with no approved resources ('[]'): only clientId default.
-        return accessAudience == clientId;
+        // Post-R2 grant with no approved resources ('[]'): only unbound (empty)
+        // or clientId default.
+        return accessAudience.empty() || accessAudience == clientId;
     }
 
-    // Post-R2 resource-bound grant: audience MUST be one of the approved targets.
+    // Post-R2 resource-bound grant: audience MUST be non-empty and one of the
+    // approved targets (fail-closed: never mint an unbound token from a bound RT).
+    if (accessAudience.empty())
+        return false;
+
     return std::find(approvedResources->begin(), approvedResources->end(), accessAudience) !=
            approvedResources->end();
 }
