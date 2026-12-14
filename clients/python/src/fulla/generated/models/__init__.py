@@ -5,6 +5,11 @@ from .auth_provider_type import AuthProviderType
 from .auth_providers_response import AuthProvidersResponse
 from .create_scim_v2_group_body import CreateScimV2GroupBody
 from .create_scim_v2_user_body import CreateScimV2UserBody
+from .delegation_policy import DelegationPolicy
+from .delegation_policy_delegation_mode import DelegationPolicyDelegationMode
+from .delegation_policy_input import DelegationPolicyInput
+from .delegation_policy_input_delegation_mode import DelegationPolicyInputDelegationMode
+from .delegation_policy_list_response import DelegationPolicyListResponse
 from .delete_api_me_applications_client_id_response_200 import DeleteApiMeApplicationsClientIdResponse200
 from .delete_api_me_organizations_slug_consent_requests_request_id_response_200 import (
     DeleteApiMeOrganizationsSlugConsentRequestsRequestIdResponse200,
@@ -301,6 +306,11 @@ __all__ = (
     "AuthProviderType",
     "CreateScimV2GroupBody",
     "CreateScimV2UserBody",
+    "DelegationPolicy",
+    "DelegationPolicyDelegationMode",
+    "DelegationPolicyInput",
+    "DelegationPolicyInputDelegationMode",
+    "DelegationPolicyListResponse",
     "DeleteApiMeApplicationsClientIdResponse200",
     "DeleteApiMeOrganizationsSlugConsentRequestsRequestIdResponse200",
     "DeleteApiMeOrganizationsSlugConsentsClientIdResponse200",

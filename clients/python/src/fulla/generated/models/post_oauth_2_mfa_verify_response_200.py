@@ -23,6 +23,7 @@ class PostOauth2MfaVerifyResponse200:
             refresh scope.
         roles (list[str] | Unset): Role names; authorization_code grant only.
         id_token (str | Unset): OIDC ID token (JWT); present iff scope includes openid and signing keys are configured.
+        issued_token_type (str | Unset): RFC 8693 §2.2.1 issued token type URN (present on token-exchange responses).
         message (str | Unset):
         mfa_verified (bool | Unset):
     """
@@ -34,6 +35,7 @@ class PostOauth2MfaVerifyResponse200:
     scope: str | Unset = UNSET
     roles: list[str] | Unset = UNSET
     id_token: str | Unset = UNSET
+    issued_token_type: str | Unset = UNSET
     message: str | Unset = UNSET
     mfa_verified: bool | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
@@ -54,6 +56,8 @@ class PostOauth2MfaVerifyResponse200:
             roles = self.roles
 
         id_token = self.id_token
+
+        issued_token_type = self.issued_token_type
 
         message = self.message
 
@@ -76,6 +80,8 @@ class PostOauth2MfaVerifyResponse200:
             field_dict["roles"] = roles
         if id_token is not UNSET:
             field_dict["id_token"] = id_token
+        if issued_token_type is not UNSET:
+            field_dict["issued_token_type"] = issued_token_type
         if message is not UNSET:
             field_dict["message"] = message
         if mfa_verified is not UNSET:
@@ -100,6 +106,8 @@ class PostOauth2MfaVerifyResponse200:
 
         id_token = d.pop("id_token", UNSET)
 
+        issued_token_type = d.pop("issued_token_type", UNSET)
+
         message = d.pop("message", UNSET)
 
         mfa_verified = d.pop("mfa_verified", UNSET)
@@ -112,6 +120,7 @@ class PostOauth2MfaVerifyResponse200:
             scope=scope,
             roles=roles,
             id_token=id_token,
+            issued_token_type=issued_token_type,
             message=message,
             mfa_verified=mfa_verified,
         )

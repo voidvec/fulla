@@ -1,4 +1,7 @@
 #include <atomic>
+#include <fulla/storage/memory/MemoryDelegationPolicyRepository.h>
+#include <fulla/storage/postgres/PostgresDelegationPolicyRepository.h>
+#include <fulla/oauth2/protocol/TokenExchangePolicy.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include "ParSharedStores.h"
 #include "ClientMetricExportConfig.h"
@@ -347,6 +350,64 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
           std::make_shared<fulla::oauth2::protocol::ClientAssertionVerifier>(std::move(jtiCache));
         parService_ = std::make_shared<fulla::oauth2::protocol::ParService>(
           cryptoProvider, std::move(parStore));
+        {
+            if (sharedDb)
+            {
+                auto pgDel =
+                  std::make_shared<fulla::storage::postgres::PostgresDelegationPolicyRepository>();
+                pgDel->initFromConfig(config);
+                delegationPolicyRepo_ = std::move(pgDel);
+            }
+            else
+            {
+                delegationPolicyRepo_ =
+                  std::make_shared<fulla::storage::memory::MemoryDelegationPolicyRepository>();
+            }
+            bool exchangeEnabled = false;
+            int64_t exchangeMaxTtl = fulla::oauth2::protocol::kDefaultExchangeMaxTtlSeconds;
+            bool emitActorClaim = false;
+            bool allowInsecureForExchange = false;
+            auto readExchangeCfg = [&](const Json::Value &obj) {
+                if (!obj.isObject())
+                    return;
+                if (obj.isMember("enabled") && obj["enabled"].isBool())
+                    exchangeEnabled = obj["enabled"].asBool();
+                if (obj.isMember("max_ttl_seconds") && obj["max_ttl_seconds"].isInt64())
+                {
+                    const int64_t v = obj["max_ttl_seconds"].asInt64();
+                    if (v > 0 && v <= fulla::oauth2::protocol::kMaxAllowedExchangeTtlSeconds)
+                        exchangeMaxTtl = v;
+                }
+                if (obj.isMember("emit_actor_claim") && obj["emit_actor_claim"].isBool())
+                    emitActorClaim = obj["emit_actor_claim"].asBool();
+            };
+            if (customConfig.isMember("oauth2") && customConfig["oauth2"].isMember("token_exchange"))
+                readExchangeCfg(customConfig["oauth2"]["token_exchange"]);
+            if (config.isMember("token_exchange"))
+                readExchangeCfg(config["token_exchange"]);
+            if (
+              customConfig.isMember("auth") &&
+              customConfig["auth"].isMember("allow_insecure_resource_uri") &&
+              customConfig["auth"]["allow_insecure_resource_uri"].isBool()
+            )
+            {
+                allowInsecureForExchange =
+                  customConfig["auth"]["allow_insecure_resource_uri"].asBool();
+            }
+            tokenExchangeEnabled_ = exchangeEnabled;
+            tokenExchangeService_ =
+              std::make_shared<fulla::oauth2::protocol::TokenExchangeService>(
+                tokenRepo_,
+                delegationPolicyRepo_,
+                cryptoProvider,
+                auditSink,
+                accessTokenTtl_,
+                exchangeMaxTtl,
+                issuer,
+                allowInsecureForExchange,
+                emitActorClaim
+              );
+        }
         {
             bool allowInsecureResourceUri = false;
             if (customConfig.isMember("auth") &&

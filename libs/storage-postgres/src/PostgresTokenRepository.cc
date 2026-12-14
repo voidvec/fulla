@@ -82,6 +82,14 @@ void PostgresTokenRepository::saveAccessTokenChecked(
         {
             newToken.setOrgId(*token.orgId);
         }
+        if (token.actorClaim.has_value())
+        {
+            newToken.setActorClaim(*token.actorClaim);
+        }
+        if (token.exchangedFromTokenHash.has_value())
+        {
+            newToken.setExchangedFromTokenHash(*token.exchangedFromTokenHash);
+        }
 
         mapper.insert(
           newToken,
@@ -564,6 +572,10 @@ void PostgresTokenRepository::getAccessToken(const std::string &token, AccessTok
               // v1.4.0 M1: org binding round-trips (NULL -> nullopt).
               t.orgId = row.getOrgId() ? std::optional<int32_t>(*row.getOrgId())
                                        : std::nullopt;
+              if (row.getActorClaim() != nullptr)
+                  t.actorClaim = *row.getActorClaim();
+              if (row.getExchangedFromTokenHash() != nullptr)
+                  t.exchangedFromTokenHash = *row.getExchangedFromTokenHash();
               (*sharedCb)(t);
           },
           [sharedCb](const DrogonDbException &e) {
@@ -963,6 +975,8 @@ void PostgresTokenRepository::introspectToken(
               result.scope = row.getValueOfScope();
               if (row.getOrgId())
                   result.orgId = *row.getOrgId();
+              if (row.getActorClaim() != nullptr)
+                  result.actorClaim = *row.getActorClaim();
               finish(std::move(result));
           },
           [inactive](const DrogonDbException &) { inactive(); }

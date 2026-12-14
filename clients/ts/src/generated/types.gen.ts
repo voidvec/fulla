@@ -73,6 +73,10 @@ export type TokenResponse = {
      * OIDC ID token (JWT); present iff scope includes openid and signing keys are configured.
      */
     id_token?: string;
+    /**
+     * RFC 8693 §2.2.1 issued token type URN (present on token-exchange responses).
+     */
+    issued_token_type?: string;
 };
 
 /**
@@ -707,7 +711,7 @@ export type PushedAuthorizationResponse = {
  * RFC 6749 §4.1.3 token request (form-encoded). Field requirements are grant-dependent: authorization_code needs code (+ redirect_uri + code_verifier when PKCE was used); refresh_token needs refresh_token; client_credentials may send scope; refresh_token may request a scope subset; device_code needs device_code. Client auth follows the client's registered token_endpoint_auth_method (F-017): client_secret_basic (default) -> HTTP Basic ONLY; client_secret_post -> these form fields ONLY; 'none' (PUBLIC) -> client_id only, secrets rejected.
  */
 export type TokenRequest = {
-    grant_type: 'authorization_code' | 'refresh_token' | 'client_credentials' | 'urn:ietf:params:oauth:grant-type:device_code';
+    grant_type: 'authorization_code' | 'refresh_token' | 'client_credentials' | 'urn:ietf:params:oauth:grant-type:device_code' | 'urn:ietf:params:oauth:grant-type:token-exchange';
     /**
      * Authorization code (required for grant_type=authorization_code).
      */
@@ -744,6 +748,58 @@ export type TokenRequest = {
      * RFC 8707 §2.1 resource indicator (optional, all grants): an absolute URI (scheme required, no fragment, max 255 chars) that the issued access token's audience (introspection `aud`) is bound to, overriding the default aud = client id. A malformed indicator is rejected with invalid_target.
      */
     resource?: string;
+    /**
+     * RFC 8693 §2.1 subject token (required for token-exchange; must be an active opaque access token issued by this AS).
+     */
+    subject_token?: string;
+    /**
+     * RFC 8693 §2.1 subject token type URN (must be urn:ietf:params:oauth:token-type:access_token).
+     */
+    subject_token_type?: string;
+    /**
+     * RFC 8693 §2.1 requested token type URN (optional; defaults to urn:ietf:params:oauth:token-type:access_token).
+     */
+    requested_token_type?: string;
+    /**
+     * RFC 8693 §2.1 target audience URI (normalized per RFC 8707; when both resource and audience are supplied they must be equivalent).
+     */
+    audience?: string;
+};
+
+/**
+ * Explicit RFC 8693 delegation policy controlling token exchange for a confidential client.
+ */
+export type DelegationPolicy = {
+    id: number;
+    actor_client_id: string;
+    allowed_subject_audiences: Array<string>;
+    allowed_target_resources: Array<string>;
+    allowed_scopes: string;
+    max_ttl_seconds: number;
+    org_id?: number | null;
+    delegation_mode: 'delegation';
+    enabled: boolean;
+    description?: string;
+};
+
+/**
+ * Request payload to create or update an RFC 8693 delegation policy.
+ */
+export type DelegationPolicyInput = {
+    actor_client_id: string;
+    allowed_subject_audiences: Array<string>;
+    allowed_target_resources: Array<string>;
+    allowed_scopes: string;
+    max_ttl_seconds?: number;
+    org_id?: number | null;
+    delegation_mode?: 'delegation';
+    enabled?: boolean;
+    description?: string;
+};
+
+export type DelegationPolicyListResponse = {
+    policies: Array<DelegationPolicy>;
+    total: number;
 };
 
 /**
@@ -2596,6 +2652,170 @@ export type GetApiAdminScopesResourcesResponses = {
 };
 
 export type GetApiAdminScopesResourcesResponse = GetApiAdminScopesResourcesResponses[keyof GetApiAdminScopesResourcesResponses];
+
+export type GetApiAdminDelegationPoliciesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Filter policies by actor_client_id
+         */
+        actor_client_id?: string;
+    };
+    url: '/api/admin/delegation-policies';
+};
+
+export type GetApiAdminDelegationPoliciesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+
+export type GetApiAdminDelegationPoliciesResponses = {
+    /**
+     * Delegation policy list
+     */
+    200: DelegationPolicyListResponse;
+};
+
+export type GetApiAdminDelegationPoliciesResponse = GetApiAdminDelegationPoliciesResponses[keyof GetApiAdminDelegationPoliciesResponses];
+
+export type PostApiAdminDelegationPoliciesData = {
+    body: DelegationPolicyInput;
+    path?: never;
+    query?: never;
+    url: '/api/admin/delegation-policies';
+};
+
+export type PostApiAdminDelegationPoliciesErrors = {
+    /**
+     * Validation error
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+
+export type PostApiAdminDelegationPoliciesResponses = {
+    /**
+     * Delegation policy created
+     */
+    201: DelegationPolicy;
+};
+
+export type PostApiAdminDelegationPoliciesResponse = PostApiAdminDelegationPoliciesResponses[keyof PostApiAdminDelegationPoliciesResponses];
+
+export type DeleteApiAdminDelegationPoliciesByIdData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/admin/delegation-policies/{id}';
+};
+
+export type DeleteApiAdminDelegationPoliciesByIdErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not found
+     */
+    404: unknown;
+};
+
+export type DeleteApiAdminDelegationPoliciesByIdResponses = {
+    /**
+     * Delegation policy deleted
+     */
+    200: unknown;
+};
+
+export type GetApiAdminDelegationPoliciesByIdData = {
+    body?: never;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/admin/delegation-policies/{id}';
+};
+
+export type GetApiAdminDelegationPoliciesByIdErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not found
+     */
+    404: unknown;
+};
+
+export type GetApiAdminDelegationPoliciesByIdResponses = {
+    /**
+     * Delegation policy details
+     */
+    200: DelegationPolicy;
+};
+
+export type GetApiAdminDelegationPoliciesByIdResponse = GetApiAdminDelegationPoliciesByIdResponses[keyof GetApiAdminDelegationPoliciesByIdResponses];
+
+export type PutApiAdminDelegationPoliciesByIdData = {
+    body: DelegationPolicyInput;
+    path: {
+        id: number;
+    };
+    query?: never;
+    url: '/api/admin/delegation-policies/{id}';
+};
+
+export type PutApiAdminDelegationPoliciesByIdErrors = {
+    /**
+     * Validation error
+     */
+    400: unknown;
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+    /**
+     * Not found
+     */
+    404: unknown;
+};
+
+export type PutApiAdminDelegationPoliciesByIdResponses = {
+    /**
+     * Delegation policy updated
+     */
+    200: DelegationPolicy;
+};
+
+export type PutApiAdminDelegationPoliciesByIdResponse = PutApiAdminDelegationPoliciesByIdResponses[keyof PutApiAdminDelegationPoliciesByIdResponses];
 
 export type GetApiAdminTokensData = {
     body?: never;

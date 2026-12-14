@@ -2,6 +2,7 @@
 #include <drogon/HttpRequest.h>
 #include <drogon/HttpResponse.h>
 #include <fulla/drogon/controllers/AuthorizationEndpointController.h>
+#include <fulla/drogon/controllers/DelegationPolicyAdminController.h>
 #include <fulla/drogon/controllers/DeviceAuthController.h>
 #include <fulla/drogon/controllers/DiscoveryController.h>
 #include <fulla/drogon/controllers/SessionController.h>
@@ -1506,6 +1507,308 @@ DROGON_TEST(Integration_P0_OfflineAccessPolicy_OidcSection11StrictAndLegacy)
         CHECK(captured->getStatusCode() == drogon::k200OK);
         const std::string html(captured->getBody());
         CHECK(html.find("name=\"prompt\" value=\"consent\"") != std::string::npos);
+    }
+
+    plugin->shutdown();
+}
+
+DROGON_TEST(Integration_P0_TokenExchange_D1EndToEndAndAdminCrud)
+{
+    TestRsaKeyPair keyPair("p34-d1-kid-1");
+    Json::Value cfg;
+    cfg["storage_type"] = "memory";
+    cfg["issuer"] = "http://localhost:5555";
+    cfg["access_token_ttl"] = 3600;
+    cfg["refresh_token_ttl"] = 7200;
+    cfg["token_exchange"]["enabled"] = false;
+    cfg["token_exchange"]["max_ttl_seconds"] = 300;
+
+    Json::Value frontendClient;
+    frontendClient["client_type"] = "CONFIDENTIAL";
+    frontendClient["secret"] = "fe-secret-123";
+    frontendClient["token_endpoint_auth_method"] = "client_secret_post";
+    frontendClient["redirect_uri"] = "https://fe.example.test/cb";
+    frontendClient["allowed_scopes"] = Json::Value(Json::arrayValue);
+    frontendClient["allowed_scopes"].append("openid");
+    frontendClient["allowed_scopes"].append("read:orders");
+    frontendClient["allowed_scopes"].append("write:orders");
+    frontendClient["allowed_grant_types"] = Json::Value(Json::arrayValue);
+    frontendClient["allowed_grant_types"].append("authorization_code");
+    frontendClient["allowed_resources"] = Json::Value(Json::arrayValue);
+    frontendClient["allowed_resources"].append("https://bff.example.test");
+    cfg["clients"]["d1-fe-client"] = frontendClient;
+
+    Json::Value bffClient;
+    bffClient["client_type"] = "CONFIDENTIAL";
+    bffClient["secret"] = "bff-secret-123";
+    bffClient["token_endpoint_auth_method"] = "client_secret_post";
+    bffClient["redirect_uri"] = "https://bff.example.test/cb";
+    bffClient["allowed_scopes"] = Json::Value(Json::arrayValue);
+    bffClient["allowed_scopes"].append("read:orders");
+    bffClient["allowed_scopes"].append("write:orders");
+    bffClient["allowed_grant_types"] = Json::Value(Json::arrayValue);
+    bffClient["allowed_grant_types"].append("urn:ietf:params:oauth:grant-type:token-exchange");
+    bffClient["allowed_resources"] = Json::Value(Json::arrayValue);
+    bffClient["allowed_resources"].append("https://rs-downstream.example.test");
+    cfg["clients"]["d1-bff-actor"] = bffClient;
+
+    Json::Value emptyGrantsClient;
+    emptyGrantsClient["client_type"] = "CONFIDENTIAL";
+    emptyGrantsClient["secret"] = "empty-secret-123";
+    emptyGrantsClient["token_endpoint_auth_method"] = "client_secret_post";
+    emptyGrantsClient["redirect_uri"] = "https://legacy.example.test/cb";
+    cfg["clients"]["d1-empty-grants"] = emptyGrantsClient;
+
+    auto plugin = std::make_unique<::OAuth2Plugin>();
+    plugin->initAndStart(cfg);
+
+    fulla::drogon::controllers::DiscoveryController discCtrl;
+    discCtrl.setPlugin(plugin.get());
+    fulla::drogon::controllers::TokenEndpointController tokenCtrl;
+    tokenCtrl.setPlugin(plugin.get());
+    fulla::drogon::controllers::DelegationPolicyAdminController adminCtrl;
+    adminCtrl.setPlugin(plugin.get());
+
+    // 1. Disabled by default: Discovery omits token-exchange & token endpoint returns unsupported_grant_type.
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setPath("/.well-known/openid-configuration");
+        drogon::HttpResponsePtr resp;
+        discCtrl.oidcDiscovery(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK(!jsonArrayContains(
+          (*json)["grant_types_supported"], "urn:ietf:params:oauth:grant-type:token-exchange"
+        ));
+    }
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody(
+          "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange"
+          "&client_id=d1-bff-actor&client_secret=bff-secret-123"
+          "&subject_token=dummy&subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token"
+          "&resource=https%3A%2F%2Frs-downstream.example.test"
+        );
+        drogon::HttpResponsePtr resp;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k400BadRequest);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "unsupported_grant_type");
+    }
+
+    // 2. Unknown grant_type returns RFC 6749 §5.2 unsupported_grant_type (not invalid_request).
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody("grant_type=urn:example:bogus_grant&client_id=d1-bff-actor");
+        drogon::HttpResponsePtr resp;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k400BadRequest);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "unsupported_grant_type");
+    }
+
+    // 3. Enable token_exchange -> Discovery advertises URN.
+    plugin->setTokenExchangeEnabled(true);
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setPath("/.well-known/openid-configuration");
+        drogon::HttpResponsePtr resp;
+        discCtrl.oidcDiscovery(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK(jsonArrayContains(
+          (*json)["grant_types_supported"], "urn:ietf:params:oauth:grant-type:token-exchange"
+        ));
+    }
+
+    // 4. Admin CRUD for delegation policies (reject offline_access; create/list/delete).
+    int64_t createdPolicyId = 0;
+    {
+        Json::Value badBody;
+        badBody["actor_client_id"] = "d1-bff-actor";
+        badBody["allowed_subject_audiences"].append("https://bff.example.test");
+        badBody["allowed_target_resources"].append("https://rs-downstream.example.test");
+        badBody["allowed_scopes"] = "read:orders offline_access";
+        auto req = drogon::HttpRequest::newHttpJsonRequest(badBody);
+        req->setMethod(drogon::Post);
+        drogon::HttpResponsePtr resp;
+        adminCtrl.createPolicy(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k400BadRequest);
+    }
+    {
+        Json::Value body;
+        body["actor_client_id"] = "d1-bff-actor";
+        body["allowed_subject_audiences"].append("https://bff.example.test");
+        body["allowed_target_resources"].append("https://rs-downstream.example.test");
+        body["allowed_scopes"] = "read:orders";
+        body["max_ttl_seconds"] = 180;
+        auto req = drogon::HttpRequest::newHttpJsonRequest(body);
+        req->setMethod(drogon::Post);
+        drogon::HttpResponsePtr resp;
+        adminCtrl.createPolicy(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k201Created);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        createdPolicyId = (*json)["id"].asInt64();
+        CHECK(createdPolicyId > 0);
+    }
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setParameter("actor_client_id", "d1-bff-actor");
+        drogon::HttpResponsePtr resp;
+        adminCtrl.listPolicies(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k200OK);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["total"].asUInt64() == 1u);
+    }
+
+    // 5. Issue a real user subject_token bound to https://bff.example.test.
+    std::string authCode;
+    plugin->generateAuthorizationCodeWithResources(
+      "d1-fe-client",
+      "user-sub-d1-alice",
+      "openid read:orders write:orders",
+      "https://fe.example.test/cb",
+      "",
+      "",
+      "",
+      [&](bool ok, std::string c, std::string) {
+          if (ok)
+              authCode = std::move(c);
+      },
+      0,
+      "",
+      std::nullopt,
+      std::vector<std::string>{"https://bff.example.test"}
+    );
+    REQUIRE(!authCode.empty());
+
+    std::string subjectAt;
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody(
+          "grant_type=authorization_code"
+          "&client_id=d1-fe-client&client_secret=fe-secret-123"
+          "&redirect_uri=https%3A%2F%2Ffe.example.test%2Fcb"
+          "&code=" + ::drogon::utils::urlEncodeComponent(authCode) +
+          "&resource=https%3A%2F%2Fbff.example.test"
+        );
+        drogon::HttpResponsePtr resp;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        REQUIRE(resp->getStatusCode() == drogon::k200OK);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        subjectAt = (*json)["access_token"].asString();
+        REQUIRE(!subjectAt.empty());
+    }
+
+    // 6. Empty allowed_grant_types client MUST be rejected (P0 red-line).
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody(
+          "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange"
+          "&client_id=d1-empty-grants&client_secret=empty-secret-123"
+          "&subject_token=" + ::drogon::utils::urlEncodeComponent(subjectAt) +
+          "&subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token"
+          "&resource=https%3A%2F%2Frs-downstream.example.test"
+        );
+        drogon::HttpResponsePtr resp;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k400BadRequest);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "unauthorized_client");
+    }
+
+    // 7. Valid RFC 8693 exchange (using audience param per Decision 2A) -> 200 OK + cross-RS isolation!
+    std::string exchangedAt;
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody(
+          "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange"
+          "&client_id=d1-bff-actor&client_secret=bff-secret-123"
+          "&subject_token=" + ::drogon::utils::urlEncodeComponent(subjectAt) +
+          "&subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token"
+          "&audience=https%3A%2F%2Frs-downstream.example.test"
+          "&scope=read%3Aorders"
+        );
+        drogon::HttpResponsePtr resp;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k200OK);
+        CHECK(resp->getHeader("Cache-Control").find("no-store") != std::string::npos);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "");
+        CHECK((*json)["error_description"].asString() == "");
+        CHECK((*json)["issued_token_type"].asString() == "urn:ietf:params:oauth:token-type:access_token");
+        CHECK((*json)["token_type"].asString() == "Bearer");
+        CHECK((*json)["scope"].asString() == "read:orders");
+        CHECK((*json)["expires_in"].asInt64() <= 180);
+        CHECK(!json->isMember("refresh_token"));
+        exchangedAt = (*json)["access_token"].asString();
+        REQUIRE(!exchangedAt.empty());
+    }
+
+    // 8. Cross-RS filter verification: exchanged AT accepted by downstream RS, rejected by BFF RS;
+    //    original subject AT remains accepted by BFF RS (non-consuming).
+    fulla::drogon::filters::OAuth2AuthFilter filterDownstream;
+    filterDownstream.setPlugin(plugin.get());
+    filterDownstream.setExpectedAudience("https://rs-downstream.example.test");
+
+    fulla::drogon::filters::OAuth2AuthFilter filterBff;
+    filterBff.setPlugin(plugin.get());
+    filterBff.setExpectedAudience("https://bff.example.test");
+
+    auto checkFilter = [](fulla::drogon::filters::OAuth2AuthFilter &f, const std::string &tok) {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Get);
+        req->setPath("/api/orders");
+        req->addHeader("Authorization", "Bearer " + tok);
+        bool ok = false;
+        f.doFilter(req, [](const drogon::HttpResponsePtr &) {}, [&]() { ok = true; });
+        return ok;
+    };
+    CHECK(checkFilter(filterDownstream, exchangedAt) == true);
+    CHECK(checkFilter(filterBff, exchangedAt) == false);
+    CHECK(checkFilter(filterBff, subjectAt) == true);
+    CHECK(checkFilter(filterDownstream, subjectAt) == false);
+
+    // 9. Delete policy -> clean 200 OK.
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Delete);
+        drogon::HttpResponsePtr resp;
+        adminCtrl.deletePolicy(
+          req, [&](const drogon::HttpResponsePtr &r) { resp = r; }, std::to_string(createdPolicyId)
+        );
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k200OK);
     }
 
     plugin->shutdown();

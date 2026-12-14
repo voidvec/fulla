@@ -564,11 +564,13 @@ std::optional<std::string> RuleSet::validateGrantType(const std::string &type)
 
     if (
       type != "authorization_code" && type != "refresh_token" && type != "client_credentials" &&
-      type != "urn:ietf:params:oauth:grant-type:device_code"
+      type != "urn:ietf:params:oauth:grant-type:device_code" &&
+      type != "urn:ietf:params:oauth:grant-type:token-exchange"
     )
     {
         return "grant_type must be 'authorization_code', 'refresh_token', "
-               "'client_credentials', or 'urn:ietf:params:oauth:grant-type:device_code'";
+               "'client_credentials', 'urn:ietf:params:oauth:grant-type:device_code', "
+               "or 'urn:ietf:params:oauth:grant-type:token-exchange'";
     }
 
     return std::nullopt;

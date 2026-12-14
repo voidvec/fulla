@@ -2586,6 +2586,81 @@ std::shared_ptr<fulla::common::ports::IConsentChallengeStore> consentChallengeSt
 ::OAuth2Plugin *resolvePlugin() const;
 };
 }
+=== libs/drogon/include/fulla/drogon/controllers/DelegationPolicyAdminController.h
+#pragma once
+#include <drogon/HttpController.h>
+#include <string>
+class OAuth2Plugin;
+namespace fulla::drogon::controllers
+{
+class DelegationPolicyAdminController
+: public ::drogon::HttpController<DelegationPolicyAdminController, false>
+{
+public:
+void setPlugin(::OAuth2Plugin *plugin)
+;
+METHOD_LIST_BEGIN
+ADD_METHOD_TO(
+DelegationPolicyAdminController::listPolicies,
+"/api/admin/delegation-policies",
+::drogon::Get,
+"fulla::drogon::filters::AuthorizationFilter"
+);
+ADD_METHOD_TO(
+DelegationPolicyAdminController::createPolicy,
+"/api/admin/delegation-policies",
+::drogon::Post,
+"fulla::drogon::filters::AuthorizationFilter"
+);
+ADD_METHOD_TO(
+DelegationPolicyAdminController::getPolicy,
+"/api/admin/delegation-policies/{id}",
+::drogon::Get,
+"fulla::drogon::filters::AuthorizationFilter"
+);
+ADD_METHOD_TO(
+DelegationPolicyAdminController::updatePolicy,
+"/api/admin/delegation-policies/{id}",
+::drogon::Put,
+"fulla::drogon::filters::AuthorizationFilter"
+);
+ADD_METHOD_TO(
+DelegationPolicyAdminController::deletePolicy,
+"/api/admin/delegation-policies/{id}",
+::drogon::Delete,
+"fulla::drogon::filters::AuthorizationFilter"
+);
+METHOD_LIST_END
+void listPolicies(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+);
+void createPolicy(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+);
+void getPolicy(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &id
+);
+void updatePolicy(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &id
+);
+void deletePolicy(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &id
+);
+static void initApiDocs();
+private:
+::OAuth2Plugin *resolvePlugin() const;
+static void initApiDocsImpl();
+::OAuth2Plugin *plugin_ = nullptr;
+};
+}
 === libs/drogon/include/fulla/drogon/controllers/DeviceAuthController.h
 #pragma once
 #include <drogon/HttpController.h>
@@ -4744,6 +4819,8 @@ void doPurge();
 #include <fulla/oauth2/protocol/TokenService.h>
 #include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
 #include <fulla/oauth2/protocol/ParService.h>
+#include <fulla/oauth2/protocol/TokenExchangeService.h>
+#include <fulla/oauth2/repository/IDelegationPolicyRepository.h>
 #include <fulla/oauth2/protocol/ClientService.h>
 #include <fulla/oauth2/repository/ITokenRepository.h>
 #include <fulla/oauth2/repository/IClientRepository.h>
@@ -4774,6 +4851,15 @@ std::shared_ptr<fulla::oauth2::protocol::ClientAssertionVerifier>
 getClientAssertionVerifier() const
 ;
 std::shared_ptr<fulla::oauth2::protocol::ParService> getParService() const
+;
+std::shared_ptr<fulla::oauth2::protocol::TokenExchangeService> getTokenExchangeService() const
+;
+std::shared_ptr<fulla::oauth2::repository::IDelegationPolicyRepository>
+getDelegationPolicyRepository() const
+;
+bool isTokenExchangeEnabled() const
+;
+void setTokenExchangeEnabled(bool enabled)
 ;
 std::shared_ptr<fulla::oauth2::protocol::ClientService> getClientService() const
 ;
@@ -5016,6 +5102,9 @@ std::shared_ptr<fulla::drogon::OAuth2CleanupService> cleanupService_;
 std::shared_ptr<fulla::oauth2::protocol::TokenService> tokenService_;
 std::shared_ptr<fulla::oauth2::protocol::ClientAssertionVerifier> clientAssertionVerifier_;
 std::shared_ptr<fulla::oauth2::protocol::ParService> parService_;
+std::shared_ptr<fulla::oauth2::repository::IDelegationPolicyRepository> delegationPolicyRepo_;
+std::shared_ptr<fulla::oauth2::protocol::TokenExchangeService> tokenExchangeService_;
+bool tokenExchangeEnabled_ = false;
 std::shared_ptr<fulla::oauth2::protocol::ClientService> clientService_;
 std::shared_ptr<fulla::identity::IdentityService> identityService_;
 std::shared_ptr<fulla::drogon::adapters::StorageRoleProvider> roleProvider_;
@@ -8563,6 +8652,8 @@ int introspectCount = 0;
 int64_t revokedAt = 0;
 std::string revokedBy;
 std::optional<int32_t> orgId;
+std::optional<std::string> actorClaim;
+std::optional<std::string> exchangedFromTokenHash;
 };
 struct OAuth2RefreshToken
 {
@@ -8592,6 +8683,7 @@ std::string aud;
 std::string iss;
 std::string scope;
 std::optional<int32_t> orgId;
+std::optional<std::string> actorClaim;
 Json::Value toJson() const
 ;
 };
@@ -9150,6 +9242,149 @@ fulla::common::ports::ICryptoProvider &crypto,
 const std::string &rawToken
 );
 }
+=== libs/oauth2/include/fulla/oauth2/protocol/TokenExchangePolicy.h
+#pragma once
+#include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
+#include <json/json.h>
+#include <algorithm>
+#include <cstdint>
+#include <optional>
+#include <set>
+#include <string>
+#include <string_view>
+#include <vector>
+namespace fulla::oauth2::protocol
+{
+inline constexpr const char *kGrantTypeTokenExchange =
+"urn:ietf:params:oauth:grant-type:token-exchange";
+inline constexpr const char *kTokenTypeAccessToken =
+"urn:ietf:params:oauth:token-type:access_token";
+inline constexpr int64_t kDefaultExchangeMaxTtlSeconds = 300;
+inline constexpr int64_t kMaxAllowedExchangeTtlSeconds = 3600;
+inline bool isKnownGrantType(std::string_view grantType)
+;
+inline bool isDcrAllowedGrantType(std::string_view grantType)
+;
+inline bool clientExplicitlyAllowsTokenExchange(
+const std::vector<std::string> &allowedGrantTypes
+)
+;
+struct TargetExchangeResourceResult
+{
+bool ok = false;
+std::string target;
+std::string errorCode;
+std::string errorDescription;
+};
+inline TargetExchangeResourceResult resolveTargetExchangeResource(
+const std::optional<std::string> &resourceParam,
+const std::optional<std::string> &audienceParam,
+bool allowInsecureHttp = false
+)
+;
+inline std::vector<std::string> splitWhitespaceTokens(std::string_view text)
+;
+struct DelegatedScopeResult
+{
+bool ok = false;
+std::string scope;
+std::string errorDescription;
+};
+inline DelegatedScopeResult computeDelegatedScopes(
+const std::optional<std::string> &requestedScopeOpt,
+std::string_view subjectScope,
+const std::vector<std::string> &clientAllowedScopes,
+std::string_view policyAllowedScopes
+)
+;
+inline int64_t computeExchangedTtl(
+int64_t subjectExpiresAt,
+int64_t nowSeconds,
+int64_t policyMaxTtlSeconds,
+int64_t serverExchangeMaxTtlSeconds,
+int64_t accessTokenTtlSeconds
+)
+;
+inline bool isSubjectAudienceAllowed(
+const std::string &subjectAudience,
+const std::string &subjectClientId,
+const std::vector<std::string> &allowedSubjectAudiences,
+bool allowInsecureHttp = false
+)
+;
+inline std::string buildSingleHopActorClaimJson(const std::string &actorClientId)
+;
+}
+=== libs/oauth2/include/fulla/oauth2/protocol/TokenExchangeService.h
+#pragma once
+#include <fulla/common/ports/IAuditSink.h>
+#include <fulla/common/ports/ICryptoProvider.h>
+#include <fulla/oauth2/model/Dto.h>
+#include <fulla/oauth2/protocol/TokenExchangePolicy.h>
+#include <fulla/oauth2/repository/IDelegationPolicyRepository.h>
+#include <fulla/oauth2/repository/ITokenRepository.h>
+#include <json/json.h>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+namespace fulla::oauth2::protocol
+{
+struct TokenExchangeRequest
+{
+fulla::oauth2::model::OAuth2Client actorClient;
+std::string subjectToken;
+std::string subjectTokenType;
+std::optional<std::string> requestedTokenType;
+std::optional<std::string> resource;
+std::optional<std::string> audience;
+std::optional<std::string> scope;
+std::optional<std::string> actorToken;
+std::optional<std::string> actorTokenType;
+};
+class TokenExchangeService : public std::enable_shared_from_this<TokenExchangeService>
+{
+public:
+using TokenExchangeCallback = std::function<void(const Json::Value &body, int httpStatus)>;
+TokenExchangeService(
+std::shared_ptr<fulla::oauth2::repository::ITokenRepository> tokens,
+std::shared_ptr<fulla::oauth2::repository::IDelegationPolicyRepository> policies,
+std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto,
+std::shared_ptr<fulla::common::ports::IAuditSink> auditSink,
+int64_t accessTokenTtlSeconds,
+int64_t exchangeMaxTtlSeconds,
+std::string issuer,
+bool allowInsecureResourceUri = false,
+bool emitActorClaim = false
+);
+void setExchangeMaxTtlSeconds(int64_t seconds)
+;
+void setAllowInsecureResourceUri(bool allow)
+;
+void setEmitActorClaim(bool emit)
+;
+void exchange(const TokenExchangeRequest &request, TokenExchangeCallback &&cb);
+private:
+void emitAudit(
+const std::string &eventType,
+const std::string &status,
+const std::string &actorClientId,
+const std::string &subjectUserId,
+const std::string &details
+) const;
+std::shared_ptr<fulla::oauth2::repository::ITokenRepository> tokens_;
+std::shared_ptr<fulla::oauth2::repository::IDelegationPolicyRepository> policies_;
+std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto_;
+std::shared_ptr<fulla::common::ports::IAuditSink> auditSink_;
+int64_t accessTokenTtlSeconds_ = 3600;
+int64_t exchangeMaxTtlSeconds_ = kDefaultExchangeMaxTtlSeconds;
+std::string issuer_;
+bool allowInsecureResourceUri_ = false;
+bool emitActorClaim_ = false;
+};
+}
 === libs/oauth2/include/fulla/oauth2/protocol/TokenService.h
 #pragma once
 #include <fulla/oauth2/protocol/RefreshScope.h>
@@ -9404,6 +9639,50 @@ VoidCallback &&cb
 ) = 0;
 };
 }
+=== libs/oauth2/include/fulla/oauth2/repository/IDelegationPolicyRepository.h
+#pragma once
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+namespace fulla::oauth2::repository
+{
+struct DelegationPolicy
+{
+int64_t id = 0;
+std::string actorClientId;
+std::vector<std::string> allowedSubjectAudiences;
+std::vector<std::string> allowedTargetResources;
+std::string allowedScopes;
+int32_t maxTtlSeconds = 300;
+std::optional<int32_t> orgId;
+std::string delegationMode = "delegation";
+bool enabled = true;
+std::string description;
+};
+class IDelegationPolicyRepository
+{
+public:
+virtual ~IDelegationPolicyRepository() = default;
+using PolicyListCallback =
+std::function<void(std::optional<std::vector<DelegationPolicy>>)>;
+using PolicyCallback = std::function<void(std::optional<DelegationPolicy>)>;
+using BoolCallback = std::function<void(bool ok)>;
+virtual void findEnabledByActor(
+const std::string &actorClientId,
+PolicyListCallback &&cb
+) = 0;
+virtual void listPolicies(
+const std::optional<std::string> &actorClientIdFilter,
+PolicyListCallback &&cb
+) = 0;
+virtual void getPolicy(int64_t id, PolicyCallback &&cb) = 0;
+virtual void createPolicy(const DelegationPolicy &policy, PolicyCallback &&cb) = 0;
+virtual void updatePolicy(const DelegationPolicy &policy, PolicyCallback &&cb) = 0;
+virtual void deletePolicy(int64_t id, BoolCallback &&cb) = 0;
+};
+}
 === libs/oauth2/include/fulla/oauth2/repository/IGrantRepository.h
 #pragma once
 #include <fulla/oauth2/model/Dto.h>
@@ -9604,6 +9883,42 @@ private:
 std::recursive_mutex mutex_;
 std::unordered_map<std::string, int64_t> userConsents_;
 int64_t getCurrentTimestamp() const;
+};
+}
+=== libs/storage-memory/include/fulla/storage/memory/MemoryDelegationPolicyRepository.h
+#pragma once
+#include <fulla/oauth2/repository/IDelegationPolicyRepository.h>
+#include <cstdint>
+#include <map>
+#include <mutex>
+namespace fulla::storage::memory
+{
+class MemoryDelegationPolicyRepository
+: public fulla::oauth2::repository::IDelegationPolicyRepository
+{
+public:
+void findEnabledByActor(
+const std::string &actorClientId,
+PolicyListCallback &&cb
+) override;
+void listPolicies(
+const std::optional<std::string> &actorClientIdFilter,
+PolicyListCallback &&cb
+) override;
+void getPolicy(int64_t id, PolicyCallback &&cb) override;
+void createPolicy(
+const fulla::oauth2::repository::DelegationPolicy &policy,
+PolicyCallback &&cb
+) override;
+void updatePolicy(
+const fulla::oauth2::repository::DelegationPolicy &policy,
+PolicyCallback &&cb
+) override;
+void deletePolicy(int64_t id, BoolCallback &&cb) override;
+private:
+std::mutex mutex_;
+int64_t nextId_ = 1;
+std::map<int64_t, fulla::oauth2::repository::DelegationPolicy> policies_;
 };
 }
 === libs/storage-memory/include/fulla/storage/memory/MemoryGrantRepository.h
@@ -10229,6 +10544,40 @@ const std::string &clientId,
 const std::string &scope,
 VoidCallback &&cb
 ) override;
+};
+}
+=== libs/storage-postgres/include/fulla/storage/postgres/PostgresDelegationPolicyRepository.h
+#pragma once
+#include <fulla/oauth2/repository/IDelegationPolicyRepository.h>
+#include <fulla/storage/postgres/PostgresRepositoryBase.h>
+#include <memory>
+namespace fulla::storage::postgres
+{
+class PostgresDelegationPolicyRepository
+: public fulla::oauth2::repository::IDelegationPolicyRepository,
+public PostgresRepositoryBase,
+public std::enable_shared_from_this<PostgresDelegationPolicyRepository>
+{
+public:
+PostgresDelegationPolicyRepository() = default;
+void findEnabledByActor(
+const std::string &actorClientId,
+PolicyListCallback &&cb
+) override;
+void listPolicies(
+const std::optional<std::string> &actorClientIdFilter,
+PolicyListCallback &&cb
+) override;
+void getPolicy(int64_t id, PolicyCallback &&cb) override;
+void createPolicy(
+const fulla::oauth2::repository::DelegationPolicy &policy,
+PolicyCallback &&cb
+) override;
+void updatePolicy(
+const fulla::oauth2::repository::DelegationPolicy &policy,
+PolicyCallback &&cb
+) override;
+void deletePolicy(int64_t id, BoolCallback &&cb) override;
 };
 }
 === libs/storage-postgres/include/fulla/storage/postgres/PostgresGrantRepository.h
@@ -11372,6 +11721,8 @@ static const std::string _introspect_count;
 static const std::string _revoked_at;
 static const std::string _revoked_by;
 static const std::string _org_id;
+static const std::string _actor_claim;
+static const std::string _exchanged_from_token_hash;
 };
 static const int primaryKeyNumber;
 static const std::string tableName;
@@ -11457,6 +11808,16 @@ const int32_t &getValueOfOrgId() const noexcept;
 const std::shared_ptr<int32_t> &getOrgId() const noexcept;
 void setOrgId(const int32_t &pOrgId) noexcept;
 void setOrgIdToNull() noexcept;
+const std::string &getValueOfActorClaim() const noexcept;
+const std::shared_ptr<std::string> &getActorClaim() const noexcept;
+void setActorClaim(const std::string &pActorClaim) noexcept;
+void setActorClaim(std::string &&pActorClaim) noexcept;
+void setActorClaimToNull() noexcept;
+const std::string &getValueOfExchangedFromTokenHash() const noexcept;
+const std::shared_ptr<std::string> &getExchangedFromTokenHash() const noexcept;
+void setExchangedFromTokenHash(const std::string &pExchangedFromTokenHash) noexcept;
+void setExchangedFromTokenHash(std::string &&pExchangedFromTokenHash) noexcept;
+void setExchangedFromTokenHashToNull() noexcept;
 static size_t getColumnNumber() noexcept ;
 static const std::string &getColumnName(size_t index) noexcept(false);
 Json::Value toJson() const;
@@ -11498,6 +11859,8 @@ std::shared_ptr<int32_t> introspectCount_;
 std::shared_ptr<int64_t> revokedAt_;
 std::shared_ptr<std::string> revokedBy_;
 std::shared_ptr<int32_t> orgId_;
+std::shared_ptr<std::string> actorClaim_;
+std::shared_ptr<std::string> exchangedFromTokenHash_;
 struct MetaData
 {
 const std::string colName_;
@@ -11509,7 +11872,7 @@ const bool isPrimaryKey_;
 const bool notNull_;
 };
 static const std::vector<MetaData> metaData_;
-bool dirtyFlag_[14]={ false };
+bool dirtyFlag_[16]={ false };
 public:
 static const std::string &sqlForFindingByPrimaryKey()
 ;
@@ -12378,6 +12741,189 @@ const bool notNull_;
 };
 static const std::vector<MetaData> metaData_;
 bool dirtyFlag_[15]={ false };
+public:
+static const std::string &sqlForFindingByPrimaryKey()
+;
+static const std::string &sqlForDeletingByPrimaryKey()
+;
+std::string sqlForInserting(bool &needSelection) const
+;
+};
+}
+}
+=== libs/storage-postgres/include/fulla/storage/postgres/models/Oauth2DelegationPolicies.h
+#pragma once
+#include <drogon/orm/Result.h>
+#include <drogon/orm/Row.h>
+#include <drogon/orm/Field.h>
+#include <drogon/orm/SqlBinder.h>
+#include <drogon/orm/Mapper.h>
+#include <drogon/orm/BaseBuilder.h>
+#ifdef __cpp_impl_coroutine
+#include <drogon/orm/CoroMapper.h>
+#endif
+#include <trantor/utils/Date.h>
+#include <trantor/utils/Logger.h>
+#include <json/json.h>
+#include <string>
+#include <string_view>
+#include <memory>
+#include <vector>
+#include <tuple>
+#include <stdint.h>
+#include <iostream>
+namespace drogon
+{
+namespace orm
+{
+class DbClient;
+using DbClientPtr = std::shared_ptr<DbClient>;
+}
+}
+namespace drogon_model
+{
+namespace fulla_db
+{
+class Oauth2Clients;
+class Organizations;
+class Oauth2DelegationPolicies
+{
+public:
+struct Cols
+{
+static const std::string _id;
+static const std::string _actor_client_id;
+static const std::string _allowed_subject_audiences;
+static const std::string _allowed_target_resources;
+static const std::string _allowed_scopes;
+static const std::string _max_ttl_seconds;
+static const std::string _org_id;
+static const std::string _delegation_mode;
+static const std::string _enabled;
+static const std::string _description;
+static const std::string _created_at;
+static const std::string _updated_at;
+};
+static const int primaryKeyNumber;
+static const std::string tableName;
+static const bool hasPrimaryKey;
+static const std::string primaryKeyName;
+using PrimaryKeyType = int64_t;
+const PrimaryKeyType &getPrimaryKey() const;
+explicit Oauth2DelegationPolicies(const drogon::orm::Row &r, const ssize_t indexOffset = 0) noexcept;
+explicit Oauth2DelegationPolicies(const Json::Value &pJson) noexcept(false);
+Oauth2DelegationPolicies(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+Oauth2DelegationPolicies() = default;
+void updateByJson(const Json::Value &pJson) noexcept(false);
+void updateByMasqueradedJson(const Json::Value &pJson,
+const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+static bool validateJsonForCreation(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForCreation(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validateJsonForUpdate(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForUpdate(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validJsonOfField(size_t index,
+const std::string &fieldName,
+const Json::Value &pJson,
+std::string &err,
+bool isForCreation);
+const int64_t &getValueOfId() const noexcept;
+const std::shared_ptr<int64_t> &getId() const noexcept;
+void setId(const int64_t &pId) noexcept;
+const std::string &getValueOfActorClientId() const noexcept;
+const std::shared_ptr<std::string> &getActorClientId() const noexcept;
+void setActorClientId(const std::string &pActorClientId) noexcept;
+void setActorClientId(std::string &&pActorClientId) noexcept;
+const std::string &getValueOfAllowedSubjectAudiences() const noexcept;
+const std::shared_ptr<std::string> &getAllowedSubjectAudiences() const noexcept;
+void setAllowedSubjectAudiences(const std::string &pAllowedSubjectAudiences) noexcept;
+void setAllowedSubjectAudiences(std::string &&pAllowedSubjectAudiences) noexcept;
+const std::string &getValueOfAllowedTargetResources() const noexcept;
+const std::shared_ptr<std::string> &getAllowedTargetResources() const noexcept;
+void setAllowedTargetResources(const std::string &pAllowedTargetResources) noexcept;
+void setAllowedTargetResources(std::string &&pAllowedTargetResources) noexcept;
+const std::string &getValueOfAllowedScopes() const noexcept;
+const std::shared_ptr<std::string> &getAllowedScopes() const noexcept;
+void setAllowedScopes(const std::string &pAllowedScopes) noexcept;
+void setAllowedScopes(std::string &&pAllowedScopes) noexcept;
+const int32_t &getValueOfMaxTtlSeconds() const noexcept;
+const std::shared_ptr<int32_t> &getMaxTtlSeconds() const noexcept;
+void setMaxTtlSeconds(const int32_t &pMaxTtlSeconds) noexcept;
+const int32_t &getValueOfOrgId() const noexcept;
+const std::shared_ptr<int32_t> &getOrgId() const noexcept;
+void setOrgId(const int32_t &pOrgId) noexcept;
+void setOrgIdToNull() noexcept;
+const std::string &getValueOfDelegationMode() const noexcept;
+const std::shared_ptr<std::string> &getDelegationMode() const noexcept;
+void setDelegationMode(const std::string &pDelegationMode) noexcept;
+void setDelegationMode(std::string &&pDelegationMode) noexcept;
+const bool &getValueOfEnabled() const noexcept;
+const std::shared_ptr<bool> &getEnabled() const noexcept;
+void setEnabled(const bool &pEnabled) noexcept;
+const std::string &getValueOfDescription() const noexcept;
+const std::shared_ptr<std::string> &getDescription() const noexcept;
+void setDescription(const std::string &pDescription) noexcept;
+void setDescription(std::string &&pDescription) noexcept;
+const ::trantor::Date &getValueOfCreatedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getCreatedAt() const noexcept;
+void setCreatedAt(const ::trantor::Date &pCreatedAt) noexcept;
+const ::trantor::Date &getValueOfUpdatedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getUpdatedAt() const noexcept;
+void setUpdatedAt(const ::trantor::Date &pUpdatedAt) noexcept;
+static size_t getColumnNumber() noexcept ;
+static const std::string &getColumnName(size_t index) noexcept(false);
+Json::Value toJson() const;
+std::string toString() const;
+Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
+Oauth2Clients getOauth2Clients(const drogon::orm::DbClientPtr &clientPtr) const;
+void getOauth2Clients(const drogon::orm::DbClientPtr &clientPtr,
+const std::function<void(Oauth2Clients)> &rcb,
+const drogon::orm::ExceptionCallback &ecb) const;
+Organizations getOrganizations(const drogon::orm::DbClientPtr &clientPtr) const;
+void getOrganizations(const drogon::orm::DbClientPtr &clientPtr,
+const std::function<void(Organizations)> &rcb,
+const drogon::orm::ExceptionCallback &ecb) const;
+private:
+friend drogon::orm::Mapper<Oauth2DelegationPolicies>;
+friend drogon::orm::BaseBuilder<Oauth2DelegationPolicies, true, true>;
+friend drogon::orm::BaseBuilder<Oauth2DelegationPolicies, true, false>;
+friend drogon::orm::BaseBuilder<Oauth2DelegationPolicies, false, true>;
+friend drogon::orm::BaseBuilder<Oauth2DelegationPolicies, false, false>;
+#ifdef __cpp_impl_coroutine
+friend drogon::orm::CoroMapper<Oauth2DelegationPolicies>;
+#endif
+static const std::vector<std::string> &insertColumns() noexcept;
+void outputArgs(drogon::orm::internal::SqlBinder &binder) const;
+const std::vector<std::string> updateColumns() const;
+void updateArgs(drogon::orm::internal::SqlBinder &binder) const;
+void updateId(const uint64_t id);
+std::shared_ptr<int64_t> id_;
+std::shared_ptr<std::string> actorClientId_;
+std::shared_ptr<std::string> allowedSubjectAudiences_;
+std::shared_ptr<std::string> allowedTargetResources_;
+std::shared_ptr<std::string> allowedScopes_;
+std::shared_ptr<int32_t> maxTtlSeconds_;
+std::shared_ptr<int32_t> orgId_;
+std::shared_ptr<std::string> delegationMode_;
+std::shared_ptr<bool> enabled_;
+std::shared_ptr<std::string> description_;
+std::shared_ptr<::trantor::Date> createdAt_;
+std::shared_ptr<::trantor::Date> updatedAt_;
+struct MetaData
+{
+const std::string colName_;
+const std::string colType_;
+const std::string colDatabaseType_;
+const ssize_t colLength_;
+const bool isAutoVal_;
+const bool isPrimaryKey_;
+const bool notNull_;
+};
+static const std::vector<MetaData> metaData_;
+bool dirtyFlag_[12]={ false };
 public:
 static const std::string &sqlForFindingByPrimaryKey()
 ;

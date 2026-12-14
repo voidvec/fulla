@@ -146,6 +146,10 @@ struct OAuth2AccessToken
     // issuance. Exposed by introspection as `org_id` (the token's own
     // binding, like sub/client_id -- the roles/name stay userinfo-only).
     std::optional<int32_t> orgId;
+    // RFC 8693 (v1.8.0 P3-4): single-hop actor claim JSON (D2) and SHA-256
+    // hash of the exchanged subject token for audit lineage (never plaintext).
+    std::optional<std::string> actorClaim;
+    std::optional<std::string> exchangedFromTokenHash;
 };
 
 /**
@@ -191,6 +195,9 @@ struct TokenIntrospection
     // v1.4.0 M1 (design §2.1 item 4): the token's org binding, exposed as
     // `org_id` when active (roles/name stay userinfo-only).
     std::optional<int32_t> orgId;
+    // RFC 8693 §4.1 (v1.8.0 P3-4 D2): single-hop actor claim JSON exposed as
+    // `act` object when active on exchanged tokens.
+    std::optional<std::string> actorClaim;
 
     /**
      * @brief Convert to JSON for HTTP response.
@@ -223,6 +230,22 @@ struct TokenIntrospection
             // v1.4.0 M1 (design §2.1 item 4): expose the token's org binding.
             if (orgId.has_value())
                 json["org_id"] = static_cast<Json::Int64>(*orgId);
+            if (actorClaim.has_value() && !actorClaim->empty())
+            {
+                Json::CharReaderBuilder rb;
+                std::unique_ptr<Json::CharReader> reader(rb.newCharReader());
+                Json::Value actVal;
+                std::string errs;
+                if (
+                  reader->parse(
+                    actorClaim->data(), actorClaim->data() + actorClaim->size(), &actVal, &errs
+                  ) &&
+                  actVal.isObject()
+                )
+                {
+                    json["act"] = std::move(actVal);
+                }
+            }
         }
 
         return json;

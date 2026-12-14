@@ -121,6 +121,7 @@ target_sources(${PROJECT_NAME} PRIVATE
     src/PostgresGrantRepository.cc
     src/PostgresTokenRepository.cc
     src/PostgresConsentRepository.cc
+    src/PostgresDelegationPolicyRepository.cc
     src/PostgresRepositoryBundle.cc
 )
 

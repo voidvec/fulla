@@ -27,6 +27,8 @@
 #include <fulla/oauth2/protocol/TokenService.h>
 #include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
 #include <fulla/oauth2/protocol/ParService.h>
+#include <fulla/oauth2/protocol/TokenExchangeService.h>
+#include <fulla/oauth2/repository/IDelegationPolicyRepository.h>
 #include <fulla/oauth2/protocol/ClientService.h>
 #include <fulla/oauth2/repository/ITokenRepository.h>
 #include <fulla/oauth2/repository/IClientRepository.h>
@@ -102,6 +104,27 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
     std::shared_ptr<fulla::oauth2::protocol::ParService> getParService() const
     {
         return parService_;
+    }
+
+    std::shared_ptr<fulla::oauth2::protocol::TokenExchangeService> getTokenExchangeService() const
+    {
+        return tokenExchangeService_;
+    }
+
+    std::shared_ptr<fulla::oauth2::repository::IDelegationPolicyRepository>
+    getDelegationPolicyRepository() const
+    {
+        return delegationPolicyRepo_;
+    }
+
+    bool isTokenExchangeEnabled() const
+    {
+        return tokenExchangeEnabled_;
+    }
+
+    void setTokenExchangeEnabled(bool enabled)
+    {
+        tokenExchangeEnabled_ = enabled;
     }
 
     std::shared_ptr<fulla::oauth2::protocol::ClientService> getClientService() const
@@ -653,6 +676,9 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
     std::shared_ptr<fulla::oauth2::protocol::TokenService> tokenService_;
     std::shared_ptr<fulla::oauth2::protocol::ClientAssertionVerifier> clientAssertionVerifier_;
     std::shared_ptr<fulla::oauth2::protocol::ParService> parService_;
+    std::shared_ptr<fulla::oauth2::repository::IDelegationPolicyRepository> delegationPolicyRepo_;
+    std::shared_ptr<fulla::oauth2::protocol::TokenExchangeService> tokenExchangeService_;
+    bool tokenExchangeEnabled_ = false;
     std::shared_ptr<fulla::oauth2::protocol::ClientService> clientService_;
     std::shared_ptr<fulla::identity::IdentityService> identityService_;
     // M2b Task 17 slice 12: first production instantiation of

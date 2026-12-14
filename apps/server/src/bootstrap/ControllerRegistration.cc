@@ -39,6 +39,7 @@
 #include <fulla/drogon/controllers/RoleScopeAdminController.h>
 #include <fulla/drogon/controllers/EmailTemplateAdminController.h>
 #include <fulla/drogon/controllers/TokenAdminController.h>
+#include <fulla/drogon/controllers/DelegationPolicyAdminController.h>
 #include <fulla/drogon/controllers/AuditController.h>
 #include <fulla/drogon/controllers/WebhookAdminController.h>
 #include <fulla/drogon/controllers/ScimController.h>
@@ -135,6 +136,9 @@ void registerAllControllers()
       std::make_shared<fulla::drogon::controllers::TokenAdminController>()
     );
     drogon::app().registerController(
+      std::make_shared<fulla::drogon::controllers::DelegationPolicyAdminController>()
+    );
+    drogon::app().registerController(
       std::make_shared<fulla::drogon::controllers::AuditController>()
     );
     drogon::app().registerController(
@@ -194,6 +198,9 @@ void assignControllerPluginDependencies(OAuth2Plugin *plugin)
     drogon::DrClassMap::getSingleInstance<fulla::drogon::controllers::TokenEndpointController>()
       ->setPlugin(plugin);
     drogon::DrClassMap::getSingleInstance<fulla::drogon::controllers::DiscoveryController>()
+      ->setPlugin(plugin);
+    drogon::DrClassMap::getSingleInstance<
+      fulla::drogon::controllers::DelegationPolicyAdminController>()
       ->setPlugin(plugin);
 
     // Filters are looked up by the same by-name DrClassMap mechanism their

@@ -10,6 +10,7 @@
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/validation/RuleSet.h>
 #include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
+#include <fulla/oauth2/protocol/TokenExchangePolicy.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
 
 #include <drogon/drogon.h>
@@ -369,6 +370,34 @@ void ClientManagementService::listClients(const ::drogon::HttpRequestPtr &req, R
     );
 }
 
+// Validate comma-separated allowed_grant_types against known OAuth2 grants.
+bool validateAllowedGrantTypesCsv(const std::string &csv, std::string &errOut)
+{
+    if (csv.empty())
+        return true;
+    std::size_t start = 0;
+    while (start <= csv.size())
+    {
+        auto comma = csv.find(',', start);
+        std::string tok =
+          comma == std::string::npos ? csv.substr(start) : csv.substr(start, comma - start);
+        // Trim surrounding spaces
+        while (!tok.empty() && tok.front() == ' ')
+            tok.erase(tok.begin());
+        while (!tok.empty() && tok.back() == ' ')
+            tok.pop_back();
+        if (!tok.empty() && !fulla::oauth2::protocol::isKnownGrantType(tok))
+        {
+            errOut = "unsupported grant_type in allowed_grant_types: " + tok;
+            return false;
+        }
+        if (comma == std::string::npos)
+            break;
+        start = comma + 1;
+    }
+    return true;
+}
+
 void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, ResponseCallback cb)
 {
     std::string name;
@@ -387,6 +416,14 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
         name = jsonBody->get("name", "").asString();
         redirectUris = jsonBody->get("redirect_uris", "").asString();
         allowedGrantTypes = jsonBody->get("allowed_grant_types", "authorization_code").asString();
+        {
+            std::string grantErr;
+            if (!validateAllowedGrantTypesCsv(allowedGrantTypes, grantErr))
+            {
+                respondError(req, cb, "VALIDATION_FORMAT_ERROR", "createClient: " + grantErr);
+                return;
+            }
+        }
         clientType = jsonBody->get("client_type", "CONFIDENTIAL").asString();
         tokenEndpointAuthMethod = jsonBody->get("token_endpoint_auth_method", "").asString();
         backchannelLogoutUri = jsonBody->get("backchannel_logout_uri", "").asString();
@@ -660,6 +697,16 @@ void ClientManagementService::updateClient(
     {
         respondError(req, cb, "VALIDATION_INVALID_INPUT", "No fields to update");
         return;
+    }
+
+    if (hasGrantTypes)
+    {
+        std::string grantErr;
+        if (!validateAllowedGrantTypesCsv((*jsonBody)["allowed_grant_types"].asString(), grantErr))
+        {
+            respondError(req, cb, "VALIDATION_FORMAT_ERROR", "updateClient: " + grantErr);
+            return;
+        }
     }
 
     std::string offlineAccessPolicy;

@@ -60,6 +60,8 @@ class Oauth2AccessTokens
         static const std::string _revoked_at;
         static const std::string _revoked_by;
         static const std::string _org_id;
+        static const std::string _actor_claim;
+        static const std::string _exchanged_from_token_hash;
     };
 
     static const int primaryKeyNumber;
@@ -239,8 +241,28 @@ class Oauth2AccessTokens
     void setOrgId(const int32_t &pOrgId) noexcept;
     void setOrgIdToNull() noexcept;
 
+    /**  For column actor_claim  */
+    ///Get the value of the column actor_claim, returns the default value if the column is null
+    const std::string &getValueOfActorClaim() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<std::string> &getActorClaim() const noexcept;
+    ///Set the value of the column actor_claim
+    void setActorClaim(const std::string &pActorClaim) noexcept;
+    void setActorClaim(std::string &&pActorClaim) noexcept;
+    void setActorClaimToNull() noexcept;
 
-    static size_t getColumnNumber() noexcept {  return 14;  }
+    /**  For column exchanged_from_token_hash  */
+    ///Get the value of the column exchanged_from_token_hash, returns the default value if the column is null
+    const std::string &getValueOfExchangedFromTokenHash() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<std::string> &getExchangedFromTokenHash() const noexcept;
+    ///Set the value of the column exchanged_from_token_hash
+    void setExchangedFromTokenHash(const std::string &pExchangedFromTokenHash) noexcept;
+    void setExchangedFromTokenHash(std::string &&pExchangedFromTokenHash) noexcept;
+    void setExchangedFromTokenHashToNull() noexcept;
+
+
+    static size_t getColumnNumber() noexcept {  return 16;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
     Json::Value toJson() const;
@@ -284,6 +306,8 @@ class Oauth2AccessTokens
     std::shared_ptr<int64_t> revokedAt_;
     std::shared_ptr<std::string> revokedBy_;
     std::shared_ptr<int32_t> orgId_;
+    std::shared_ptr<std::string> actorClaim_;
+    std::shared_ptr<std::string> exchangedFromTokenHash_;
     struct MetaData
     {
         const std::string colName_;
@@ -295,7 +319,7 @@ class Oauth2AccessTokens
         const bool notNull_;
     };
     static const std::vector<MetaData> metaData_;
-    bool dirtyFlag_[14]={ false };
+    bool dirtyFlag_[16]={ false };
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
@@ -386,6 +410,16 @@ class Oauth2AccessTokens
         if(dirtyFlag_[13])
         {
             sql += "org_id,";
+            ++parametersCount;
+        }
+        if(dirtyFlag_[14])
+        {
+            sql += "actor_claim,";
+            ++parametersCount;
+        }
+        if(dirtyFlag_[15])
+        {
+            sql += "exchanged_from_token_hash,";
             ++parametersCount;
         }
         if(parametersCount > 0)
@@ -485,6 +519,16 @@ class Oauth2AccessTokens
             sql.append(placeholderStr, n);
         }
         if(dirtyFlag_[13])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        if(dirtyFlag_[14])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        if(dirtyFlag_[15])
         {
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
