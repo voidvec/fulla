@@ -212,6 +212,9 @@
             <%c++ if (!@@.get<std::string>("par_tx").empty()) { %>
             <input type="hidden" name="par_tx" value="[[par_tx]]">
             <%c++ } %>
+            <%c++ if (!@@.get<std::string>("prompt").empty()) { %>
+            <input type="hidden" name="prompt" value="[[prompt]]">
+            <%c++ } %>
 
             <div class="form-group">
                 <label for="username">Email or Username</label>

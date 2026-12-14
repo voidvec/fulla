@@ -69,6 +69,8 @@ export function buildAuthorizeResumeUrl(query: Record<string, unknown>): string 
   }
   if (single(query, 'first_party') !== '1' && single(query, 'client_id') !== PORTAL_CLIENT_ID) {
     params.set('prompt', 'consent')
+  } else if (single(query, 'prompt') !== '') {
+    params.set('prompt', single(query, 'prompt'))
   }
   return `/oauth2/authorize?${params.toString()}`
 }
