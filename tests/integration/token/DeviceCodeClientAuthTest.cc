@@ -259,3 +259,61 @@ DROGON_TEST(Integration_P1_DeviceCode_PublicClient_NoSecretSucceeds)
     REQUIRE(parseBody(resp, body));
     CHECK(body.isMember("access_token"));
 }
+
+// RFC 8707 (v1.8.0 R2 P2): polling an approved device_code with a disallowed
+// resource MUST return 400 invalid_target WITHOUT consuming the approval so a
+// subsequent poll with an approved resource still succeeds with 200 OK.
+DROGON_TEST(Integration_P0_Rfc8707_DeviceCodeInvalidTargetDoesNotBurnApproval)
+{
+    auto plugin = app().getPlugin<OAuth2Plugin>();
+    if (!plugin || plugin->getStorageType() == "memory")
+    {
+        CHECK(true);
+        return;
+    }
+    if (!serverReachable())
+    {
+        LOG_INFO << "Skipping: HTTP listener not reachable on " << kBaseUrl;
+        CHECK(true);
+        return;
+    }
+    REQUIRE(ensureDeviceClients());
+    const std::string deviceCode = "p0-r2-dev-" + std::to_string(nextDeviceCodeSeq());
+    REQUIRE(seedApprovedDeviceCode(kPubClient, deviceCode));
+    const std::string hash = fulla::drogon::utils::hashToken(deviceCode);
+    REQUIRE(execSql(
+      "UPDATE oauth2_device_codes SET approved_resources = '[\"https://rs-a.example.test\"]' "
+      "WHERE device_code_hash = '" +
+      hash + "'"
+    ));
+
+    // 1. Wrong resource -> 400 invalid_target (approval NOT burned).
+    {
+        auto resp = postTokenForm(
+          "grant_type=urn:ietf:params:oauth:grant-type:device_code"
+          "&device_code=" +
+          deviceCode + "&client_id=" + kPubClient +
+          "&resource=https%3A%2F%2Frs-evil.example.test"
+        );
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == k400BadRequest);
+        Json::Value body;
+        REQUIRE(parseBody(resp, body));
+        CHECK(body["error"].asString() == "invalid_target");
+    }
+
+    // 2. Approved resource -> 200 OK (proves approval survived the 400).
+    {
+        auto resp = postTokenForm(
+          "grant_type=urn:ietf:params:oauth:grant-type:device_code"
+          "&device_code=" +
+          deviceCode + "&client_id=" + kPubClient +
+          "&resource=https%3A%2F%2Frs-a.example.test"
+        );
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == k200OK);
+        Json::Value body;
+        REQUIRE(parseBody(resp, body));
+        CHECK(body.isMember("access_token"));
+    }
+}

@@ -6,7 +6,7 @@
 #include <fulla/drogon/authz/ResourceScopeRegistry.h>
 #include <fulla/drogon/authz/ScopeResolver.h>
 #include <fulla/drogon/authz/InsufficientScopeResponder.h>
-#include <fulla/oauth2/protocol/ResourceIndicator.h>
+#include "TokenAudienceCheck.h"
 #include <drogon/drogon.h>
 
 #include <algorithm>
@@ -229,70 +229,21 @@ void AuthorizationFilter::doFilter(
               }
 
               // RFC 8707 (v1.8.0 R2c): fail-closed cross-RS audience check on
-              // RBAC-protected Fulla endpoints (e.g. /api/admin/*). A token
-              // bound to an external RS URI must never be accepted here.
+              // RBAC-protected Fulla endpoints (e.g. /api/admin/*). Shares the
+              // exact helper with OAuth2AuthFilter so both gates never drift.
               {
-                  auto cfg = ::drogon::app().getCustomConfig();
-                  bool enforceAud = true;
-                  std::string expectedAud;
-                  bool allowInsecure = false;
-                  if (cfg.isMember("oauth2"))
-                  {
-                      if (
-                        cfg["oauth2"].isMember("enforce_audience") &&
-                        cfg["oauth2"]["enforce_audience"].isBool()
-                      )
-                          enforceAud = cfg["oauth2"]["enforce_audience"].asBool();
-                      if (
-                        cfg["oauth2"].isMember("resource_indicator") &&
-                        cfg["oauth2"]["resource_indicator"].isString()
-                      )
-                          expectedAud = cfg["oauth2"]["resource_indicator"].asString();
-                  }
-                  if (
-                    cfg.isMember("auth") &&
-                    cfg["auth"].isMember("allow_insecure_resource_uri") &&
-                    cfg["auth"]["allow_insecure_resource_uri"].isBool()
-                  )
-                      allowInsecure = cfg["auth"]["allow_insecure_resource_uri"].asBool();
+                  const bool enforceAud =
+                    fulla::drogon::filters::detail::isAudienceEnforcedByConfig();
+                  const std::string expectedAud =
+                    fulla::drogon::filters::detail::configuredResourceIndicator();
+                  const bool allowInsecure =
+                    fulla::drogon::filters::detail::allowInsecureResourceUriByConfig();
 
-                  bool audOk = true;
-                  if (enforceAud)
-                  {
-                      if (!expectedAud.empty())
-                      {
-                          auto normExp =
-                            fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
-                              expectedAud, allowInsecure
-                            );
-                          auto normTok =
-                            fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
-                              at->audience, allowInsecure
-                            );
-                          const std::string target = normExp.ok ? normExp.normalized : expectedAud;
-                          const std::string actual = normTok.ok ? normTok.normalized : at->audience;
-                          audOk = (!actual.empty() && actual == target);
-                      }
-                      else if (!at->audience.empty() && at->audience != at->clientId)
-                      {
-                          auto normTok =
-                            fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
-                              at->audience, true
-                            );
-                          if (normTok.ok)
-                          {
-                              const std::string iss = plugin->getIssuer();
-                              auto normIss =
-                                fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
-                                  iss, true
-                                );
-                              audOk =
-                                (!iss.empty() &&
-                                 ((normIss.ok && normTok.normalized == normIss.normalized) ||
-                                  at->audience == iss));
-                          }
-                      }
-                  }
+                  const bool audOk =
+                    !enforceAud ||
+                    fulla::drogon::filters::detail::isTokenAudienceAccepted(
+                      at->audience, at->clientId, expectedAud, plugin->getIssuer(), allowInsecure
+                    );
                   if (!audOk)
                   {
                       LOG_WARN << "AuthorizationFilter: Token audience mismatch (aud='"
