@@ -96,6 +96,20 @@ class ITokenRepository
       VoidCallback &&cb
     ) = 0;
 
+    /// Fail-visible variant of saveAccessToken: reports false on DB/storage
+    /// failure so callers never issue an unpersisted access token (v1.8.0 R3 P2).
+    virtual void saveAccessTokenChecked(
+      const fulla::oauth2::model::OAuth2AccessToken &token,
+      SaveResultCallback &&cb
+    )
+    {
+        auto sharedCb = std::make_shared<SaveResultCallback>(std::move(cb));
+        saveAccessToken(token, [sharedCb]() {
+            if (*sharedCb)
+                (*sharedCb)(true);
+        });
+    }
+
     /// Get access token by token value. Original: IOAuth2Storage::getAccessToken.
     virtual void getAccessToken(const std::string &token, AccessTokenCallback &&cb) = 0;
 

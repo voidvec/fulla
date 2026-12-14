@@ -4802,6 +4802,10 @@ void saveAccessToken(
 const fulla::oauth2::model::OAuth2AccessToken &token,
 std::function<void()> &&callback
 );
+void saveAccessTokenChecked(
+const fulla::oauth2::model::OAuth2AccessToken &token,
+std::function<void(bool ok)> &&callback
+);
 void saveTokenPair(
 const fulla::oauth2::model::OAuth2AccessToken &accessToken,
 const fulla::oauth2::model::OAuth2RefreshToken &refreshToken,
@@ -9486,6 +9490,11 @@ virtual void saveAccessToken(
 const fulla::oauth2::model::OAuth2AccessToken &token,
 VoidCallback &&cb
 ) = 0;
+virtual void saveAccessTokenChecked(
+const fulla::oauth2::model::OAuth2AccessToken &token,
+SaveResultCallback &&cb
+)
+;
 virtual void getAccessToken(const std::string &token, AccessTokenCallback &&cb) = 0;
 virtual void saveTokenPair(
 const fulla::oauth2::model::OAuth2AccessToken &at,
@@ -10549,6 +10558,10 @@ PostgresTokenRepository() = default;
 void saveAccessToken(
 const ::fulla::oauth2::model::OAuth2AccessToken &token,
 VoidCallback &&cb
+) override;
+void saveAccessTokenChecked(
+const ::fulla::oauth2::model::OAuth2AccessToken &token,
+SaveResultCallback &&cb
 ) override;
 void getAccessToken(const std::string &token, AccessTokenCallback &&cb) override;
 void saveTokenPair(
@@ -16543,6 +16556,11 @@ void saveAccessToken(
 const ::fulla::oauth2::model::OAuth2AccessToken &token,
 VoidCallback &&cb
 ) override;
+void saveAccessTokenChecked(
+const ::fulla::oauth2::model::OAuth2AccessToken &token,
+SaveResultCallback &&cb
+) override
+;
 void saveTokenPair(
 const ::fulla::oauth2::model::OAuth2AccessToken &at,
 const ::fulla::oauth2::model::OAuth2RefreshToken &rt,

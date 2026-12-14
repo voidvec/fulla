@@ -182,6 +182,10 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
       const fulla::oauth2::model::OAuth2AccessToken &token,
       std::function<void()> &&callback
     );
+    void saveAccessTokenChecked(
+      const fulla::oauth2::model::OAuth2AccessToken &token,
+      std::function<void(bool ok)> &&callback
+    );
     void saveTokenPair(
       const fulla::oauth2::model::OAuth2AccessToken &accessToken,
       const fulla::oauth2::model::OAuth2RefreshToken &refreshToken,

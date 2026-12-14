@@ -783,12 +783,8 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                                   }
                                   else
                                   {
-                                      auto sharedFinish =
-                                        std::make_shared<decltype(finishIssuance)>(
-                                          std::move(finishIssuance)
-                                        );
-                                      self->tokens_->saveAccessToken(
-                                        token, [sharedFinish]() { (*sharedFinish)(true); }
+                                      self->tokens_->saveAccessTokenChecked(
+                                        token, std::move(finishIssuance)
                                       );
                                   }
                         }

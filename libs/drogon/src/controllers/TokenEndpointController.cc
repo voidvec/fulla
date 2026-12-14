@@ -2257,9 +2257,21 @@ void TokenEndpointController::token(
                       return;
                   }
                   const std::string resolvedDeviceAudience = std::move(devAudRes.audience);
+                  // OIDC Core 1.0 §11 (v1.8.0 R3 P1): device_code approval is admin-only
+                  // without end-user scope consent persistence, so strict clients MUST NOT
+                  // receive a refresh_token or keep offline_access in the issued scope.
                   const bool issueDeviceRefresh = fulla::oauth2::protocol::shouldIssueRefreshToken(
-                    clientOfflinePolicy, scope, std::nullopt, clientAllowedGrantTypes
+                    clientOfflinePolicy,
+                    scope,
+                    std::optional<bool>(false),
+                    clientAllowedGrantTypes
                   );
+                  const std::string effectiveDeviceScope =
+                    (clientOfflinePolicy == fulla::oauth2::protocol::kOfflineAccessPolicyStrict)
+                      ? fulla::oauth2::protocol::stripScopeToken(
+                          scope, fulla::oauth2::protocol::kOfflineAccessScope
+                        )
+                      : scope;
 
                   // Status is "approved" -- attempt atomic consume before issuing.
                   // P1 #3: the previous flow trusted the in-memory status read and
@@ -2286,7 +2298,7 @@ void TokenEndpointController::token(
                          sharedCb,
                          clientId,
                          userId,
-                         scope,
+                         scope = effectiveDeviceScope,
                          now,
                          resolvedDeviceAudience,
                          approvedResources,
@@ -2410,9 +2422,25 @@ void TokenEndpointController::token(
                             }
                             else
                             {
-                                plugin->saveAccessToken(
+                                plugin->saveAccessTokenChecked(
                                   accessToken,
-                                  [respondDeviceSuccess]() { respondDeviceSuccess(""); }
+                                  [sharedCb, respondDeviceSuccess](bool ok) {
+                                      if (!ok)
+                                      {
+                                          LOG_ERROR
+                                            << "Device code flow: saveAccessTokenChecked failed";
+                                          Json::Value error;
+                                          error["error"] = "server_error";
+                                          error["error_description"] =
+                                            "Failed to persist access token";
+                                          auto resp =
+                                            ::drogon::HttpResponse::newHttpJsonResponse(error);
+                                          resp->setStatusCode(::drogon::k500InternalServerError);
+                                          (*sharedCb)(resp);
+                                          return;
+                                      }
+                                      respondDeviceSuccess("");
+                                  }
                                 );
                             }
                         },

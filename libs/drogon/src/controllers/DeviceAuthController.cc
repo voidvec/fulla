@@ -1,5 +1,6 @@
 #include <fulla/drogon/controllers/DeviceAuthController.h>
 #include "ResourceIndicatorRequest.h"
+#include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/storage/postgres/models/Oauth2DeviceCodes.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
@@ -422,9 +423,18 @@ void DeviceAuthController::deviceAuthorization(
               }
           }
 
-          auto proceedDeviceAuth = [clientId, scope, requestedResources, sharedCb]() {
+          // OIDC Core 1.0 §11 (v1.8.0 R3 P1): device_code flow has no end-user
+          // consent persistence; strip offline_access for strict clients upfront.
+          const std::string effectiveScope =
+            (client->offlineAccessPolicy == fulla::oauth2::protocol::kOfflineAccessPolicyStrict)
+              ? fulla::oauth2::protocol::stripScopeToken(
+                  scope, fulla::oauth2::protocol::kOfflineAccessScope
+                )
+              : scope;
+
+          auto proceedDeviceAuth = [clientId, effectiveScope, requestedResources, sharedCb]() {
               createAndRespondDeviceCode(
-                clientId, scope, generateUserCode(), requestedResources, sharedCb
+                clientId, effectiveScope, generateUserCode(), requestedResources, sharedCb
               );
           };
 

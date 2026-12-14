@@ -317,3 +317,93 @@ DROGON_TEST(Integration_P0_Rfc8707_DeviceCodeInvalidTargetDoesNotBurnApproval)
         CHECK(body.isMember("access_token"));
     }
 }
+
+// OIDC Core 1.0 §11 (v1.8.0 R3 P1): device_code approval is admin-only without
+// end-user consent persistence, so a strict client requesting offline_access
+// MUST NOT receive a refresh_token and MUST have offline_access stripped from
+// the issued scope, while a legacy client retains refresh_token issuance.
+DROGON_TEST(Integration_P0_OfflineAccessPolicy_DeviceCodeStrictAndLegacy)
+{
+    auto plugin = app().getPlugin<OAuth2Plugin>();
+    if (!plugin || plugin->getStorageType() == "memory")
+    {
+        CHECK(true);
+        return;
+    }
+    if (!serverReachable())
+    {
+        LOG_INFO << "Skipping: HTTP listener not reachable on " << kBaseUrl;
+        CHECK(true);
+        return;
+    }
+
+    const std::string strictClient = "p0-r3-dev-strict";
+    const std::string legacyClient = "p0-r3-dev-legacy";
+    REQUIRE(execSql(
+      "INSERT INTO oauth2_clients "
+      "(client_id, client_type, client_secret, salt, name, redirect_uris, "
+      "allowed_grant_types, offline_access_policy) "
+      "VALUES ('" + strictClient +
+      "', 'PUBLIC', '', '', 'R3 strict device client', '', "
+      "'urn:ietf:params:oauth:grant-type:device_code,refresh_token', 'strict') "
+      "ON CONFLICT (client_id) DO UPDATE SET "
+      "allowed_grant_types = EXCLUDED.allowed_grant_types, "
+      "offline_access_policy = 'strict'"
+    ));
+    REQUIRE(execSql(
+      "INSERT INTO oauth2_clients "
+      "(client_id, client_type, client_secret, salt, name, redirect_uris, "
+      "allowed_grant_types, offline_access_policy) "
+      "VALUES ('" + legacyClient +
+      "', 'PUBLIC', '', '', 'R3 legacy device client', '', "
+      "'urn:ietf:params:oauth:grant-type:device_code,refresh_token', 'legacy') "
+      "ON CONFLICT (client_id) DO UPDATE SET "
+      "allowed_grant_types = EXCLUDED.allowed_grant_types, "
+      "offline_access_policy = 'legacy'"
+    ));
+
+    // 1. Strict client with offline_access on approved device code -> 200 OK,
+    //    NO refresh_token, offline_access stripped from scope.
+    {
+        const std::string dc = "p0-r3-dev-strict-" + std::to_string(nextDeviceCodeSeq());
+        REQUIRE(seedApprovedDeviceCode(strictClient, dc));
+        const std::string hash = fulla::drogon::utils::hashToken(dc);
+        REQUIRE(execSql(
+          "UPDATE oauth2_device_codes SET scope = 'openid offline_access' "
+          "WHERE device_code_hash = '" + hash + "'"
+        ));
+        auto resp = postTokenForm(
+          "grant_type=urn:ietf:params:oauth:grant-type:device_code"
+          "&device_code=" + dc + "&client_id=" + strictClient
+        );
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == k200OK);
+        Json::Value body;
+        REQUIRE(parseBody(resp, body));
+        CHECK(body.isMember("access_token"));
+        CHECK(!body.isMember("refresh_token"));
+        CHECK(body["scope"].asString() == "openid");
+    }
+
+    // 2. Legacy client with offline_access on approved device code -> 200 OK WITH refresh_token.
+    {
+        const std::string dc = "p0-r3-dev-legacy-" + std::to_string(nextDeviceCodeSeq());
+        REQUIRE(seedApprovedDeviceCode(legacyClient, dc));
+        const std::string hash = fulla::drogon::utils::hashToken(dc);
+        REQUIRE(execSql(
+          "UPDATE oauth2_device_codes SET scope = 'openid offline_access' "
+          "WHERE device_code_hash = '" + hash + "'"
+        ));
+        auto resp = postTokenForm(
+          "grant_type=urn:ietf:params:oauth:grant-type:device_code"
+          "&device_code=" + dc + "&client_id=" + legacyClient
+        );
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == k200OK);
+        Json::Value body;
+        REQUIRE(parseBody(resp, body));
+        CHECK(body.isMember("access_token"));
+        CHECK(body.isMember("refresh_token"));
+        CHECK(!body["refresh_token"].asString().empty());
+    }
+}

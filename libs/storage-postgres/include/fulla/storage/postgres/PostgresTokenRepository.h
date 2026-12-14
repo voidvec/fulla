@@ -66,6 +66,10 @@ class PostgresTokenRepository : public ITokenRepositoryBase,
       const ::fulla::oauth2::model::OAuth2AccessToken &token,
       VoidCallback &&cb
     ) override;
+    void saveAccessTokenChecked(
+      const ::fulla::oauth2::model::OAuth2AccessToken &token,
+      SaveResultCallback &&cb
+    ) override;
     void getAccessToken(const std::string &token, AccessTokenCallback &&cb) override;
 
     void saveTokenPair(

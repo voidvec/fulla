@@ -37,6 +37,7 @@
 
 #include <functional>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 
@@ -44,6 +45,116 @@ class OAuth2Plugin;
 
 namespace fulla::drogon::controllers::detail
 {
+
+inline std::string makeConsentScopeBindingKey(
+  const std::string &consentCsrf,
+  const std::string &clientId,
+  const std::string &scope
+)
+{
+    return "scope:" +
+           ::fulla::drogon::utils::hashToken(consentCsrf + "\n" + clientId + "\n" + scope);
+}
+
+inline std::mutex &consentScopeSlotsMutex()
+{
+    static std::mutex m;
+    return m;
+}
+
+inline void mintSessionConsentScopeSlot(
+  const ::drogon::SessionPtr &session,
+  const std::string &boundKey,
+  int64_t nowSeconds
+)
+{
+    if (!session || boundKey.empty())
+        return;
+    static constexpr const char *kKey = "pending_consent_scope_slots";
+    std::lock_guard<std::mutex> lock(consentScopeSlotsMutex());
+    Json::Value arr(Json::arrayValue);
+    if (session->find(kKey))
+    {
+        Json::CharReaderBuilder rb;
+        std::unique_ptr<Json::CharReader> reader(rb.newCharReader());
+        std::string raw = session->get<std::string>(kKey);
+        Json::Value parsed;
+        std::string errs;
+        if (reader->parse(raw.data(), raw.data() + raw.size(), &parsed, &errs) && parsed.isArray())
+        {
+            for (const auto &entry : parsed)
+            {
+                if (
+                  entry.isObject() && entry["n"].isString() && entry["t"].isInt64() &&
+                  (nowSeconds - entry["t"].asInt64()) <=
+                    ::fulla::drogon::utils::ConsentCsrfSlots::kTtlSeconds
+                )
+                {
+                    arr.append(entry);
+                }
+            }
+        }
+    }
+    Json::Value next(Json::arrayValue);
+    const Json::ArrayIndex maxKeep =
+      static_cast<Json::ArrayIndex>(::fulla::drogon::utils::ConsentCsrfSlots::kMaxSlots - 1);
+    const Json::ArrayIndex start = arr.size() > maxKeep ? (arr.size() - maxKeep) : 0;
+    for (Json::ArrayIndex i = start; i < arr.size(); ++i)
+        next.append(arr[i]);
+    Json::Value item(Json::objectValue);
+    item["n"] = boundKey;
+    item["t"] = static_cast<Json::Int64>(nowSeconds);
+    next.append(item);
+    Json::StreamWriterBuilder wb;
+    wb["indentation"] = "";
+    session->erase(kKey);
+    session->insert(kKey, Json::writeString(wb, next));
+}
+
+inline bool consumeSessionConsentScopeSlot(
+  const ::drogon::SessionPtr &session,
+  const std::string &boundKey,
+  int64_t nowSeconds
+)
+{
+    if (!session || boundKey.empty())
+        return false;
+    static constexpr const char *kKey = "pending_consent_scope_slots";
+    std::lock_guard<std::mutex> lock(consentScopeSlotsMutex());
+    if (!session->find(kKey))
+        return false;
+    Json::CharReaderBuilder rb;
+    std::unique_ptr<Json::CharReader> reader(rb.newCharReader());
+    std::string raw = session->get<std::string>(kKey);
+    Json::Value parsed;
+    std::string errs;
+    if (!reader->parse(raw.data(), raw.data() + raw.size(), &parsed, &errs) || !parsed.isArray())
+        return false;
+    bool matched = false;
+    Json::Value remaining(Json::arrayValue);
+    for (const auto &entry : parsed)
+    {
+        if (
+          !entry.isObject() || !entry["n"].isString() || !entry["t"].isInt64() ||
+          (nowSeconds - entry["t"].asInt64()) >
+            ::fulla::drogon::utils::ConsentCsrfSlots::kTtlSeconds
+        )
+        {
+            continue;
+        }
+        if (!matched && entry["n"].asString() == boundKey)
+        {
+            matched = true;
+            continue;
+        }
+        remaining.append(entry);
+    }
+    Json::StreamWriterBuilder wb;
+    wb["indentation"] = "";
+    session->erase(kKey);
+    session->insert(kKey, Json::writeString(wb, remaining));
+    return matched;
+}
 
 // Everything the consent screen (or, in PAR mode, the transaction behind
 // it) needs. `parReq` engaged selects the PAR variant; it is held BY VALUE
@@ -147,7 +258,7 @@ inline void emitConsentRedirect(
                     consentCsrf,
                     ::fulla::drogon::utils::ConsentCsrfSlots::kTtlSeconds,
                     ::fulla::drogon::utils::ConsentCsrfSlots::kMaxSlots,
-                    [consentStore, sid, ctx, emitFinalRedirect, respondStoreUnavailable](
+                    [consentStore, sid, consentCsrf, ctx, emitFinalRedirect, respondStoreUnavailable](
                       fulla::common::ports::ConsentChallengeStatus status
                     ) mutable {
                         if (status != fulla::common::ports::ConsentChallengeStatus::Ok)
@@ -155,38 +266,75 @@ inline void emitConsentRedirect(
                             respondStoreUnavailable();
                             return;
                         }
-                        if (ctx.orgId.has_value() && !ctx.state.empty())
+                        auto proceedToOrgOrRedirect =
+                          [consentStore, sid, ctx, emitFinalRedirect, respondStoreUnavailable]() {
+                              if (ctx.orgId.has_value() && !ctx.state.empty())
+                              {
+                                  consentStore->mintOrgContext(
+                                    sid,
+                                    ctx.state,
+                                    *ctx.orgId,
+                                    ::fulla::drogon::utils::OrgContextSlots::kTtlSeconds,
+                                    ::fulla::drogon::utils::OrgContextSlots::kMaxSlots,
+                                    [emitFinalRedirect, respondStoreUnavailable](
+                                      fulla::common::ports::ConsentChallengeStatus orgStatus
+                                    ) {
+                                        if (orgStatus !=
+                                            fulla::common::ports::ConsentChallengeStatus::Ok)
+                                        {
+                                            respondStoreUnavailable();
+                                            return;
+                                        }
+                                        emitFinalRedirect();
+                                    }
+                                  );
+                                  return;
+                              }
+                              emitFinalRedirect();
+                          };
+                        if (!ctx.parReq)
                         {
-                            consentStore->mintOrgContext(
-                              sid,
-                              ctx.state,
-                              *ctx.orgId,
-                              ::fulla::drogon::utils::OrgContextSlots::kTtlSeconds,
-                              ::fulla::drogon::utils::OrgContextSlots::kMaxSlots,
-                              [emitFinalRedirect, respondStoreUnavailable](
-                                fulla::common::ports::ConsentChallengeStatus orgStatus
+                            // R3 P2: bind non-PAR consent challenge to authoritative (clientId, scope)
+                            // under a separate ':scope' namespace so tampering POST scope fails closed.
+                            const std::string boundKey =
+                              makeConsentScopeBindingKey(consentCsrf, ctx.clientId, ctx.scope);
+                            consentStore->mintCsrf(
+                              sid + ":scope",
+                              boundKey,
+                              ::fulla::drogon::utils::ConsentCsrfSlots::kTtlSeconds,
+                              ::fulla::drogon::utils::ConsentCsrfSlots::kMaxSlots,
+                              [proceedToOrgOrRedirect, respondStoreUnavailable](
+                                fulla::common::ports::ConsentChallengeStatus scopeStatus
                               ) {
-                                  if (orgStatus !=
+                                  if (scopeStatus !=
                                       fulla::common::ports::ConsentChallengeStatus::Ok)
                                   {
                                       respondStoreUnavailable();
                                       return;
                                   }
-                                  emitFinalRedirect();
+                                  proceedToOrgOrRedirect();
                               }
                             );
                             return;
                         }
-                        emitFinalRedirect();
+                        proceedToOrgOrRedirect();
                     }
                   );
                   return;
               }
+              const int64_t nowSecs =
+                static_cast<int64_t>(::trantor::Date::now().secondsSinceEpoch());
               ::fulla::drogon::utils::ConsentCsrfSlots::mint(
-                req->session(),
-                consentCsrf,
-                static_cast<int64_t>(::trantor::Date::now().secondsSinceEpoch())
+                req->session(), consentCsrf, nowSecs
               );
+              if (!ctx.parReq)
+              {
+                  mintSessionConsentScopeSlot(
+                    req->session(),
+                    makeConsentScopeBindingKey(consentCsrf, ctx.clientId, ctx.scope),
+                    nowSecs
+                  );
+              }
           }
           if (req->session() && ctx.orgId.has_value() && !ctx.state.empty())
           {

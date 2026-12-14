@@ -45,15 +45,19 @@ int64_t nowEpochSeconds()
 }
 }  // namespace
 
-void PostgresTokenRepository::saveAccessToken(const OAuth2AccessToken &token, VoidCallback &&cb)
+void PostgresTokenRepository::saveAccessTokenChecked(
+  const ::fulla::oauth2::model::OAuth2AccessToken &token,
+  SaveResultCallback &&cb
+)
 {
+    auto sharedCb = std::make_shared<SaveResultCallback>(std::move(cb));
     if (!dbClientMaster_)
     {
-        if (cb)
-            cb();
+        LOG_ERROR << "saveAccessTokenChecked: DB master client not available";
+        if (*sharedCb)
+            (*sharedCb)(false);
         return;
     }
-    auto sharedCb = std::make_shared<VoidCallback>(std::move(cb));
     try
     {
         Mapper<Oauth2AccessTokens> mapper(dbClientMaster_);
@@ -83,27 +87,39 @@ void PostgresTokenRepository::saveAccessToken(const OAuth2AccessToken &token, Vo
           newToken,
           [sharedCb](const Oauth2AccessTokens &) {
               if (*sharedCb)
-                  (*sharedCb)();
+                  (*sharedCb)(true);
           },
           [sharedCb](const DrogonDbException &e) {
-              LOG_ERROR << "saveAccessToken Error: " << e.base().what();
+              LOG_ERROR << "saveAccessTokenChecked Error: " << e.base().what();
               if (*sharedCb)
-                  (*sharedCb)();
+                  (*sharedCb)(false);
           }
         );
     }
     catch (const std::exception &e)
     {
-        LOG_ERROR << "saveAccessToken Exception: " << e.what();
+        LOG_ERROR << "saveAccessTokenChecked Exception: " << e.what();
         if (*sharedCb)
-            (*sharedCb)();
+            (*sharedCb)(false);
     }
     catch (...)
     {
-        LOG_ERROR << "saveAccessToken Unknown Exception";
+        LOG_ERROR << "saveAccessTokenChecked Unknown Exception";
+        if (*sharedCb)
+            (*sharedCb)(false);
+    }
+}
+
+void PostgresTokenRepository::saveAccessToken(
+  const ::fulla::oauth2::model::OAuth2AccessToken &token,
+  VoidCallback &&cb
+)
+{
+    auto sharedCb = std::make_shared<VoidCallback>(std::move(cb));
+    saveAccessTokenChecked(token, [sharedCb](bool) {
         if (*sharedCb)
             (*sharedCb)();
-    }
+    });
 }
 
 namespace

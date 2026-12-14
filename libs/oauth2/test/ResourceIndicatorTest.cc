@@ -1,3 +1,4 @@
+#include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
 
 #include <gtest/gtest.h>
@@ -224,6 +225,21 @@ TEST(ResourceIndicatorTest, RefreshAudienceRepositoryInvariantAndJsonRoundTrip)
 
     EXPECT_FALSE(parseResourceListJson("not-json").has_value());
     EXPECT_FALSE(parseResourceListJson("[123]").has_value());
+}
+
+TEST(OfflineAccessPolicyTest, StrictRequiresExplicitConsentAndFailsClosedOnNullopt)
+{
+    const std::vector<std::string> withRefresh = {"authorization_code", "refresh_token"};
+    const std::vector<std::string> withoutRefresh = {"authorization_code"};
+
+    EXPECT_TRUE(shouldIssueRefreshToken("legacy", "openid", std::nullopt, withoutRefresh));
+    EXPECT_TRUE(shouldIssueRefreshToken("strict", "openid offline_access", true, withRefresh));
+    EXPECT_FALSE(shouldIssueRefreshToken("strict", "openid offline_access", false, withRefresh));
+    EXPECT_FALSE(
+      shouldIssueRefreshToken("strict", "openid offline_access", std::nullopt, withRefresh)
+    );
+    EXPECT_FALSE(shouldIssueRefreshToken("strict", "openid", true, withRefresh));
+    EXPECT_FALSE(shouldIssueRefreshToken("strict", "openid offline_access", true, withoutRefresh));
 }
 
 }  // namespace

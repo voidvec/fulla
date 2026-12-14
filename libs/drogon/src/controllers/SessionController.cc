@@ -2642,7 +2642,21 @@ void SessionController::consent(
       };  // afterCsrfGate3
 
     auto consumeCsrf = std::make_shared<std::function<void()>>(
-      [req, cb, consentStore, consentCsrf, afterCsrfGate3 = std::move(afterCsrfGate3)]() mutable {
+      [req,
+       cb,
+       consentStore,
+       consentCsrf,
+       parTx,
+       action,
+       clientId,
+       scope,
+       afterCsrfGate3 = std::move(afterCsrfGate3)]() mutable {
+        const bool enforceScopeBinding = parTx.empty() && action != "deny";
+        const std::string scopeBindingKey =
+          enforceScopeBinding
+            ? detail::makeConsentScopeBindingKey(consentCsrf, clientId, scope)
+            : std::string{};
+
         if (consentStore)
         {
             if (!req->session())
@@ -2653,36 +2667,83 @@ void SessionController::consent(
                 );
                 return;
             }
-            consentStore->consumeCsrf(
-              req->session()->sessionId(),
-              consentCsrf,
-              [req, cb, afterCsrfGate3](
-                fulla::common::ports::ConsentChallengeStatus status
-              ) mutable {
-                  if (status == fulla::common::ports::ConsentChallengeStatus::Unavailable)
-                  {
-                      respondError(
-                        req, *cb, "INTERNAL_ERROR", "consent: challenge storage unavailable"
-                      );
-                      return;
+            const std::string sid = req->session()->sessionId();
+            auto consumeRawCsrf = [req, cb, consentStore, sid, consentCsrf, afterCsrfGate3]() mutable {
+                consentStore->consumeCsrf(
+                  sid,
+                  consentCsrf,
+                  [req, cb, afterCsrfGate3](
+                    fulla::common::ports::ConsentChallengeStatus status
+                  ) mutable {
+                      if (status == fulla::common::ports::ConsentChallengeStatus::Unavailable)
+                      {
+                          respondError(
+                            req, *cb, "INTERNAL_ERROR", "consent: challenge storage unavailable"
+                          );
+                          return;
+                      }
+                      if (status != fulla::common::ports::ConsentChallengeStatus::Ok)
+                      {
+                          respondError(
+                            req, *cb, "VALIDATION_INVALID_INPUT",
+                            "consent: missing, expired, or mismatched consent_csrf"
+                          );
+                          return;
+                      }
+                      afterCsrfGate3();
                   }
-                  if (status != fulla::common::ports::ConsentChallengeStatus::Ok)
-                  {
-                      respondError(
-                        req, *cb, "VALIDATION_INVALID_INPUT",
-                        "consent: missing, expired, or mismatched consent_csrf"
-                      );
-                      return;
+                );
+            };
+            if (enforceScopeBinding)
+            {
+                consentStore->consumeCsrf(
+                  sid + ":scope",
+                  scopeBindingKey,
+                  [req, cb, consumeRawCsrf = std::move(consumeRawCsrf)](
+                    fulla::common::ports::ConsentChallengeStatus scopeStatus
+                  ) mutable {
+                      if (scopeStatus == fulla::common::ports::ConsentChallengeStatus::Unavailable)
+                      {
+                          respondError(
+                            req, *cb, "INTERNAL_ERROR", "consent: challenge storage unavailable"
+                          );
+                          return;
+                      }
+                      if (scopeStatus != fulla::common::ports::ConsentChallengeStatus::Ok)
+                      {
+                          respondError(
+                            req,
+                            *cb,
+                            "VALIDATION_INVALID_INPUT",
+                            "consent: scope or client_id does not match the authorization challenge"
+                          );
+                          return;
+                      }
+                      consumeRawCsrf();
                   }
-                  afterCsrfGate3();
-              }
-            );
+                );
+                return;
+            }
+            consumeRawCsrf();
             return;
         }
 
         const int64_t now = static_cast<int64_t>(
           ::trantor::Date::now().secondsSinceEpoch()
         );
+        if (
+          enforceScopeBinding &&
+          !detail::consumeSessionConsentScopeSlot(req->session(), scopeBindingKey, now)
+        )
+        {
+            respondError(
+              req,
+              *cb,
+              "VALIDATION_INVALID_INPUT",
+              "consent: scope or client_id does not match the authorization challenge"
+            );
+            return;
+        }
         if (!::fulla::drogon::utils::ConsentCsrfSlots::consume(req->session(), consentCsrf, now))
         {
             respondError(
