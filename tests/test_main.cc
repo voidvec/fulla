@@ -84,6 +84,7 @@ static void flushGcovIfInstrumented()
 #include <fulla/drogon/controllers/RoleScopeAdminController.h>
 #include <fulla/drogon/controllers/EmailTemplateAdminController.h>
 #include <fulla/drogon/controllers/TokenAdminController.h>
+#include <fulla/drogon/controllers/DelegationPolicyAdminController.h>
 #include <fulla/drogon/controllers/AuditController.h>
 #include <fulla/drogon/controllers/WebhookAdminController.h>
 #include <fulla/drogon/controllers/ScimController.h>
@@ -390,6 +391,9 @@ int main(int argc, char **argv)
       std::make_shared<fulla::drogon::controllers::TokenAdminController>()
     );
     drogon::app().registerController(
+      std::make_shared<fulla::drogon::controllers::DelegationPolicyAdminController>()
+    );
+    drogon::app().registerController(
       std::make_shared<fulla::drogon::controllers::AuditController>()
     );
     drogon::app().registerController(
@@ -431,6 +435,7 @@ int main(int argc, char **argv)
     fulla::drogon::controllers::UserAdminController::initApiDocs();
     fulla::drogon::controllers::ClientAdminController::initApiDocs();
     fulla::drogon::controllers::TokenAdminController::initApiDocs();
+    fulla::drogon::controllers::DelegationPolicyAdminController::initApiDocs();
     fulla::drogon::controllers::RoleScopeAdminController::initApiDocs();
     fulla::drogon::controllers::EmailTemplateAdminController::initApiDocs();
     fulla::drogon::controllers::AuditController::initApiDocs();

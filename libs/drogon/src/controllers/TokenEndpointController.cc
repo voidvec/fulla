@@ -21,6 +21,8 @@
 #include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
 #include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
+#include <fulla/oauth2/protocol/TokenExchangePolicy.h>
+#include <fulla/oauth2/protocol/TokenExchangeService.h>
 #include <fulla/common/utils/RateLimiter.h>
 #include <drogon/drogon.h>
 #include <drogon/utils/Utilities.h>
@@ -1313,6 +1315,26 @@ void TokenEndpointController::token(
     callback = ::fulla::drogon::observability::detail::observeControllerRequest(
       plugin_, "token", std::move(callback)
     );
+    // RFC 6749 §5.2 (v1.8.0 P3-4): distinguish unknown non-empty grant_type
+    // (unsupported_grant_type) from missing/malformed parameters (invalid_request).
+    {
+        const std::string rawGrant = req->getParameter("grant_type");
+        if (!rawGrant.empty() && !fulla::oauth2::protocol::isKnownGrantType(rawGrant))
+        {
+            fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+              std::move(callback),
+              "unsupported_grant_type",
+              "Unsupported grant_type: " + rawGrant
+            );
+            if (auto m = resolvePlugin() ? resolvePlugin()->getMetrics() : nullptr)
+                m->incrementCounter(
+                  "oauth2_requests_total",
+                  fulla::common::ports::MetricLabels{{"endpoint", "token"}, {"status", "400"}}
+                );
+            return;
+        }
+    }
+
     // Use ValidatorHelper for consistent validation
     auto errors = fulla::drogon::validation::RuleSet::oauth2Token(req);
 
@@ -2580,13 +2602,254 @@ void TokenEndpointController::token(
           }
         );
     }
+    else if (grantType == fulla::oauth2::protocol::kGrantTypeTokenExchange)
+    {
+        auto sharedCb =
+          std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
+            std::move(callback)
+          );
+        if (!plugin->isTokenExchangeEnabled())
+        {
+            fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+              [sharedCb](const ::drogon::HttpResponsePtr &r) { (*sharedCb)(r); },
+              "unsupported_grant_type",
+              "Token exchange grant is not enabled on this server"
+            );
+            if (auto m = plugin->getMetrics())
+                m->incrementCounter(
+                  "oauth2_requests_total",
+                  fulla::common::ports::MetricLabels{{"endpoint", "token"}, {"status", "400"}}
+                );
+            return;
+        }
+        auto exchangeService = plugin->getTokenExchangeService();
+        if (!exchangeService)
+        {
+            Json::Value error;
+            error["error"] = "server_error";
+            error["error_description"] = "Token exchange service not available";
+            auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
+            resp->setStatusCode(::drogon::k500InternalServerError);
+            (*sharedCb)(resp);
+            return;
+        }
+        if (clientId.empty())
+        {
+            fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+              [sharedCb](const ::drogon::HttpResponsePtr &r) { (*sharedCb)(r); },
+              "invalid_client",
+              "Client authentication is required for token exchange",
+              "",
+              (!authHeader.empty() && authHeader.substr(0, 6) == "Basic ") ? "Basic" : ""
+            );
+            if (auto m = plugin->getMetrics())
+                m->incrementCounter(
+                  "oauth2_requests_total",
+                  fulla::common::ports::MetricLabels{{"endpoint", "token"}, {"status", "401"}}
+                );
+            return;
+        }
+
+        // Check duplicate `scope` parameter in raw POST body (RFC 6749 §3.2).
+        const std::string scopeContentType =
+          !req->getHeader("Content-Type").empty()
+            ? req->getHeader("Content-Type")
+            : (req->getContentType() == ::drogon::CT_APPLICATION_X_FORM
+                 ? "application/x-www-form-urlencoded"
+                 : "");
+        auto parsedScope = fulla::drogon::controllers::detail::parseRefreshScopeRequest(
+          req->query(), req->body(), scopeContentType
+        );
+        if (parsedScope.invalidRequest || parsedScope.scope.exceedsSizeLimit)
+        {
+            fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+              [sharedCb](const ::drogon::HttpResponsePtr &r) { (*sharedCb)(r); },
+              "invalid_request",
+              "Invalid or duplicate scope parameter"
+            );
+            if (auto m = plugin->getMetrics())
+                m->incrementCounter(
+                  "oauth2_requests_total",
+                  fulla::common::ports::MetricLabels{{"endpoint", "token"}, {"status", "400"}}
+                );
+            return;
+        }
+
+        auto params = req->getParameters();
+        std::optional<std::string> requestedScopeOpt;
+        if (!parsedScope.scope.value.empty())
+            requestedScopeOpt = parsedScope.scope.value;
+        else if (params.count("scope") > 0 && !params["scope"].empty())
+            requestedScopeOpt = params["scope"];
+
+        const std::string subjectToken = params["subject_token"];
+        const std::string subjectTokenType = params["subject_token_type"];
+        std::optional<std::string> requestedTokenTypeOpt;
+        if (params.count("requested_token_type") > 0)
+            requestedTokenTypeOpt = params["requested_token_type"];
+        std::optional<std::string> resourceOpt;
+        if (!resource.empty())
+            resourceOpt = resource;
+        std::optional<std::string> audienceOpt;
+        if (params.count("audience") > 0 && !params["audience"].empty())
+            audienceOpt = params["audience"];
+        std::optional<std::string> actorTokenOpt;
+        if (params.count("actor_token") > 0 && !params["actor_token"].empty())
+            actorTokenOpt = params["actor_token"];
+        std::optional<std::string> actorTokenTypeOpt;
+        if (params.count("actor_token_type") > 0 && !params["actor_token_type"].empty())
+            actorTokenTypeOpt = params["actor_token_type"];
+        const std::string authScheme =
+          (!authHeader.empty() && authHeader.substr(0, 6) == "Basic ") ? "Basic" : "";
+
+        plugin->getClient(
+          clientId,
+          [plugin,
+           exchangeService,
+           sharedCb,
+           clientId,
+           clientSecret,
+           authScheme,
+           privateKeyJwtVerified,
+           subjectToken,
+           subjectTokenType,
+           requestedTokenTypeOpt,
+           resourceOpt,
+           audienceOpt,
+           requestedScopeOpt,
+           actorTokenOpt,
+           actorTokenTypeOpt](std::optional<fulla::oauth2::model::OAuth2Client> clientOpt) mutable {
+              if (!clientOpt)
+              {
+                  fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                    [sharedCb](const ::drogon::HttpResponsePtr &r) { (*sharedCb)(r); },
+                    "invalid_client",
+                    "Client authentication failed",
+                    "",
+                    authScheme
+                  );
+                  if (auto m = plugin->getMetrics())
+                      m->incrementCounter(
+                        "oauth2_requests_total",
+                        fulla::common::ports::MetricLabels{{"endpoint", "token"}, {"status", "401"}}
+                      );
+                  return;
+              }
+              if (clientOpt->clientType != fulla::oauth2::model::ClientType::CONFIDENTIAL)
+              {
+                  fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                    [sharedCb](const ::drogon::HttpResponsePtr &r) { (*sharedCb)(r); },
+                    "unauthorized_client",
+                    "Token exchange requires a confidential client"
+                  );
+                  if (auto m = plugin->getMetrics())
+                      m->incrementCounter(
+                        "oauth2_requests_total",
+                        fulla::common::ports::MetricLabels{{"endpoint", "token"}, {"status", "400"}}
+                      );
+                  return;
+              }
+
+              auto runExchange = [plugin,
+                                  exchangeService,
+                                  sharedCb,
+                                  actorClient = *clientOpt,
+                                  subjectToken,
+                                  subjectTokenType,
+                                  requestedTokenTypeOpt,
+                                  resourceOpt,
+                                  audienceOpt,
+                                  requestedScopeOpt,
+                                  actorTokenOpt,
+                                  actorTokenTypeOpt]() mutable {
+                  fulla::oauth2::protocol::TokenExchangeRequest exReq;
+                  exReq.actorClient = std::move(actorClient);
+                  exReq.subjectToken = subjectToken;
+                  exReq.subjectTokenType = subjectTokenType;
+                  exReq.requestedTokenType = requestedTokenTypeOpt;
+                  exReq.resource = resourceOpt;
+                  exReq.audience = audienceOpt;
+                  exReq.scope = requestedScopeOpt;
+                  exReq.actorToken = actorTokenOpt;
+                  exReq.actorTokenType = actorTokenTypeOpt;
+
+                  exchangeService->exchange(
+                    exReq,
+                    [plugin, sharedCb](const Json::Value &body, int httpStatus) {
+                        auto resp = ::drogon::HttpResponse::newHttpJsonResponse(body);
+                        resp->setStatusCode(static_cast<::drogon::HttpStatusCode>(httpStatus));
+                        applyNoStoreHeaders(resp);
+                        if (auto m = plugin->getMetrics())
+                            m->incrementCounter(
+                              "oauth2_requests_total",
+                              fulla::common::ports::MetricLabels{
+                                {"endpoint", "token"}, {"status", std::to_string(httpStatus)}
+                              }
+                            );
+                        (*sharedCb)(resp);
+                    }
+                  );
+              };
+
+              if (*privateKeyJwtVerified)
+              {
+                  runExchange();
+                  return;
+              }
+              if (clientSecret.empty())
+              {
+                  fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                    [sharedCb](const ::drogon::HttpResponsePtr &r) { (*sharedCb)(r); },
+                    "invalid_client",
+                    "Client secret is required for token exchange",
+                    "",
+                    authScheme
+                  );
+                  if (auto m = plugin->getMetrics())
+                      m->incrementCounter(
+                        "oauth2_requests_total",
+                        fulla::common::ports::MetricLabels{{"endpoint", "token"}, {"status", "401"}}
+                      );
+                  return;
+              }
+              plugin->validateClient(
+                clientId,
+                clientSecret,
+                [plugin, sharedCb, authScheme, runExchange = std::move(runExchange)](
+                  bool valid
+                ) mutable {
+                    if (!valid)
+                    {
+                        fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                          [sharedCb](const ::drogon::HttpResponsePtr &r) { (*sharedCb)(r); },
+                          "invalid_client",
+                          "Client authentication failed",
+                          "",
+                          authScheme
+                        );
+                        if (auto m = plugin->getMetrics())
+                            m->incrementCounter(
+                              "oauth2_requests_total",
+                              fulla::common::ports::MetricLabels{
+                                {"endpoint", "token"}, {"status", "401"}
+                              }
+                            );
+                        return;
+                    }
+                    runExchange();
+                }
+              );
+          }
+        );
+    }
     else
     {
         Json::Value error;
         error["error"] = "unsupported_grant_type";
         error["error_description"] =
           "Supported types: authorization_code, refresh_token, client_credentials, "
-          "urn:ietf:params:oauth:grant-type:device_code";
+          "urn:ietf:params:oauth:grant-type:device_code, "
+          "urn:ietf:params:oauth:grant-type:token-exchange";
         auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
         resp->setStatusCode(::drogon::k400BadRequest);
         if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
@@ -2646,6 +2909,37 @@ void TokenEndpointController::token(
                   // at issuance, so rejecting the follow-up refresh would brick a
                   // legitimately issued token. client_credentials/device_code/
                   // authorization_code are matched strictly against the list.
+                  // P3-4 P0 red-line: token-exchange MUST NEVER be grandfathered
+                  // by an empty allowed_grant_types list; require explicit opt-in.
+                  if (
+                    grantType == fulla::oauth2::protocol::kGrantTypeTokenExchange &&
+                    !fulla::oauth2::protocol::clientExplicitlyAllowsTokenExchange(
+                      client->allowedGrantTypes
+                    )
+                  )
+                  {
+                      Json::Value error;
+                      error["error"] = "unauthorized_client";
+                      error["error_description"] =
+                        "Client is not explicitly registered for grant_type: " + grantType;
+                      auto resp = ::drogon::HttpResponse::newHttpJsonResponse(error);
+                      resp->setStatusCode(
+                        fulla::common::error::OAuth2ErrorHandler::getHttpStatusCode(
+                          "unauthorized_client"
+                        )
+                      );
+                      if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
+                          m->incrementCounter(
+                            "oauth2_requests_total",
+                            fulla::common::ports::MetricLabels{
+                              {"endpoint", "token"},
+                              {"status", std::to_string(static_cast<int>(resp->getStatusCode()))}
+                            }
+                          );
+                      (*dispatchCb)(resp);
+                      return;
+                  }
+
                   if (!client->allowedGrantTypes.empty() && !grantType.empty())
                   {
                       bool grantAllowed = false;

@@ -41,6 +41,14 @@ class TokenRequest:
             resource (str | Unset): RFC 8707 §2.1 resource indicator (optional, all grants): an absolute URI (scheme
                 required, no fragment, max 255 chars) that the issued access token's audience (introspection `aud`) is bound to,
                 overriding the default aud = client id. A malformed indicator is rejected with invalid_target.
+            subject_token (str | Unset): RFC 8693 §2.1 subject token (required for token-exchange; must be an active opaque
+                access token issued by this AS).
+            subject_token_type (str | Unset): RFC 8693 §2.1 subject token type URN (must be urn:ietf:params:oauth:token-
+                type:access_token).
+            requested_token_type (str | Unset): RFC 8693 §2.1 requested token type URN (optional; defaults to
+                urn:ietf:params:oauth:token-type:access_token).
+            audience (str | Unset): RFC 8693 §2.1 target audience URI (normalized per RFC 8707; when both resource and
+                audience are supplied they must be equivalent).
     """
 
     grant_type: TokenRequestGrantType
@@ -53,6 +61,10 @@ class TokenRequest:
     scope: str | Unset = UNSET
     device_code: str | Unset = UNSET
     resource: str | Unset = UNSET
+    subject_token: str | Unset = UNSET
+    subject_token_type: str | Unset = UNSET
+    requested_token_type: str | Unset = UNSET
+    audience: str | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -75,6 +87,14 @@ class TokenRequest:
         device_code = self.device_code
 
         resource = self.resource
+
+        subject_token = self.subject_token
+
+        subject_token_type = self.subject_token_type
+
+        requested_token_type = self.requested_token_type
+
+        audience = self.audience
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
@@ -101,6 +121,14 @@ class TokenRequest:
             field_dict["device_code"] = device_code
         if resource is not UNSET:
             field_dict["resource"] = resource
+        if subject_token is not UNSET:
+            field_dict["subject_token"] = subject_token
+        if subject_token_type is not UNSET:
+            field_dict["subject_token_type"] = subject_token_type
+        if requested_token_type is not UNSET:
+            field_dict["requested_token_type"] = requested_token_type
+        if audience is not UNSET:
+            field_dict["audience"] = audience
 
         return field_dict
 
@@ -127,6 +155,14 @@ class TokenRequest:
 
         resource = d.pop("resource", UNSET)
 
+        subject_token = d.pop("subject_token", UNSET)
+
+        subject_token_type = d.pop("subject_token_type", UNSET)
+
+        requested_token_type = d.pop("requested_token_type", UNSET)
+
+        audience = d.pop("audience", UNSET)
+
         token_request = cls(
             grant_type=grant_type,
             code=code,
@@ -138,6 +174,10 @@ class TokenRequest:
             scope=scope,
             device_code=device_code,
             resource=resource,
+            subject_token=subject_token,
+            subject_token_type=subject_token_type,
+            requested_token_type=requested_token_type,
+            audience=audience,
         )
 
         token_request.additional_properties = d

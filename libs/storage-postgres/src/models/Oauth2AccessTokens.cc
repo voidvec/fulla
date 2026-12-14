@@ -29,6 +29,8 @@ const std::string Oauth2AccessTokens::Cols::_introspect_count = "\"introspect_co
 const std::string Oauth2AccessTokens::Cols::_revoked_at = "\"revoked_at\"";
 const std::string Oauth2AccessTokens::Cols::_revoked_by = "\"revoked_by\"";
 const std::string Oauth2AccessTokens::Cols::_org_id = "\"org_id\"";
+const std::string Oauth2AccessTokens::Cols::_actor_claim = "\"actor_claim\"";
+const std::string Oauth2AccessTokens::Cols::_exchanged_from_token_hash = "\"exchanged_from_token_hash\"";
 const std::string Oauth2AccessTokens::primaryKeyName = "token";
 const bool Oauth2AccessTokens::hasPrimaryKey = true;
 const std::string Oauth2AccessTokens::tableName = "\"oauth2_access_tokens\"";
@@ -47,7 +49,9 @@ const std::vector<typename Oauth2AccessTokens::MetaData> Oauth2AccessTokens::met
 {"introspect_count","int32_t","integer",4,0,0,0},
 {"revoked_at","int64_t","bigint",8,0,0,0},
 {"revoked_by","std::string","character varying",50,0,0,0},
-{"org_id","int32_t","integer",4,0,0,0}
+{"org_id","int32_t","integer",4,0,0,0},
+{"actor_claim","std::string","text",0,0,0,0},
+{"exchanged_from_token_hash","std::string","character varying",128,0,0,0}
 };
 const std::string &Oauth2AccessTokens::getColumnName(size_t index) noexcept(false)
 {
@@ -114,11 +118,19 @@ Oauth2AccessTokens::Oauth2AccessTokens(const Row &r, const ssize_t indexOffset) 
         {
             orgId_=std::make_shared<int32_t>(r["org_id"].as<int32_t>());
         }
+        if(!r["actor_claim"].isNull())
+        {
+            actorClaim_=std::make_shared<std::string>(r["actor_claim"].as<std::string>());
+        }
+        if(!r["exchanged_from_token_hash"].isNull())
+        {
+            exchangedFromTokenHash_=std::make_shared<std::string>(r["exchanged_from_token_hash"].as<std::string>());
+        }
     }
     else
     {
         size_t offset = (size_t)indexOffset;
-        if(offset + 14 > r.size())
+        if(offset + 16 > r.size())
         {
             LOG_FATAL << "Invalid SQL result for this model";
             return;
@@ -194,13 +206,23 @@ Oauth2AccessTokens::Oauth2AccessTokens(const Row &r, const ssize_t indexOffset) 
         {
             orgId_=std::make_shared<int32_t>(r[index].as<int32_t>());
         }
+        index = offset + 14;
+        if(!r[index].isNull())
+        {
+            actorClaim_=std::make_shared<std::string>(r[index].as<std::string>());
+        }
+        index = offset + 15;
+        if(!r[index].isNull())
+        {
+            exchangedFromTokenHash_=std::make_shared<std::string>(r[index].as<std::string>());
+        }
     }
 
 }
 
 Oauth2AccessTokens::Oauth2AccessTokens(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 14)
+    if(pMasqueradingVector.size() != 16)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -315,6 +337,22 @@ Oauth2AccessTokens::Oauth2AccessTokens(const Json::Value &pJson, const std::vect
         if(!pJson[pMasqueradingVector[13]].isNull())
         {
             orgId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[13]].asInt64());
+        }
+    }
+    if(!pMasqueradingVector[14].empty() && pJson.isMember(pMasqueradingVector[14]))
+    {
+        dirtyFlag_[14] = true;
+        if(!pJson[pMasqueradingVector[14]].isNull())
+        {
+            actorClaim_=std::make_shared<std::string>(pJson[pMasqueradingVector[14]].asString());
+        }
+    }
+    if(!pMasqueradingVector[15].empty() && pJson.isMember(pMasqueradingVector[15]))
+    {
+        dirtyFlag_[15] = true;
+        if(!pJson[pMasqueradingVector[15]].isNull())
+        {
+            exchangedFromTokenHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[15]].asString());
         }
     }
 }
@@ -433,12 +471,28 @@ Oauth2AccessTokens::Oauth2AccessTokens(const Json::Value &pJson) noexcept(false)
             orgId_=std::make_shared<int32_t>((int32_t)pJson["org_id"].asInt64());
         }
     }
+    if(pJson.isMember("actor_claim"))
+    {
+        dirtyFlag_[14]=true;
+        if(!pJson["actor_claim"].isNull())
+        {
+            actorClaim_=std::make_shared<std::string>(pJson["actor_claim"].asString());
+        }
+    }
+    if(pJson.isMember("exchanged_from_token_hash"))
+    {
+        dirtyFlag_[15]=true;
+        if(!pJson["exchanged_from_token_hash"].isNull())
+        {
+            exchangedFromTokenHash_=std::make_shared<std::string>(pJson["exchanged_from_token_hash"].asString());
+        }
+    }
 }
 
 void Oauth2AccessTokens::updateByMasqueradedJson(const Json::Value &pJson,
                                             const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 14)
+    if(pMasqueradingVector.size() != 16)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -554,6 +608,22 @@ void Oauth2AccessTokens::updateByMasqueradedJson(const Json::Value &pJson,
             orgId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[13]].asInt64());
         }
     }
+    if(!pMasqueradingVector[14].empty() && pJson.isMember(pMasqueradingVector[14]))
+    {
+        dirtyFlag_[14] = true;
+        if(!pJson[pMasqueradingVector[14]].isNull())
+        {
+            actorClaim_=std::make_shared<std::string>(pJson[pMasqueradingVector[14]].asString());
+        }
+    }
+    if(!pMasqueradingVector[15].empty() && pJson.isMember(pMasqueradingVector[15]))
+    {
+        dirtyFlag_[15] = true;
+        if(!pJson[pMasqueradingVector[15]].isNull())
+        {
+            exchangedFromTokenHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[15]].asString());
+        }
+    }
 }
 
 void Oauth2AccessTokens::updateByJson(const Json::Value &pJson) noexcept(false)
@@ -667,6 +737,22 @@ void Oauth2AccessTokens::updateByJson(const Json::Value &pJson) noexcept(false)
         if(!pJson["org_id"].isNull())
         {
             orgId_=std::make_shared<int32_t>((int32_t)pJson["org_id"].asInt64());
+        }
+    }
+    if(pJson.isMember("actor_claim"))
+    {
+        dirtyFlag_[14] = true;
+        if(!pJson["actor_claim"].isNull())
+        {
+            actorClaim_=std::make_shared<std::string>(pJson["actor_claim"].asString());
+        }
+    }
+    if(pJson.isMember("exchanged_from_token_hash"))
+    {
+        dirtyFlag_[15] = true;
+        if(!pJson["exchanged_from_token_hash"].isNull())
+        {
+            exchangedFromTokenHash_=std::make_shared<std::string>(pJson["exchanged_from_token_hash"].asString());
         }
     }
 }
@@ -994,6 +1080,60 @@ void Oauth2AccessTokens::setOrgIdToNull() noexcept
     dirtyFlag_[13] = true;
 }
 
+const std::string &Oauth2AccessTokens::getValueOfActorClaim() const noexcept
+{
+    static const std::string defaultValue = std::string();
+    if(actorClaim_)
+        return *actorClaim_;
+    return defaultValue;
+}
+const std::shared_ptr<std::string> &Oauth2AccessTokens::getActorClaim() const noexcept
+{
+    return actorClaim_;
+}
+void Oauth2AccessTokens::setActorClaim(const std::string &pActorClaim) noexcept
+{
+    actorClaim_ = std::make_shared<std::string>(pActorClaim);
+    dirtyFlag_[14] = true;
+}
+void Oauth2AccessTokens::setActorClaim(std::string &&pActorClaim) noexcept
+{
+    actorClaim_ = std::make_shared<std::string>(std::move(pActorClaim));
+    dirtyFlag_[14] = true;
+}
+void Oauth2AccessTokens::setActorClaimToNull() noexcept
+{
+    actorClaim_.reset();
+    dirtyFlag_[14] = true;
+}
+
+const std::string &Oauth2AccessTokens::getValueOfExchangedFromTokenHash() const noexcept
+{
+    static const std::string defaultValue = std::string();
+    if(exchangedFromTokenHash_)
+        return *exchangedFromTokenHash_;
+    return defaultValue;
+}
+const std::shared_ptr<std::string> &Oauth2AccessTokens::getExchangedFromTokenHash() const noexcept
+{
+    return exchangedFromTokenHash_;
+}
+void Oauth2AccessTokens::setExchangedFromTokenHash(const std::string &pExchangedFromTokenHash) noexcept
+{
+    exchangedFromTokenHash_ = std::make_shared<std::string>(pExchangedFromTokenHash);
+    dirtyFlag_[15] = true;
+}
+void Oauth2AccessTokens::setExchangedFromTokenHash(std::string &&pExchangedFromTokenHash) noexcept
+{
+    exchangedFromTokenHash_ = std::make_shared<std::string>(std::move(pExchangedFromTokenHash));
+    dirtyFlag_[15] = true;
+}
+void Oauth2AccessTokens::setExchangedFromTokenHashToNull() noexcept
+{
+    exchangedFromTokenHash_.reset();
+    dirtyFlag_[15] = true;
+}
+
 void Oauth2AccessTokens::updateId(const uint64_t id)
 {
 }
@@ -1014,7 +1154,9 @@ const std::vector<std::string> &Oauth2AccessTokens::insertColumns() noexcept
         "introspect_count",
         "revoked_at",
         "revoked_by",
-        "org_id"
+        "org_id",
+        "actor_claim",
+        "exchanged_from_token_hash"
     };
     return inCols;
 }
@@ -1175,6 +1317,28 @@ void Oauth2AccessTokens::outputArgs(drogon::orm::internal::SqlBinder &binder) co
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[14])
+    {
+        if(getActorClaim())
+        {
+            binder << getValueOfActorClaim();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
+    if(dirtyFlag_[15])
+    {
+        if(getExchangedFromTokenHash())
+        {
+            binder << getValueOfExchangedFromTokenHash();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 
 const std::vector<std::string> Oauth2AccessTokens::updateColumns() const
@@ -1235,6 +1399,14 @@ const std::vector<std::string> Oauth2AccessTokens::updateColumns() const
     if(dirtyFlag_[13])
     {
         ret.push_back(getColumnName(13));
+    }
+    if(dirtyFlag_[14])
+    {
+        ret.push_back(getColumnName(14));
+    }
+    if(dirtyFlag_[15])
+    {
+        ret.push_back(getColumnName(15));
     }
     return ret;
 }
@@ -1395,6 +1567,28 @@ void Oauth2AccessTokens::updateArgs(drogon::orm::internal::SqlBinder &binder) co
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[14])
+    {
+        if(getActorClaim())
+        {
+            binder << getValueOfActorClaim();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
+    if(dirtyFlag_[15])
+    {
+        if(getExchangedFromTokenHash())
+        {
+            binder << getValueOfExchangedFromTokenHash();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 Json::Value Oauth2AccessTokens::toJson() const
 {
@@ -1511,6 +1705,22 @@ Json::Value Oauth2AccessTokens::toJson() const
     {
         ret["org_id"]=Json::Value();
     }
+    if(getActorClaim())
+    {
+        ret["actor_claim"]=getValueOfActorClaim();
+    }
+    else
+    {
+        ret["actor_claim"]=Json::Value();
+    }
+    if(getExchangedFromTokenHash())
+    {
+        ret["exchanged_from_token_hash"]=getValueOfExchangedFromTokenHash();
+    }
+    else
+    {
+        ret["exchanged_from_token_hash"]=Json::Value();
+    }
     return ret;
 }
 
@@ -1523,7 +1733,7 @@ Json::Value Oauth2AccessTokens::toMasqueradedJson(
     const std::vector<std::string> &pMasqueradingVector) const
 {
     Json::Value ret;
-    if(pMasqueradingVector.size() == 14)
+    if(pMasqueradingVector.size() == 16)
     {
         if(!pMasqueradingVector[0].empty())
         {
@@ -1679,6 +1889,28 @@ Json::Value Oauth2AccessTokens::toMasqueradedJson(
                 ret[pMasqueradingVector[13]]=Json::Value();
             }
         }
+        if(!pMasqueradingVector[14].empty())
+        {
+            if(getActorClaim())
+            {
+                ret[pMasqueradingVector[14]]=getValueOfActorClaim();
+            }
+            else
+            {
+                ret[pMasqueradingVector[14]]=Json::Value();
+            }
+        }
+        if(!pMasqueradingVector[15].empty())
+        {
+            if(getExchangedFromTokenHash())
+            {
+                ret[pMasqueradingVector[15]]=getValueOfExchangedFromTokenHash();
+            }
+            else
+            {
+                ret[pMasqueradingVector[15]]=Json::Value();
+            }
+        }
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
@@ -1794,6 +2026,22 @@ Json::Value Oauth2AccessTokens::toMasqueradedJson(
     {
         ret["org_id"]=Json::Value();
     }
+    if(getActorClaim())
+    {
+        ret["actor_claim"]=getValueOfActorClaim();
+    }
+    else
+    {
+        ret["actor_claim"]=Json::Value();
+    }
+    if(getExchangedFromTokenHash())
+    {
+        ret["exchanged_from_token_hash"]=getValueOfExchangedFromTokenHash();
+    }
+    else
+    {
+        ret["exchanged_from_token_hash"]=Json::Value();
+    }
     return ret;
 }
 
@@ -1884,13 +2132,23 @@ bool Oauth2AccessTokens::validateJsonForCreation(const Json::Value &pJson, std::
         if(!validJsonOfField(13, "org_id", pJson["org_id"], err, true))
             return false;
     }
+    if(pJson.isMember("actor_claim"))
+    {
+        if(!validJsonOfField(14, "actor_claim", pJson["actor_claim"], err, true))
+            return false;
+    }
+    if(pJson.isMember("exchanged_from_token_hash"))
+    {
+        if(!validJsonOfField(15, "exchanged_from_token_hash", pJson["exchanged_from_token_hash"], err, true))
+            return false;
+    }
     return true;
 }
 bool Oauth2AccessTokens::validateMasqueradedJsonForCreation(const Json::Value &pJson,
                                                             const std::vector<std::string> &pMasqueradingVector,
                                                             std::string &err)
 {
-    if(pMasqueradingVector.size() != 14)
+    if(pMasqueradingVector.size() != 16)
     {
         err = "Bad masquerading vector";
         return false;
@@ -2023,6 +2281,22 @@ bool Oauth2AccessTokens::validateMasqueradedJsonForCreation(const Json::Value &p
                   return false;
           }
       }
+      if(!pMasqueradingVector[14].empty())
+      {
+          if(pJson.isMember(pMasqueradingVector[14]))
+          {
+              if(!validJsonOfField(14, pMasqueradingVector[14], pJson[pMasqueradingVector[14]], err, true))
+                  return false;
+          }
+      }
+      if(!pMasqueradingVector[15].empty())
+      {
+          if(pJson.isMember(pMasqueradingVector[15]))
+          {
+              if(!validJsonOfField(15, pMasqueradingVector[15], pJson[pMasqueradingVector[15]], err, true))
+                  return false;
+          }
+      }
     }
     catch(const Json::LogicError &e)
     {
@@ -2108,13 +2382,23 @@ bool Oauth2AccessTokens::validateJsonForUpdate(const Json::Value &pJson, std::st
         if(!validJsonOfField(13, "org_id", pJson["org_id"], err, false))
             return false;
     }
+    if(pJson.isMember("actor_claim"))
+    {
+        if(!validJsonOfField(14, "actor_claim", pJson["actor_claim"], err, false))
+            return false;
+    }
+    if(pJson.isMember("exchanged_from_token_hash"))
+    {
+        if(!validJsonOfField(15, "exchanged_from_token_hash", pJson["exchanged_from_token_hash"], err, false))
+            return false;
+    }
     return true;
 }
 bool Oauth2AccessTokens::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
                                                           const std::vector<std::string> &pMasqueradingVector,
                                                           std::string &err)
 {
-    if(pMasqueradingVector.size() != 14)
+    if(pMasqueradingVector.size() != 16)
     {
         err = "Bad masquerading vector";
         return false;
@@ -2193,6 +2477,16 @@ bool Oauth2AccessTokens::validateMasqueradedJsonForUpdate(const Json::Value &pJs
       if(!pMasqueradingVector[13].empty() && pJson.isMember(pMasqueradingVector[13]))
       {
           if(!validJsonOfField(13, pMasqueradingVector[13], pJson[pMasqueradingVector[13]], err, false))
+              return false;
+      }
+      if(!pMasqueradingVector[14].empty() && pJson.isMember(pMasqueradingVector[14]))
+      {
+          if(!validJsonOfField(14, pMasqueradingVector[14], pJson[pMasqueradingVector[14]], err, false))
+              return false;
+      }
+      if(!pMasqueradingVector[15].empty() && pJson.isMember(pMasqueradingVector[15]))
+      {
+          if(!validJsonOfField(15, pMasqueradingVector[15], pJson[pMasqueradingVector[15]], err, false))
               return false;
       }
     }
@@ -2415,6 +2709,36 @@ bool Oauth2AccessTokens::validJsonOfField(size_t index,
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            break;
+        case 14:
+            if(pJson.isNull())
+            {
+                return true;
+            }
+            if(!pJson.isString())
+            {
+                err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            break;
+        case 15:
+            if(pJson.isNull())
+            {
+                return true;
+            }
+            if(!pJson.isString())
+            {
+                err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
+                .from_bytes(pJson.asCString()).size() > 128)
+            {
+                err="String length exceeds limit for the " +
+                    fieldName +
+                    " field (the maximum value is 128)";
                 return false;
             }
             break;

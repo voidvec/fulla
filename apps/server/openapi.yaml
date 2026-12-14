@@ -114,6 +114,9 @@ components:
         id_token:
           type: string
           description: OIDC ID token (JWT); present iff scope includes openid and signing keys are configured.
+        issued_token_type:
+          type: string
+          description: RFC 8693 §2.2.1 issued token type URN (present on token-exchange responses).
       required:
       - access_token
       - token_type
@@ -1108,6 +1111,7 @@ components:
           - refresh_token
           - client_credentials
           - urn:ietf:params:oauth:grant-type:device_code
+          - urn:ietf:params:oauth:grant-type:token-exchange
         code:
           type: string
           description: Authorization code (required for grant_type=authorization_code).
@@ -1154,9 +1158,112 @@ components:
             that the issued access token''s audience (introspection `aud`)
             is bound to, overriding the default aud = client id. A malformed
             indicator is rejected with invalid_target.'
+        subject_token:
+          type: string
+          description: RFC 8693 §2.1 subject token (required for token-exchange; must be an active opaque access token issued by this AS).
+        subject_token_type:
+          type: string
+          description: RFC 8693 §2.1 subject token type URN (must be urn:ietf:params:oauth:token-type:access_token).
+        requested_token_type:
+          type: string
+          description: RFC 8693 §2.1 requested token type URN (optional; defaults to urn:ietf:params:oauth:token-type:access_token).
+        audience:
+          type: string
+          description: RFC 8693 §2.1 target audience URI (normalized per RFC 8707; when both resource and audience are supplied they must be equivalent).
       required:
       - grant_type
       type: object
+    DelegationPolicy:
+      description: Explicit RFC 8693 delegation policy controlling token exchange for a confidential client.
+      type: object
+      properties:
+        id:
+          type: integer
+          format: int64
+        actor_client_id:
+          type: string
+        allowed_subject_audiences:
+          type: array
+          items:
+            type: string
+        allowed_target_resources:
+          type: array
+          items:
+            type: string
+        allowed_scopes:
+          type: string
+        max_ttl_seconds:
+          type: integer
+        org_id:
+          type: integer
+          nullable: true
+        delegation_mode:
+          type: string
+          enum:
+          - delegation
+        enabled:
+          type: boolean
+        description:
+          type: string
+      required:
+      - id
+      - actor_client_id
+      - allowed_subject_audiences
+      - allowed_target_resources
+      - allowed_scopes
+      - max_ttl_seconds
+      - delegation_mode
+      - enabled
+    DelegationPolicyInput:
+      description: Request payload to create or update an RFC 8693 delegation policy.
+      type: object
+      properties:
+        actor_client_id:
+          type: string
+        allowed_subject_audiences:
+          type: array
+          items:
+            type: string
+        allowed_target_resources:
+          type: array
+          items:
+            type: string
+        allowed_scopes:
+          type: string
+        max_ttl_seconds:
+          type: integer
+          default: 300
+        org_id:
+          type: integer
+          nullable: true
+        delegation_mode:
+          type: string
+          enum:
+          - delegation
+          default: delegation
+        enabled:
+          type: boolean
+          default: true
+        description:
+          type: string
+      required:
+      - actor_client_id
+      - allowed_subject_audiences
+      - allowed_target_resources
+      - allowed_scopes
+    DelegationPolicyListResponse:
+      type: object
+      properties:
+        policies:
+          type: array
+          items:
+            $ref: '#/components/schemas/DelegationPolicy'
+        total:
+          type: integer
+          format: int64
+      required:
+      - policies
+      - total
     LoginRequest:
       description: /oauth2/login credentials (JSON body or form-encoded; query also accepted).
       properties:
@@ -3179,6 +3286,149 @@ paths:
       tags:
       - Admin
       - Scopes
+  /api/admin/delegation-policies:
+    get:
+      description: List configured RFC 8693 explicit delegation policies with optional actor_client_id filter.
+      operationId: get_api_admin_delegation_policies
+      parameters:
+      - description: Filter policies by actor_client_id
+        in: query
+        name: actor_client_id
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegationPolicyListResponse'
+          description: Delegation policy list
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+      security:
+      - bearerAuth: []
+      summary: List Token Exchange delegation policies
+      tags:
+      - Admin
+    post:
+      description: Create an explicit RFC 8693 delegation policy for a confidential client.
+      operationId: post_api_admin_delegation_policies
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DelegationPolicyInput'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegationPolicy'
+          description: Delegation policy created
+        '400':
+          description: Validation error
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+      security:
+      - bearerAuth: []
+      summary: Create Token Exchange delegation policy
+      tags:
+      - Admin
+  /api/admin/delegation-policies/{id}:
+    get:
+      description: Fetch a single RFC 8693 delegation policy by ID.
+      operationId: get_api_admin_delegation_policies_by_id
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegationPolicy'
+          description: Delegation policy details
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Not found
+      security:
+      - bearerAuth: []
+      summary: Get Token Exchange delegation policy
+      tags:
+      - Admin
+    put:
+      description: Update an existing RFC 8693 delegation policy.
+      operationId: put_api_admin_delegation_policies_by_id
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DelegationPolicyInput'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DelegationPolicy'
+          description: Delegation policy updated
+        '400':
+          description: Validation error
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Not found
+      security:
+      - bearerAuth: []
+      summary: Update Token Exchange delegation policy
+      tags:
+      - Admin
+    delete:
+      description: Delete an RFC 8693 delegation policy by ID.
+      operationId: delete_api_admin_delegation_policies_by_id
+      parameters:
+      - in: path
+        name: id
+        required: true
+        schema:
+          type: integer
+          format: int64
+      responses:
+        '200':
+          description: Delegation policy deleted
+        '401':
+          description: Unauthorized
+        '403':
+          description: Forbidden
+        '404':
+          description: Not found
+      security:
+      - bearerAuth: []
+      summary: Delete Token Exchange delegation policy
+      tags:
+      - Admin
   /api/admin/tokens:
     get:
       description: >-

@@ -282,6 +282,10 @@ void DiscoveryController::metadata(
     metadata["grant_types_supported"].append("refresh_token");
     metadata["grant_types_supported"].append("client_credentials");
     metadata["grant_types_supported"].append("urn:ietf:params:oauth:grant-type:device_code");
+    if (plugin && plugin->isTokenExchangeEnabled())
+    {
+        metadata["grant_types_supported"].append("urn:ietf:params:oauth:grant-type:token-exchange");
+    }
 
     // R-5 (RFC 8414 §2 REQUIRED): subject_types_supported. Only "public" is
     // implemented (no pairwise pseudonymous subject support).
@@ -372,6 +376,12 @@ void DiscoveryController::oidcDiscovery(
     discovery["grant_types_supported"].append("refresh_token");
     discovery["grant_types_supported"].append("client_credentials");
     discovery["grant_types_supported"].append("urn:ietf:params:oauth:grant-type:device_code");
+    if (auto *discPlugin = resolvePlugin(); discPlugin && discPlugin->isTokenExchangeEnabled())
+    {
+        discovery["grant_types_supported"].append(
+          "urn:ietf:params:oauth:grant-type:token-exchange"
+        );
+    }
 
     discovery["subject_types_supported"] = Json::Value(Json::arrayValue);
     discovery["subject_types_supported"].append("public");

@@ -285,6 +285,7 @@ void MemoryTokenRepository::introspectToken(
         introspection.scope = accessToken.scope;
         // v1.4.0 M1: org binding exposure (design §2.1 item 4).
         introspection.orgId = accessToken.orgId;
+        introspection.actorClaim = accessToken.actorClaim;
 
         cb(introspection);
         return;

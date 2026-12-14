@@ -9,6 +9,7 @@
 #include <fulla/drogon/validation/RuleSet.h>
 #include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
+#include <fulla/oauth2/protocol/TokenExchangePolicy.h>
 
 #include <drogon/drogon.h>
 
@@ -323,17 +324,13 @@ void ClientRegistrationService::registerClient(
         for (Json::ArrayIndex i = 0; i < grants.size(); ++i)
         {
             std::string grantType = grants[i].asString();
-            if (
-              grantType != "authorization_code" && grantType != "refresh_token" &&
-              grantType != "client_credentials" &&
-              grantType != "urn:ietf:params:oauth:grant-type:device_code"
-            )
+            if (!fulla::oauth2::protocol::isDcrAllowedGrantType(grantType))
             {
                 respondError(
                   req,
                   sharedCb,
                   "VALIDATION_FORMAT_ERROR",
-                  "registerClient: unsupported grant_type: " + grantType +
+                  "registerClient: unsupported or disallowed DCR grant_type: " + grantType +
                     ". Allowed: authorization_code, refresh_token, client_credentials, "
                     "urn:ietf:params:oauth:grant-type:device_code"
                 );

@@ -32,6 +32,36 @@ func (e AuthProviderType) Valid() bool {
 	}
 }
 
+// Defines values for DelegationPolicyDelegationMode.
+const (
+	DelegationPolicyDelegationModeDelegation DelegationPolicyDelegationMode = "delegation"
+)
+
+// Valid indicates whether the value is a known member of the DelegationPolicyDelegationMode enum.
+func (e DelegationPolicyDelegationMode) Valid() bool {
+	switch e {
+	case DelegationPolicyDelegationModeDelegation:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DelegationPolicyInputDelegationMode.
+const (
+	DelegationPolicyInputDelegationModeDelegation DelegationPolicyInputDelegationMode = "delegation"
+)
+
+// Valid indicates whether the value is a known member of the DelegationPolicyInputDelegationMode enum.
+func (e DelegationPolicyInputDelegationMode) Valid() bool {
+	switch e {
+	case DelegationPolicyInputDelegationModeDelegation:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthStatusStatus.
 const (
 	Degraded  HealthStatusStatus = "degraded"
@@ -169,10 +199,11 @@ func (e SocialLoginAuthorizationExpiresIn) Valid() bool {
 
 // Defines values for TokenRequestGrantType.
 const (
-	AuthorizationCode                     TokenRequestGrantType = "authorization_code"
-	ClientCredentials                     TokenRequestGrantType = "client_credentials"
-	RefreshToken                          TokenRequestGrantType = "refresh_token"
-	UrnIetfParamsOauthGrantTypeDeviceCode TokenRequestGrantType = "urn:ietf:params:oauth:grant-type:device_code"
+	AuthorizationCode                        TokenRequestGrantType = "authorization_code"
+	ClientCredentials                        TokenRequestGrantType = "client_credentials"
+	RefreshToken                             TokenRequestGrantType = "refresh_token"
+	UrnIetfParamsOauthGrantTypeDeviceCode    TokenRequestGrantType = "urn:ietf:params:oauth:grant-type:device_code"
+	UrnIetfParamsOauthGrantTypeTokenExchange TokenRequestGrantType = "urn:ietf:params:oauth:grant-type:token-exchange"
 )
 
 // Valid indicates whether the value is a known member of the TokenRequestGrantType enum.
@@ -185,6 +216,8 @@ func (e TokenRequestGrantType) Valid() bool {
 	case RefreshToken:
 		return true
 	case UrnIetfParamsOauthGrantTypeDeviceCode:
+		return true
+	case UrnIetfParamsOauthGrantTypeTokenExchange:
 		return true
 	default:
 		return false
@@ -653,6 +686,45 @@ type AuthProvidersResponse struct {
 	Providers []AuthProvider `json:"providers"`
 }
 
+// DelegationPolicy Explicit RFC 8693 delegation policy controlling token exchange for a confidential client.
+type DelegationPolicy struct {
+	ActorClientId           string                         `json:"actor_client_id"`
+	AllowedScopes           string                         `json:"allowed_scopes"`
+	AllowedSubjectAudiences []string                       `json:"allowed_subject_audiences"`
+	AllowedTargetResources  []string                       `json:"allowed_target_resources"`
+	DelegationMode          DelegationPolicyDelegationMode `json:"delegation_mode"`
+	Description             *string                        `json:"description,omitempty"`
+	Enabled                 bool                           `json:"enabled"`
+	Id                      int64                          `json:"id"`
+	MaxTtlSeconds           int                            `json:"max_ttl_seconds"`
+	OrgId                   *int                           `json:"org_id,omitempty"`
+}
+
+// DelegationPolicyDelegationMode defines model for DelegationPolicy.DelegationMode.
+type DelegationPolicyDelegationMode string
+
+// DelegationPolicyInput Request payload to create or update an RFC 8693 delegation policy.
+type DelegationPolicyInput struct {
+	ActorClientId           string                               `json:"actor_client_id"`
+	AllowedScopes           string                               `json:"allowed_scopes"`
+	AllowedSubjectAudiences []string                             `json:"allowed_subject_audiences"`
+	AllowedTargetResources  []string                             `json:"allowed_target_resources"`
+	DelegationMode          *DelegationPolicyInputDelegationMode `json:"delegation_mode,omitempty"`
+	Description             *string                              `json:"description,omitempty"`
+	Enabled                 *bool                                `json:"enabled,omitempty"`
+	MaxTtlSeconds           *int                                 `json:"max_ttl_seconds,omitempty"`
+	OrgId                   *int                                 `json:"org_id,omitempty"`
+}
+
+// DelegationPolicyInputDelegationMode defines model for DelegationPolicyInput.DelegationMode.
+type DelegationPolicyInputDelegationMode string
+
+// DelegationPolicyListResponse defines model for DelegationPolicyListResponse.
+type DelegationPolicyListResponse struct {
+	Policies []DelegationPolicy `json:"policies"`
+	Total    int64              `json:"total"`
+}
+
 // DeviceAuthorizationResponse RFC 8628 device authorization response. The verification URIs point at the admin console device-approval page by default (admin_console.url config + /admin/devices, #146); override with custom_config.device_authorization.verification_uri.
 type DeviceAuthorizationResponse struct {
 	DeviceCode string `json:"device_code"`
@@ -1028,6 +1100,9 @@ type SocialLoginTokenResponse struct {
 
 // TokenRequest RFC 6749 §4.1.3 token request (form-encoded). Field requirements are grant-dependent: authorization_code needs code (+ redirect_uri + code_verifier when PKCE was used); refresh_token needs refresh_token; client_credentials may send scope; refresh_token may request a scope subset; device_code needs device_code. Client auth follows the client's registered token_endpoint_auth_method (F-017): client_secret_basic (default) -> HTTP Basic ONLY; client_secret_post -> these form fields ONLY; 'none' (PUBLIC) -> client_id only, secrets rejected.
 type TokenRequest struct {
+	// Audience RFC 8693 §2.1 target audience URI (normalized per RFC 8707; when both resource and audience are supplied they must be equivalent).
+	Audience *string `json:"audience,omitempty"`
+
 	// ClientId Client identifier (alternative to HTTP Basic authentication).
 	ClientId *string `json:"client_id,omitempty"`
 
@@ -1050,11 +1125,20 @@ type TokenRequest struct {
 	// RefreshToken Required for grant_type=refresh_token (rotated on use).
 	RefreshToken *string `json:"refresh_token,omitempty"`
 
+	// RequestedTokenType RFC 8693 §2.1 requested token type URN (optional; defaults to urn:ietf:params:oauth:token-type:access_token).
+	RequestedTokenType *string `json:"requested_token_type,omitempty"`
+
 	// Resource RFC 8707 §2.1 resource indicator (optional, all grants): an absolute URI (scheme required, no fragment, max 255 chars) that the issued access token's audience (introspection `aud`) is bound to, overriding the default aud = client id. A malformed indicator is rejected with invalid_target.
 	Resource *string `json:"resource,omitempty"`
 
 	// Scope Space-separated scopes for client_credentials. For refresh_token, an optional nonempty scope must be a valid subset of the original grant: ASCII RFC 6749 scope tokens separated by one space, decoded length at most 256 bytes. Invalid or excessive scope returns invalid_scope. Empty or absent scope preserves the original scope and response shape. Explicit scopes are sorted, deduplicated and echoed; the rotated refresh token retains the original grant scope. Duplicate refresh scope parameters return invalid_request, including duplicates across query and form body. Form body is the standard input; a single query scope is supported as a compatibility extension.
 	Scope *string `json:"scope,omitempty"`
+
+	// SubjectToken RFC 8693 §2.1 subject token (required for token-exchange; must be an active opaque access token issued by this AS).
+	SubjectToken *string `json:"subject_token,omitempty"`
+
+	// SubjectTokenType RFC 8693 §2.1 subject token type URN (must be urn:ietf:params:oauth:token-type:access_token).
+	SubjectTokenType *string `json:"subject_token_type,omitempty"`
 }
 
 // TokenRequestGrantType defines model for TokenRequest.GrantType.
@@ -1069,6 +1153,9 @@ type TokenResponse struct {
 
 	// IdToken OIDC ID token (JWT); present iff scope includes openid and signing keys are configured.
 	IdToken *string `json:"id_token,omitempty"`
+
+	// IssuedTokenType RFC 8693 §2.2.1 issued token type URN (present on token-exchange responses).
+	IssuedTokenType *string `json:"issued_token_type,omitempty"`
 
 	// RefreshToken Present for grants that issue refresh tokens (rotated on refresh).
 	RefreshToken *string `json:"refresh_token,omitempty"`
@@ -1392,6 +1479,12 @@ type PutApiAdminClientsClientIdScopesJSONBody = map[string]interface{}
 
 // PostApiAdminClientsClientIdSuspendJSONBody defines parameters for PostApiAdminClientsClientIdSuspend.
 type PostApiAdminClientsClientIdSuspendJSONBody = map[string]interface{}
+
+// GetApiAdminDelegationPoliciesParams defines parameters for GetApiAdminDelegationPolicies.
+type GetApiAdminDelegationPoliciesParams struct {
+	// ActorClientId Filter policies by actor_client_id
+	ActorClientId *string `form:"actor_client_id,omitempty" json:"actor_client_id,omitempty"`
+}
 
 // PutApiAdminEmailTemplatesKeyLocaleJSONBody defines parameters for PutApiAdminEmailTemplatesKeyLocale.
 type PutApiAdminEmailTemplatesKeyLocaleJSONBody struct {
@@ -2076,6 +2169,12 @@ type PutApiAdminClientsClientIdScopesJSONRequestBody = PutApiAdminClientsClientI
 // PostApiAdminClientsClientIdSuspendJSONRequestBody defines body for PostApiAdminClientsClientIdSuspend for application/json ContentType.
 type PostApiAdminClientsClientIdSuspendJSONRequestBody = PostApiAdminClientsClientIdSuspendJSONBody
 
+// PostApiAdminDelegationPoliciesJSONRequestBody defines body for PostApiAdminDelegationPolicies for application/json ContentType.
+type PostApiAdminDelegationPoliciesJSONRequestBody = DelegationPolicyInput
+
+// PutApiAdminDelegationPoliciesByIdJSONRequestBody defines body for PutApiAdminDelegationPoliciesById for application/json ContentType.
+type PutApiAdminDelegationPoliciesByIdJSONRequestBody = DelegationPolicyInput
+
 // PutApiAdminEmailTemplatesKeyLocaleJSONRequestBody defines body for PutApiAdminEmailTemplatesKeyLocale for application/json ContentType.
 type PutApiAdminEmailTemplatesKeyLocaleJSONRequestBody PutApiAdminEmailTemplatesKeyLocaleJSONBody
 
@@ -2701,6 +2800,63 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/admin/dashboard/stats (the `GetApiAdminDashboardStats` operationId).
 	GetApiAdminDashboardStats(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetApiAdminDelegationPolicies List Token Exchange delegation policies
+	//
+	// List configured RFC 8693 explicit delegation policies with optional actor_client_id filter.
+	//
+	// Corresponds with GET /api/admin/delegation-policies (the `GetApiAdminDelegationPolicies` operationId).
+	GetApiAdminDelegationPolicies(ctx context.Context, params *GetApiAdminDelegationPoliciesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostApiAdminDelegationPoliciesWithBody Create Token Exchange delegation policy
+	//
+	// Create an explicit RFC 8693 delegation policy for a confidential client.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/admin/delegation-policies (the `PostApiAdminDelegationPolicies` operationId).
+	PostApiAdminDelegationPoliciesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostApiAdminDelegationPolicies Create Token Exchange delegation policy
+	//
+	// Create an explicit RFC 8693 delegation policy for a confidential client.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/admin/delegation-policies (the `PostApiAdminDelegationPolicies` operationId).
+	PostApiAdminDelegationPolicies(ctx context.Context, body PostApiAdminDelegationPoliciesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteApiAdminDelegationPoliciesById Delete Token Exchange delegation policy
+	//
+	// Delete an RFC 8693 delegation policy by ID.
+	//
+	// Corresponds with DELETE /api/admin/delegation-policies/{id} (the `DeleteApiAdminDelegationPoliciesById` operationId).
+	DeleteApiAdminDelegationPoliciesById(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetApiAdminDelegationPoliciesById Get Token Exchange delegation policy
+	//
+	// Fetch a single RFC 8693 delegation policy by ID.
+	//
+	// Corresponds with GET /api/admin/delegation-policies/{id} (the `GetApiAdminDelegationPoliciesById` operationId).
+	GetApiAdminDelegationPoliciesById(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutApiAdminDelegationPoliciesByIdWithBody Update Token Exchange delegation policy
+	//
+	// Update an existing RFC 8693 delegation policy.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /api/admin/delegation-policies/{id} (the `PutApiAdminDelegationPoliciesById` operationId).
+	PutApiAdminDelegationPoliciesByIdWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutApiAdminDelegationPoliciesById Update Token Exchange delegation policy
+	//
+	// Update an existing RFC 8693 delegation policy.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /api/admin/delegation-policies/{id} (the `PutApiAdminDelegationPoliciesById` operationId).
+	PutApiAdminDelegationPoliciesById(ctx context.Context, id int64, body PutApiAdminDelegationPoliciesByIdJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetApiAdminEmailTemplates List Email Templates
 	//
@@ -5118,6 +5274,133 @@ func (c *Client) GetApiAdminDashboard(ctx context.Context, reqEditors ...Request
 // Corresponds with GET /api/admin/dashboard/stats (the `GetApiAdminDashboardStats` operationId).
 func (c *Client) GetApiAdminDashboardStats(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetApiAdminDashboardStatsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetApiAdminDelegationPolicies List Token Exchange delegation policies
+//
+// List configured RFC 8693 explicit delegation policies with optional actor_client_id filter.
+//
+// Corresponds with GET /api/admin/delegation-policies (the `GetApiAdminDelegationPolicies` operationId).
+func (c *Client) GetApiAdminDelegationPolicies(ctx context.Context, params *GetApiAdminDelegationPoliciesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetApiAdminDelegationPoliciesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostApiAdminDelegationPoliciesWithBody Create Token Exchange delegation policy
+//
+// Create an explicit RFC 8693 delegation policy for a confidential client.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/admin/delegation-policies (the `PostApiAdminDelegationPolicies` operationId).
+func (c *Client) PostApiAdminDelegationPoliciesWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostApiAdminDelegationPoliciesRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostApiAdminDelegationPolicies Create Token Exchange delegation policy
+//
+// Create an explicit RFC 8693 delegation policy for a confidential client.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/admin/delegation-policies (the `PostApiAdminDelegationPolicies` operationId).
+func (c *Client) PostApiAdminDelegationPolicies(ctx context.Context, body PostApiAdminDelegationPoliciesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostApiAdminDelegationPoliciesRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteApiAdminDelegationPoliciesById Delete Token Exchange delegation policy
+//
+// Delete an RFC 8693 delegation policy by ID.
+//
+// Corresponds with DELETE /api/admin/delegation-policies/{id} (the `DeleteApiAdminDelegationPoliciesById` operationId).
+func (c *Client) DeleteApiAdminDelegationPoliciesById(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteApiAdminDelegationPoliciesByIdRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetApiAdminDelegationPoliciesById Get Token Exchange delegation policy
+//
+// Fetch a single RFC 8693 delegation policy by ID.
+//
+// Corresponds with GET /api/admin/delegation-policies/{id} (the `GetApiAdminDelegationPoliciesById` operationId).
+func (c *Client) GetApiAdminDelegationPoliciesById(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetApiAdminDelegationPoliciesByIdRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutApiAdminDelegationPoliciesByIdWithBody Update Token Exchange delegation policy
+//
+// Update an existing RFC 8693 delegation policy.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /api/admin/delegation-policies/{id} (the `PutApiAdminDelegationPoliciesById` operationId).
+func (c *Client) PutApiAdminDelegationPoliciesByIdWithBody(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutApiAdminDelegationPoliciesByIdRequestWithBody(c.Server, id, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutApiAdminDelegationPoliciesById Update Token Exchange delegation policy
+//
+// Update an existing RFC 8693 delegation policy.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /api/admin/delegation-policies/{id} (the `PutApiAdminDelegationPoliciesById` operationId).
+func (c *Client) PutApiAdminDelegationPoliciesById(ctx context.Context, id int64, body PutApiAdminDelegationPoliciesByIdJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutApiAdminDelegationPoliciesByIdRequest(c.Server, id, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10065,6 +10348,215 @@ func NewGetApiAdminDashboardStatsRequest(server string) (*http.Request, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	return req, nil
+}
+
+// NewGetApiAdminDelegationPoliciesRequest constructs an http.Request for the GetApiAdminDelegationPolicies method
+func NewGetApiAdminDelegationPoliciesRequest(server string, params *GetApiAdminDelegationPoliciesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/delegation-policies")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.ActorClientId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "actor_client_id", *params.ActorClientId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPostApiAdminDelegationPoliciesRequest calls the generic PostApiAdminDelegationPolicies builder with application/json body
+func NewPostApiAdminDelegationPoliciesRequest(server string, body PostApiAdminDelegationPoliciesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostApiAdminDelegationPoliciesRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPostApiAdminDelegationPoliciesRequestWithBody constructs an http.Request for the PostApiAdminDelegationPolicies method, with any body, and a specified content type
+func NewPostApiAdminDelegationPoliciesRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/delegation-policies")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewDeleteApiAdminDelegationPoliciesByIdRequest constructs an http.Request for the DeleteApiAdminDelegationPoliciesById method
+func NewDeleteApiAdminDelegationPoliciesByIdRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/delegation-policies/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetApiAdminDelegationPoliciesByIdRequest constructs an http.Request for the GetApiAdminDelegationPoliciesById method
+func NewGetApiAdminDelegationPoliciesByIdRequest(server string, id int64) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/delegation-policies/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutApiAdminDelegationPoliciesByIdRequest calls the generic PutApiAdminDelegationPoliciesById builder with application/json body
+func NewPutApiAdminDelegationPoliciesByIdRequest(server string, id int64, body PutApiAdminDelegationPoliciesByIdJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutApiAdminDelegationPoliciesByIdRequestWithBody(server, id, "application/json", bodyReader)
+}
+
+// NewPutApiAdminDelegationPoliciesByIdRequestWithBody constructs an http.Request for the PutApiAdminDelegationPoliciesById method, with any body, and a specified content type
+func NewPutApiAdminDelegationPoliciesByIdRequestWithBody(server string, id int64, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: "int64"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/delegation-policies/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
 
 	return req, nil
 }
@@ -16891,6 +17383,69 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/admin/dashboard/stats (the `GetApiAdminDashboardStats` operationId).
 	GetApiAdminDashboardStatsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiAdminDashboardStatsResponse, error)
 
+	// GetApiAdminDelegationPoliciesWithResponse List Token Exchange delegation policies
+	//
+	// List configured RFC 8693 explicit delegation policies with optional actor_client_id filter.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/delegation-policies (the `GetApiAdminDelegationPolicies` operationId).
+	GetApiAdminDelegationPoliciesWithResponse(ctx context.Context, params *GetApiAdminDelegationPoliciesParams, reqEditors ...RequestEditorFn) (*GetApiAdminDelegationPoliciesResponse, error)
+
+	// PostApiAdminDelegationPoliciesWithBodyWithResponse Create Token Exchange delegation policy
+	//
+	// Create an explicit RFC 8693 delegation policy for a confidential client.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/delegation-policies (the `PostApiAdminDelegationPolicies` operationId).
+	PostApiAdminDelegationPoliciesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostApiAdminDelegationPoliciesResponse, error)
+
+	// PostApiAdminDelegationPoliciesWithResponse Create Token Exchange delegation policy
+	//
+	// Create an explicit RFC 8693 delegation policy for a confidential client.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/admin/delegation-policies (the `PostApiAdminDelegationPolicies` operationId).
+	PostApiAdminDelegationPoliciesWithResponse(ctx context.Context, body PostApiAdminDelegationPoliciesJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiAdminDelegationPoliciesResponse, error)
+
+	// DeleteApiAdminDelegationPoliciesByIdWithResponse Delete Token Exchange delegation policy
+	//
+	// Delete an RFC 8693 delegation policy by ID.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/admin/delegation-policies/{id} (the `DeleteApiAdminDelegationPoliciesById` operationId).
+	DeleteApiAdminDelegationPoliciesByIdWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*DeleteApiAdminDelegationPoliciesByIdResponse, error)
+
+	// GetApiAdminDelegationPoliciesByIdWithResponse Get Token Exchange delegation policy
+	//
+	// Fetch a single RFC 8693 delegation policy by ID.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/admin/delegation-policies/{id} (the `GetApiAdminDelegationPoliciesById` operationId).
+	GetApiAdminDelegationPoliciesByIdWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetApiAdminDelegationPoliciesByIdResponse, error)
+
+	// PutApiAdminDelegationPoliciesByIdWithBodyWithResponse Update Token Exchange delegation policy
+	//
+	// Update an existing RFC 8693 delegation policy.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/admin/delegation-policies/{id} (the `PutApiAdminDelegationPoliciesById` operationId).
+	PutApiAdminDelegationPoliciesByIdWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutApiAdminDelegationPoliciesByIdResponse, error)
+
+	// PutApiAdminDelegationPoliciesByIdWithResponse Update Token Exchange delegation policy
+	//
+	// Update an existing RFC 8693 delegation policy.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /api/admin/delegation-policies/{id} (the `PutApiAdminDelegationPoliciesById` operationId).
+	PutApiAdminDelegationPoliciesByIdWithResponse(ctx context.Context, id int64, body PutApiAdminDelegationPoliciesByIdJSONRequestBody, reqEditors ...RequestEditorFn) (*PutApiAdminDelegationPoliciesByIdResponse, error)
+
 	// GetApiAdminEmailTemplatesWithResponse List Email Templates
 	//
 	// P1-2 (#278): list all email templates (template_key x locale). Memory-storage deployments answer 404 (no template store).
@@ -19758,6 +20313,204 @@ func (r GetApiAdminDashboardStatsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetApiAdminDashboardStatsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetApiAdminDelegationPoliciesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DelegationPolicyListResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetApiAdminDelegationPoliciesResponse) GetJSON200() *DelegationPolicyListResponse {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetApiAdminDelegationPoliciesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetApiAdminDelegationPoliciesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetApiAdminDelegationPoliciesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetApiAdminDelegationPoliciesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostApiAdminDelegationPoliciesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *DelegationPolicy
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PostApiAdminDelegationPoliciesResponse) GetJSON201() *DelegationPolicy {
+	return r.JSON201
+}
+
+// GetBody returns the raw response body bytes
+func (r PostApiAdminDelegationPoliciesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostApiAdminDelegationPoliciesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostApiAdminDelegationPoliciesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostApiAdminDelegationPoliciesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteApiAdminDelegationPoliciesByIdResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteApiAdminDelegationPoliciesByIdResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteApiAdminDelegationPoliciesByIdResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteApiAdminDelegationPoliciesByIdResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteApiAdminDelegationPoliciesByIdResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetApiAdminDelegationPoliciesByIdResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DelegationPolicy
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetApiAdminDelegationPoliciesByIdResponse) GetJSON200() *DelegationPolicy {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetApiAdminDelegationPoliciesByIdResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetApiAdminDelegationPoliciesByIdResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetApiAdminDelegationPoliciesByIdResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetApiAdminDelegationPoliciesByIdResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PutApiAdminDelegationPoliciesByIdResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DelegationPolicy
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutApiAdminDelegationPoliciesByIdResponse) GetJSON200() *DelegationPolicy {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r PutApiAdminDelegationPoliciesByIdResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutApiAdminDelegationPoliciesByIdResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutApiAdminDelegationPoliciesByIdResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutApiAdminDelegationPoliciesByIdResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -26350,9 +27103,12 @@ type PostOauth2MfaVerifyResponse struct {
 		ExpiresIn int64 `json:"expires_in"`
 
 		// IdToken OIDC ID token (JWT); present iff scope includes openid and signing keys are configured.
-		IdToken     *string `json:"id_token,omitempty"`
-		Message     *string `json:"message,omitempty"`
-		MfaVerified *bool   `json:"mfa_verified,omitempty"`
+		IdToken *string `json:"id_token,omitempty"`
+
+		// IssuedTokenType RFC 8693 §2.2.1 issued token type URN (present on token-exchange responses).
+		IssuedTokenType *string `json:"issued_token_type,omitempty"`
+		Message         *string `json:"message,omitempty"`
+		MfaVerified     *bool   `json:"mfa_verified,omitempty"`
 
 		// RefreshToken Present for grants that issue refresh tokens (rotated on refresh).
 		RefreshToken *string `json:"refresh_token,omitempty"`
@@ -26380,9 +27136,12 @@ func (r PostOauth2MfaVerifyResponse) GetJSON200() *struct {
 	ExpiresIn int64 `json:"expires_in"`
 
 	// IdToken OIDC ID token (JWT); present iff scope includes openid and signing keys are configured.
-	IdToken     *string `json:"id_token,omitempty"`
-	Message     *string `json:"message,omitempty"`
-	MfaVerified *bool   `json:"mfa_verified,omitempty"`
+	IdToken *string `json:"id_token,omitempty"`
+
+	// IssuedTokenType RFC 8693 §2.2.1 issued token type URN (present on token-exchange responses).
+	IssuedTokenType *string `json:"issued_token_type,omitempty"`
+	Message         *string `json:"message,omitempty"`
+	MfaVerified     *bool   `json:"mfa_verified,omitempty"`
 
 	// RefreshToken Present for grants that issue refresh tokens (rotated on refresh).
 	RefreshToken *string `json:"refresh_token,omitempty"`
@@ -27786,6 +28545,111 @@ func (c *ClientWithResponses) GetApiAdminDashboardStatsWithResponse(ctx context.
 		return nil, err
 	}
 	return ParseGetApiAdminDashboardStatsResponse(rsp)
+}
+
+// GetApiAdminDelegationPoliciesWithResponse List Token Exchange delegation policies
+//
+// List configured RFC 8693 explicit delegation policies with optional actor_client_id filter.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/delegation-policies (the `GetApiAdminDelegationPolicies` operationId).
+func (c *ClientWithResponses) GetApiAdminDelegationPoliciesWithResponse(ctx context.Context, params *GetApiAdminDelegationPoliciesParams, reqEditors ...RequestEditorFn) (*GetApiAdminDelegationPoliciesResponse, error) {
+	rsp, err := c.GetApiAdminDelegationPolicies(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetApiAdminDelegationPoliciesResponse(rsp)
+}
+
+// PostApiAdminDelegationPoliciesWithBodyWithResponse Create Token Exchange delegation policy
+//
+// Create an explicit RFC 8693 delegation policy for a confidential client.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/delegation-policies (the `PostApiAdminDelegationPolicies` operationId).
+func (c *ClientWithResponses) PostApiAdminDelegationPoliciesWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostApiAdminDelegationPoliciesResponse, error) {
+	rsp, err := c.PostApiAdminDelegationPoliciesWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostApiAdminDelegationPoliciesResponse(rsp)
+}
+
+// PostApiAdminDelegationPoliciesWithResponse Create Token Exchange delegation policy
+//
+// Create an explicit RFC 8693 delegation policy for a confidential client.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/admin/delegation-policies (the `PostApiAdminDelegationPolicies` operationId).
+func (c *ClientWithResponses) PostApiAdminDelegationPoliciesWithResponse(ctx context.Context, body PostApiAdminDelegationPoliciesJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiAdminDelegationPoliciesResponse, error) {
+	rsp, err := c.PostApiAdminDelegationPolicies(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostApiAdminDelegationPoliciesResponse(rsp)
+}
+
+// DeleteApiAdminDelegationPoliciesByIdWithResponse Delete Token Exchange delegation policy
+//
+// Delete an RFC 8693 delegation policy by ID.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/admin/delegation-policies/{id} (the `DeleteApiAdminDelegationPoliciesById` operationId).
+func (c *ClientWithResponses) DeleteApiAdminDelegationPoliciesByIdWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*DeleteApiAdminDelegationPoliciesByIdResponse, error) {
+	rsp, err := c.DeleteApiAdminDelegationPoliciesById(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteApiAdminDelegationPoliciesByIdResponse(rsp)
+}
+
+// GetApiAdminDelegationPoliciesByIdWithResponse Get Token Exchange delegation policy
+//
+// Fetch a single RFC 8693 delegation policy by ID.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/admin/delegation-policies/{id} (the `GetApiAdminDelegationPoliciesById` operationId).
+func (c *ClientWithResponses) GetApiAdminDelegationPoliciesByIdWithResponse(ctx context.Context, id int64, reqEditors ...RequestEditorFn) (*GetApiAdminDelegationPoliciesByIdResponse, error) {
+	rsp, err := c.GetApiAdminDelegationPoliciesById(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetApiAdminDelegationPoliciesByIdResponse(rsp)
+}
+
+// PutApiAdminDelegationPoliciesByIdWithBodyWithResponse Update Token Exchange delegation policy
+//
+// Update an existing RFC 8693 delegation policy.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/admin/delegation-policies/{id} (the `PutApiAdminDelegationPoliciesById` operationId).
+func (c *ClientWithResponses) PutApiAdminDelegationPoliciesByIdWithBodyWithResponse(ctx context.Context, id int64, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutApiAdminDelegationPoliciesByIdResponse, error) {
+	rsp, err := c.PutApiAdminDelegationPoliciesByIdWithBody(ctx, id, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutApiAdminDelegationPoliciesByIdResponse(rsp)
+}
+
+// PutApiAdminDelegationPoliciesByIdWithResponse Update Token Exchange delegation policy
+//
+// Update an existing RFC 8693 delegation policy.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /api/admin/delegation-policies/{id} (the `PutApiAdminDelegationPoliciesById` operationId).
+func (c *ClientWithResponses) PutApiAdminDelegationPoliciesByIdWithResponse(ctx context.Context, id int64, body PutApiAdminDelegationPoliciesByIdJSONRequestBody, reqEditors ...RequestEditorFn) (*PutApiAdminDelegationPoliciesByIdResponse, error) {
+	rsp, err := c.PutApiAdminDelegationPoliciesById(ctx, id, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutApiAdminDelegationPoliciesByIdResponse(rsp)
 }
 
 // GetApiAdminEmailTemplatesWithResponse List Email Templates
@@ -31707,6 +32571,162 @@ func ParseGetApiAdminDashboardStatsResponse(rsp *http.Response) (*GetApiAdminDas
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetApiAdminDelegationPoliciesResponse parses an HTTP response from a GetApiAdminDelegationPoliciesWithResponse call
+func ParseGetApiAdminDelegationPoliciesResponse(rsp *http.Response) (*GetApiAdminDelegationPoliciesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetApiAdminDelegationPoliciesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DelegationPolicyListResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParsePostApiAdminDelegationPoliciesResponse parses an HTTP response from a PostApiAdminDelegationPoliciesWithResponse call
+func ParsePostApiAdminDelegationPoliciesResponse(rsp *http.Response) (*PostApiAdminDelegationPoliciesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostApiAdminDelegationPoliciesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest DelegationPolicy
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteApiAdminDelegationPoliciesByIdResponse parses an HTTP response from a DeleteApiAdminDelegationPoliciesByIdWithResponse call
+func ParseDeleteApiAdminDelegationPoliciesByIdResponse(rsp *http.Response) (*DeleteApiAdminDelegationPoliciesByIdResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteApiAdminDelegationPoliciesByIdResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetApiAdminDelegationPoliciesByIdResponse parses an HTTP response from a GetApiAdminDelegationPoliciesByIdWithResponse call
+func ParseGetApiAdminDelegationPoliciesByIdResponse(rsp *http.Response) (*GetApiAdminDelegationPoliciesByIdResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetApiAdminDelegationPoliciesByIdResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DelegationPolicy
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
+
+	}
+
+	return response, nil
+}
+
+// ParsePutApiAdminDelegationPoliciesByIdResponse parses an HTTP response from a PutApiAdminDelegationPoliciesByIdWithResponse call
+func ParsePutApiAdminDelegationPoliciesByIdResponse(rsp *http.Response) (*PutApiAdminDelegationPoliciesByIdResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutApiAdminDelegationPoliciesByIdResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DelegationPolicy
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
+
+	case rsp.StatusCode == 404:
+		break // No content-type
 
 	}
 
@@ -36150,9 +37170,12 @@ func ParsePostOauth2MfaVerifyResponse(rsp *http.Response) (*PostOauth2MfaVerifyR
 			ExpiresIn int64 `json:"expires_in"`
 
 			// IdToken OIDC ID token (JWT); present iff scope includes openid and signing keys are configured.
-			IdToken     *string `json:"id_token,omitempty"`
-			Message     *string `json:"message,omitempty"`
-			MfaVerified *bool   `json:"mfa_verified,omitempty"`
+			IdToken *string `json:"id_token,omitempty"`
+
+			// IssuedTokenType RFC 8693 §2.2.1 issued token type URN (present on token-exchange responses).
+			IssuedTokenType *string `json:"issued_token_type,omitempty"`
+			Message         *string `json:"message,omitempty"`
+			MfaVerified     *bool   `json:"mfa_verified,omitempty"`
 
 			// RefreshToken Present for grants that issue refresh tokens (rotated on refresh).
 			RefreshToken *string `json:"refresh_token,omitempty"`
