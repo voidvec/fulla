@@ -19,6 +19,7 @@ General:
 - [ ] `CHANGELOG.md` entry added (user-visible changes)
 - [ ] Docs updated (incl. `website/i18n/zh-CN` mirrors when `docs/` content changed)
 - [ ] Every commit author has signed the [CLA](https://github.com/voidvec/fulla/blob/master/CLA.md) — the CLA check on this PR shows who still needs to (see CONTRIBUTING.md, "Contributor License Agreement")
+- [ ] I understand and can explain every change in this PR (see CONTRIBUTING.md, "AI-assisted contributions")
 
 If this touches the API surface (skip otherwise):
 

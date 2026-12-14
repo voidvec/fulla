@@ -23,7 +23,7 @@ Thanks for using Fulla! This page routes you to the right channel.
 
 ## Response expectations
 
-Fulla is maintained by a small team (see
+Fulla is currently maintained by a solo maintainer (see
 [MAINTAINERS.md](MAINTAINERS.md)). There is no SLA; issues and discussions are
 triaged as maintainer time allows. Security reports follow the timeline in
 [SECURITY.md](SECURITY.md) and take priority.
@@ -35,5 +35,5 @@ The open-source core is licensed under AGPL-3.0 — see [LICENSE](LICENSE) and
 integration or OEM redistribution that AGPL-3.0 does not permit; a paid
 enterprise subscription (directory sync, policy management, audit compliance,
 support) is planned but not yet available. See
-[Commercial Licensing](https://fulla.dev/commercial) for details, or open an
-issue with the `commercial` label.
+[Commercial Licensing](https://fulla.dev/commercial) for details. Inquiries are
+private: use the email address on that page.
