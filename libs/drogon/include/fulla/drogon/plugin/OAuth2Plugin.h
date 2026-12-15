@@ -24,6 +24,7 @@
 #include <fulla/oauth2/repository/IConsentRepository.h>
 #include <fulla/oauth2/model/Dto.h>
 #include <fulla/oauth2/jwk/JwkManager.h>
+#include <fulla/oauth2/jwk/KeyRotationCoordinator.h>
 #include <fulla/oauth2/protocol/TokenService.h>
 #include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
 #include <fulla/oauth2/protocol/ParService.h>
@@ -39,6 +40,8 @@
 #include <memory>
 #include <unordered_map>
 #include <mutex>
+#include <condition_variable>
+#include <thread>
 #include <chrono>
 #include <functional>
 
@@ -122,6 +125,16 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
     std::shared_ptr<const fulla::oauth2::JwkManager> getJwkManager() const
     {
         return jwkManager_;
+    }
+
+    int64_t getJwksCacheMaxAgeSeconds() const
+    {
+        return jwksCacheMaxAgeSeconds_;
+    }
+
+    std::shared_ptr<fulla::oauth2::KeyRotationCoordinator> getKeyRotationCoordinator() const
+    {
+        return keyRotationCoordinator_;
     }
 
     // P1 #6 (评审问题点 6, RFC 6749 §5.1): expose the configured token TTLs so
@@ -686,6 +699,12 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
 
     std::shared_ptr<OwnerStatusMemo> ownerStatusMemo_ = std::make_shared<OwnerStatusMemo>();
     std::shared_ptr<const fulla::oauth2::JwkManager> jwkManager_;
+    int64_t jwksCacheMaxAgeSeconds_ = 3600;
+    std::shared_ptr<fulla::oauth2::KeyRotationCoordinator> keyRotationCoordinator_;
+    std::mutex keyRotationStopMutex_;
+    std::condition_variable keyRotationStopCv_;
+    bool keyRotationStopRequested_ = false;
+    std::thread keyRotationThread_;
     // M8 Task 40 decision b: Adapter-side observability ports, exposed via
     // getAuditSink()/getMetrics() for Drogon-layer consumers.
     std::shared_ptr<fulla::common::ports::IAuditSink> auditSink_;

@@ -1796,6 +1796,70 @@ int64_t nowSeconds() const override;
 int64_t nowMilliseconds() const override;
 };
 }
+=== libs/drogon/include/fulla/drogon/adapters/VaultKvKeySource.h
+#pragma once
+#include <fulla/oauth2/jwk/IKeyRotationSource.h>
+#include <cstdint>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
+namespace fulla::drogon::adapters
+{
+struct VaultHttpRequest
+{
+std::string method;
+std::string url;
+std::vector<std::pair<std::string, std::string>> headers;
+std::string body;
+long timeoutSeconds = 5;
+bool verifyTls = true;
+};
+struct VaultHttpResponse
+{
+long statusCode = 0;
+std::string body;
+std::string transportError;
+};
+using VaultHttpTransport = std::function<VaultHttpResponse(const VaultHttpRequest &)>;
+struct VaultKvKeySourceConfig
+{
+std::string addr;
+std::string approleMount = "approle";
+std::string kvMount = "secret";
+std::string secretPath;
+std::string vaultNamespace;
+std::string roleId;
+std::string secretId;
+long timeoutSeconds = 5;
+bool verifyTls = true;
+bool allowInsecureHttp = false;
+};
+class VaultKvKeySource : public fulla::oauth2::IKeyRotationSource
+{
+public:
+VaultKvKeySource(
+VaultKvKeySourceConfig config,
+VaultHttpTransport transport = nullptr,
+std::function<int64_t()> clockFn = nullptr
+);
+std::optional<fulla::oauth2::KeySetSnapshot> fetchSnapshot(std::string &errorOut) override;
+private:
+bool ensureAuthenticated(std::string &errorOut);
+bool loginAppRole(std::string &errorOut);
+bool renewToken(std::string &errorOut);
+static VaultHttpResponse defaultCurlTransport(const VaultHttpRequest &req);
+VaultKvKeySourceConfig config_;
+VaultHttpTransport transport_;
+std::function<int64_t()> clockFn_;
+mutable std::mutex authMutex_;
+std::string clientToken_;
+int64_t tokenAcquiredAt_ = 0;
+int64_t tokenLeaseDuration_ = 0;
+bool tokenRenewable_ = false;
+};
+}
 === libs/drogon/include/fulla/drogon/admin/AuditService.h
 #pragma once
 #include <drogon/HttpRequest.h>
@@ -4741,6 +4805,7 @@ void doPurge();
 #include <fulla/oauth2/repository/IConsentRepository.h>
 #include <fulla/oauth2/model/Dto.h>
 #include <fulla/oauth2/jwk/JwkManager.h>
+#include <fulla/oauth2/jwk/KeyRotationCoordinator.h>
 #include <fulla/oauth2/protocol/TokenService.h>
 #include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
 #include <fulla/oauth2/protocol/ParService.h>
@@ -4756,6 +4821,8 @@ void doPurge();
 #include <memory>
 #include <unordered_map>
 #include <mutex>
+#include <condition_variable>
+#include <thread>
 #include <chrono>
 #include <functional>
 class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
@@ -4780,6 +4847,10 @@ std::shared_ptr<fulla::oauth2::protocol::ClientService> getClientService() const
 std::shared_ptr<fulla::identity::IdentityService> getIdentityService() const
 ;
 std::shared_ptr<const fulla::oauth2::JwkManager> getJwkManager() const
+;
+int64_t getJwksCacheMaxAgeSeconds() const
+;
+std::shared_ptr<fulla::oauth2::KeyRotationCoordinator> getKeyRotationCoordinator() const
 ;
 long long getAccessTokenTtl() const noexcept
 ;
@@ -5033,6 +5104,12 @@ ownerStatusCache_;
 };
 std::shared_ptr<OwnerStatusMemo> ownerStatusMemo_ = std::make_shared<OwnerStatusMemo>();
 std::shared_ptr<const fulla::oauth2::JwkManager> jwkManager_;
+int64_t jwksCacheMaxAgeSeconds_ = 3600;
+std::shared_ptr<fulla::oauth2::KeyRotationCoordinator> keyRotationCoordinator_;
+std::mutex keyRotationStopMutex_;
+std::condition_variable keyRotationStopCv_;
+bool keyRotationStopRequested_ = false;
+std::thread keyRotationThread_;
 std::shared_ptr<fulla::common::ports::IAuditSink> auditSink_;
 std::shared_ptr<fulla::common::ports::IMetrics> metrics_;
 std::shared_ptr<fulla::common::ports::ISubjectResolver> subjectResolver_;
@@ -8305,6 +8382,61 @@ const std::function<bool(const std::string &)> &hasConsentForScope,
 const std::function<bool(const std::string &)> &scopeRequiresAdmin
 );
 }
+=== libs/oauth2/include/fulla/oauth2/jwk/FileKeystoreRotationSource.h
+#pragma once
+#include <fulla/oauth2/jwk/IKeyRotationSource.h>
+#include <cstdint>
+#include <string>
+namespace fulla::oauth2
+{
+class FileKeystoreRotationSource : public IKeyRotationSource
+{
+public:
+explicit FileKeystoreRotationSource(std::string keystoreDir);
+std::optional<KeySetSnapshot> fetchSnapshot(std::string &errorOut) override;
+private:
+std::string keystoreDir_;
+std::string lastDigest_;
+uint64_t generation_ = 0;
+};
+}
+=== libs/oauth2/include/fulla/oauth2/jwk/IKeyRotationSource.h
+#pragma once
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <vector>
+namespace fulla::oauth2
+{
+enum class KeyLifecycleState
+{
+Published,
+Active,
+Retiring,
+EmergencyRevoked
+};
+struct RotationKeyMaterial
+{
+std::string kid;
+std::string pem;
+KeyLifecycleState state = KeyLifecycleState::Published;
+int64_t createdAtEpoch = 0;
+int64_t stateChangedAtEpoch = 0;
+};
+struct KeySetSnapshot
+{
+uint64_t generation = 0;
+std::string activeKid;
+std::vector<RotationKeyMaterial> keys;
+int64_t fetchedAtEpoch = 0;
+};
+class IKeyRotationSource
+{
+public:
+virtual ~IKeyRotationSource() = default;
+virtual std::optional<KeySetSnapshot> fetchSnapshot(std::string &errorOut) = 0;
+};
+}
 === libs/oauth2/include/fulla/oauth2/jwk/JwkManager.h
 #pragma once
 #include <fulla/common/ports/ILogger.h>
@@ -8314,6 +8446,8 @@ const std::function<bool(const std::string &)> &scopeRequiresAdmin
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <utility>
+#include <vector>
 namespace fulla::oauth2
 {
 class JwkManager
@@ -8358,6 +8492,19 @@ JwtVerificationResult *rejectionReason = nullptr
 Json::Value getJwks() const;
 const std::string &getKeyId() const;
 bool isInitialized() const;
+struct SignedJwt
+{
+std::string kid;
+std::string token;
+};
+std::string getActiveKeyId() const;
+std::optional<SignedJwt> signJwtWithKid(const Json::Value &payload) const;
+bool replaceKeySet(
+const std::vector<std::pair<std::string, std::string>> &kidPemPairs,
+const std::string &activeKid
+);
+void setSigningSuspended(bool suspended);
+bool isSigningSuspended() const;
 private:
 struct KeyEntry
 {
@@ -8368,6 +8515,7 @@ struct KeySet;
 std::atomic<fulla::common::ports::ILogger *> logger_{nullptr};
 mutable std::mutex initMutex_;
 std::shared_ptr<const KeySet> keySet_;
+std::atomic<bool> signingSuspended_{false};
 const KeyEntry *findEntry(const KeySet &keySet, const std::string &kid) const;
 bool generateEphemeralKey(KeyEntry &entry);
 bool loadPemInto(KeyEntry &entry, const std::string &pemData);
@@ -8390,6 +8538,93 @@ Json::Value *verifiedPayloadOut
 ) const;
 void log(fulla::common::ports::LogLevel level, const std::string &message) const;
 };
+}
+=== libs/oauth2/include/fulla/oauth2/jwk/KeyRotationCoordinator.h
+#pragma once
+#include <fulla/common/ports/ILogger.h>
+#include <fulla/oauth2/jwk/IKeyRotationSource.h>
+#include <fulla/oauth2/jwk/JwkManager.h>
+#include <fulla/oauth2/jwk/KeyRotationPolicy.h>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <string>
+namespace fulla::oauth2
+{
+struct KeyRotationCoordinatorConfig
+{
+int64_t pollIntervalSeconds = kDefaultRotationPollIntervalSeconds;
+int64_t maxStaleSeconds = kDefaultRotationMaxStaleSeconds;
+int64_t jwksCacheMaxAgeSeconds = kDefaultJwksCacheMaxAgeRotationSeconds;
+};
+struct KeyRotationStatus
+{
+bool initialized = false;
+bool signingSuspended = false;
+uint64_t currentGeneration = 0;
+int64_t lastSuccessEpoch = 0;
+uint64_t consecutiveFailures = 0;
+std::string lastError;
+};
+class KeyRotationCoordinator
+{
+public:
+KeyRotationCoordinator(
+std::shared_ptr<JwkManager> jwkManager,
+std::shared_ptr<IKeyRotationSource> source,
+KeyRotationCoordinatorConfig config = {},
+fulla::common::ports::ILogger *logger = nullptr
+);
+bool refreshOnce(int64_t nowEpoch);
+KeyRotationStatus status() const;
+const KeyRotationCoordinatorConfig &config() const ;
+private:
+void log(fulla::common::ports::LogLevel level, const std::string &message) const;
+std::shared_ptr<JwkManager> jwkManager_;
+std::shared_ptr<IKeyRotationSource> source_;
+KeyRotationCoordinatorConfig config_;
+fulla::common::ports::ILogger *logger_ = nullptr;
+mutable std::mutex mutex_;
+KeyRotationStatus status_;
+};
+}
+=== libs/oauth2/include/fulla/oauth2/jwk/KeyRotationPolicy.h
+#pragma once
+#include <fulla/oauth2/jwk/IKeyRotationSource.h>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+namespace fulla::oauth2
+{
+inline constexpr int64_t kDefaultJwksCacheMaxAgeStaticSeconds = 3600;
+inline constexpr int64_t kDefaultJwksCacheMaxAgeRotationSeconds = 300;
+inline constexpr int64_t kDefaultRotationClockSkewSeconds = 60;
+inline constexpr int64_t kDefaultRotationPollIntervalSeconds = 60;
+inline constexpr int64_t kDefaultRotationMaxStaleSeconds = 3600;
+struct KeyRotationWindowConfig
+{
+int64_t jwksCacheMaxAgeSeconds = kDefaultJwksCacheMaxAgeRotationSeconds;
+int64_t clockSkewSeconds = kDefaultRotationClockSkewSeconds;
+int64_t publishToActivateDelaySeconds = 360;
+int64_t maxJwtLifetimeSeconds = 3600;
+int64_t retireDelaySeconds = 3660;
+};
+struct WindowValidationResult
+{
+bool ok = false;
+std::string error;
+};
+inline WindowValidationResult validateRotationWindows(const KeyRotationWindowConfig &cfg)
+;
+inline KeyLifecycleState parseKeyLifecycleState(const std::string &raw)
+;
+inline bool filterPublishableKeys(
+const KeySetSnapshot &snapshot,
+std::vector<std::pair<std::string, std::string>> &outPairs,
+std::string &errorOut
+)
+;
 }
 === libs/oauth2/include/fulla/oauth2/model/AuthorizationGrant.h
 #pragma once

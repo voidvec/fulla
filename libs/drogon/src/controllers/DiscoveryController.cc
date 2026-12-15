@@ -471,25 +471,13 @@ void DiscoveryController::oidcDiscovery(
 }
 
 void DiscoveryController::jwks(
-  const ::drogon::HttpRequestPtr & /*req*/,
+  const ::drogon::HttpRequestPtr &req,
   std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 )
 {
     auto plugin = resolvePlugin();
     if (!plugin || !plugin->getJwkManager())
     {
-        // P1 #9 (评审问题点 9, intentional): this branch is effectively
-        // unreachable in production -- jwkManager_ is constructed and init()'d
-        // unconditionally in OAuth2Plugin::initAndStart() (even without an OIDC
-        // config), so getJwkManager() is non-null whenever the plugin is loaded.
-        // It is only reached if the plugin itself failed to load, in which case
-        // the whole OAuth2 service is down and JWKS caching is moot.
-        // NOTE: do NOT add `Cache-Control: public, max-age=...` here (the naive
-        // "align with the normal branch" fix). Caching an EMPTY keys array would
-        // make downstream RPs/gateways cache "no verification keys" for an hour,
-        // so id_token verification keeps failing even after the service recovers.
-        // The current no-cache-header behavior is correct (HTTP heuristic
-        // caching does not cache validator-less JSON responses).
         Json::Value empty;
         empty["keys"] = Json::Value(Json::arrayValue);
         auto resp = ::drogon::HttpResponse::newHttpJsonResponse(empty);
@@ -497,11 +485,30 @@ void DiscoveryController::jwks(
         return;
     }
 
-    auto jwks = plugin->getJwkManager()->getJwks();
-    auto resp = ::drogon::HttpResponse::newHttpJsonResponse(jwks);
+    const auto jwks = plugin->getJwkManager()->getJwks();
+    Json::StreamWriterBuilder sw;
+    sw["indentation"] = "";
+    const std::string bodyStr = Json::writeString(sw, jwks);
+    const std::string etag = "\"" + ::drogon::utils::getSha256(bodyStr).substr(0, 32) + "\"";
+    const int64_t maxAge = plugin->getJwksCacheMaxAgeSeconds();
+    const std::string cacheControl = "public, max-age=" + std::to_string(maxAge >= 0 ? maxAge : 0);
+
+    if (req && req->getHeader("If-None-Match") == etag)
+    {
+        auto resp = ::drogon::HttpResponse::newHttpResponse();
+        resp->setStatusCode(::drogon::k304NotModified);
+        resp->addHeader("ETag", etag);
+        resp->addHeader("Cache-Control", cacheControl);
+        callback(resp);
+        return;
+    }
+
+    auto resp = ::drogon::HttpResponse::newHttpResponse();
+    resp->setStatusCode(::drogon::k200OK);
     resp->setContentTypeCode(::drogon::CT_APPLICATION_JSON);
-    // Cache JWKS for 1 hour (keys don't change frequently)
-    resp->addHeader("Cache-Control", "public, max-age=3600");
+    resp->setBody(bodyStr);
+    resp->addHeader("ETag", etag);
+    resp->addHeader("Cache-Control", cacheControl);
     callback(resp);
 }
 
