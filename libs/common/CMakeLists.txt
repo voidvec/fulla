@@ -30,6 +30,7 @@ endif()
 project(fulla-common VERSION ${FULLA_PROJECT_VERSION} LANGUAGES CXX)
 
 find_package(jsoncpp CONFIG REQUIRED)
+find_package(OpenSSL REQUIRED)
 
 add_library(${PROJECT_NAME} STATIC)
 add_library(fulla::common ALIAS ${PROJECT_NAME})
@@ -43,7 +44,7 @@ target_include_directories(${PROJECT_NAME}
 file(GLOB_RECURSE FULLA_COMMON_SOURCES "src/*.cc")
 target_sources(${PROJECT_NAME} PRIVATE ${FULLA_COMMON_SOURCES})
 
-target_link_libraries(${PROJECT_NAME} PUBLIC JsonCpp::JsonCpp)
+target_link_libraries(${PROJECT_NAME} PUBLIC JsonCpp::JsonCpp PRIVATE OpenSSL::Crypto)
 
 set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 
@@ -84,7 +85,7 @@ fulla_package(
     TARGET ${PROJECT_NAME}
     PACKAGE fulla-common
     EXPORT_NAME common
-    DEPENDENCIES jsoncpp
+    DEPENDENCIES jsoncpp OpenSSL
 )
 
 # --- Tests (pure unit, no DB/no Drogon; design.md §6's libs/common/test/) ---

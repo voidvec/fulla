@@ -100,6 +100,71 @@ false},
 false},
 {"custom_config.cors.allow_origins", "FULLA_CORS_ALLOW_ORIGINS", false, true}};
 }
+=== libs/common/include/fulla/common/crypto/DataEncryptor.h
+#pragma once
+#include <array>
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+namespace fulla::common::crypto
+{
+inline constexpr std::string_view kEnvelopePrefix = "enc:v1:";
+struct KeyRingEntry
+{
+std::string kid;
+std::array<uint8_t, 32> key{};
+};
+class IDataEncryptor
+{
+public:
+virtual ~IDataEncryptor() = default;
+virtual std::optional<std::string> encrypt(
+std::string_view plaintext,
+std::string_view aad
+) const = 0;
+virtual std::optional<std::string> decrypt(
+std::string_view ciphertext,
+std::string_view aad
+) const = 0;
+virtual bool isEncrypted(std::string_view value) const noexcept = 0;
+};
+class AesGcmDataEncryptor final : public IDataEncryptor
+{
+public:
+static std::shared_ptr<AesGcmDataEncryptor> create(
+std::string activeKid,
+std::vector<KeyRingEntry> keyRing
+);
+static std::shared_ptr<AesGcmDataEncryptor> fromHexKeys(
+std::string activeKid,
+const std::map<std::string, std::string> &hexKeys
+);
+~AesGcmDataEncryptor() override;
+std::optional<std::string> encrypt(
+std::string_view plaintext,
+std::string_view aad
+) const override;
+std::optional<std::string> decrypt(
+std::string_view ciphertext,
+std::string_view aad
+) const override;
+bool isEncrypted(std::string_view value) const noexcept override;
+const std::string &activeKeyId() const noexcept ;
+private:
+AesGcmDataEncryptor(std::string activeKid, std::map<std::string, std::array<uint8_t, 32>> keys);
+std::string activeKid_;
+std::map<std::string, std::array<uint8_t, 32>> keys_;
+};
+std::optional<std::array<uint8_t, 32>> decodeHexKey32(std::string_view hex);
+std::optional<std::string> computeEmailBlindIndex(
+const std::array<uint8_t, 32> &indexKey,
+std::string_view email
+);
+}
 === libs/common/include/fulla/common/error/ErrorCatalog.h
 #pragma once
 #include <fulla/common/error/ErrorTypes.h>
@@ -531,6 +596,71 @@ kWebauthnRegistered,
 static_assert(kAllEvents.size() == 79, "register new audit events in kAllEvents");
 inline constexpr bool isKnownEvent(std::string_view name)
 ;
+}
+=== libs/common/include/fulla/common/observability/AuditChain.h
+#pragma once
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+namespace fulla::common::observability
+{
+inline constexpr char kAuditChainGenesisHash[] =
+"0000000000000000000000000000000000000000000000000000000000000000";
+struct AuditChainEntry
+{
+std::string streamId;
+uint64_t sequence = 0;
+std::string eventId;
+std::string timestampIso;
+std::string actorId;
+std::string action;
+std::string targetType;
+std::string targetId;
+std::string outcome;
+std::string detailsCanonicalJson;
+std::string prevHash;
+std::string eventHash;
+};
+struct AuditChainCheckpoint
+{
+std::string streamId;
+uint64_t upToSequence = 0;
+std::string headHash;
+std::string createdAtIso;
+std::string keyId;
+std::string signatureB64Url;
+};
+struct AuditChainVerificationResult
+{
+bool ok = false;
+size_t verifiedCount = 0;
+size_t failedIndex = 0;
+std::string reason;
+};
+std::string computeAuditEventHash(const AuditChainEntry &entry);
+AuditChainEntry appendToAuditChain(
+std::string streamId,
+uint64_t prevSequence,
+std::string prevHash,
+AuditChainEntry draft
+);
+AuditChainVerificationResult verifyAuditChain(
+const std::vector<AuditChainEntry> &entries,
+const std::optional<AuditChainCheckpoint> &anchor = std::nullopt
+);
+std::optional<AuditChainCheckpoint> signAuditCheckpoint(
+const AuditChainEntry &headEntry,
+std::string_view createdAtIso,
+std::string_view keyId,
+std::string_view rsaPrivateKeyPem
+);
+bool verifyAuditCheckpointSignature(
+const AuditChainCheckpoint &checkpoint,
+std::string_view rsaPublicKeyPem
+);
 }
 === libs/common/include/fulla/common/observability/AuditEvent.h
 #pragma once
@@ -3292,6 +3422,10 @@ OAuth2Plugin *resolvePlugin() const;
 #include <cstdint>
 #include <memory>
 class OAuth2Plugin;
+namespace fulla::common::crypto
+{
+class IDataEncryptor;
+}
 namespace fulla::common::ports
 {
 class IFailureRateLimiter;
@@ -3318,6 +3452,10 @@ int64_t ttlSeconds = 3600)
 ;
 void setFailureRateLimiter(
 std::shared_ptr<fulla::common::ports::IFailureRateLimiter> limiter
+)
+;
+void setDataEncryptor(
+std::shared_ptr<fulla::common::crypto::IDataEncryptor> encryptor
 )
 ;
 METHOD_LIST_BEGIN
@@ -3375,6 +3513,7 @@ fulla::identity::MfaService *mfaService_ = nullptr;
 fulla::identity::IUserRepository *userRepo_ = nullptr;
 std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
 std::shared_ptr<fulla::common::ports::IFailureRateLimiter> failureRateLimiter_;
+std::shared_ptr<fulla::common::crypto::IDataEncryptor> dataEncryptor_;
 int64_t sessionTtlSeconds_ = 3600;
 };
 }
