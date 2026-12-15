@@ -13,7 +13,7 @@ file(GLOB_RECURSE FULLA_COMMON_TEST_SOURCES "*.cc")
 
 add_executable(fulla-common-test ${FULLA_COMMON_TEST_SOURCES})
 
-target_link_libraries(fulla-common-test PRIVATE fulla::common GTest::gtest GTest::Main)
+target_link_libraries(fulla-common-test PRIVATE fulla::common OpenSSL::Crypto GTest::gtest GTest::Main)
 
 set_target_properties(fulla-common-test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 

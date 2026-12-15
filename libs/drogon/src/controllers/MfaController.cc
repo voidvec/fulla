@@ -1,4 +1,5 @@
 #include <fulla/drogon/controllers/MfaController.h>
+#include <fulla/common/crypto/DataEncryptor.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/common/observability/AuditActions.h>
 #include <fulla/common/ports/IFailureRateLimiter.h>
@@ -338,7 +339,7 @@ void MfaController::setup(
         Mapper<drogon_model::fulla_db::Users>(db).findBy(
           Criteria(drogon_model::fulla_db::Users::Cols::_public_sub, CompareOperator::EQ, userId) &&
             Criteria(drogon_model::fulla_db::Users::Cols::_deleted_at, CompareOperator::IsNull),
-          [sharedCb, secret, userId, db, req, totpIssuer](
+          [sharedCb, secret, userId, db, req, totpIssuer, dataEncryptor = dataEncryptor_](
             const std::vector<drogon_model::fulla_db::Users> &users
           ) {
               if (users.empty())
@@ -350,7 +351,20 @@ void MfaController::setup(
               }
               drogon_model::fulla_db::Users updated = users[0];
               const std::string accountLabel = updated.getValueOfUsername();
-              updated.setMfaSecret(secret);
+              std::string storedSecret = secret;
+              if (dataEncryptor)
+              {
+                  auto encrypted = dataEncryptor->encrypt(secret, "users.mfa_secret:" + userId);
+                  if (!encrypted.has_value())
+                  {
+                      respondError(
+                        req, sharedCb, "INTERNAL_ERROR", "MFA setup failed: secret encryption error"
+                      );
+                      return;
+                  }
+                  storedSecret = std::move(*encrypted);
+              }
+              updated.setMfaSecret(storedSecret);
               try
               {
                   Mapper<drogon_model::fulla_db::Users>(db).update(
@@ -501,7 +515,7 @@ void MfaController::verifySetup(
         Mapper<drogon_model::fulla_db::Users>(db).findBy(
           Criteria(drogon_model::fulla_db::Users::Cols::_public_sub, CompareOperator::EQ, userId) &&
             Criteria(drogon_model::fulla_db::Users::Cols::_deleted_at, CompareOperator::IsNull),
-          [sharedCb, code, userId, db, req](const std::vector<drogon_model::fulla_db::Users> &users) {
+          [sharedCb, code, userId, db, req, dataEncryptor = dataEncryptor_](const std::vector<drogon_model::fulla_db::Users> &users) {
               if (users.empty())
               {
                   respondError(
@@ -523,6 +537,25 @@ void MfaController::verifySetup(
                     "verifySetup: MFA not set up. Call /api/me/mfa/setup first"
                   );
                   return;
+              }
+              if (secret.rfind(::fulla::common::crypto::kEnvelopePrefix, 0) == 0)
+              {
+                  if (!dataEncryptor)
+                  {
+                      respondError(
+                        req, sharedCb, "INTERNAL_ERROR", "verifySetup: data encryptor unavailable"
+                      );
+                      return;
+                  }
+                  auto plain = dataEncryptor->decrypt(secret, "users.mfa_secret:" + userId);
+                  if (!plain.has_value())
+                  {
+                      respondError(
+                        req, sharedCb, "INTERNAL_ERROR", "verifySetup: mfa_secret decryption failed"
+                      );
+                      return;
+                  }
+                  secret = std::move(*plain);
               }
 
               if (!::fulla::identity::totp::verifyCode(secret, code, mfaNowSeconds()))
@@ -1333,7 +1366,7 @@ void MfaController::verifyLoginAfterRateLimit(
         Mapper<drogon_model::fulla_db::Users>(db).findBy(
           Criteria(drogon_model::fulla_db::Users::Cols::_public_sub, CompareOperator::EQ, mfaToken) &&
             Criteria(drogon_model::fulla_db::Users::Cols::_deleted_at, CompareOperator::IsNull),
-          [sharedCb, code, mfaToken, req, clientId, redirectUri, scope, nonce, plugin, mfaAuthTime, mfaAmr, elevateSessionAfterMfa](
+          [sharedCb, code, mfaToken, req, clientId, redirectUri, scope, nonce, plugin, mfaAuthTime, mfaAmr, elevateSessionAfterMfa, dataEncryptor = dataEncryptor_](
             const std::vector<drogon_model::fulla_db::Users> &users
           ) {
               if (users.empty())
@@ -1359,6 +1392,25 @@ void MfaController::verifyLoginAfterRateLimit(
               const auto &u = users[0];
           std::string secret = u.getValueOfMfaSecret();
           std::string publicSub = u.getValueOfPublicSub();
+          if (secret.rfind(::fulla::common::crypto::kEnvelopePrefix, 0) == 0)
+          {
+              if (!dataEncryptor)
+              {
+                  respondError(
+                    req, sharedCb, "INTERNAL_ERROR", "verifyLogin: data encryptor unavailable"
+                  );
+                  return;
+              }
+              auto plain = dataEncryptor->decrypt(secret, "users.mfa_secret:" + publicSub);
+              if (!plain.has_value())
+              {
+                  respondError(
+                    req, sharedCb, "INTERNAL_ERROR", "verifyLogin: mfa_secret decryption failed"
+                  );
+                  return;
+              }
+              secret = std::move(*plain);
+          }
           auto pcid = u.getMfaPendingClientId();
           std::string pendingClientId = pcid ? *pcid : "";
           auto puri = u.getMfaPendingRedirectUri();
