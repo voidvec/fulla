@@ -1,0 +1,220 @@
+#include "ObservabilitySetup.h"
+
+#include <drogon/drogon.h>
+#include <fulla/common/config/ConfigManager.h>
+#include <fulla/common/observability/StructuredLogger.h>
+#include <fulla/common/observability/TraceContext.h>
+#include <fulla/drogon/adapters/OtlpHttpTracer.h>
+#include <fulla/drogon/error/RequestId.h>
+#include <fulla/drogon/observability/RequestContextHelper.h>
+
+#include <iostream>
+#include <mutex>
+#include <string>
+
+namespace bootstrap
+{
+
+namespace
+{
+
+struct ObservabilityState
+{
+    std::mutex mutex;
+    std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> tracer;
+    fulla::common::observability::LogFormat logFormat =
+      fulla::common::observability::LogFormat::Text;
+    bool tracingEnabled = false;
+};
+
+ObservabilityState &obsState()
+{
+    static ObservabilityState state;
+    return state;
+}
+
+}  // namespace
+
+void setupObservability(const Json::Value &config)
+{
+    fulla::drogon::adapters::OtlpHttpTracerConfig tcfg;
+    auto logFmt = fulla::common::observability::LogFormat::Text;
+
+    if (config.isMember("custom_config") && config["custom_config"].isObject() &&
+        config["custom_config"].isMember("observability") &&
+        config["custom_config"]["observability"].isObject())
+    {
+        const auto &obs = config["custom_config"]["observability"];
+        if (obs.isMember("logging") && obs["logging"].isObject())
+        {
+            logFmt = fulla::common::observability::parseLogFormat(
+              obs["logging"].get("format", "text").asString()
+            );
+        }
+        if (obs.isMember("tracing") && obs["tracing"].isObject())
+        {
+            const auto &tr = obs["tracing"];
+            if (tr.isMember("enabled") && tr["enabled"].isBool())
+                tcfg.enabled = tr["enabled"].asBool();
+            if (tr.isMember("endpoint") && tr["endpoint"].isString() &&
+                !tr["endpoint"].asString().empty())
+                tcfg.endpoint = tr["endpoint"].asString();
+            if (tr.isMember("service_name") && tr["service_name"].isString() &&
+                !tr["service_name"].asString().empty())
+                tcfg.serviceName = tr["service_name"].asString();
+            if (tr.isMember("sample_ratio") && tr["sample_ratio"].isDouble())
+                tcfg.sampleRatio = tr["sample_ratio"].asDouble();
+            if (tr.isMember("max_queue_size") && tr["max_queue_size"].isUInt64())
+                tcfg.maxQueueSize = static_cast<size_t>(tr["max_queue_size"].asUInt64());
+            if (tr.isMember("timeout_ms") && tr["timeout_ms"].isInt64())
+                tcfg.timeoutMs = static_cast<long>(tr["timeout_ms"].asInt64());
+        }
+    }
+
+    if (const char *envFmt =
+          fulla::common::config::ConfigManager::getEnv("FULLA_LOG_FORMAT");
+        envFmt && *envFmt != '\0')
+    {
+        logFmt = fulla::common::observability::parseLogFormat(envFmt);
+    }
+    if (const char *envOtel =
+          fulla::common::config::ConfigManager::getEnv("FULLA_OTEL_ENABLED");
+        envOtel && (std::string(envOtel) == "true" || std::string(envOtel) == "1"))
+    {
+        tcfg.enabled = true;
+    }
+    if (const char *envEndpoint =
+          fulla::common::config::ConfigManager::getEnv("FULLA_OTEL_ENDPOINT");
+        envEndpoint && *envEndpoint != '\0')
+    {
+        tcfg.endpoint = envEndpoint;
+    }
+
+    std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> tracer;
+    if (tcfg.enabled)
+    {
+        tracer = std::make_shared<fulla::drogon::adapters::OtlpHttpTracer>(tcfg);
+        LOG_INFO << "ObservabilitySetup: OTLP/HTTP tracer enabled (endpoint=" << tcfg.endpoint
+                 << ", sample_ratio=" << tcfg.sampleRatio << ")";
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(obsState().mutex);
+        obsState().tracer = tracer;
+        obsState().logFormat = logFmt;
+        obsState().tracingEnabled = tcfg.enabled;
+    }
+
+    ::drogon::app().registerPreRoutingAdvice([](const ::drogon::HttpRequestPtr &req) {
+        if (!req)
+            return;
+        fulla::common::observability::RequestContext ctx;
+        ctx.requestId = fulla::common::error::RequestId::resolve(req);
+
+        std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> activeTracer;
+        {
+            std::lock_guard<std::mutex> lock(obsState().mutex);
+            activeTracer = obsState().tracer;
+        }
+        if (activeTracer)
+        {
+            const auto incoming =
+              fulla::common::observability::parseTraceparent(req->getHeader("traceparent"));
+            ctx.trace = activeTracer->startRootContext(incoming);
+        }
+
+        fulla::drogon::observability::storeRequestContext(
+          req, ctx, fulla::common::observability::nowUnixNano()
+        );
+    });
+
+    ::drogon::app().registerPostHandlingAdvice(
+      [](const ::drogon::HttpRequestPtr &req, const ::drogon::HttpResponsePtr &resp) {
+          if (!req || !resp)
+              return;
+          const auto ctx = fulla::drogon::observability::loadRequestContext(req);
+          constexpr const char *kRequestIdHeader = "X-Request-ID";
+          if (!ctx.requestId.empty() && resp->getHeader(kRequestIdHeader).empty())
+          {
+              resp->addHeader(kRequestIdHeader, ctx.requestId);
+          }
+
+          std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> activeTracer;
+          fulla::common::observability::LogFormat fmt =
+            fulla::common::observability::LogFormat::Text;
+          {
+              std::lock_guard<std::mutex> lock(obsState().mutex);
+              activeTracer = obsState().tracer;
+              fmt = obsState().logFormat;
+          }
+
+          const std::string route =
+            fulla::common::observability::normalizeHttpRouteTemplate(req->path());
+          const int status = static_cast<int>(resp->getStatusCode());
+
+          if (activeTracer && ctx.trace.isValid())
+          {
+              const std::string tp = fulla::common::observability::formatTraceparent(ctx.trace);
+              if (!tp.empty() && resp->getHeader("traceparent").empty())
+                  resp->addHeader("traceparent", tp);
+
+              if (ctx.trace.sampled)
+              {
+                  const int64_t startNs = fulla::drogon::observability::loadRequestStartNs(req);
+                  const int64_t endNs = fulla::common::observability::nowUnixNano();
+                  fulla::common::observability::SpanData span;
+                  span.traceId = ctx.trace.traceId;
+                  span.spanId = ctx.trace.spanId;
+                  span.parentSpanId = ctx.trace.parentSpanId;
+                  span.name = std::string(req->methodString()) + " " + route;
+                  span.kind = fulla::common::observability::SpanKind::Server;
+                  span.startTimeUnixNano = startNs > 0 ? startNs : endNs;
+                  span.endTimeUnixNano = endNs >= span.startTimeUnixNano ? endNs : span.startTimeUnixNano;
+                  span.statusOk = status < 500;
+                  span.attributes.emplace_back("http.method", std::string(req->methodString()));
+                  span.attributes.emplace_back("http.route", route);
+                  span.attributes.emplace_back("http.status_code", std::to_string(status));
+                  span.attributes.emplace_back("request_id", ctx.requestId);
+                  activeTracer->recordSpan(std::move(span));
+              }
+          }
+
+          if (fmt == fulla::common::observability::LogFormat::Json)
+          {
+              const auto level = status >= 500 ? fulla::common::ports::LogLevel::Error
+                                 : status >= 400 ? fulla::common::ports::LogLevel::Warn
+                                                 : fulla::common::ports::LogLevel::Info;
+              const std::string line = fulla::common::observability::formatStructuredLogJson(
+                level,
+                "http",
+                std::string(req->methodString()) + " " + route + " -> " + std::to_string(status),
+                &ctx,
+                {{"http.method", std::string(req->methodString())},
+                 {"http.route", route},
+                 {"http.status_code", std::to_string(status)}}
+              );
+              std::cout << line << "\n";
+          }
+      }
+    );
+}
+
+void shutdownObservability()
+{
+    std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> tracer;
+    {
+        std::lock_guard<std::mutex> lock(obsState().mutex);
+        tracer = std::move(obsState().tracer);
+        obsState().tracingEnabled = false;
+    }
+    if (tracer)
+        tracer->shutdown();
+}
+
+std::shared_ptr<fulla::common::observability::ITracer> getGlobalTracer()
+{
+    std::lock_guard<std::mutex> lock(obsState().mutex);
+    return obsState().tracer;
+}
+
+}  // namespace bootstrap

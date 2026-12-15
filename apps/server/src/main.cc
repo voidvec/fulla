@@ -51,6 +51,7 @@
 #include "bootstrap/IdentityAssembly.h"
 #include "bootstrap/LogOutputSetup.h"
 #include "bootstrap/MigrationRunner.h"
+#include "bootstrap/ObservabilitySetup.h"
 #include "bootstrap/OpenApiSetup.h"
 #include "bootstrap/SecurityHeaders.h"
 
@@ -313,6 +314,7 @@ int main(int argc, char *argv[])
     // 3. Wire cross-cutting concerns
     bootstrap::setupCors();
     bootstrap::setupSecurityHeaders();
+    bootstrap::setupObservability(config);
     bootstrap::setupExceptionHandler();
 
     // Fail fast on a defective Error Catalog: validate the single source of
@@ -595,6 +597,7 @@ int main(int argc, char *argv[])
 #endif
 
     startupRunner.joinAll();
+    bootstrap::shutdownObservability();
     bootstrap::shutdownMigrations();
     bootstrap::shutdownIdentityServices();
     bootstrap::clearControllerPluginDependencies();

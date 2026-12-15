@@ -1,0 +1,110 @@
+{
+  "annotations": { "list": [] },
+  "description": "Fulla OAuth2 / OIDC Identity Server Overview (P3-7 O1/O2/O3 native Prometheus metrics)",
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "title": "OAuth2 Request Rate (QPS by Operation)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "targets": [
+        {
+          "expr": "sum by (operation, status_class) (rate(oauth2_latency_seconds_count[5m]))",
+          "legendFormat": "{{operation}} ({{status_class}})",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "OAuth2 Latency p50 / p95 / p99 (seconds)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.50, sum by (le, operation) (rate(oauth2_latency_seconds_bucket{status_class=\"2xx\"}[5m])))",
+          "legendFormat": "p50 {{operation}}",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(oauth2_latency_seconds_bucket{status_class=\"2xx\"}[5m])))",
+          "legendFormat": "p95 {{operation}}",
+          "refId": "B"
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le, operation) (rate(oauth2_latency_seconds_bucket{status_class=\"2xx\"}[5m])))",
+          "legendFormat": "p99 {{operation}}",
+          "refId": "C"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Redis L2 Cache Hit Ratio",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        }
+      },
+      "targets": [
+        {
+          "expr": "sum by (repo) (rate(fulla_cache_total{outcome=\"hit\"}[5m])) / clamp_min(sum by (repo) (rate(fulla_cache_total[5m])), 1e-9)",
+          "legendFormat": "{{repo}} hit ratio",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "4xx / 5xx Error Rate by Operation",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum by (operation, status_class) (rate(oauth2_latency_seconds_count{status_class=~\"4xx|5xx\"}[5m]))",
+          "legendFormat": "{{operation}} {{status_class}}",
+          "refId": "A"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Token & Introspection Request Counters",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 16 },
+      "targets": [
+        {
+          "expr": "sum(rate(oauth2_requests_total[5m]))",
+          "legendFormat": "oauth2_requests_total",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(oauth2_introspect_requests_total[5m]))",
+          "legendFormat": "oauth2_introspect_requests_total",
+          "refId": "B"
+        },
+        {
+          "expr": "sum(rate(oauth2_revocation_requests_total[5m]))",
+          "legendFormat": "oauth2_revocation_requests_total",
+          "refId": "C"
+        }
+      ]
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 39,
+  "tags": ["fulla", "oauth2", "oidc", "observability"],
+  "templating": { "list": [] },
+  "time": { "from": "now-1h", "to": "now" },
+  "title": "Fulla OAuth2 / OIDC Server Overview",
+  "uid": "fulla-overview-v18"
+}

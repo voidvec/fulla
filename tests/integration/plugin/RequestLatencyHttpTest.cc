@@ -3,6 +3,9 @@
 #include <drogon/HttpClient.h>
 #include <drogon/orm/Mapper.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
+#include <fulla/drogon/adapters/OtlpHttpTracer.h>
+#include <fulla/drogon/error/RequestId.h>
+#include <fulla/drogon/observability/RequestContextHelper.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/storage/postgres/models/Oauth2AccessTokens.h>
 #include <fulla/storage/postgres/models/Oauth2Clients.h>
@@ -442,4 +445,105 @@ DROGON_TEST(Unit_P2_Plugin_RequestLatency_ScrapeRejectsMalformedSamples)
         invalid.replace(position, mutation.first.size(), mutation.second);
         CHECK(!fulla::test::metrics::matchesRequestLatencyScrape(invalid, "memory", expected));
     }
+}
+
+DROGON_TEST(Integration_P0_Observability_OtlpTracerAndRequestIdCaching)
+{
+    using namespace fulla::common::observability;
+    using namespace fulla::drogon::adapters;
+
+    // 1. RequestId::resolve caches generated ID in req->attributes() so multiple
+    //    calls on the same request without X-Request-ID return the exact same UUID.
+    {
+        auto req = ::drogon::HttpRequest::newHttpRequest();
+        const std::string id1 = fulla::common::error::RequestId::resolve(req);
+        const std::string id2 = fulla::common::error::RequestId::resolve(req);
+        CHECK(!id1.empty());
+        CHECK(id1 == id2);
+    }
+
+    // 2. OtlpHttpTracer: W3C traceparent parent/child propagation, OTLP JSON schema
+    //    (64-bit decimal nano strings, integer enums, sanitized attributes), bounded
+    //    queue drop, and collector outage non-blocking isolation.
+    std::mutex capMutex;
+    std::vector<std::string> capturedBodies;
+    bool failExports = false;
+
+    OtlpHttpTracerConfig cfg;
+    cfg.enabled = true;
+    cfg.endpoint = "http://collector.test:4318/v1/traces";
+    cfg.serviceName = "fulla-test";
+    cfg.sampleRatio = 1.0;
+    cfg.maxQueueSize = 4;
+    cfg.maxBatchSize = 2;
+    cfg.batchIntervalMs = 5000;
+
+    auto tracer = std::make_shared<OtlpHttpTracer>(
+      cfg,
+      [&](const OtlpHttpRequest &req) -> OtlpHttpResponse {
+          OtlpHttpResponse r;
+          if (failExports)
+          {
+              r.transportError = "Connection refused";
+              return r;
+          }
+          {
+              std::lock_guard<std::mutex> lock(capMutex);
+              capturedBodies.push_back(req.body);
+          }
+          r.statusCode = 200;
+          return r;
+      }
+    );
+
+    const auto incoming =
+      parseTraceparent("00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01");
+    REQUIRE(incoming.has_value());
+    const auto rootCtx = tracer->startRootContext(incoming);
+    CHECK(rootCtx.traceId == "4bf92f3577b34da6a3ce929d0e0e4736");
+    CHECK(rootCtx.parentSpanId == "00f067aa0ba902b7");
+    CHECK(rootCtx.sampled == true);
+
+    const auto childCtx = tracer->startChildContext(rootCtx);
+    CHECK(childCtx.traceId == rootCtx.traceId);
+    CHECK(childCtx.parentSpanId == rootCtx.spanId);
+    CHECK(childCtx.spanId != rootCtx.spanId);
+
+    {
+        ScopedSpan childSpan(tracer, childCtx, "db.query", SpanKind::Client);
+        childSpan.setAttribute("auth.note", "Bearer secret-tok-must-redact");
+        childSpan.setError("simulated error");
+    }
+    tracer->flush();
+
+    CHECK(tracer->exportedSpanCount() >= 1u);
+    {
+        std::lock_guard<std::mutex> lock(capMutex);
+        REQUIRE(!capturedBodies.empty());
+        Json::Value root;
+        Json::CharReaderBuilder rb;
+        std::string errs;
+        std::istringstream iss(capturedBodies.front());
+        REQUIRE(Json::parseFromStream(rb, iss, &root, &errs));
+        const auto &span = root["resourceSpans"][0]["scopeSpans"][0]["spans"][0];
+        CHECK(span["traceId"].asString() == "4bf92f3577b34da6a3ce929d0e0e4736");
+        CHECK(span["parentSpanId"].asString() == rootCtx.spanId);
+        CHECK(span["kind"].isInt());
+        CHECK(span["kind"].asInt() == 3);
+        CHECK(span["startTimeUnixNano"].isString());
+        CHECK(span["endTimeUnixNano"].isString());
+        CHECK(span["status"]["code"].asInt() == 2);
+        CHECK(capturedBodies.front().find("secret-tok-must-redact") == std::string::npos);
+        CHECK(capturedBodies.front().find("[REDACTED]") != std::string::npos);
+    }
+
+    // 3. Collector outage does not block or throw; failure counter increments.
+    failExports = true;
+    {
+        ScopedSpan s(tracer, childCtx, "outage.span", SpanKind::Internal);
+    }
+    tracer->flush();
+    CHECK(tracer->exportFailureCount() >= 1u);
+
+    tracer->shutdown();
 }

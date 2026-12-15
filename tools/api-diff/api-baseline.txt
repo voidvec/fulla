@@ -553,6 +553,138 @@ std::string orgId;
 Json::Value details;
 };
 }
+=== libs/common/include/fulla/common/observability/ITracer.h
+#pragma once
+#include <fulla/common/observability/TraceContext.h>
+#include <chrono>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+namespace fulla::common::observability
+{
+enum class SpanKind : int
+{
+Internal = 1,
+Server = 2,
+Client = 3
+};
+struct SpanData
+{
+std::string traceId;
+std::string spanId;
+std::string parentSpanId;
+std::string name;
+SpanKind kind = SpanKind::Internal;
+int64_t startTimeUnixNano = 0;
+int64_t endTimeUnixNano = 0;
+bool statusOk = true;
+std::string statusMessage;
+std::vector<std::pair<std::string, std::string>> attributes;
+};
+inline int64_t nowUnixNano()
+;
+class ITracer
+{
+public:
+virtual ~ITracer() = default;
+virtual TraceContext startChildContext(const TraceContext &parent) const = 0;
+virtual TraceContext startRootContext(
+const std::optional<TraceContext> &incomingParent
+) const = 0;
+virtual void recordSpan(SpanData span) = 0;
+virtual uint64_t droppedSpanCount() const = 0;
+};
+class ScopedSpan
+{
+public:
+ScopedSpan(
+std::shared_ptr<ITracer> tracer,
+const TraceContext &ctx,
+std::string name,
+SpanKind kind = SpanKind::Internal
+)
+: tracer_(std::move(tracer)), active_(tracer_ != nullptr && ctx.sampled && ctx.isValid())
+;
+~ScopedSpan() ;
+ScopedSpan(const ScopedSpan &) = delete;
+ScopedSpan &operator=(const ScopedSpan &) = delete;
+void setAttribute(std::string key, std::string value)
+;
+void setError(std::string message)
+;
+void end()
+;
+private:
+std::shared_ptr<ITracer> tracer_;
+SpanData span_;
+bool active_ = false;
+};
+}
+=== libs/common/include/fulla/common/observability/StructuredLogger.h
+#pragma once
+#include <fulla/common/observability/TraceContext.h>
+#include <fulla/common/ports/ILogger.h>
+#include <json/json.h>
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+namespace fulla::common::observability
+{
+enum class LogFormat
+{
+Text,
+Json
+};
+inline LogFormat parseLogFormat(std::string_view raw)
+;
+inline const char *logLevelToString(fulla::common::ports::LogLevel level)
+;
+std::string sanitizeLogMessage(std::string_view raw, size_t maxBytes = 4096);
+std::string formatStructuredLogJson(
+fulla::common::ports::LogLevel level,
+std::string_view component,
+std::string_view message,
+const RequestContext *ctx = nullptr,
+const std::vector<std::pair<std::string, std::string>> &extraFields = {}
+);
+}
+=== libs/common/include/fulla/common/observability/TraceContext.h
+#pragma once
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+namespace fulla::common::observability
+{
+struct TraceContext
+{
+std::string traceId;
+std::string spanId;
+std::string parentSpanId;
+uint8_t traceFlags = 0;
+bool sampled = false;
+bool isValid() const ;
+};
+struct RequestContext
+{
+std::string requestId;
+TraceContext trace;
+};
+inline bool isLowerHexString(std::string_view sv)
+;
+inline bool isAllZeroHex(std::string_view sv)
+;
+inline std::optional<TraceContext> parseTraceparent(std::string_view raw)
+;
+inline std::string formatTraceparent(const TraceContext &ctx)
+;
+inline std::string normalizeHttpRouteTemplate(std::string_view rawPath)
+;
+}
 === libs/common/include/fulla/common/ports/IAuditSink.h
 #pragma once
 #include <fulla/common/observability/AuditEvent.h>
@@ -1386,6 +1518,94 @@ class OpenSslUuidGenerator : public fulla::common::ports::IUuidGenerator
 {
 public:
 std::string generate() override;
+};
+}
+=== libs/drogon/include/fulla/drogon/adapters/OtlpHttpTracer.h
+#pragma once
+#include <fulla/common/observability/ITracer.h>
+#include <json/json.h>
+#include <atomic>
+#include <condition_variable>
+#include <cstdint>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+namespace fulla::drogon::adapters
+{
+struct OtlpHttpRequest
+{
+std::string url;
+std::vector<std::pair<std::string, std::string>> headers;
+std::string body;
+long timeoutMs = 3000;
+};
+struct OtlpHttpResponse
+{
+long statusCode = 0;
+std::string transportError;
+};
+using OtlpHttpTransport = std::function<OtlpHttpResponse(const OtlpHttpRequest &)>;
+struct OtlpHttpTracerConfig
+{
+bool enabled = false;
+std::string endpoint = "http://localhost:4318/v1/traces";
+std::string serviceName = "fulla-auth";
+std::string serviceVersion = "1.7.0";
+double sampleRatio = 1.0;
+size_t maxQueueSize = 2048;
+size_t maxBatchSize = 128;
+int64_t batchIntervalMs = 2000;
+long timeoutMs = 3000;
+std::vector<std::pair<std::string, std::string>> headers;
+};
+class OtlpHttpTracer : public fulla::common::observability::ITracer
+{
+public:
+explicit OtlpHttpTracer(
+OtlpHttpTracerConfig config,
+OtlpHttpTransport transport = nullptr
+);
+~OtlpHttpTracer() override;
+OtlpHttpTracer(const OtlpHttpTracer &) = delete;
+OtlpHttpTracer &operator=(const OtlpHttpTracer &) = delete;
+fulla::common::observability::TraceContext startChildContext(
+const fulla::common::observability::TraceContext &parent
+) const override;
+fulla::common::observability::TraceContext startRootContext(
+const std::optional<fulla::common::observability::TraceContext> &incomingParent
+) const override;
+void recordSpan(fulla::common::observability::SpanData span) override;
+uint64_t droppedSpanCount() const override
+;
+uint64_t exportedSpanCount() const
+;
+uint64_t exportFailureCount() const
+;
+void flush();
+void shutdown();
+Json::Value buildOtlpPayload(
+const std::vector<fulla::common::observability::SpanData> &batch
+) const;
+private:
+static std::string randomHexBytes(size_t numBytes);
+bool shouldSample(const std::string &traceId) const;
+void workerLoop();
+void exportBatch(const std::vector<fulla::common::observability::SpanData> &batch);
+static OtlpHttpResponse defaultCurlTransport(const OtlpHttpRequest &req);
+OtlpHttpTracerConfig config_;
+OtlpHttpTransport transport_;
+mutable std::mutex mutex_;
+std::condition_variable cv_;
+std::deque<fulla::common::observability::SpanData> queue_;
+bool stopRequested_ = false;
+std::thread worker_;
+std::atomic<uint64_t> droppedSpans_{0};
+std::atomic<uint64_t> exportedSpans_{0};
+std::atomic<uint64_t> exportFailures_{0};
 };
 }
 === libs/drogon/include/fulla/drogon/adapters/RedisConsentChallengeStore.h
@@ -4748,6 +4968,33 @@ std::string operation_;
 std::string storage_;
 std::chrono::steady_clock::time_point start_;
 };
+}
+=== libs/drogon/include/fulla/drogon/observability/RequestContextHelper.h
+#pragma once
+#include <drogon/HttpRequest.h>
+#include <fulla/common/observability/TraceContext.h>
+#include <cstdint>
+#include <string>
+namespace fulla::drogon::observability
+{
+inline constexpr const char *kAttrRequestId = "fulla.request_id";
+inline constexpr const char *kAttrTraceId = "fulla.trace_id";
+inline constexpr const char *kAttrSpanId = "fulla.span_id";
+inline constexpr const char *kAttrParentSpanId = "fulla.parent_span_id";
+inline constexpr const char *kAttrTraceSampled = "fulla.trace_sampled";
+inline constexpr const char *kAttrReqStartNs = "fulla.req_start_ns";
+inline void storeRequestContext(
+const ::drogon::HttpRequestPtr &req,
+const fulla::common::observability::RequestContext &ctx,
+int64_t startTimeUnixNano
+)
+;
+inline fulla::common::observability::RequestContext loadRequestContext(
+const ::drogon::HttpRequestPtr &req
+)
+;
+inline int64_t loadRequestStartNs(const ::drogon::HttpRequestPtr &req)
+;
 }
 === libs/drogon/include/fulla/drogon/observability/openapi/OpenApiGenerator.h
 #pragma once
