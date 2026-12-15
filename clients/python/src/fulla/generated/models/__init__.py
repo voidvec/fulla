@@ -119,6 +119,7 @@ from .get_oauth_2_consent_context_response_200_scope_descriptions_item import (
 from .health_status import HealthStatus
 from .health_status_status import HealthStatusStatus
 from .introspection_response import IntrospectionResponse
+from .introspection_response_act import IntrospectionResponseAct
 from .jwk_set import JWKSet
 from .jwk_set_keys_item import JWKSetKeysItem
 from .login_request import LoginRequest
@@ -376,6 +377,7 @@ __all__ = (
     "HealthStatus",
     "HealthStatusStatus",
     "IntrospectionResponse",
+    "IntrospectionResponseAct",
     "JWKSet",
     "JWKSetKeysItem",
     "LoginRequest",
