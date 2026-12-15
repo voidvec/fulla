@@ -49,6 +49,7 @@ inline constexpr char kSocialAccountLinkFailed[] = "social_account_link_failed";
 inline constexpr char kSocialAccountUnlinked[] = "social_account_unlinked";
 inline constexpr char kSocialAccountUnlinkBlocked[] = "social_account_unlink_blocked";
 inline constexpr char kAppAuthorizationRevoked[] = "app_authorization_revoked";
+inline constexpr char kUserDataExported[] = "user_data_exported";
 
 // ---- admin surface -------------------------------------------------------
 inline constexpr char kUserCreate[] = "user_create";
@@ -121,7 +122,7 @@ inline constexpr char kScimGroupDeleted[] = "scim_group_deleted";
 // by VALUE (uppercase SOCIAL_LOGIN_TOKEN_ISSUED sorts first); AuditActionsTest
 // and the arch-guard both enforce membership and ordering, so binary-search
 // validation stays available.
-inline constexpr std::array<std::string_view, 79> kAllEvents{
+inline constexpr std::array<std::string_view, 80> kAllEvents{
   kSocialLoginTokenIssued,
   kAccountDeleted,
   kAppAuthorizationRevoked,
@@ -194,6 +195,7 @@ inline constexpr std::array<std::string_view, 79> kAllEvents{
   kTokenRefreshed,
   kTokenRevoked,
   kUserCreate,
+  kUserDataExported,
   kUserDelete,
   kUserImportCompleted,
   kUserUpdate,
@@ -203,7 +205,7 @@ inline constexpr std::array<std::string_view, 79> kAllEvents{
   kWebauthnRegistered,
 };
 
-static_assert(kAllEvents.size() == 79, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 80, "register new audit events in kAllEvents");
 
 // True iff `name` is a registered event value. No production caller yet;
 // emitters should use the constants directly instead of validating strings.

@@ -1,10 +1,12 @@
 #include <fulla/drogon/controllers/UserSelfServiceController.h>
 #include <fulla/common/observability/AuditActions.h>
 #include <fulla/drogon/validation/RuleSet.h>
+#include <fulla/storage/postgres/models/AuditLogs.h>
 #include <fulla/storage/postgres/models/Oauth2AccessTokens.h>
 #include <fulla/storage/postgres/models/Oauth2Clients.h>
 #include <fulla/storage/postgres/models/Oauth2RefreshTokens.h>
 #include <fulla/storage/postgres/models/Oauth2UserConsents.h>
+#include <fulla/storage/postgres/models/OrganizationMembers.h>
 #include <fulla/storage/postgres/models/Users.h>
 #include <fulla/drogon/utils/ClaimMappingValidator.h>
 
@@ -129,6 +131,12 @@ void UserSelfServiceController::initApiDocsImpl()
       "/api/me/sessions", "DELETE", "Revoke All Sessions",
       "P2-3a: terminate all browser SSO sessions for the current user (optional "
       "exclude_current=true query flag keeps the caller's current session)."));
+    openapi::OpenApiGenerator::addEndpoint(selfServiceEp(
+      "/api/me/export", "GET", "Export Personal Data",
+      "P3-8 C1 (GDPR Art. 20): export the authenticated user's personal data "
+      "(profile, custom attributes, authorized apps, active session summaries, "
+      "organization memberships, and up to 200 recent audit events) in a "
+      "strict-allowlist JSON document."));
 #ifdef WITH_SOCIAL
     openapi::OpenApiGenerator::addEndpoint(selfServiceEp(
       "/api/me/social/links", "GET", "List Linked Social Accounts",
@@ -2043,6 +2051,353 @@ void UserSelfServiceController::revokeAllSessions(
           (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
       }
     );
+}
+
+void UserSelfServiceController::exportMyData(
+  const ::drogon::HttpRequestPtr &req,
+  std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+)
+{
+    const std::string publicSub = req->getAttributes()->get<std::string>("userId");
+    auto sharedCb =
+      std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
+
+    if (auto *p = ::drogon::app().getPlugin<::OAuth2Plugin>();
+        p != nullptr && p->getStorageType() == "memory")
+    {
+        respondError(
+          req, sharedCb, "VALIDATION_RESOURCE_NOT_FOUND", "data export requires a database"
+        );
+        return;
+    }
+
+    struct ExportState
+    {
+        Json::Value payload{Json::objectValue};
+        int32_t internalUserId = 0;
+        std::string publicSub;
+    };
+    auto state = std::make_shared<ExportState>();
+    state->publicSub = publicSub;
+
+    auto finishExport = [req, sharedCb, state]() {
+        state->payload["schema_version"] = "1.0";
+        state->payload["exported_at"] =
+          ::trantor::Date::now().toCustomFormattedString("%Y-%m-%dT%H:%M:%SZ");
+
+        // Audit the export event without ever logging the exported payload.
+        if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>(); plugin != nullptr)
+        {
+            ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+              plugin->getAuditSink(),
+              ae::kUserDataExported,
+              "success",
+              req,
+              state->publicSub,
+              "user",
+              state->publicSub
+            );
+        }
+
+        auto resp = ::drogon::HttpResponse::newHttpJsonResponse(state->payload);
+        resp->addHeader("Cache-Control", "no-store");
+        resp->addHeader("Pragma", "no-cache");
+        resp->addHeader("Content-Disposition", "attachment; filename=\"fulla-user-export.json\"");
+        (*sharedCb)(resp);
+    };
+
+    auto loadSessionsAndFinish = [this, state, finishExport]() {
+        if (!sessionStore_)
+        {
+            state->payload["sessions"] = Json::Value(Json::arrayValue);
+            finishExport();
+            return;
+        }
+        sessionStore_->listByUser(
+          state->publicSub,
+          [state, finishExport](
+            fulla::identity::SessionStoreStatus status,
+            std::vector<fulla::identity::SessionRecord> records
+          ) {
+              Json::Value sessionsArr(Json::arrayValue);
+              if (status == fulla::identity::SessionStoreStatus::Ok)
+              {
+                  for (const auto &rec : records)
+                  {
+                      Json::Value item(Json::objectValue);
+                      // Prefix-only session identifier so raw session IDs are never
+                      // leaked in an offline export bundle.
+                      if (rec.sessionId.size() > 8)
+                          item["session_id_prefix"] = rec.sessionId.substr(0, 8) + "...";
+                      else
+                          item["session_id_prefix"] = rec.sessionId;
+                      item["ip_address"] = rec.ipAddress;
+                      item["user_agent"] = rec.userAgent;
+                      item["amr"] = rec.amr;
+                      item["created_at"] = static_cast<Json::Int64>(rec.createdAt);
+                      item["last_seen_at"] = static_cast<Json::Int64>(rec.lastSeenAt);
+                      item["expires_at"] = static_cast<Json::Int64>(rec.expiresAt);
+                      sessionsArr.append(item);
+                  }
+              }
+              state->payload["sessions"] = std::move(sessionsArr);
+              finishExport();
+          }
+        );
+    };
+
+    try
+    {
+        auto db = ::drogon::app().getDbClient();
+        Criteria userCrit(Users::Cols::_public_sub, CompareOperator::EQ, publicSub);
+        Criteria activeCrit(Users::Cols::_deleted_at, CompareOperator::IsNull);
+        try
+        {
+            Mapper<Users>(db).findBy(
+              userCrit && activeCrit,
+              [req, sharedCb, db, state, loadSessionsAndFinish](const std::vector<Users> &users) {
+                  if (users.empty())
+                  {
+                      respondError(
+                        req, sharedCb, "VALIDATION_RESOURCE_NOT_FOUND", "exportMyData: user not found"
+                      );
+                      return;
+                  }
+                  const Users &user = users.front();
+                  state->internalUserId = user.getValueOfId();
+
+                  // Strict field allowlist: never export password_hash, salt,
+                  // mfa_secret, mfa_backup_codes, or internal numeric primary key.
+                  Json::Value profile(Json::objectValue);
+                  profile["sub"] = user.getValueOfPublicSub();
+                  profile["username"] = user.getValueOfUsername();
+                  profile["email"] = user.getValueOfEmail();
+                  profile["email_verified"] = user.getValueOfEmailVerified();
+                  profile["display_name"] = user.getValueOfDisplayName();
+                  profile["avatar_url"] = user.getValueOfAvatarUrl();
+                  profile["mfa_enabled"] = user.getValueOfMfaEnabled();
+                  profile["created_at"] =
+                    user.getCreatedAt()
+                      ? user.getCreatedAt()->toCustomFormattedString("%Y-%m-%dT%H:%M:%SZ")
+                      : "";
+                  profile["updated_at"] =
+                    user.getUpdatedAt()
+                      ? user.getUpdatedAt()->toCustomFormattedString("%Y-%m-%dT%H:%M:%SZ")
+                      : "";
+                  state->payload["profile"] = std::move(profile);
+
+                  if (user.getCustomAttributes() && !user.getValueOfCustomAttributes().empty())
+                  {
+                      Json::CharReaderBuilder rb;
+                      std::string errs;
+                      Json::Value parsed;
+                      std::istringstream in(user.getValueOfCustomAttributes());
+                      if (Json::parseFromStream(rb, in, &parsed, &errs) && parsed.isObject())
+                          state->payload["custom_attributes"] = std::move(parsed);
+                      else
+                          state->payload["custom_attributes"] = Json::Value(Json::objectValue);
+                  }
+                  else
+                  {
+                      state->payload["custom_attributes"] = Json::Value(Json::objectValue);
+                  }
+
+                  // Step 2: authorized_apps (Oauth2UserConsents).
+                  try
+                  {
+                      Mapper<Oauth2UserConsents>(db).findBy(
+                        Criteria(
+                          Oauth2UserConsents::Cols::_internal_user_id,
+                          CompareOperator::EQ,
+                          state->internalUserId
+                        ),
+                        [req, sharedCb, db, state, loadSessionsAndFinish](
+                          const std::vector<Oauth2UserConsents> &consents
+                        ) {
+                            struct AppConsent
+                            {
+                                std::vector<std::string> scopes;
+                                std::string grantedAt;
+                            };
+                            std::map<std::string, AppConsent> byClient;
+                            for (const auto &c : consents)
+                            {
+                                auto &entry = byClient[c.getValueOfClientId()];
+                                if (!c.getValueOfScopeName().empty())
+                                    entry.scopes.push_back(c.getValueOfScopeName());
+                                if (c.getGrantedAt())
+                                {
+                                    const auto ts =
+                                      c.getGrantedAt()->toCustomFormattedString("%Y-%m-%dT%H:%M:%SZ");
+                                    if (entry.grantedAt.empty() || ts > entry.grantedAt)
+                                        entry.grantedAt = ts;
+                                }
+                            }
+                            Json::Value appsArr(Json::arrayValue);
+                            for (const auto &[cid, app] : byClient)
+                            {
+                                Json::Value item(Json::objectValue);
+                                item["client_id"] = cid;
+                                Json::Value scopesArr(Json::arrayValue);
+                                for (const auto &s : app.scopes)
+                                    scopesArr.append(s);
+                                item["scopes"] = std::move(scopesArr);
+                                item["granted_at"] = app.grantedAt;
+                                appsArr.append(std::move(item));
+                            }
+                            state->payload["authorized_apps"] = std::move(appsArr);
+
+                            // Step 3: organization memberships.
+                            try
+                            {
+                                Mapper<OrganizationMembers>(db).findBy(
+                                  Criteria(
+                                    OrganizationMembers::Cols::_user_id,
+                                    CompareOperator::EQ,
+                                    state->internalUserId
+                                  ),
+                                  [req, sharedCb, db, state, loadSessionsAndFinish](
+                                    const std::vector<OrganizationMembers> &memberships
+                                  ) {
+                                      Json::Value orgsArr(Json::arrayValue);
+                                      for (const auto &m : memberships)
+                                      {
+                                          Json::Value item(Json::objectValue);
+                                          item["organization_id"] = m.getValueOfOrganizationId();
+                                          item["role"] = m.getValueOfRole();
+                                          item["joined_at"] =
+                                            m.getCreatedAt()
+                                              ? m.getCreatedAt()->toCustomFormattedString(
+                                                  "%Y-%m-%dT%H:%M:%SZ"
+                                                )
+                                              : "";
+                                          orgsArr.append(std::move(item));
+                                      }
+                                      state->payload["organizations"] = std::move(orgsArr);
+
+                                      // Step 4: recent audit events (bounded to 200, newest first).
+                                      try
+                                      {
+                                          Mapper<AuditLogs>(db)
+                                            .orderBy(AuditLogs::Cols::_timestamp, SortOrder::DESC)
+                                            .limit(200)
+                                            .findBy(
+                                              Criteria(
+                                                AuditLogs::Cols::_actor_id,
+                                                CompareOperator::EQ,
+                                                state->publicSub
+                                              ),
+                                              [state, loadSessionsAndFinish](
+                                                const std::vector<AuditLogs> &logs
+                                              ) {
+                                                  Json::Value logsArr(Json::arrayValue);
+                                                  for (const auto &row : logs)
+                                                  {
+                                                      Json::Value item(Json::objectValue);
+                                                      item["timestamp"] =
+                                                        row.getTimestamp()
+                                                          ? row.getTimestamp()
+                                                              ->toCustomFormattedString(
+                                                                "%Y-%m-%dT%H:%M:%SZ"
+                                                              )
+                                                          : "";
+                                                      item["action"] = row.getValueOfAction();
+                                                      item["outcome"] = row.getValueOfOutcome();
+                                                      item["target_type"] =
+                                                        row.getValueOfTargetType();
+                                                      item["target_id"] = row.getValueOfTargetId();
+                                                      item["ip"] = row.getValueOfIp();
+                                                      item["request_id"] =
+                                                        row.getValueOfRequestId();
+                                                      logsArr.append(std::move(item));
+                                                  }
+                                                  state->payload["audit_events"] =
+                                                    std::move(logsArr);
+                                                  loadSessionsAndFinish();
+                                              },
+                                              [req, sharedCb](const DrogonDbException &e) {
+                                                  respondError(
+                                                    req,
+                                                    sharedCb,
+                                                    "DB_QUERY_ERROR",
+                                                    std::string("exportMyData audit query failed: ") +
+                                                      e.base().what()
+                                                  );
+                                              }
+                                            );
+                                      }
+                                      catch (...)
+                                      {
+                                          respondError(
+                                            req,
+                                            sharedCb,
+                                            "DB_QUERY_ERROR",
+                                            "exportMyData: AuditLogs Mapper construction failed"
+                                          );
+                                      }
+                                  },
+                                  [req, sharedCb](const DrogonDbException &e) {
+                                      respondError(
+                                        req,
+                                        sharedCb,
+                                        "DB_QUERY_ERROR",
+                                        std::string("exportMyData org query failed: ") +
+                                          e.base().what()
+                                      );
+                                  }
+                                );
+                            }
+                            catch (...)
+                            {
+                                respondError(
+                                  req,
+                                  sharedCb,
+                                  "DB_QUERY_ERROR",
+                                  "exportMyData: OrganizationMembers Mapper construction failed"
+                                );
+                            }
+                        },
+                        [req, sharedCb](const DrogonDbException &e) {
+                            respondError(
+                              req,
+                              sharedCb,
+                              "DB_QUERY_ERROR",
+                              std::string("exportMyData consents query failed: ") + e.base().what()
+                            );
+                        }
+                      );
+                  }
+                  catch (...)
+                  {
+                      respondError(
+                        req,
+                        sharedCb,
+                        "DB_QUERY_ERROR",
+                        "exportMyData: Oauth2UserConsents Mapper construction failed"
+                      );
+                  }
+              },
+              [req, sharedCb](const DrogonDbException &e) {
+                  respondError(
+                    req,
+                    sharedCb,
+                    "DB_QUERY_ERROR",
+                    std::string("exportMyData user query failed: ") + e.base().what()
+                  );
+              }
+            );
+        }
+        catch (...)
+        {
+            respondError(
+              req, sharedCb, "DB_QUERY_ERROR", "exportMyData: Users Mapper construction failed"
+            );
+        }
+    }
+    catch (...)
+    {
+        respondError(req, sharedCb, "DB_CONNECTION_ERROR", "exportMyData: database unavailable");
+    }
 }
 
 }  // namespace fulla::drogon::controllers

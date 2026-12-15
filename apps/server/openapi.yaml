@@ -942,6 +942,114 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/UserSession'
+    UserDataExportResponse:
+      type: object
+      description: P3-8 C1 (GDPR Art. 20) self-service personal data export document.
+      required:
+      - schema_version
+      - exported_at
+      - profile
+      - custom_attributes
+      - authorized_apps
+      - sessions
+      - organizations
+      - audit_events
+      properties:
+        schema_version:
+          type: string
+          example: '1.0'
+        exported_at:
+          type: string
+          format: date-time
+        profile:
+          type: object
+          properties:
+            sub:
+              type: string
+            username:
+              type: string
+            email:
+              type: string
+            email_verified:
+              type: boolean
+            display_name:
+              type: string
+            avatar_url:
+              type: string
+            mfa_enabled:
+              type: boolean
+            created_at:
+              type: string
+            updated_at:
+              type: string
+        custom_attributes:
+          type: object
+          additionalProperties: true
+        authorized_apps:
+          type: array
+          items:
+            type: object
+            properties:
+              client_id:
+                type: string
+              scopes:
+                type: array
+                items:
+                  type: string
+              granted_at:
+                type: string
+        sessions:
+          type: array
+          items:
+            type: object
+            properties:
+              session_id_prefix:
+                type: string
+              ip_address:
+                type: string
+              user_agent:
+                type: string
+              amr:
+                type: string
+              created_at:
+                type: integer
+                format: int64
+              last_seen_at:
+                type: integer
+                format: int64
+              expires_at:
+                type: integer
+                format: int64
+        organizations:
+          type: array
+          items:
+            type: object
+            properties:
+              organization_id:
+                type: integer
+              role:
+                type: string
+              joined_at:
+                type: string
+        audit_events:
+          type: array
+          items:
+            type: object
+            properties:
+              timestamp:
+                type: string
+              action:
+                type: string
+              outcome:
+                type: string
+              target_type:
+                type: string
+              target_id:
+                type: string
+              ip:
+                type: string
+              request_id:
+                type: string
     RevokeSessionResponse:
       type: object
       required:
@@ -4286,6 +4394,36 @@ paths:
       security:
       - bearerAuth: []
       summary: Revoke App Authorization
+      tags:
+      - User Profile
+  /api/me/export:
+    get:
+      description: P3-8 C1 (GDPR Art. 20) self-service export of the authenticated
+        user's personal data (strict allowlist; excludes password hashes, MFA
+        secrets, and raw session IDs).
+      operationId: get_api_me_export
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDataExportResponse'
+          description: User personal data export JSON document
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: Unauthorized
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+          description: User not found or database unavailable
+      security:
+      - bearerAuth: []
+      summary: Export Personal Data
       tags:
       - User Profile
   /api/me/sessions:

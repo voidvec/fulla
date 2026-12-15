@@ -575,6 +575,56 @@ export type UserSessionListResponse = {
     sessions: Array<UserSession>;
 };
 
+/**
+ * P3-8 C1 (GDPR Art. 20) self-service personal data export document.
+ */
+export type UserDataExportResponse = {
+    schema_version: string;
+    exported_at: string;
+    profile: {
+        sub?: string;
+        username?: string;
+        email?: string;
+        email_verified?: boolean;
+        display_name?: string;
+        avatar_url?: string;
+        mfa_enabled?: boolean;
+        created_at?: string;
+        updated_at?: string;
+    };
+    custom_attributes: {
+        [key: string]: unknown;
+    };
+    authorized_apps: Array<{
+        client_id?: string;
+        scopes?: Array<string>;
+        granted_at?: string;
+    }>;
+    sessions: Array<{
+        session_id_prefix?: string;
+        ip_address?: string;
+        user_agent?: string;
+        amr?: string;
+        created_at?: number;
+        last_seen_at?: number;
+        expires_at?: number;
+    }>;
+    organizations: Array<{
+        organization_id?: number;
+        role?: string;
+        joined_at?: string;
+    }>;
+    audit_events: Array<{
+        timestamp?: string;
+        action?: string;
+        outcome?: string;
+        target_type?: string;
+        target_id?: string;
+        ip?: string;
+        request_id?: string;
+    }>;
+};
+
 export type RevokeSessionResponse = {
     status: string;
     session_id: string;
@@ -3622,6 +3672,35 @@ export type DeleteApiMeAuthorizedAppsClientIdResponses = {
      */
     200: unknown;
 };
+
+export type GetApiMeExportData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/me/export';
+};
+
+export type GetApiMeExportErrors = {
+    /**
+     * Unauthorized
+     */
+    401: ErrorEnvelope;
+    /**
+     * User not found or database unavailable
+     */
+    404: ErrorEnvelope;
+};
+
+export type GetApiMeExportError = GetApiMeExportErrors[keyof GetApiMeExportErrors];
+
+export type GetApiMeExportResponses = {
+    /**
+     * User personal data export JSON document
+     */
+    200: UserDataExportResponse;
+};
+
+export type GetApiMeExportResponse = GetApiMeExportResponses[keyof GetApiMeExportResponses];
 
 export type DeleteApiMeSessionsData = {
     body?: never;

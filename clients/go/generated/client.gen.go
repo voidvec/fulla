@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -1210,6 +1211,54 @@ type UpstreamProviderCreate struct {
 	// ProviderKey ^[a-z0-9][a-z0-9-]{1,62}[a-z0-9]$; not github/google/wechat (create only; immutable).
 	ProviderKey string  `json:"provider_key"`
 	Scopes      *string `json:"scopes,omitempty"`
+}
+
+// UserDataExportResponse P3-8 C1 (GDPR Art. 20) self-service personal data export document.
+type UserDataExportResponse struct {
+	AuditEvents []struct {
+		Action     *string `json:"action,omitempty"`
+		Ip         *string `json:"ip,omitempty"`
+		Outcome    *string `json:"outcome,omitempty"`
+		RequestId  *string `json:"request_id,omitempty"`
+		TargetId   *string `json:"target_id,omitempty"`
+		TargetType *string `json:"target_type,omitempty"`
+		Timestamp  *string `json:"timestamp,omitempty"`
+	} `json:"audit_events"`
+	AuthorizedApps []struct {
+		ClientId  *string   `json:"client_id,omitempty"`
+		GrantedAt *string   `json:"granted_at,omitempty"`
+		Scopes    *[]string `json:"scopes,omitempty"`
+	} `json:"authorized_apps"`
+	CustomAttributes map[string]interface{} `json:"custom_attributes"`
+	ExportedAt       time.Time              `json:"exported_at"`
+	Organizations    []struct {
+		JoinedAt       *string `json:"joined_at,omitempty"`
+		OrganizationId *int    `json:"organization_id,omitempty"`
+		Role           *string `json:"role,omitempty"`
+	} `json:"organizations"`
+	Profile struct {
+		AvatarUrl     *string `json:"avatar_url,omitempty"`
+		CreatedAt     *string `json:"created_at,omitempty"`
+		DisplayName   *string `json:"display_name,omitempty"`
+		Email         *string `json:"email,omitempty"`
+		EmailVerified *bool   `json:"email_verified,omitempty"`
+		MfaEnabled    *bool   `json:"mfa_enabled,omitempty"`
+		Sub           *string `json:"sub,omitempty"`
+		UpdatedAt     *string `json:"updated_at,omitempty"`
+		Username      *string `json:"username,omitempty"`
+	} `json:"profile"`
+
+	// SchemaVersion Example: 1.0
+	SchemaVersion string `json:"schema_version"`
+	Sessions      []struct {
+		Amr             *string `json:"amr,omitempty"`
+		CreatedAt       *int64  `json:"created_at,omitempty"`
+		ExpiresAt       *int64  `json:"expires_at,omitempty"`
+		IpAddress       *string `json:"ip_address,omitempty"`
+		LastSeenAt      *int64  `json:"last_seen_at,omitempty"`
+		SessionIdPrefix *string `json:"session_id_prefix,omitempty"`
+		UserAgent       *string `json:"user_agent,omitempty"`
+	} `json:"sessions"`
 }
 
 // UserImportReport P2-5b: per-row outcome of a user bulk import. temp_password appears only for created rows that supplied no password cell (reported once, stored only as a PBKDF2 hash).
@@ -3724,6 +3773,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /api/me/authorized-apps/{clientId} (the `DeleteApiMeAuthorizedAppsClientId` operationId).
 	DeleteApiMeAuthorizedAppsClientId(ctx context.Context, clientId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetApiMeExport Export Personal Data
+	//
+	// P3-8 C1 (GDPR Art. 20) self-service export of the authenticated user's personal data (strict allowlist; excludes password hashes, MFA secrets, and raw session IDs).
+	//
+	// Corresponds with GET /api/me/export (the `GetApiMeExport` operationId).
+	GetApiMeExport(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostApiMeMfaDisableWithBody Disable MFA
 	//
@@ -7308,6 +7364,23 @@ func (c *Client) GetApiMeAuthorizedApps(ctx context.Context, reqEditors ...Reque
 // Corresponds with DELETE /api/me/authorized-apps/{clientId} (the `DeleteApiMeAuthorizedAppsClientId` operationId).
 func (c *Client) DeleteApiMeAuthorizedAppsClientId(ctx context.Context, clientId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteApiMeAuthorizedAppsClientIdRequest(c.Server, clientId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetApiMeExport Export Personal Data
+//
+// P3-8 C1 (GDPR Art. 20) self-service export of the authenticated user's personal data (strict allowlist; excludes password hashes, MFA secrets, and raw session IDs).
+//
+// Corresponds with GET /api/me/export (the `GetApiMeExport` operationId).
+func (c *Client) GetApiMeExport(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetApiMeExportRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -13409,6 +13482,33 @@ func NewDeleteApiMeAuthorizedAppsClientIdRequest(server string, clientId string)
 	return req, nil
 }
 
+// NewGetApiMeExportRequest constructs an http.Request for the GetApiMeExport method
+func NewGetApiMeExportRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/me/export")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewPostApiMeMfaDisableRequest calls the generic PostApiMeMfaDisable builder with application/json body
 func NewPostApiMeMfaDisableRequest(server string, body PostApiMeMfaDisableJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -18386,6 +18486,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /api/me/authorized-apps/{clientId} (the `DeleteApiMeAuthorizedAppsClientId` operationId).
 	DeleteApiMeAuthorizedAppsClientIdWithResponse(ctx context.Context, clientId string, reqEditors ...RequestEditorFn) (*DeleteApiMeAuthorizedAppsClientIdResponse, error)
+
+	// GetApiMeExportWithResponse Export Personal Data
+	//
+	// P3-8 C1 (GDPR Art. 20) self-service export of the authenticated user's personal data (strict allowlist; excludes password hashes, MFA secrets, and raw session IDs).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/me/export (the `GetApiMeExport` operationId).
+	GetApiMeExportWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiMeExportResponse, error)
 
 	// PostApiMeMfaDisableWithBodyWithResponse Disable MFA
 	//
@@ -23589,6 +23698,61 @@ func (r DeleteApiMeAuthorizedAppsClientIdResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r DeleteApiMeAuthorizedAppsClientIdResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetApiMeExportResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UserDataExportResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *ErrorEnvelope
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ErrorEnvelope
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetApiMeExportResponse) GetJSON200() *UserDataExportResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetApiMeExportResponse) GetJSON401() *ErrorEnvelope {
+	return r.JSON401
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetApiMeExportResponse) GetJSON404() *ErrorEnvelope {
+	return r.JSON404
+}
+
+// GetBody returns the raw response body bytes
+func (r GetApiMeExportResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetApiMeExportResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetApiMeExportResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetApiMeExportResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -30217,6 +30381,21 @@ func (c *ClientWithResponses) DeleteApiMeAuthorizedAppsClientIdWithResponse(ctx 
 	return ParseDeleteApiMeAuthorizedAppsClientIdResponse(rsp)
 }
 
+// GetApiMeExportWithResponse Export Personal Data
+//
+// P3-8 C1 (GDPR Art. 20) self-service export of the authenticated user's personal data (strict allowlist; excludes password hashes, MFA secrets, and raw session IDs).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/me/export (the `GetApiMeExport` operationId).
+func (c *ClientWithResponses) GetApiMeExportWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiMeExportResponse, error) {
+	rsp, err := c.GetApiMeExport(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetApiMeExportResponse(rsp)
+}
+
 // PostApiMeMfaDisableWithBodyWithResponse Disable MFA
 //
 // Disable MFA (TOTP) for the authenticated user.
@@ -34698,6 +34877,46 @@ func ParseDeleteApiMeAuthorizedAppsClientIdResponse(rsp *http.Response) (*Delete
 	response := &DeleteApiMeAuthorizedAppsClientIdResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
+	}
+
+	return response, nil
+}
+
+// ParseGetApiMeExportResponse parses an HTTP response from a GetApiMeExportWithResponse call
+func ParseGetApiMeExportResponse(rsp *http.Response) (*GetApiMeExportResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetApiMeExportResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UserDataExportResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest ErrorEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorEnvelope
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
 	}
 
 	return response, nil

@@ -461,6 +461,7 @@ inline constexpr char kSocialAccountLinkFailed[] = "social_account_link_failed";
 inline constexpr char kSocialAccountUnlinked[] = "social_account_unlinked";
 inline constexpr char kSocialAccountUnlinkBlocked[] = "social_account_unlink_blocked";
 inline constexpr char kAppAuthorizationRevoked[] = "app_authorization_revoked";
+inline constexpr char kUserDataExported[] = "user_data_exported";
 inline constexpr char kUserCreate[] = "user_create";
 inline constexpr char kUserUpdate[] = "user_update";
 inline constexpr char kUserDelete[] = "user_delete";
@@ -514,7 +515,7 @@ inline constexpr char kScimUserDeleted[] = "scim_user_deleted";
 inline constexpr char kScimGroupCreated[] = "scim_group_created";
 inline constexpr char kScimGroupUpdated[] = "scim_group_updated";
 inline constexpr char kScimGroupDeleted[] = "scim_group_deleted";
-inline constexpr std::array<std::string_view, 79> kAllEvents{
+inline constexpr std::array<std::string_view, 80> kAllEvents{
 kSocialLoginTokenIssued,
 kAccountDeleted,
 kAppAuthorizationRevoked,
@@ -587,6 +588,7 @@ kTokenIssued,
 kTokenRefreshed,
 kTokenRevoked,
 kUserCreate,
+kUserDataExported,
 kUserDelete,
 kUserImportCompleted,
 kUserUpdate,
@@ -595,7 +597,7 @@ kWebauthnCloneDetected,
 kWebauthnCredentialDeleted,
 kWebauthnRegistered,
 };
-static_assert(kAllEvents.size() == 79, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 80, "register new audit events in kAllEvents");
 inline constexpr bool isKnownEvent(std::string_view name)
 ;
 }
@@ -4491,6 +4493,12 @@ UserSelfServiceController::revokeAllSessions,
 ::drogon::Delete,
 "fulla::drogon::filters::OAuth2AuthFilter"
 );
+ADD_METHOD_TO(
+UserSelfServiceController::exportMyData,
+"/api/me/export",
+::drogon::Get,
+"fulla::drogon::filters::OAuth2AuthFilter"
+);
 #ifdef WITH_SOCIAL
 ADD_METHOD_TO(
 UserSelfServiceController::listSocialLinks,
@@ -4561,6 +4569,10 @@ std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
 const std::string &sessionId
 );
 void revokeAllSessions(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+);
+void exportMyData(
 const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
