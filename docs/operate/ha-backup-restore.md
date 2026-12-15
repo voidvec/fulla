@@ -32,7 +32,7 @@ Single-node local/dev defaults remain unchanged (`ha.enabled=false`). Enabling H
 - **Drogon `Hodor` plugin**: acts solely as a per-pod local DoS flood shield and does not replace Redis global auth rate limiting.
 
 ### Deploying HA with Helm
-Start from [values-ha.yaml](../../deploy/helm/fulla/values-ha.yaml):
+Start from `deploy/helm/fulla/values-ha.yaml`:
 
 ```bash
 helm upgrade --install fulla deploy/helm/fulla \
@@ -53,7 +53,7 @@ For multi-release namespaces (e.g., an isolated restore verification deployment 
 
 ## 2. Local 2-Replica Non-Sticky HA Drill
 
-[deploy/docker/docker-compose.ha.yml](../../deploy/docker/docker-compose.ha.yml) launches two `fulla-backend` replicas behind a strict round-robin Nginx load balancer ([nginx-ha.conf](../../deploy/docker/nginx-ha.conf), no `ip_hash`, no sticky cookies), sharing PostgreSQL 17, Redis 7, and a read-only RSA PEM key:
+`deploy/docker/docker-compose.ha.yml` launches two `fulla-backend` replicas behind a strict round-robin Nginx load balancer (`deploy/docker/nginx-ha.conf`, no `ip_hash`, no sticky cookies), sharing PostgreSQL 17, Redis 7, and a read-only RSA PEM key:
 
 ```bash
 openssl genrsa -out /tmp/fulla-ha-signing.pem 2048
@@ -67,7 +67,7 @@ Inspect `X-Upstream-Addr` response headers across consecutive login, consent, MF
 
 ## 3. Out-of-Process Logical Backups (H2)
 
-Backups run outside the Fulla application process via [scripts/ops/backup-postgres.sh](../../scripts/ops/backup-postgres.sh) or the optional Helm CronJob (`backup.enabled=true` in [backup-cronjob.yaml](../../deploy/helm/fulla/templates/backup-cronjob.yaml)):
+Backups run outside the Fulla application process via `scripts/ops/backup-postgres.sh` or the optional Helm CronJob (`backup.enabled=true` in `deploy/helm/fulla/templates/backup-cronjob.yaml`):
 
 - **Format**: `pg_dump --format=custom --no-owner --no-privileges --compress=6` + `SHA256SUMS` + `backup-manifest.json`.
 - **Scope note**: Logical `pg_dump` snapshots are point-in-time at dump start, **not** continuous WAL/PITR archives.
@@ -89,7 +89,7 @@ PGHOST=pg.internal PGUSER=fulla_backup PGDATABASE=fulla_db PGPASSWORD=... \
 
 ## 4. Isolated Empty-Database Restore & Anti-Resurrection Checklist (H3)
 
-Use [scripts/ops/restore-postgres.sh](../../scripts/ops/restore-postgres.sh) against a **newly created empty database**:
+Use `scripts/ops/restore-postgres.sh` against a **newly created empty database**:
 
 ```bash
 createdb -h pg-drill.internal -U fulla_user fulla_restore_drill
