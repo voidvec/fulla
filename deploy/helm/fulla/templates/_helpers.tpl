@@ -81,12 +81,54 @@ With an external database the Job is a true pre-install gate.
 {{- end }}
 
 {{/*
+P3-5 H1: Fail-closed HA template guard. Validates multi-replica prerequisites
+and total PostgreSQL connection budget at `helm template` / `helm install` time.
+*/}}
+{{- define "fulla.validateHaConfig" -}}
+{{- if .Values.ha.enabled -}}
+  {{- if .Values.postgresql.enabled -}}
+    {{- fail "ha.enabled=true requires an external PostgreSQL database (set postgresql.enabled=false and externalDatabase.host)" -}}
+  {{- end -}}
+  {{- if .Values.redis.enabled -}}
+    {{- fail "ha.enabled=true requires an external Redis deployment (set redis.enabled=false and externalRedis.host)" -}}
+  {{- end -}}
+  {{- if not .Values.backend.jwtKey.existingSecret -}}
+    {{- fail "ha.enabled=true requires a shared persistent signing key Secret (set backend.jwtKey.existingSecret)" -}}
+  {{- end -}}
+  {{- if .Values.backend.autoMigrate -}}
+    {{- fail "ha.enabled=true forbids backend.autoMigrate=true; migrations must run via the Helm migration Job" -}}
+  {{- end -}}
+  {{- $minReplicas := int (.Values.backend.autoscaling.enabled | ternary .Values.backend.autoscaling.minReplicas .Values.backend.replicaCount) -}}
+  {{- if lt $minReplicas 2 -}}
+    {{- fail "ha.enabled=true requires at least 2 backend replicas (backend.replicaCount >= 2 or backend.autoscaling.minReplicas >= 2)" -}}
+  {{- end -}}
+{{- end -}}
+{{- if and .Values.backend.podDisruptionBudget.enabled (not (kindIs "invalid" .Values.backend.podDisruptionBudget.minAvailable)) (not (kindIs "invalid" .Values.backend.podDisruptionBudget.maxUnavailable)) -}}
+  {{- fail "backend.podDisruptionBudget.minAvailable and maxUnavailable are mutually exclusive" -}}
+{{- end -}}
+{{- $maxReplicas := int (.Values.backend.autoscaling.enabled | ternary .Values.backend.autoscaling.maxReplicas .Values.backend.replicaCount) -}}
+{{- $dbPool := int .Values.backend.dbPoolSize -}}
+{{- $budget := int .Values.ha.dbMaxConnectionsBudget -}}
+{{- if gt (mul $maxReplicas $dbPool) $budget -}}
+  {{- fail (printf "DB connection budget exceeded: maxReplicas(%d) * backend.dbPoolSize(%d) = %d > ha.dbMaxConnectionsBudget(%d)" $maxReplicas $dbPool (mul $maxReplicas $dbPool) $budget) -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Backend environment (non-secret), shared verbatim between the regular
 ConfigMap and the migration hook's copy. Mirrors the fulla-backend env
 block of deploy/docker/docker-compose.prod.yml.
 */}}
 {{- define "fulla.backendConfigData" -}}
+{{- include "fulla.validateHaConfig" . -}}
 FULLA_ENV: {{ .Values.backend.env | quote }}
+FULLA_HA_MODE: {{ .Values.ha.enabled | toString | quote }}
+{{- if .Values.ha.enabled }}
+FULLA_SESSION_STORE: "redis"
+FULLA_SHARED_STATE_BACKEND: "redis"
+{{- end }}
+FULLA_DB_POOL_SIZE: {{ .Values.backend.dbPoolSize | toString | quote }}
+FULLA_REDIS_POOL_SIZE: {{ .Values.backend.redisPoolSize | toString | quote }}
 FULLA_ISSUER: {{ .Values.backend.issuer | quote }}
 {{- if .Values.backend.jwtKey.existingSecret }}
 FULLA_JWT_KEY_PATH: {{ printf "/app/keys/%s" .Values.backend.jwtKey.keyName | quote }}

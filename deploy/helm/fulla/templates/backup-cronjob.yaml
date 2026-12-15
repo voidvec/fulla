@@ -1,0 +1,102 @@
+{{- if .Values.backup.enabled }}
+{{- $bucket := required "backup.s3.bucket is required when backup.enabled=true" .Values.backup.s3.bucket }}
+{{- $secretName := required "backup.existingSecret is required when backup.enabled=true" .Values.backup.existingSecret }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "fulla.fullname" . }}-pg-backup
+  labels:
+    {{- include "fulla.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backup
+spec:
+  schedule: {{ .Values.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: {{ .Values.backup.successfulJobsHistoryLimit }}
+  failedJobsHistoryLimit: {{ .Values.backup.failedJobsHistoryLimit }}
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: {{ .Values.backup.activeDeadlineSeconds }}
+      backoffLimit: {{ .Values.backup.backoffLimit }}
+      template:
+        metadata:
+          labels:
+            {{- include "fulla.labels" . | nindent 12 }}
+            app.kubernetes.io/component: backup
+        spec:
+          restartPolicy: OnFailure
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          containers:
+            - name: pg-backup
+              image: {{ .Values.backup.image }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: ["/bin/sh", "-euo", "pipefail", "-c"]
+              args:
+                - |
+                  TS="$(date -u +%Y%m%dT%H%M%SZ)"
+                  WORK="/tmp/fulla-backup-${TS}"
+                  mkdir -p "${WORK}"
+                  trap 'rm -rf "${WORK}"' EXIT
+                  DUMP="${WORK}/fulla-${TS}.dump"
+                  pg_dump --format=custom --no-owner --no-privileges --compress=6 \
+                    -h "${PGHOST}" -p "${PGPORT}" -U "${PGUSER}" -d "${PGDATABASE}" -f "${DUMP}"
+                  SCHEMA_VER="$(psql -h "${PGHOST}" -p "${PGPORT}" -U "${PGUSER}" -d "${PGDATABASE}" -tAc \
+                    "SELECT COALESCE(MAX(version)::text, 'unknown') FROM schema_migrations;" 2>/dev/null || echo unknown)"
+                  ARTIFACT="${DUMP}"
+                  ENC="s3-sse:${BACKUP_S3_SSE}"
+                  if [ -n "${BACKUP_AGE_RECIPIENT:-}" ]; then
+                    age -r "${BACKUP_AGE_RECIPIENT}" -o "${DUMP}.age" "${DUMP}"
+                    rm -f "${DUMP}"
+                    ARTIFACT="${DUMP}.age"
+                    ENC="${ENC}+age"
+                  fi
+                  (cd "${WORK}" && sha256sum "$(basename "${ARTIFACT}")" > SHA256SUMS)
+                  SHA="$(awk '{print $1}' "${WORK}/SHA256SUMS")"
+                  SIZE="$(wc -c < "${ARTIFACT}" | tr -d ' ')"
+                  printf '{"timestamp":"%s","database":"%s","schema_version":"%s","format":"pg_dump_custom","encryption":"%s","artifact":"%s","size_bytes":%s,"sha256":"%s"}\n' \
+                    "${TS}" "${PGDATABASE}" "${SCHEMA_VER}" "${ENC}" "$(basename "${ARTIFACT}")" "${SIZE}" "${SHA}" \
+                    > "${WORK}/backup-manifest.json"
+                  AWS_ARGS=""
+                  [ -n "${BACKUP_S3_ENDPOINT_URL:-}" ] && AWS_ARGS="${AWS_ARGS} --endpoint-url ${BACKUP_S3_ENDPOINT_URL}"
+                  SSE_ARGS=""
+                  if [ "${BACKUP_S3_SSE:-}" = "aws:kms" ] && [ -n "${BACKUP_S3_SSE_KMS_KEY_ID:-}" ]; then
+                    SSE_ARGS="--sse aws:kms --sse-kms-key-id ${BACKUP_S3_SSE_KMS_KEY_ID}"
+                  elif [ -n "${BACKUP_S3_SSE:-}" ]; then
+                    SSE_ARGS="--sse ${BACKUP_S3_SSE}"
+                  fi
+                  DEST="s3://${BACKUP_S3_BUCKET}/${BACKUP_S3_PREFIX}/${TS}"
+                  aws ${AWS_ARGS} s3 cp "${ARTIFACT}" "${DEST}/$(basename "${ARTIFACT}")" ${SSE_ARGS}
+                  aws ${AWS_ARGS} s3 cp "${WORK}/SHA256SUMS" "${DEST}/SHA256SUMS" ${SSE_ARGS}
+                  aws ${AWS_ARGS} s3 cp "${WORK}/backup-manifest.json" "${DEST}/backup-manifest.json" ${SSE_ARGS}
+                  echo "Backup uploaded cleanly: ${DEST} (sha256=${SHA}, bytes=${SIZE})"
+              env:
+                - name: PGHOST
+                  value: {{ include "fulla.dbHost" . | quote }}
+                - name: PGPORT
+                  value: {{ (.Values.postgresql.enabled | ternary 5432 .Values.externalDatabase.port) | toString | quote }}
+                - name: PGDATABASE
+                  value: {{ .Values.externalDatabase.name | quote }}
+                - name: PGUSER
+                  value: {{ .Values.externalDatabase.user | quote }}
+                - name: BACKUP_S3_BUCKET
+                  value: {{ $bucket | quote }}
+                - name: BACKUP_S3_PREFIX
+                  value: {{ .Values.backup.s3.prefix | quote }}
+                - name: BACKUP_S3_ENDPOINT_URL
+                  value: {{ .Values.backup.s3.endpointUrl | quote }}
+                - name: AWS_DEFAULT_REGION
+                  value: {{ .Values.backup.s3.region | quote }}
+                - name: BACKUP_S3_SSE
+                  value: {{ .Values.backup.s3.sse | quote }}
+                - name: BACKUP_S3_SSE_KMS_KEY_ID
+                  value: {{ .Values.backup.s3.sseKmsKeyId | quote }}
+                - name: BACKUP_AGE_RECIPIENT
+                  value: {{ .Values.backup.ageRecipient | quote }}
+              envFrom:
+                - secretRef:
+                    name: {{ $secretName }}
+              resources:
+                {{- toYaml .Values.backup.resources | nindent 16 }}
+{{- end }}

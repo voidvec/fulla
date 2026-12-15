@@ -19,7 +19,12 @@
 #include <json/json.h>
 
 #include "HttpTestClient.h"
+#include <fulla/common/config/ConfigManager.h>
+#include <fulla/drogon/controllers/HealthController.h>
+#include <fulla/drogon/plugin/OAuth2Plugin.h>
 
+#include <cstdlib>
+#include <memory>
 #include <string>
 
 using fulla::test::http::parseJsonBody;
@@ -90,4 +95,38 @@ DROGON_TEST(Integration_P1_Health_Ready_ReturnsPlausibleStatus)
     REQUIRE(parseJsonBody(resp, body));
     CHECK(body.isMember("status"));
     CHECK(body.isMember("database"));
+}
+
+// P3-5 H1: In HA mode (FULLA_HA_MODE=true), /health/ready MUST fail closed (503)
+// if storage_type is memory instead of returning 200 ok.
+DROGON_TEST(Integration_P0_Health_Ready_HaModeFailsClosedOnMemoryStorage)
+{
+    auto prevDotEnv = fulla::common::config::ConfigManager::getDotEnvForTesting();
+    auto patched = prevDotEnv;
+    patched.emplace_back("FULLA_HA_MODE", "true");
+    fulla::common::config::ConfigManager::setDotEnvForTesting(patched);
+
+    auto memPlugin = std::make_unique<::OAuth2Plugin>();
+    Json::Value cfg;
+    cfg["storage_type"] = "memory";
+    cfg["issuer"] = "https://ha-health-test.example.test";
+    memPlugin->initAndStart(cfg);
+
+    fulla::drogon::controllers::HealthController ctrl;
+    ctrl.setPlugin(memPlugin.get());
+
+    auto req = drogon::HttpRequest::newHttpRequest();
+    req->setMethod(drogon::Get);
+    req->setPath("/health/ready");
+    drogon::HttpResponsePtr resp;
+    ctrl.healthReady(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+
+    fulla::common::config::ConfigManager::setDotEnvForTesting(prevDotEnv);
+    memPlugin->shutdown();
+
+    REQUIRE(resp != nullptr);
+    CHECK(resp->getStatusCode() == drogon::k503ServiceUnavailable);
+    auto body = resp->getJsonObject();
+    REQUIRE(body != nullptr);
+    CHECK((*body)["status"].asString() == "unhealthy");
 }

@@ -6,7 +6,14 @@ metadata:
     {{- include "fulla.labels" . | nindent 4 }}
     app.kubernetes.io/component: backend
 spec:
+  {{- if not .Values.backend.autoscaling.enabled }}
   replicas: {{ .Values.backend.replicaCount }}
+  {{- end }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ .Values.backend.rollingUpdate.maxSurge }}
+      maxUnavailable: {{ .Values.backend.rollingUpdate.maxUnavailable }}
   selector:
     matchLabels:
       app.kubernetes.io/name: {{ include "fulla.name" . }}
@@ -27,6 +34,11 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      terminationGracePeriodSeconds: {{ .Values.backend.terminationGracePeriodSeconds }}
+      {{- with .Values.backend.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -87,12 +99,15 @@ spec:
     - name: http
       port: {{ .Values.backend.listenPort }}
       targetPort: http
+{{- if .Values.backend.legacyAliasService.enabled }}
 ---
 {{/*
 Fixed-name alias Service: the frontend/admin nginx images hardcode
 `proxy_pass http://fulla-backend:5555` (the compose service name) and
 nginx refuses to start when that name does not resolve. Keeping the alias
-lets the published images run unmodified. One release per namespace.
+lets the published images run unmodified. Disable via
+backend.legacyAliasService.enabled=false for multi-release namespaces or
+H3 isolated restore drills.
 */}}
 apiVersion: v1
 kind: Service
@@ -111,3 +126,4 @@ spec:
     - name: http
       port: 5555
       targetPort: http
+{{- end }}

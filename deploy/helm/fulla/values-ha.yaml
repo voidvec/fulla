@@ -1,0 +1,69 @@
+# Fulla Production High-Availability Profile Example (P3-5 H1)
+#
+# Usage:
+#   helm upgrade --install fulla deploy/helm/fulla \
+#     -f deploy/helm/fulla/values-ha.yaml \
+#     --set externalDatabase.host=pg-primary.db.svc.cluster.local \
+#     --set externalRedis.host=redis-master.cache.svc.cluster.local \
+#     --set backend.jwtKey.existingSecret=fulla-jwt-signing-key \
+#     --set secrets.existingSecret=fulla-prod-secrets
+
+ha:
+  enabled: true
+  # Total PostgreSQL connection budget across all scaled backend pods:
+  # maxReplicas (6) * dbPoolSize (8) = 48 <= 80.
+  dbMaxConnectionsBudget: 80
+
+postgresql:
+  enabled: false
+
+externalDatabase:
+  host: "pg-primary.db.svc.cluster.local"
+  port: 5432
+  name: fulla_db
+  user: fulla_user
+
+redis:
+  enabled: false
+
+externalRedis:
+  host: "redis-master.cache.svc.cluster.local"
+  port: 6379
+
+backend:
+  env: production
+  autoMigrate: false
+  dbPoolSize: 8
+  redisPoolSize: 8
+  terminationGracePeriodSeconds: 30
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+  jwtKey:
+    existingSecret: "fulla-jwt-signing-key"
+    keyName: signing.pem
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+    maxUnavailable: null
+  topologySpreadConstraints:
+    - maxSkew: 1
+      topologyKey: kubernetes.io/hostname
+      whenUnsatisfiable: ScheduleAnyway
+      labelSelector:
+        matchLabels:
+          app.kubernetes.io/component: backend
+
+frontend:
+  replicaCount: 2
+
+admin:
+  replicaCount: 2
+
+secrets:
+  existingSecret: "fulla-prod-secrets"

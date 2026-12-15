@@ -22,6 +22,32 @@ backend:
   env: production
   issuer: https://auth.example.com
   listenPort: 5555
+  # Per-pod DB / Redis connection pool bounds (enforced 1..64 by ConfigManager).
+  # In HA mode, effectiveMaxReplicas * dbPoolSize MUST stay <= ha.dbMaxConnectionsBudget.
+  dbPoolSize: 4
+  redisPoolSize: 4
+  terminationGracePeriodSeconds: 30
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+  # Keep the fixed-name `fulla-backend` alias Service by default so published
+  # frontend/admin nginx images resolve unmodified. Disable when running
+  # multiple releases (e.g. H3 isolated restore drills) in the same namespace.
+  legacyAliasService:
+    enabled: true
+  # Explicit multi-replica autoscaling (when enabled, Deployment omits spec.replicas).
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 6
+    targetCPUUtilizationPercentage: 70
+  # PodDisruptionBudget: minAvailable and maxUnavailable are mutually exclusive.
+  podDisruptionBudget:
+    enabled: false
+    minAvailable: 1
+    maxUnavailable: null
+  # Topology spread constraints for multi-zone / multi-node HA scheduling.
+  topologySpreadConstraints: []
   frontendUrl: https://auth.example.com
   corsAllowOrigins: https://auth.example.com
   vueRedirectUri: https://auth.example.com/callback
@@ -149,3 +175,42 @@ ingress:
   host: auth.example.com
   annotations: {}
   tls: []
+
+# Explicit High-Availability profile (P3-5 H1).
+# Enabling ha.enabled=true enforces fail-closed invariants at both Helm template
+# time and server startup (FULLA_HA_MODE=true, FULLA_SESSION_STORE=redis,
+# FULLA_SHARED_STATE_BACKEND=redis, external PostgreSQL/Redis, shared JWT key,
+# autoMigrate=false, >=2 replicas, and total DB connection budget).
+ha:
+  enabled: false
+  dbMaxConnectionsBudget: 80
+
+# Out-of-process logical PostgreSQL backup CronJob (P3-5 H2: pg_dump -Fc -> S3/MinIO).
+# Logical snapshots only (not WAL/PITR). Bucket creation/IAM stays out-of-band.
+backup:
+  enabled: false
+  schedule: "0 2 * * *"
+  image: postgres:17-alpine
+  activeDeadlineSeconds: 1800
+  backoffLimit: 1
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  s3:
+    bucket: ""
+    prefix: "fulla-backups"
+    endpointUrl: ""
+    region: "us-east-1"
+    sse: "AES256"
+    sseKmsKeyId: ""
+  retentionCount: 14
+  # Optional modern AEAD client-side encryption via `age` (never bare openssl enc).
+  ageRecipient: ""
+  # Secret carrying AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, and optional PGPASSWORD.
+  existingSecret: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi

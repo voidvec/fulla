@@ -605,3 +605,110 @@ DROGON_TEST(Unit_P0_ConfigManager_EnvOverride_PortalAliasesPreferCanonicalName)
     CHECK(portalSecret(config) == "configured-secret");
     CHECK(portalRedirect(config) == "https://configured.test/callback");
 }
+
+DROGON_TEST(Unit_P0_ConfigManager_P3_5_HaModeAndPoolSizeValidation)
+{
+    DotEnvTableRestore restore;
+    fulla::common::config::ConfigManager::setDotEnvForTesting({});
+    ScopedEnvVar envMode("FULLA_ENV", "development");
+    ScopedEnvVar haEnv("FULLA_HA_MODE", "true");
+    ScopedEnvVar sessEnv("FULLA_SESSION_STORE", "redis");
+    ScopedEnvVar sharedEnv("FULLA_SHARED_STATE_BACKEND", "redis");
+    ScopedEnvVar keyEnv("FULLA_JWT_KEY_PATH", "/app/keys/signing.pem");
+    ScopedEnvVar autoMigEnv("FULLA_AUTO_MIGRATE", "false");
+    ScopedEnvVar dbPoolEnv("FULLA_DB_POOL_SIZE", "8");
+    ScopedEnvVar redisPoolEnv("FULLA_REDIS_POOL_SIZE", "6");
+
+    auto makeValidHaConfig = []() {
+        Json::Value cfg;
+        cfg["listeners"][0]["port"] = 5555;
+        cfg["db_clients"][0]["host"] = "pg.internal";
+        cfg["db_clients"][0]["port"] = 5432;
+        cfg["db_clients"][0]["number_of_connections"] = 4;
+        cfg["redis_clients"][0]["name"] = "default";
+        cfg["redis_clients"][0]["host"] = "redis.internal";
+        cfg["redis_clients"][0]["port"] = 6379;
+        cfg["redis_clients"][0]["number_of_connections"] = 4;
+        cfg["app"]["enable_session"] = true;
+        cfg["app"]["session_timeout"] = 3600;
+        Json::Value plugin;
+        plugin["name"] = "OAuth2Plugin";
+        plugin["config"]["storage_type"] = "postgres";
+        cfg["plugins"].append(plugin);
+        return cfg;
+    };
+
+    // 1. Pool size env overrides apply cleanly and pass validation.
+    {
+        Json::Value cfg = makeValidHaConfig();
+        fulla::common::config::ConfigManager::applyEnvOverrides(
+          cfg, fulla::common::config::FULLA_ENV_OVERRIDES
+        );
+        CHECK(cfg["db_clients"][0]["number_of_connections"].asInt() == 8);
+        CHECK(cfg["redis_clients"][0]["number_of_connections"].asInt() == 6);
+        std::string err;
+        CHECK(fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.empty());
+    }
+
+    // 2. Pool size out of bounds (0 or >64) rejected.
+    {
+        Json::Value cfg = makeValidHaConfig();
+        cfg["db_clients"][0]["number_of_connections"] = 0;
+        std::string err;
+        CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.find("DB connection pool size") != std::string::npos);
+
+        cfg["db_clients"][0]["number_of_connections"] = 8;
+        cfg["redis_clients"][0]["number_of_connections"] = 65;
+        err.clear();
+        CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.find("Redis connection pool size") != std::string::npos);
+    }
+
+    // 3. HA mode rejects memory storage_type.
+    {
+        Json::Value cfg = makeValidHaConfig();
+        cfg["plugins"][0]["config"]["storage_type"] = "memory";
+        std::string err;
+        CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.find("memory") != std::string::npos);
+    }
+
+    // 4. HA mode rejects missing FULLA_SESSION_STORE=redis.
+    {
+        ScopedEnvVar badSess("FULLA_SESSION_STORE", "memory");
+        Json::Value cfg = makeValidHaConfig();
+        std::string err;
+        CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.find("FULLA_SESSION_STORE") != std::string::npos);
+    }
+
+    // 5. HA mode rejects missing FULLA_SHARED_STATE_BACKEND=redis.
+    {
+        ScopedEnvVar badShared("FULLA_SHARED_STATE_BACKEND", "memory");
+        Json::Value cfg = makeValidHaConfig();
+        std::string err;
+        CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.find("FULLA_SHARED_STATE_BACKEND") != std::string::npos);
+    }
+
+    // 6. HA mode rejects missing persistent signing key.
+    {
+        ScopedEnvVar emptyKey("FULLA_JWT_KEY_PATH", "");
+        ScopedEnvVar emptySign("FULLA_SIGNING_KEY", "");
+        Json::Value cfg = makeValidHaConfig();
+        std::string err;
+        CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.find("signing key") != std::string::npos);
+    }
+
+    // 7. HA mode rejects FULLA_AUTO_MIGRATE=true.
+    {
+        ScopedEnvVar badAutoMig("FULLA_AUTO_MIGRATE", "true");
+        Json::Value cfg = makeValidHaConfig();
+        std::string err;
+        CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.find("FULLA_AUTO_MIGRATE") != std::string::npos);
+    }
+}
