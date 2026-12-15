@@ -96,6 +96,13 @@ class UserSelfServiceController : public ::drogon::HttpController<UserSelfServic
       ::drogon::Delete,
       "fulla::drogon::filters::OAuth2AuthFilter"
     );
+    // P3-8 C1: GDPR Art. 20 self-service personal data export.
+    ADD_METHOD_TO(
+      UserSelfServiceController::exportMyData,
+      "/api/me/export",
+      ::drogon::Get,
+      "fulla::drogon::filters::OAuth2AuthFilter"
+    );
 #ifdef WITH_SOCIAL
     // B2 social link/unlink (design doc §3): list / link / unlink the
     // current user's provider identity mappings. Routes exist only in
@@ -177,6 +184,10 @@ class UserSelfServiceController : public ::drogon::HttpController<UserSelfServic
       const std::string &sessionId
     );
     void revokeAllSessions(
+      const ::drogon::HttpRequestPtr &req,
+      std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+    );
+    void exportMyData(
       const ::drogon::HttpRequestPtr &req,
       std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
     );

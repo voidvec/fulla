@@ -137,3 +137,58 @@ DROGON_TEST(Integration_P1_UserSelfService_ChangePassword_EmptyBody_Returns4xx)
     const auto code = resp->getStatusCode();
     CHECK((code == drogon::k400BadRequest || code == drogon::k401Unauthorized));
 }
+
+// ---------------------------------------------------------------------------
+// P3-8 C1: GET /api/me/export returns 200 with strict-allowlist personal data,
+// Cache-Control: no-store, Content-Disposition attachment, and zero secret
+// fields (password_hash, salt, mfa_secret, mfa_backup_codes).
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P0_UserSelfService_ExportMyData_StrictAllowlistAndHeaders)
+{
+    SELFSERVICE_SKIP_GUARD;
+
+    auto token = loginAsAdmin();
+    REQUIRE(token.has_value());
+
+    auto resp = sendGet("/api/me/export", *token);
+    REQUIRE(resp != nullptr);
+    CHECK(statusIs(resp, drogon::k200OK));
+
+    // Security & download headers
+    CHECK(resp->getHeader("cache-control").find("no-store") != std::string::npos);
+    CHECK(resp->getHeader("pragma").find("no-cache") != std::string::npos);
+    CHECK(resp->getHeader("content-disposition").find("attachment") != std::string::npos);
+
+    Json::Value body;
+    REQUIRE(parseJsonBody(resp, body));
+    CHECK(body["schema_version"].asString() == "1.0");
+    CHECK(!body["exported_at"].asString().empty());
+    REQUIRE(body["profile"].isObject());
+    CHECK(body["profile"]["username"].asString() == "admin");
+    CHECK(!body["profile"]["sub"].asString().empty());
+    CHECK(body["custom_attributes"].isObject());
+    CHECK(body["authorized_apps"].isArray());
+    CHECK(body["sessions"].isArray());
+    CHECK(body["organizations"].isArray());
+    CHECK(body["audit_events"].isArray());
+    CHECK(body["audit_events"].size() <= 200u);
+
+    // Strict allowlist negative assertions: no credential or MFA secrets anywhere.
+    const std::string rawBody(resp->getBody());
+    CHECK(rawBody.find("password_hash") == std::string::npos);
+    CHECK(rawBody.find("mfa_secret") == std::string::npos);
+    CHECK(rawBody.find("mfa_backup_codes") == std::string::npos);
+    CHECK(!body["profile"].isMember("password_hash"));
+    CHECK(!body["profile"].isMember("salt"));
+    CHECK(!body["profile"].isMember("mfa_secret"));
+    CHECK(!body["profile"].isMember("mfa_backup_codes"));
+}
+
+DROGON_TEST(Integration_P1_UserSelfService_ExportMyData_NoToken_Returns401)
+{
+    SELFSERVICE_SKIP_GUARD;
+
+    auto resp = sendGet("/api/me/export");
+    REQUIRE(resp != nullptr);
+    CHECK(statusIs(resp, drogon::k401Unauthorized));
+}

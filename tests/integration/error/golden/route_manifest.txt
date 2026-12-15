@@ -60,6 +60,7 @@ GET /api/auth/providers
 GET /api/me
 GET /api/me/applications
 GET /api/me/authorized-apps
+GET /api/me/export
 GET /api/me/organizations
 GET /api/me/organizations/{slug}/consent-requests
 GET /api/me/organizations/{slug}/consents

@@ -282,6 +282,13 @@ from .token_request_grant_type import TokenRequestGrantType
 from .token_response import TokenResponse
 from .upstream_provider import UpstreamProvider
 from .upstream_provider_create import UpstreamProviderCreate
+from .user_data_export_response import UserDataExportResponse
+from .user_data_export_response_audit_events_item import UserDataExportResponseAuditEventsItem
+from .user_data_export_response_authorized_apps_item import UserDataExportResponseAuthorizedAppsItem
+from .user_data_export_response_custom_attributes import UserDataExportResponseCustomAttributes
+from .user_data_export_response_organizations_item import UserDataExportResponseOrganizationsItem
+from .user_data_export_response_profile import UserDataExportResponseProfile
+from .user_data_export_response_sessions_item import UserDataExportResponseSessionsItem
 from .user_import_report import UserImportReport
 from .user_import_report_mode import UserImportReportMode
 from .user_import_report_results_item import UserImportReportResultsItem
@@ -514,6 +521,13 @@ __all__ = (
     "TokenResponse",
     "UpstreamProvider",
     "UpstreamProviderCreate",
+    "UserDataExportResponse",
+    "UserDataExportResponseAuditEventsItem",
+    "UserDataExportResponseAuthorizedAppsItem",
+    "UserDataExportResponseCustomAttributes",
+    "UserDataExportResponseOrganizationsItem",
+    "UserDataExportResponseProfile",
+    "UserDataExportResponseSessionsItem",
     "UserImportReport",
     "UserImportReportMode",
     "UserImportReportResultsItem",
