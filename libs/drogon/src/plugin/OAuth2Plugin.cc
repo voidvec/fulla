@@ -365,7 +365,7 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
             }
             bool exchangeEnabled = false;
             int64_t exchangeMaxTtl = fulla::oauth2::protocol::kDefaultExchangeMaxTtlSeconds;
-            bool emitActorClaim = false;
+            bool emitActorClaim = true;
             bool allowInsecureForExchange = false;
             auto readExchangeCfg = [&](const Json::Value &obj) {
                 if (!obj.isObject())

@@ -164,6 +164,15 @@ export type IntrospectionResponse = {
      * When present, the organization binding saved at token issuance (authorize org_id or an organization-owned client_credentials application). Introspection does not recheck current membership. Legacy Redis L2 payloads may omit this field; absence does not prove a personal token. Roles/name stay userinfo-only. Resource servers must apply current authorization separately and ignore all metadata when active is false.
      */
     org_id?: number;
+    /**
+     * RFC 8693 §4.1 single-hop actor claim. Present only on active access tokens minted via RFC 8693 Token Exchange; identifies the authenticated acting client while sub preserves the original end-user subject.
+     */
+    act?: {
+        /**
+         * Client identifier of the authenticated actor that performed the token exchange.
+         */
+        sub?: string;
+    };
 };
 
 /**

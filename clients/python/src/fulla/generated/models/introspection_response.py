@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from attrs import define as _attrs_define
 from attrs import field as _attrs_field
 
 from ..types import UNSET, Unset
+
+if TYPE_CHECKING:
+    from ..models.introspection_response_act import IntrospectionResponseAct
+
 
 T = TypeVar("T", bound="IntrospectionResponse")
 
@@ -32,6 +36,9 @@ class IntrospectionResponse:
                 organization-owned client_credentials application). Introspection does not recheck current membership. Legacy
                 Redis L2 payloads may omit this field; absence does not prove a personal token. Roles/name stay userinfo-only.
                 Resource servers must apply current authorization separately and ignore all metadata when active is false.
+            act (IntrospectionResponseAct | Unset): RFC 8693 §4.1 single-hop actor claim. Present only on active access
+                tokens minted via RFC 8693 Token Exchange; identifies the authenticated acting client while sub preserves the
+                original end-user subject.
     """
 
     active: bool
@@ -45,6 +52,7 @@ class IntrospectionResponse:
     iss: str | Unset = UNSET
     scope: str | Unset = UNSET
     org_id: int | Unset = UNSET
+    act: IntrospectionResponseAct | Unset = UNSET
     additional_properties: dict[str, Any] = _attrs_field(init=False, factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -69,6 +77,10 @@ class IntrospectionResponse:
         scope = self.scope
 
         org_id = self.org_id
+
+        act: dict[str, Any] | Unset = UNSET
+        if not isinstance(self.act, Unset):
+            act = self.act.to_dict()
 
         field_dict: dict[str, Any] = {}
         field_dict.update(self.additional_properties)
@@ -97,11 +109,15 @@ class IntrospectionResponse:
             field_dict["scope"] = scope
         if org_id is not UNSET:
             field_dict["org_id"] = org_id
+        if act is not UNSET:
+            field_dict["act"] = act
 
         return field_dict
 
     @classmethod
     def from_dict(cls: type[T], src_dict: Mapping[str, Any]) -> T:
+        from ..models.introspection_response_act import IntrospectionResponseAct
+
         d = dict(src_dict)
         active = d.pop("active")
 
@@ -125,6 +141,13 @@ class IntrospectionResponse:
 
         org_id = d.pop("org_id", UNSET)
 
+        _act = d.pop("act", UNSET)
+        act: IntrospectionResponseAct | Unset
+        if isinstance(_act, Unset):
+            act = UNSET
+        else:
+            act = IntrospectionResponseAct.from_dict(_act)
+
         introspection_response = cls(
             active=active,
             client_id=client_id,
@@ -137,6 +160,7 @@ class IntrospectionResponse:
             iss=iss,
             scope=scope,
             org_id=org_id,
+            act=act,
         )
 
         introspection_response.additional_properties = d

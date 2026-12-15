@@ -34,7 +34,7 @@ namespace
 std::string serializeAccessToken(const OAuth2AccessToken &t)
 {
     Json::Value j;
-    j["cacheSchema"] = 2;
+    j["cacheSchema"] = 3;
     if (t.orgId)
         j["orgId"] = *t.orgId;
     j["token"] = t.token;
@@ -50,6 +50,10 @@ std::string serializeAccessToken(const OAuth2AccessToken &t)
     j["introspectCount"] = t.introspectCount;
     j["revokedAt"] = static_cast<Json::Int64>(t.revokedAt);
     j["revokedBy"] = t.revokedBy;
+    if (t.actorClaim && !t.actorClaim->empty())
+        j["actorClaim"] = *t.actorClaim;
+    if (t.exchangedFromTokenHash && !t.exchangedFromTokenHash->empty())
+        j["exchangedFromTokenHash"] = *t.exchangedFromTokenHash;
     Json::StreamWriterBuilder b;
     b["indentation"] = "";
     return Json::writeString(b, j);
@@ -71,13 +75,25 @@ bool deserializeAccessToken(const std::string &s, OAuth2AccessToken &out)
         // token + expiresAt are the load-bearing fields; the rest default safely.
         if (!root.isMember("token") || !root.isMember("expiresAt"))
             return false;
-        if (root.get("cacheSchema", 0).asInt() != 2)
+        if (root.get("cacheSchema", 0).asInt() != 3)
             return false;
         if (root.isMember("orgId"))
         {
             if (!root["orgId"].isInt())
                 return false;
             out.orgId = root["orgId"].asInt();
+        }
+        if (root.isMember("actorClaim"))
+        {
+            if (!root["actorClaim"].isString())
+                return false;
+            out.actorClaim = root["actorClaim"].asString();
+        }
+        if (root.isMember("exchangedFromTokenHash"))
+        {
+            if (!root["exchangedFromTokenHash"].isString())
+                return false;
+            out.exchangedFromTokenHash = root["exchangedFromTokenHash"].asString();
         }
         out.token = root["token"].asString();
         out.clientId = root.get("clientId", "").asString();
@@ -103,9 +119,11 @@ bool deserializeAccessToken(const std::string &s, OAuth2AccessToken &out)
 std::string serializeIntrospection(const TokenIntrospection &t)
 {
     Json::Value j;
-    j["cacheSchema"] = 2;
+    j["cacheSchema"] = 3;
     if (t.orgId)
         j["orgId"] = *t.orgId;
+    if (t.actorClaim && !t.actorClaim->empty())
+        j["actorClaim"] = *t.actorClaim;
     j["active"] = t.active;
     j["clientId"] = t.clientId;
     j["tokenType"] = t.tokenType;
@@ -136,13 +154,19 @@ bool deserializeIntrospection(const std::string &s, TokenIntrospection &out)
         }
         if (!root.isMember("active"))
             return false;
-        if (root.get("cacheSchema", 0).asInt() != 2)
+        if (root.get("cacheSchema", 0).asInt() != 3)
             return false;
         if (root.isMember("orgId"))
         {
             if (!root["orgId"].isInt())
                 return false;
             out.orgId = root["orgId"].asInt();
+        }
+        if (root.isMember("actorClaim"))
+        {
+            if (!root["actorClaim"].isString())
+                return false;
+            out.actorClaim = root["actorClaim"].asString();
         }
         out.active = root["active"].asBool();
         out.clientId = root.get("clientId", "").asString();

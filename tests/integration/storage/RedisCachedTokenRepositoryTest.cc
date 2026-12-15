@@ -115,6 +115,7 @@ class CountingFakeTokenRepo : public ITokenRepository
             intro.aud = t.audience;
             intro.iss = t.issuer;
             intro.scope = t.scope;
+            intro.actorClaim = t.actorClaim;
             cb(intro);
             return;
         }
@@ -943,4 +944,69 @@ DROGON_TEST(Integration_P0_Storage_TokenCache_HungRedisStagesCompleteOnceAndRele
         CHECK(calls->load() == 1);
         evictTokenKeys(hash);
     }
+}
+
+DROGON_TEST(Integration_P0_Storage_TokenCache_ActorClaimRoundTrip)
+{
+    auto redis = getRedisOrNull();
+    if (!redis)
+        return;
+
+    auto fake = std::make_shared<CountingFakeTokenRepo>();
+    const auto hash = uniqueHash();
+    auto tok = makeAccessToken(hash);
+    tok.actorClaim = "{\"sub\":\"mcp-agent-cache-test\"}";
+    tok.exchangedFromTokenHash = "0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF";
+    fake->accessStore[hash] = tok;
+
+    auto cached = std::make_shared<RedisCachedTokenRepository>(fake, redis);
+
+    auto getOnce = [&]() {
+        std::promise<std::optional<OAuth2AccessToken>> p;
+        auto f = p.get_future();
+        cached->getAccessToken(hash, [&p](std::optional<OAuth2AccessToken> r) {
+            p.set_value(std::move(r));
+        });
+        return f.get();
+    };
+    auto introspectOnce = [&]() {
+        std::promise<std::optional<TokenIntrospection>> p;
+        auto f = p.get_future();
+        cached->introspectToken(hash, [&p](std::optional<TokenIntrospection> r) {
+            p.set_value(std::move(r));
+        });
+        return f.get();
+    };
+
+    // 1. AccessToken miss -> fills Redis L2 -> second read hits L2 with actorClaim preserved.
+    auto at1 = getOnce();
+    REQUIRE(at1.has_value());
+    CHECK(at1->actorClaim == tok.actorClaim);
+    CHECK(at1->exchangedFromTokenHash == tok.exchangedFromTokenHash);
+    CHECK(fake->getAccessTokenCalls.load() == 1);
+
+    REQUIRE(waitForRedisKey(redis, "fulla:cache:token:access:" + hash));
+
+    auto at2 = getOnce();
+    REQUIRE(at2.has_value());
+    CHECK(at2->actorClaim == tok.actorClaim);
+    CHECK(at2->exchangedFromTokenHash == tok.exchangedFromTokenHash);
+    CHECK(fake->getAccessTokenCalls.load() == 1);
+
+    // 2. Introspection miss -> fills Redis L2 -> second call hits L2 with actorClaim preserved.
+    auto in1 = introspectOnce();
+    REQUIRE(in1.has_value());
+    CHECK(in1->active == true);
+    CHECK(in1->actorClaim == tok.actorClaim);
+    CHECK(fake->introspectTokenCalls.load() == 1);
+
+    REQUIRE(waitForRedisKey(redis, "fulla:cache:token:introspect:" + hash));
+
+    auto in2 = introspectOnce();
+    REQUIRE(in2.has_value());
+    CHECK(in2->active == true);
+    CHECK(in2->actorClaim == tok.actorClaim);
+    CHECK(fake->introspectTokenCalls.load() == 1);
+
+    evictTokenKeys(hash);
 }

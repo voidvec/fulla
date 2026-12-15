@@ -30,6 +30,28 @@ int64_t nowEpochSeconds()
       .count();
 }
 
+void emitStructuredAudit(
+  const std::shared_ptr<fulla::common::ports::IAuditSink> &auditSink,
+  const std::string &eventType,
+  const std::string &status,
+  const std::string &actorClientId,
+  const std::string &subjectUserId,
+  const Json::Value &details
+)
+{
+    if (!auditSink)
+        return;
+    fulla::common::observability::AuditEvent ev;
+    ev.actorType = "client";
+    ev.actorId = actorClientId;
+    ev.action = eventType;
+    ev.targetType = "token_exchange";
+    ev.targetId = subjectUserId;
+    ev.outcome = status;
+    ev.details = details;
+    auditSink->record(ev);
+}
+
 }  // namespace
 
 TokenExchangeService::TokenExchangeService(
@@ -250,12 +272,22 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
           // exchanged delegation token (prevents multi-hop escalation / loops).
           if (subjectAt.actorClaim.has_value() && !subjectAt.actorClaim->empty())
           {
-              self->emitAudit(
+              Json::Value d(Json::objectValue);
+              d["actor_client_id"] = request.actorClient.clientId;
+              d["subject_user_id"] = subjectAt.userId;
+              d["subject_aud"] = subjectAt.audience;
+              d["target_aud"] = targetResource;
+              if (subjectAt.orgId.has_value())
+                  d["org_id"] = static_cast<Json::Int64>(*subjectAt.orgId);
+              d["exchanged_from_hash"] = subjectTokenHash;
+              d["reason"] = "chained_exchange_rejected";
+              emitStructuredAudit(
+                self->auditSink_,
                 "token_exchange_denied",
                 "failure",
                 request.actorClient.clientId,
                 subjectAt.userId,
-                "chained token exchange rejected (single-hop only)"
+                d
               );
               (*sharedCb)(
                 makeErrorJson(
@@ -420,16 +452,30 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
                    matchedScope,
                    actorClientId = request.actorClient.clientId,
                    subjectUserId = subjectAt.userId,
+                   subjectAud = subjectAt.audience,
+                   subjectOrgId = subjectAt.orgId,
+                   actorClaimEmitted = newAt.actorClaim.has_value(),
                    targetResource,
                    subjectTokenHash](bool ok) {
                       if (!ok)
                       {
-                          self->emitAudit(
+                          Json::Value d(Json::objectValue);
+                          d["actor_client_id"] = actorClientId;
+                          d["subject_user_id"] = subjectUserId;
+                          d["subject_aud"] = subjectAud;
+                          d["target_aud"] = targetResource;
+                          d["effective_scope"] = matchedScope;
+                          if (subjectOrgId.has_value())
+                              d["org_id"] = static_cast<Json::Int64>(*subjectOrgId);
+                          d["exchanged_from_hash"] = subjectTokenHash;
+                          d["reason"] = "persist_failed";
+                          emitStructuredAudit(
+                            self->auditSink_,
                             "token_exchange_denied",
                             "error",
                             actorClientId,
                             subjectUserId,
-                            "failed to persist exchanged access token"
+                            d
                           );
                           (*sharedCb)(
                             makeErrorJson(
@@ -440,13 +486,23 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
                           return;
                       }
 
-                      self->emitAudit(
+                      Json::Value d(Json::objectValue);
+                      d["actor_client_id"] = actorClientId;
+                      d["subject_user_id"] = subjectUserId;
+                      d["subject_aud"] = subjectAud;
+                      d["target_aud"] = targetResource;
+                      d["effective_scope"] = matchedScope;
+                      if (subjectOrgId.has_value())
+                          d["org_id"] = static_cast<Json::Int64>(*subjectOrgId);
+                      d["exchanged_from_hash"] = subjectTokenHash;
+                      d["actor_claim_emitted"] = actorClaimEmitted;
+                      emitStructuredAudit(
+                        self->auditSink_,
                         "token_exchanged",
                         "success",
                         actorClientId,
                         subjectUserId,
-                        "target=" + targetResource + " scope=" + matchedScope +
-                          " subject_hash=" + subjectTokenHash.substr(0, 12)
+                        d
                       );
 
                       Json::Value resp;

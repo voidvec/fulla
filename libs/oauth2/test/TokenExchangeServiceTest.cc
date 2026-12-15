@@ -1,6 +1,7 @@
 #include <fulla/oauth2/protocol/TokenCrypto.h>
 #include <fulla/oauth2/protocol/TokenExchangePolicy.h>
 #include <fulla/oauth2/protocol/TokenExchangeService.h>
+#include <fulla/common/observability/AuditEvent.h>
 #include <fulla/common/testing/FakeCryptoProvider.h>
 
 #include <gtest/gtest.h>
@@ -409,6 +410,172 @@ TEST(TokenExchangeServiceTest, EndToEndEnforcesAllSixSecurityRedLines)
         EXPECT_EQ(status, 500);
         EXPECT_EQ(body["error"].asString(), "server_error");
     }
+}
+
+class CapturingAuditSink : public fulla::common::ports::IAuditSink
+{
+  public:
+    std::vector<fulla::common::observability::AuditEvent> events;
+
+    void record(const fulla::common::observability::AuditEvent &event) override
+    {
+        events.push_back(event);
+    }
+};
+
+TEST(TokenExchangeServiceTest, D2SingleHopActorClaimChainedGuardAndStructuredAudit)
+{
+    auto tokens = std::make_shared<FakeExchangeTokenRepo>();
+    auto policies = std::make_shared<FakeDelegationPolicyRepo>();
+    auto crypto = std::make_shared<fulla::common::testing::FakeCryptoProvider>();
+    auto audit = std::make_shared<CapturingAuditSink>();
+
+    // D2: enable single-hop actor claim emission.
+    auto svc = std::make_shared<TokenExchangeService>(
+      tokens,
+      policies,
+      crypto,
+      audit,
+      /*accessTokenTtlSeconds=*/3600,
+      /*exchangeMaxTtlSeconds=*/300,
+      "https://auth.example.com",
+      /*allowInsecureResourceUri=*/false,
+      /*emitActorClaim=*/true
+    );
+
+    const std::string rawSubjectToken = "raw-wave3-subject-at-secret";
+    const std::string subjectHash = hashToken(*crypto, rawSubjectToken);
+    const auto now = std::chrono::duration_cast<std::chrono::seconds>(
+                       std::chrono::system_clock::now().time_since_epoch()
+    )
+                       .count();
+
+    fulla::oauth2::model::OAuth2AccessToken subjectAt;
+    subjectAt.token = subjectHash;
+    subjectAt.clientId = "fe-app";
+    subjectAt.userId = "user-wave3-alice";
+    subjectAt.scope = "openid read:orders write:orders";
+    subjectAt.issuedAt = now;
+    subjectAt.notBefore = now;
+    subjectAt.expiresAt = now + 1800;
+    subjectAt.audience = "https://mcp.example.com";
+    subjectAt.orgId = 77;
+    tokens->accessTokens[subjectHash] = subjectAt;
+
+    fulla::oauth2::repository::DelegationPolicy pol1;
+    pol1.id = 1;
+    pol1.actorClientId = "mcp-agent-1";
+    pol1.allowedSubjectAudiences = {"https://mcp.example.com"};
+    pol1.allowedTargetResources = {"https://rs-orders.example.com"};
+    pol1.allowedScopes = "read:orders";
+    pol1.maxTtlSeconds = 180;
+    pol1.orgId = 77;
+    pol1.enabled = true;
+    policies->policies.push_back(pol1);
+
+    // Even if a second policy would otherwise permit rs-orders -> rs-billing,
+    // single-hop guard must reject exchanging a token that already carries actorClaim.
+    fulla::oauth2::repository::DelegationPolicy pol2;
+    pol2.id = 2;
+    pol2.actorClientId = "mcp-agent-1";
+    pol2.allowedSubjectAudiences = {"https://rs-orders.example.com"};
+    pol2.allowedTargetResources = {"https://rs-billing.example.com"};
+    pol2.allowedScopes = "read:orders";
+    pol2.maxTtlSeconds = 120;
+    pol2.orgId = 77;
+    pol2.enabled = true;
+    policies->policies.push_back(pol2);
+
+    fulla::oauth2::model::OAuth2Client actor;
+    actor.clientId = "mcp-agent-1";
+    actor.clientType = fulla::oauth2::model::ClientType::CONFIDENTIAL;
+    actor.allowedGrantTypes = {std::string(kGrantTypeTokenExchange)};
+    actor.allowedScopes = {"read:orders", "write:orders"};
+    actor.allowedResources = {"https://rs-orders.example.com", "https://rs-billing.example.com"};
+
+    auto run = [&](const TokenExchangeRequest &req) {
+        int status = 0;
+        Json::Value body;
+        svc->exchange(req, [&](const Json::Value &b, int s) {
+            body = b;
+            status = s;
+        });
+        return std::make_pair(status, body);
+    };
+
+    // 1. First hop succeeds and persists single-hop actorClaim + provenance hash.
+    TokenExchangeRequest hop1;
+    hop1.actorClient = actor;
+    hop1.subjectToken = rawSubjectToken;
+    hop1.subjectTokenType = kTokenTypeAccessToken;
+    hop1.resource = "https://rs-orders.example.com";
+    hop1.scope = "read:orders";
+    auto [s1, b1] = run(hop1);
+    ASSERT_EQ(s1, 200);
+    const std::string exchangedRaw = b1["access_token"].asString();
+    ASSERT_FALSE(exchangedRaw.empty());
+
+    const std::string exchangedHash = hashToken(*crypto, exchangedRaw);
+    ASSERT_EQ(tokens->accessTokens.count(exchangedHash), 1u);
+    const auto &minted = tokens->accessTokens.at(exchangedHash);
+    ASSERT_TRUE(minted.actorClaim.has_value());
+    EXPECT_EQ(*minted.actorClaim, "{\"sub\":\"mcp-agent-1\"}");
+    ASSERT_TRUE(minted.exchangedFromTokenHash.has_value());
+    EXPECT_EQ(*minted.exchangedFromTokenHash, subjectHash);
+    EXPECT_EQ(minted.userId, "user-wave3-alice");
+    EXPECT_EQ(minted.clientId, "mcp-agent-1");
+    EXPECT_EQ(minted.orgId, std::optional<int>(77));
+
+    // Verify TokenIntrospection::toJson() emits RFC 8693 §4.1 act object only when set.
+    fulla::oauth2::model::TokenIntrospection intro;
+    intro.active = true;
+    intro.sub = minted.userId;
+    intro.clientId = minted.clientId;
+    intro.actorClaim = minted.actorClaim;
+    const Json::Value introJson = intro.toJson();
+    ASSERT_TRUE(introJson.isMember("act"));
+    EXPECT_EQ(introJson["act"]["sub"].asString(), "mcp-agent-1");
+
+    fulla::oauth2::model::TokenIntrospection plainIntro;
+    plainIntro.active = true;
+    plainIntro.sub = "user-wave3-alice";
+    EXPECT_FALSE(plainIntro.toJson().isMember("act"));
+
+    // Verify structured audit event for token_exchanged and zero plaintext token leakage.
+    ASSERT_FALSE(audit->events.empty());
+    const auto &okEv = audit->events.back();
+    EXPECT_EQ(okEv.action, "token_exchanged");
+    EXPECT_EQ(okEv.outcome, "success");
+    EXPECT_EQ(okEv.details["actor_client_id"].asString(), "mcp-agent-1");
+    EXPECT_EQ(okEv.details["subject_user_id"].asString(), "user-wave3-alice");
+    EXPECT_EQ(okEv.details["subject_aud"].asString(), "https://mcp.example.com");
+    EXPECT_EQ(okEv.details["target_aud"].asString(), "https://rs-orders.example.com");
+    EXPECT_EQ(okEv.details["effective_scope"].asString(), "read:orders");
+    EXPECT_EQ(okEv.details["org_id"].asInt64(), 77);
+    EXPECT_EQ(okEv.details["exchanged_from_hash"].asString(), subjectHash);
+    EXPECT_TRUE(okEv.details["actor_claim_emitted"].asBool());
+    Json::StreamWriterBuilder sw;
+    sw["indentation"] = "";
+    const std::string okDetailsStr = Json::writeString(sw, okEv.details);
+    EXPECT_EQ(okDetailsStr.find(rawSubjectToken), std::string::npos);
+    EXPECT_EQ(okDetailsStr.find(exchangedRaw), std::string::npos);
+
+    // 2. Second hop (using the exchanged token as subject_token) MUST be rejected.
+    TokenExchangeRequest hop2;
+    hop2.actorClient = actor;
+    hop2.subjectToken = exchangedRaw;
+    hop2.subjectTokenType = kTokenTypeAccessToken;
+    hop2.resource = "https://rs-billing.example.com";
+    hop2.scope = "read:orders";
+    auto [s2, b2] = run(hop2);
+    EXPECT_EQ(s2, 400);
+    EXPECT_EQ(b2["error"].asString(), "invalid_grant");
+    ASSERT_GE(audit->events.size(), 2u);
+    const auto &denyEv = audit->events.back();
+    EXPECT_EQ(denyEv.action, "token_exchange_denied");
+    EXPECT_EQ(denyEv.outcome, "failure");
+    EXPECT_EQ(denyEv.details["reason"].asString(), "chained_exchange_rejected");
+    EXPECT_EQ(denyEv.details["exchanged_from_hash"].asString(), exchangedHash);
 }
 
 }  // namespace

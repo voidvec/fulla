@@ -76,6 +76,15 @@ void RedisTokenRepository::saveAccessToken(const OAuth2AccessToken &token, VoidC
     {
         val["org_id"] = (Json::Int64)*token.orgId;
     }
+    // P3-4 D2: RFC 8693 single-hop actor claim & provenance hash.
+    if (token.actorClaim.has_value() && !token.actorClaim->empty())
+    {
+        val["actor_claim"] = *token.actorClaim;
+    }
+    if (token.exchangedFromTokenHash.has_value() && !token.exchangedFromTokenHash->empty())
+    {
+        val["exchanged_from_token_hash"] = *token.exchangedFromTokenHash;
+    }
 
     std::string jsonStr = jsonToString(val);
 
@@ -155,6 +164,13 @@ void RedisTokenRepository::getAccessToken(const std::string &token, AccessTokenC
               accessToken.revokedBy = json["revoked_by"].asString();
           if (json.isMember("org_id"))
               accessToken.orgId = json["org_id"].asInt();
+          if (json.isMember("actor_claim") && json["actor_claim"].isString())
+              accessToken.actorClaim = json["actor_claim"].asString();
+          if (
+            json.isMember("exchanged_from_token_hash") &&
+            json["exchanged_from_token_hash"].isString()
+          )
+              accessToken.exchangedFromTokenHash = json["exchanged_from_token_hash"].asString();
 
           cb(accessToken);
       },
@@ -551,6 +567,9 @@ void RedisTokenRepository::introspectToken(
           // v1.4.0 M1: org binding (absent in pre-M1 cached entries).
           if (json.isMember("org_id"))
               introspection.orgId = json["org_id"].asInt();
+          // P3-4 D2: RFC 8693 single-hop actor claim.
+          if (json.isMember("actor_claim") && json["actor_claim"].isString())
+              introspection.actorClaim = json["actor_claim"].asString();
 
           cb(introspection);
       },

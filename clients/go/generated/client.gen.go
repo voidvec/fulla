@@ -786,6 +786,11 @@ type HealthStatusStatus string
 
 // IntrospectionResponse RFC 7662 introspection body. Check active before using any metadata; inactive responses may still contain metadata, which must be ignored. Active responses carry iss (backfilled from config). Cache-Control: no-store. Optional org_id is a stored token binding, not proof of current organization membership.
 type IntrospectionResponse struct {
+	// Act RFC 8693 §4.1 single-hop actor claim. Present only on active access tokens minted via RFC 8693 Token Exchange; identifies the authenticated acting client while sub preserves the original end-user subject.
+	Act *struct {
+		// Sub Client identifier of the authenticated actor that performed the token exchange.
+		Sub *string `json:"sub,omitempty"`
+	} `json:"act,omitempty"`
 	Active   bool    `json:"active"`
 	Aud      *string `json:"aud,omitempty"`
 	ClientId *string `json:"client_id,omitempty"`

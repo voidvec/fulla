@@ -1813,3 +1813,236 @@ DROGON_TEST(Integration_P0_TokenExchange_D1EndToEndAndAdminCrud)
 
     plugin->shutdown();
 }
+
+// ============================================================================
+// P3-4 D2 (RFC 8693 §4.1 Single-Hop Actor Claim / AI Wave 3):
+// End-to-end verification of single-hop delegation attribution:
+//   1. Non-exchanged user AT introspects WITHOUT "act" claim.
+//   2. Confidential MCP/Agent client exchanges user AT for narrowed downstream RS AT.
+//   3. Exchanged AT introspects with sub == original user, client_id == agent,
+//      aud == downstream RS, org_id preserved, and act.sub == agent.
+//   4. Attempting a second chained exchange using the exchanged AT is rejected
+//      with 400 invalid_grant (single-hop invariant), even when a policy exists.
+//   5. Original user AT remains active after exchange (non-consuming).
+// ============================================================================
+DROGON_TEST(Integration_P0_TokenExchange_D2SingleHopActorClaimAiWave3)
+{
+    Json::Value cfg;
+    cfg["storage_type"] = "memory";
+    cfg["issuer"] = "https://auth.example.test";
+    cfg["token_exchange"]["enabled"] = true;
+    cfg["token_exchange"]["max_ttl_seconds"] = 300;
+    // Rely on D2 default: emit_actor_claim == true.
+
+    // 1. Frontend client (mints initial user AT for MCP gateway).
+    Json::Value feClient;
+    feClient["client_type"] = "CONFIDENTIAL";
+    feClient["secret"] = "fe-secret-d2";
+    feClient["token_endpoint_auth_method"] = "client_secret_post";
+    feClient["redirect_uri"] = "https://fe.example.test/cb";
+    feClient["allowed_scopes"] = Json::Value(Json::arrayValue);
+    feClient["allowed_scopes"].append("openid");
+    feClient["allowed_scopes"].append("read:orders");
+    feClient["allowed_scopes"].append("write:orders");
+    feClient["allowed_grant_types"] = Json::Value(Json::arrayValue);
+    feClient["allowed_grant_types"].append("authorization_code");
+    feClient["allowed_resources"] = Json::Value(Json::arrayValue);
+    feClient["allowed_resources"].append("https://mcp.example.test");
+    cfg["clients"]["d2-fe-client"] = feClient;
+
+    // 2. MCP/Agent actor client (explicit token-exchange grant).
+    Json::Value agentClient;
+    agentClient["client_type"] = "CONFIDENTIAL";
+    agentClient["secret"] = "agent-secret-d2";
+    agentClient["token_endpoint_auth_method"] = "client_secret_post";
+    agentClient["redirect_uri"] = "https://mcp.example.test/cb";
+    agentClient["allowed_scopes"] = Json::Value(Json::arrayValue);
+    agentClient["allowed_scopes"].append("read:orders");
+    agentClient["allowed_scopes"].append("write:orders");
+    agentClient["allowed_grant_types"] = Json::Value(Json::arrayValue);
+    agentClient["allowed_grant_types"].append("urn:ietf:params:oauth:grant-type:token-exchange");
+    agentClient["allowed_resources"] = Json::Value(Json::arrayValue);
+    agentClient["allowed_resources"].append("https://orders-rs.example.test");
+    agentClient["allowed_resources"].append("https://billing-rs.example.test");
+    cfg["clients"]["d2-mcp-agent"] = agentClient;
+
+    auto plugin = std::make_unique<::OAuth2Plugin>();
+    plugin->initAndStart(cfg);
+
+    // 3. Register hop-1 policy (mcp -> orders-rs) and hop-2 policy (orders-rs -> billing-rs)
+    //    to prove single-hop enforcement blocks chained exchange regardless of policies.
+    auto policyRepo = plugin->getDelegationPolicyRepository();
+    REQUIRE(policyRepo != nullptr);
+    {
+        fulla::oauth2::repository::DelegationPolicy p1;
+        p1.actorClientId = "d2-mcp-agent";
+        p1.allowedSubjectAudiences = {"https://mcp.example.test"};
+        p1.allowedTargetResources = {"https://orders-rs.example.test"};
+        p1.allowedScopes = "read:orders";
+        p1.maxTtlSeconds = 180;
+        p1.orgId = 77;
+        p1.enabled = true;
+        policyRepo->createPolicy(p1, [](std::optional<fulla::oauth2::repository::DelegationPolicy>) {});
+
+        fulla::oauth2::repository::DelegationPolicy p2;
+        p2.actorClientId = "d2-mcp-agent";
+        p2.allowedSubjectAudiences = {"https://orders-rs.example.test"};
+        p2.allowedTargetResources = {"https://billing-rs.example.test"};
+        p2.allowedScopes = "read:orders";
+        p2.maxTtlSeconds = 120;
+        p2.orgId = 77;
+        p2.enabled = true;
+        policyRepo->createPolicy(p2, [](std::optional<fulla::oauth2::repository::DelegationPolicy>) {});
+    }
+
+    fulla::drogon::controllers::TokenEndpointController tokenCtrl;
+    tokenCtrl.setPlugin(plugin.get());
+
+    // 4. Issue original user AT (user-sub-wave3-bob, org_id=77, aud=https://mcp.example.test).
+    std::string authCode;
+    plugin->generateAuthorizationCodeWithResources(
+      "d2-fe-client",
+      "user-sub-wave3-bob",
+      "openid read:orders write:orders",
+      "https://fe.example.test/cb",
+      "",
+      "",
+      "",
+      [&](bool ok, std::string c, std::string) {
+          if (ok)
+              authCode = std::move(c);
+      },
+      0,
+      "",
+      std::optional<int>(77),
+      std::vector<std::string>{"https://mcp.example.test"}
+    );
+    REQUIRE(!authCode.empty());
+
+    std::string subjectAt;
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody(
+          "grant_type=authorization_code"
+          "&client_id=d2-fe-client&client_secret=fe-secret-d2"
+          "&redirect_uri=https%3A%2F%2Ffe.example.test%2Fcb"
+          "&code=" + ::drogon::utils::urlEncodeComponent(authCode) +
+          "&resource=https%3A%2F%2Fmcp.example.test"
+        );
+        drogon::HttpResponsePtr resp;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        REQUIRE(resp->getStatusCode() == drogon::k200OK);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        subjectAt = (*json)["access_token"].asString();
+        REQUIRE(!subjectAt.empty());
+    }
+
+    auto callIntrospect = [&](const std::string &tok, const std::string &cid, const std::string &sec) {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody(
+          "token=" + ::drogon::utils::urlEncodeComponent(tok) +
+          "&client_id=" + ::drogon::utils::urlEncodeComponent(cid) +
+          "&client_secret=" + ::drogon::utils::urlEncodeComponent(sec)
+        );
+        drogon::HttpResponsePtr resp;
+        tokenCtrl.introspect(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        return resp;
+    };
+
+    // 5. Original non-exchanged AT introspects WITHOUT "act".
+    {
+        auto resp = callIntrospect(subjectAt, "d2-fe-client", "fe-secret-d2");
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k200OK);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["active"].asBool() == true);
+        CHECK((*json)["sub"].asString() == "user-sub-wave3-bob");
+        CHECK((*json)["org_id"].asInt() == 77);
+        CHECK(!json->isMember("act"));
+    }
+
+    // 6. Single-hop exchange by MCP agent -> 200 OK.
+    std::string delegatedAt;
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody(
+          "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange"
+          "&client_id=d2-mcp-agent&client_secret=agent-secret-d2"
+          "&subject_token=" + ::drogon::utils::urlEncodeComponent(subjectAt) +
+          "&subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token"
+          "&resource=https%3A%2F%2Forders-rs.example.test"
+          "&scope=read%3Aorders"
+        );
+        drogon::HttpResponsePtr resp;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        REQUIRE(resp->getStatusCode() == drogon::k200OK);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        delegatedAt = (*json)["access_token"].asString();
+        REQUIRE(!delegatedAt.empty());
+    }
+
+    // 7. Introspect delegated AT -> sub == original user, act.sub == d2-mcp-agent,
+    //    aud == orders-rs, scope == read:orders, org_id == 77.
+    {
+        auto resp = callIntrospect(delegatedAt, "d2-mcp-agent", "agent-secret-d2");
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k200OK);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["active"].asBool() == true);
+        CHECK((*json)["sub"].asString() == "user-sub-wave3-bob");
+        CHECK((*json)["client_id"].asString() == "d2-mcp-agent");
+        CHECK((*json)["aud"].asString() == "https://orders-rs.example.test");
+        CHECK((*json)["scope"].asString() == "read:orders");
+        CHECK((*json)["org_id"].asInt() == 77);
+        REQUIRE(json->isMember("act"));
+        CHECK((*json)["act"].isObject());
+        CHECK((*json)["act"]["sub"].asString() == "d2-mcp-agent");
+    }
+
+    // 8. Chained second-hop exchange MUST be rejected (400 invalid_grant).
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody(
+          "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange"
+          "&client_id=d2-mcp-agent&client_secret=agent-secret-d2"
+          "&subject_token=" + ::drogon::utils::urlEncodeComponent(delegatedAt) +
+          "&subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token"
+          "&resource=https%3A%2F%2Fbilling-rs.example.test"
+          "&scope=read%3Aorders"
+        );
+        drogon::HttpResponsePtr resp;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k400BadRequest);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_grant");
+    }
+
+    // 9. Original user AT remains active (non-consuming).
+    {
+        auto resp = callIntrospect(subjectAt, "d2-fe-client", "fe-secret-d2");
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k200OK);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["active"].asBool() == true);
+        CHECK(!json->isMember("act"));
+    }
+
+    plugin->shutdown();
+}

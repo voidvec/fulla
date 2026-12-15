@@ -957,6 +957,30 @@ void TokenEndpointController::introspect(
                         {
                             response["scope"] = introspection->scope;
                         }
+                        // P3-4 D2 (RFC 8693 §4.1): expose server-constructed single-hop
+                        // actor claim ("act") only on exchanged tokens.
+                        if (
+                          introspection->actorClaim.has_value() &&
+                          !introspection->actorClaim->empty()
+                        )
+                        {
+                            Json::CharReaderBuilder rbuilder;
+                            Json::Value actVal;
+                            std::string parseErrs;
+                            std::istringstream iss(*introspection->actorClaim);
+                            if (
+                              Json::parseFromStream(rbuilder, iss, &actVal, &parseErrs) &&
+                              actVal.isObject()
+                            )
+                            {
+                                response["act"] = actVal;
+                            }
+                            else
+                            {
+                                LOG_WARN << "TokenEndpointController: ignoring malformed stored "
+                                            "actor_claim JSON on introspect";
+                            }
+                        }
                     }
                     auto resp = ::drogon::HttpResponse::newHttpJsonResponse(response);
                     resp->setStatusCode(::drogon::k200OK);
