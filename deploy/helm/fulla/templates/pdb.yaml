@@ -1,0 +1,22 @@
+{{- if .Values.backend.podDisruptionBudget.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "fulla.fullname" . }}-backend
+  labels:
+    {{- include "fulla.labels" . | nindent 4 }}
+    app.kubernetes.io/component: backend
+spec:
+  {{- if not (kindIs "invalid" .Values.backend.podDisruptionBudget.minAvailable) }}
+  minAvailable: {{ .Values.backend.podDisruptionBudget.minAvailable }}
+  {{- else if not (kindIs "invalid" .Values.backend.podDisruptionBudget.maxUnavailable) }}
+  maxUnavailable: {{ .Values.backend.podDisruptionBudget.maxUnavailable }}
+  {{- else }}
+  minAvailable: 1
+  {{- end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "fulla.name" . }}
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: backend
+{{- end }}

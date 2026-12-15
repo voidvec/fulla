@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "title": "Fulla Helm Chart Values Schema",
+  "type": "object",
+  "properties": {
+    "ha": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "dbMaxConnectionsBudget": { "type": "integer", "minimum": 1, "maximum": 10000 }
+      },
+      "required": ["enabled", "dbMaxConnectionsBudget"]
+    },
+    "backend": {
+      "type": "object",
+      "properties": {
+        "replicaCount": { "type": "integer", "minimum": 1 },
+        "env": { "type": "string", "enum": ["development", "production", "test"] },
+        "listenPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "dbPoolSize": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "redisPoolSize": { "type": "integer", "minimum": 1, "maximum": 64 },
+        "terminationGracePeriodSeconds": { "type": "integer", "minimum": 1, "maximum": 600 },
+        "autoMigrate": { "type": "boolean" },
+        "legacyAliasService": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" }
+          }
+        },
+        "autoscaling": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "minReplicas": { "type": "integer", "minimum": 1 },
+            "maxReplicas": { "type": "integer", "minimum": 1 },
+            "targetCPUUtilizationPercentage": { "type": "integer", "minimum": 10, "maximum": 100 }
+          }
+        },
+        "podDisruptionBudget": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "minAvailable": { "type": ["integer", "string", "null"] },
+            "maxUnavailable": { "type": ["integer", "string", "null"] }
+          }
+        }
+      }
+    },
+    "backup": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "schedule": { "type": "string", "minLength": 5 },
+        "retentionCount": { "type": "integer", "minimum": 1 },
+        "s3": {
+          "type": "object",
+          "properties": {
+            "bucket": { "type": "string" },
+            "prefix": { "type": "string" },
+            "sse": { "type": "string", "enum": ["", "AES256", "aws:kms"] }
+          }
+        }
+      }
+    }
+  }
+}

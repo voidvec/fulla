@@ -1,12 +1,37 @@
 #include <fulla/drogon/controllers/HealthController.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
+#include <fulla/common/config/ConfigManager.h>
 #include <drogon/drogon.h>
 #include <json/json.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
+#include <string>
 
 namespace fulla::drogon::controllers
 {
+
+namespace
+{
+bool isHaModeEnabled()
+{
+    if (const char *env = fulla::common::config::ConfigManager::getEnv("FULLA_HA_MODE");
+        env && *env != '\0')
+    {
+        std::string s(env);
+        std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+            return static_cast<char>(std::tolower(c));
+        });
+        if (s == "true" || s == "1" || s == "yes")
+            return true;
+    }
+    const auto &custom = ::drogon::app().getCustomConfig();
+    return custom.isObject() && custom.isMember("ha") && custom["ha"].isObject() &&
+           custom["ha"].isMember("enabled") && custom["ha"]["enabled"].isBool() &&
+           custom["ha"]["enabled"].asBool();
+}
+}  // namespace
 
 OAuth2Plugin *HealthController::resolvePlugin() const
 {
@@ -89,13 +114,22 @@ void HealthController::healthReady(
     // 503 -- returning 503 would make orchestration drain healthy memory
     // pods. Mirrors the storage-type guard convention used by
     // IdentityAssembly::wireIdentityServices() and ContractFixtures.
+    const bool haMode = isHaModeEnabled();
     auto plugin = resolvePlugin();
     if (plugin && plugin->getStorageType() == "memory")
     {
         Json::Value json;
-        json["status"] = "ok";
         json["database"] = "not_configured";
         json["redis"] = "not_configured";
+        if (haMode)
+        {
+            json["status"] = "unhealthy";
+            auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
+            resp->setStatusCode(::drogon::k503ServiceUnavailable);
+            (*sharedCb)(resp);
+            return;
+        }
+        json["status"] = "ok";
         (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
         return;
     }
@@ -107,7 +141,7 @@ void HealthController::healthReady(
         // SELECT 1 is the standard DB readiness check pattern.
         db->execSqlAsync(
           "SELECT 1",
-          [sharedCb](const ::drogon::orm::Result &) {
+          [sharedCb, haMode](const ::drogon::orm::Result &) {
               // DB OK - check Redis
               //
               // Drogon's Redis client with no ready connection queues the
@@ -162,8 +196,12 @@ void HealthController::healthReady(
               }
               catch (...)
               {
-                  // Redis not configured - that's OK for some deployments
-                  answer(true, "not_configured");
+                  // Single-node deployments may run without Redis; HA mode
+                  // requires Redis and MUST fail closed (503).
+                  if (haMode)
+                      answer(false, "not_configured");
+                  else
+                      answer(true, "not_configured");
               }
           },
           [sharedCb](const ::drogon::orm::DrogonDbException &e) {

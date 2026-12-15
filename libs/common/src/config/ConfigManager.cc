@@ -410,6 +410,34 @@ bool ConfigManager::validate(const Json::Value &config, std::string &errorMessag
         }
     }
 
+    // P3-5 H1: validate DB / Redis connection pool bounds (1..64 per replica)
+    // so HPA scaling never silently exhausts PostgreSQL max_connections.
+    if (
+      config["db_clients"].size() > 0 &&
+      config["db_clients"][0].isMember("number_of_connections")
+    )
+    {
+        const int poolSize = config["db_clients"][0]["number_of_connections"].asInt();
+        if (poolSize < 1 || poolSize > 64)
+        {
+            errorMessage = "DB connection pool size out of range (1-64); check FULLA_DB_POOL_SIZE";
+            return false;
+        }
+    }
+    if (
+      config["redis_clients"].size() > 0 &&
+      config["redis_clients"][0].isMember("number_of_connections")
+    )
+    {
+        const int poolSize = config["redis_clients"][0]["number_of_connections"].asInt();
+        if (poolSize < 1 || poolSize > 64)
+        {
+            errorMessage =
+              "Redis connection pool size out of range (1-64); check FULLA_REDIS_POOL_SIZE";
+            return false;
+        }
+    }
+
     // #382: Drogon 1.9.13 registers no loop-quit guard for its session
     // CacheMap when session_timeout == 0 (the noWheels_ branch), so
     // ~CacheMap() calls loop_->invalidateTimer() on an already-destroyed
@@ -582,6 +610,158 @@ bool ConfigManager::validate(const Json::Value &config, std::string &errorMessag
                   "signing_keystore_dir (the ephemeral dev key is rejected in production; "
                   "FULLA_SIGNING_KEY and FULLA_JWT_KEY_PATH must be real environment "
                   "variables, a .env file is not read for them)";
+                return false;
+            }
+        }
+    }
+
+    // P3-5 H1: explicit HA mode fail-closed configuration gate.
+    // Checks pure configuration invariants (no live socket/file probes so the
+    // Helm pre-install/pre-upgrade `--migrate-only` Job sharing the same
+    // ConfigMap still passes cleanly).
+    {
+        auto isTruthy = [](const char *v) -> bool {
+            if (!v || *v == '\0')
+                return false;
+            std::string s(v);
+            std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+                return static_cast<char>(std::tolower(c));
+            });
+            return s == "true" || s == "1" || s == "yes";
+        };
+        const bool haFromEnv = isTruthy(getEnvValue("FULLA_HA_MODE"));
+        const bool haFromCfg = config.isMember("custom_config") &&
+                               config["custom_config"].isObject() &&
+                               config["custom_config"].isMember("ha") &&
+                               config["custom_config"]["ha"].isObject() &&
+                               config["custom_config"]["ha"].isMember("enabled") &&
+                               config["custom_config"]["ha"]["enabled"].isBool() &&
+                               config["custom_config"]["ha"]["enabled"].asBool();
+        if (haFromEnv || haFromCfg)
+        {
+            // 1. Storage must be PostgreSQL (never in-memory).
+            std::string storageType = "postgres";
+            std::string cfgKeyPath;
+            std::string cfgKeystoreDir;
+            if (config.isMember("plugins") && config["plugins"].isArray())
+            {
+                for (const auto &plugin : config["plugins"])
+                {
+                    if (plugin.get("name", "").asString() != "OAuth2Plugin" ||
+                        !plugin.isMember("config"))
+                        continue;
+                    const auto &pcfg = plugin["config"];
+                    if (pcfg.isMember("storage_type") && pcfg["storage_type"].isString())
+                        storageType = pcfg["storage_type"].asString();
+                    if (pcfg.isMember("oidc") && pcfg["oidc"].isObject())
+                    {
+                        cfgKeyPath = pcfg["oidc"].get("signing_key_path", "").asString();
+                        cfgKeystoreDir = pcfg["oidc"].get("signing_keystore_dir", "").asString();
+                    }
+                }
+            }
+            if (storageType == "memory")
+            {
+                errorMessage =
+                  "HA mode (FULLA_HA_MODE=true) forbids memory storage_type; use PostgreSQL";
+                return false;
+            }
+            if (!config.isMember("db_clients") || config["db_clients"].empty() ||
+                config["db_clients"][0].get("host", "").asString().empty())
+            {
+                errorMessage = "HA mode requires a configured PostgreSQL db_client host";
+                return false;
+            }
+
+            // 2. Redis client must be configured for shared cache/sessions/state.
+            bool hasDefaultRedis = false;
+            if (config.isMember("redis_clients") && config["redis_clients"].isArray())
+            {
+                for (const auto &rc : config["redis_clients"])
+                {
+                    if (
+                      rc.get("name", "default").asString() == "default" &&
+                      !rc.get("host", "").asString().empty()
+                    )
+                    {
+                        hasDefaultRedis = true;
+                        break;
+                    }
+                }
+            }
+            if (!hasDefaultRedis)
+            {
+                errorMessage = "HA mode requires a configured default Redis client host";
+                return false;
+            }
+
+            // 3. Both ISessionStore and shared auth state backend must explicitly use Redis.
+            std::string sessionStore;
+            if (
+              config.isMember("custom_config") && config["custom_config"].isMember("session") &&
+              config["custom_config"]["session"].isObject() &&
+              config["custom_config"]["session"].isMember("store") &&
+              config["custom_config"]["session"]["store"].isString()
+            )
+            {
+                sessionStore = config["custom_config"]["session"]["store"].asString();
+            }
+            if (const char *envSession = getEnvValue("FULLA_SESSION_STORE");
+                envSession && *envSession != '\0')
+            {
+                sessionStore = envSession;
+            }
+            if (sessionStore != "redis")
+            {
+                errorMessage =
+                  "HA mode requires FULLA_SESSION_STORE=redis (or custom_config.session.store=redis)";
+                return false;
+            }
+
+            std::string sharedBackend;
+            if (
+              config.isMember("custom_config") &&
+              config["custom_config"].isMember("shared_state") &&
+              config["custom_config"]["shared_state"].isObject() &&
+              config["custom_config"]["shared_state"].isMember("backend") &&
+              config["custom_config"]["shared_state"]["backend"].isString()
+            )
+            {
+                sharedBackend = config["custom_config"]["shared_state"]["backend"].asString();
+            }
+            if (const char *envShared = getEnvValue("FULLA_SHARED_STATE_BACKEND");
+                envShared && *envShared != '\0')
+            {
+                sharedBackend = envShared;
+            }
+            if (sharedBackend != "redis")
+            {
+                errorMessage =
+                  "HA mode requires FULLA_SHARED_STATE_BACKEND=redis "
+                  "(or custom_config.shared_state.backend=redis)";
+                return false;
+            }
+
+            // 4. Shared persistent signing key must be declared (no per-pod ephemeral keys).
+            const char *keyEnv = getProcessEnv("FULLA_SIGNING_KEY");
+            const char *keyPathEnv = getProcessEnv("FULLA_JWT_KEY_PATH");
+            const bool hasKey = (keyEnv && std::strlen(keyEnv) > 0) ||
+                                (keyPathEnv && std::strlen(keyPathEnv) > 0) ||
+                                !cfgKeyPath.empty() || !cfgKeystoreDir.empty();
+            if (!hasKey)
+            {
+                errorMessage =
+                  "HA mode requires a shared persistent signing key "
+                  "(FULLA_JWT_KEY_PATH, FULLA_SIGNING_KEY, or oidc.signing_key_path)";
+                return false;
+            }
+
+            // 5. Concurrent pod auto-migration is forbidden in multi-replica HA.
+            if (isTruthy(getEnvValue("FULLA_AUTO_MIGRATE")))
+            {
+                errorMessage =
+                  "HA mode forbids FULLA_AUTO_MIGRATE=true; run migrations via the dedicated "
+                  "migration Job (fulla-server --migrate-only)";
                 return false;
             }
         }
