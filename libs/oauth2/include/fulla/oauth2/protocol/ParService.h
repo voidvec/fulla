@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace fulla::oauth2::protocol
 {
@@ -29,6 +30,8 @@ struct ParRequest
     std::string prompt;
     std::string maxAge;
     std::string orgId;
+    std::vector<std::string> resources;
+    bool fromPar = false;
 };
 
 struct ParRecord
@@ -155,6 +158,11 @@ class ParService
       std::function<void(ParConsumeResult)> &&cb
     );
 
+    void setAllowInsecureResourceUri(bool allow)
+    {
+        allowInsecureResourceUri_ = allow;
+    }
+
   private:
     ParCreateResult validateAndBuildRecord(
       const ParRequest &request,
@@ -167,6 +175,7 @@ class ParService
     std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto_;
     std::shared_ptr<IParStore> store_;
     int64_t ttlSeconds_;
+    bool allowInsecureResourceUri_ = false;
 };
 
 }  // namespace fulla::oauth2::protocol

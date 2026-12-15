@@ -26,6 +26,7 @@ const std::string Oauth2RefreshTokens::Cols::_revoked_at = "\"revoked_at\"";
 const std::string Oauth2RefreshTokens::Cols::_revoked_by = "\"revoked_by\"";
 const std::string Oauth2RefreshTokens::Cols::_family_id = "\"family_id\"";
 const std::string Oauth2RefreshTokens::Cols::_org_id = "\"org_id\"";
+const std::string Oauth2RefreshTokens::Cols::_approved_resources = "\"approved_resources\"";
 const std::string Oauth2RefreshTokens::primaryKeyName = "token";
 const bool Oauth2RefreshTokens::hasPrimaryKey = true;
 const std::string Oauth2RefreshTokens::tableName = "\"oauth2_refresh_tokens\"";
@@ -41,7 +42,8 @@ const std::vector<typename Oauth2RefreshTokens::MetaData> Oauth2RefreshTokens::m
 {"revoked_at","int64_t","bigint",8,0,0,0},
 {"revoked_by","std::string","character varying",50,0,0,0},
 {"family_id","std::string","character varying",64,0,0,0},
-{"org_id","int32_t","integer",4,0,0,0}
+{"org_id","int32_t","integer",4,0,0,0},
+{"approved_resources","std::string","jsonb",0,0,0,0}
 };
 const std::string &Oauth2RefreshTokens::getColumnName(size_t index) noexcept(false)
 {
@@ -96,11 +98,15 @@ Oauth2RefreshTokens::Oauth2RefreshTokens(const Row &r, const ssize_t indexOffset
         {
             orgId_=std::make_shared<int32_t>(r["org_id"].as<int32_t>());
         }
+        if(!r["approved_resources"].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(r["approved_resources"].as<std::string>());
+        }
     }
     else
     {
         size_t offset = (size_t)indexOffset;
-        if(offset + 11 > r.size())
+        if(offset + 12 > r.size())
         {
             LOG_FATAL << "Invalid SQL result for this model";
             return;
@@ -161,13 +167,18 @@ Oauth2RefreshTokens::Oauth2RefreshTokens(const Row &r, const ssize_t indexOffset
         {
             orgId_=std::make_shared<int32_t>(r[index].as<int32_t>());
         }
+        index = offset + 11;
+        if(!r[index].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(r[index].as<std::string>());
+        }
     }
 
 }
 
 Oauth2RefreshTokens::Oauth2RefreshTokens(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 11)
+    if(pMasqueradingVector.size() != 12)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -258,6 +269,14 @@ Oauth2RefreshTokens::Oauth2RefreshTokens(const Json::Value &pJson, const std::ve
         if(!pJson[pMasqueradingVector[10]].isNull())
         {
             orgId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[10]].asInt64());
+        }
+    }
+    if(!pMasqueradingVector[11].empty() && pJson.isMember(pMasqueradingVector[11]))
+    {
+        dirtyFlag_[11] = true;
+        if(!pJson[pMasqueradingVector[11]].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(pJson[pMasqueradingVector[11]].asString());
         }
     }
 }
@@ -352,12 +371,20 @@ Oauth2RefreshTokens::Oauth2RefreshTokens(const Json::Value &pJson) noexcept(fals
             orgId_=std::make_shared<int32_t>((int32_t)pJson["org_id"].asInt64());
         }
     }
+    if(pJson.isMember("approved_resources"))
+    {
+        dirtyFlag_[11]=true;
+        if(!pJson["approved_resources"].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(pJson["approved_resources"].asString());
+        }
+    }
 }
 
 void Oauth2RefreshTokens::updateByMasqueradedJson(const Json::Value &pJson,
                                             const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 11)
+    if(pMasqueradingVector.size() != 12)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -449,6 +476,14 @@ void Oauth2RefreshTokens::updateByMasqueradedJson(const Json::Value &pJson,
             orgId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[10]].asInt64());
         }
     }
+    if(!pMasqueradingVector[11].empty() && pJson.isMember(pMasqueradingVector[11]))
+    {
+        dirtyFlag_[11] = true;
+        if(!pJson[pMasqueradingVector[11]].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(pJson[pMasqueradingVector[11]].asString());
+        }
+    }
 }
 
 void Oauth2RefreshTokens::updateByJson(const Json::Value &pJson) noexcept(false)
@@ -538,6 +573,14 @@ void Oauth2RefreshTokens::updateByJson(const Json::Value &pJson) noexcept(false)
         if(!pJson["org_id"].isNull())
         {
             orgId_=std::make_shared<int32_t>((int32_t)pJson["org_id"].asInt64());
+        }
+    }
+    if(pJson.isMember("approved_resources"))
+    {
+        dirtyFlag_[11] = true;
+        if(!pJson["approved_resources"].isNull())
+        {
+            approvedResources_=std::make_shared<std::string>(pJson["approved_resources"].asString());
         }
     }
 }
@@ -804,6 +847,33 @@ void Oauth2RefreshTokens::setOrgIdToNull() noexcept
     dirtyFlag_[10] = true;
 }
 
+const std::string &Oauth2RefreshTokens::getValueOfApprovedResources() const noexcept
+{
+    static const std::string defaultValue = std::string();
+    if(approvedResources_)
+        return *approvedResources_;
+    return defaultValue;
+}
+const std::shared_ptr<std::string> &Oauth2RefreshTokens::getApprovedResources() const noexcept
+{
+    return approvedResources_;
+}
+void Oauth2RefreshTokens::setApprovedResources(const std::string &pApprovedResources) noexcept
+{
+    approvedResources_ = std::make_shared<std::string>(pApprovedResources);
+    dirtyFlag_[11] = true;
+}
+void Oauth2RefreshTokens::setApprovedResources(std::string &&pApprovedResources) noexcept
+{
+    approvedResources_ = std::make_shared<std::string>(std::move(pApprovedResources));
+    dirtyFlag_[11] = true;
+}
+void Oauth2RefreshTokens::setApprovedResourcesToNull() noexcept
+{
+    approvedResources_.reset();
+    dirtyFlag_[11] = true;
+}
+
 void Oauth2RefreshTokens::updateId(const uint64_t id)
 {
 }
@@ -821,7 +891,8 @@ const std::vector<std::string> &Oauth2RefreshTokens::insertColumns() noexcept
         "revoked_at",
         "revoked_by",
         "family_id",
-        "org_id"
+        "org_id",
+        "approved_resources"
     };
     return inCols;
 }
@@ -949,6 +1020,17 @@ void Oauth2RefreshTokens::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[11])
+    {
+        if(getApprovedResources())
+        {
+            binder << getValueOfApprovedResources();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 
 const std::vector<std::string> Oauth2RefreshTokens::updateColumns() const
@@ -997,6 +1079,10 @@ const std::vector<std::string> Oauth2RefreshTokens::updateColumns() const
     if(dirtyFlag_[10])
     {
         ret.push_back(getColumnName(10));
+    }
+    if(dirtyFlag_[11])
+    {
+        ret.push_back(getColumnName(11));
     }
     return ret;
 }
@@ -1124,6 +1210,17 @@ void Oauth2RefreshTokens::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[11])
+    {
+        if(getApprovedResources())
+        {
+            binder << getValueOfApprovedResources();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 Json::Value Oauth2RefreshTokens::toJson() const
 {
@@ -1216,6 +1313,14 @@ Json::Value Oauth2RefreshTokens::toJson() const
     {
         ret["org_id"]=Json::Value();
     }
+    if(getApprovedResources())
+    {
+        ret["approved_resources"]=getValueOfApprovedResources();
+    }
+    else
+    {
+        ret["approved_resources"]=Json::Value();
+    }
     return ret;
 }
 
@@ -1228,7 +1333,7 @@ Json::Value Oauth2RefreshTokens::toMasqueradedJson(
     const std::vector<std::string> &pMasqueradingVector) const
 {
     Json::Value ret;
-    if(pMasqueradingVector.size() == 11)
+    if(pMasqueradingVector.size() == 12)
     {
         if(!pMasqueradingVector[0].empty())
         {
@@ -1351,6 +1456,17 @@ Json::Value Oauth2RefreshTokens::toMasqueradedJson(
                 ret[pMasqueradingVector[10]]=Json::Value();
             }
         }
+        if(!pMasqueradingVector[11].empty())
+        {
+            if(getApprovedResources())
+            {
+                ret[pMasqueradingVector[11]]=getValueOfApprovedResources();
+            }
+            else
+            {
+                ret[pMasqueradingVector[11]]=Json::Value();
+            }
+        }
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
@@ -1442,6 +1558,14 @@ Json::Value Oauth2RefreshTokens::toMasqueradedJson(
     {
         ret["org_id"]=Json::Value();
     }
+    if(getApprovedResources())
+    {
+        ret["approved_resources"]=getValueOfApprovedResources();
+    }
+    else
+    {
+        ret["approved_resources"]=Json::Value();
+    }
     return ret;
 }
 
@@ -1522,13 +1646,18 @@ bool Oauth2RefreshTokens::validateJsonForCreation(const Json::Value &pJson, std:
         if(!validJsonOfField(10, "org_id", pJson["org_id"], err, true))
             return false;
     }
+    if(pJson.isMember("approved_resources"))
+    {
+        if(!validJsonOfField(11, "approved_resources", pJson["approved_resources"], err, true))
+            return false;
+    }
     return true;
 }
 bool Oauth2RefreshTokens::validateMasqueradedJsonForCreation(const Json::Value &pJson,
                                                              const std::vector<std::string> &pMasqueradingVector,
                                                              std::string &err)
 {
-    if(pMasqueradingVector.size() != 11)
+    if(pMasqueradingVector.size() != 12)
     {
         err = "Bad masquerading vector";
         return false;
@@ -1642,6 +1771,14 @@ bool Oauth2RefreshTokens::validateMasqueradedJsonForCreation(const Json::Value &
                   return false;
           }
       }
+      if(!pMasqueradingVector[11].empty())
+      {
+          if(pJson.isMember(pMasqueradingVector[11]))
+          {
+              if(!validJsonOfField(11, pMasqueradingVector[11], pJson[pMasqueradingVector[11]], err, true))
+                  return false;
+          }
+      }
     }
     catch(const Json::LogicError &e)
     {
@@ -1712,13 +1849,18 @@ bool Oauth2RefreshTokens::validateJsonForUpdate(const Json::Value &pJson, std::s
         if(!validJsonOfField(10, "org_id", pJson["org_id"], err, false))
             return false;
     }
+    if(pJson.isMember("approved_resources"))
+    {
+        if(!validJsonOfField(11, "approved_resources", pJson["approved_resources"], err, false))
+            return false;
+    }
     return true;
 }
 bool Oauth2RefreshTokens::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
                                                            const std::vector<std::string> &pMasqueradingVector,
                                                            std::string &err)
 {
-    if(pMasqueradingVector.size() != 11)
+    if(pMasqueradingVector.size() != 12)
     {
         err = "Bad masquerading vector";
         return false;
@@ -1782,6 +1924,11 @@ bool Oauth2RefreshTokens::validateMasqueradedJsonForUpdate(const Json::Value &pJ
       if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
       {
           if(!validJsonOfField(10, pMasqueradingVector[10], pJson[pMasqueradingVector[10]], err, false))
+              return false;
+      }
+      if(!pMasqueradingVector[11].empty() && pJson.isMember(pMasqueradingVector[11]))
+      {
+          if(!validJsonOfField(11, pMasqueradingVector[11], pJson[pMasqueradingVector[11]], err, false))
               return false;
       }
     }
@@ -1968,6 +2115,17 @@ bool Oauth2RefreshTokens::validJsonOfField(size_t index,
                 return true;
             }
             if(!pJson.isInt())
+            {
+                err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            break;
+        case 11:
+            if(pJson.isNull())
+            {
+                return true;
+            }
+            if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;

@@ -1,4 +1,7 @@
 #include <fulla/drogon/controllers/DeviceAuthController.h>
+#include "ResourceIndicatorRequest.h"
+#include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/storage/postgres/models/Oauth2DeviceCodes.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
@@ -157,6 +160,92 @@ DeviceClientCredentials extractDeviceClientCredentials(const ::drogon::HttpReque
     }
     return creds;
 }
+bool allowInsecureResourceUriFromConfig()
+{
+    auto customConfig = ::drogon::app().getCustomConfig();
+    if (
+      customConfig.isMember("auth") &&
+      customConfig["auth"].isMember("allow_insecure_resource_uri") &&
+      customConfig["auth"]["allow_insecure_resource_uri"].isBool()
+    )
+    {
+        return customConfig["auth"]["allow_insecure_resource_uri"].asBool();
+    }
+    return false;
+}
+
+void createAndRespondDeviceCode(
+  const std::string &clientId,
+  const std::string &scope,
+  const std::string &userCode,
+  const std::vector<std::string> &approvedResources,
+  const std::shared_ptr<std::function<void(const ::drogon::HttpResponsePtr &)>> &sharedCb
+)
+{
+    std::string deviceCode = ::fulla::drogon::utils::generateSecureToken();
+    std::string deviceCodeHash = ::fulla::drogon::utils::hashToken(deviceCode);
+
+    auto now = std::chrono::duration_cast<std::chrono::seconds>(
+                 std::chrono::system_clock::now().time_since_epoch()
+    )
+                 .count();
+    int64_t expiresAt = now + DEVICE_CODE_LIFETIME_SECONDS;
+
+    ::drogon::orm::DbClientPtr dbClient;
+    if (auto *p = ::drogon::app().getPlugin<OAuth2Plugin>();
+        p == nullptr || p->getStorageType() != "memory")
+    {
+        try
+        {
+            dbClient = ::drogon::app().getDbClient();
+        }
+        catch (...)
+        {
+            dbClient = nullptr;
+        }
+    }
+    if (!dbClient)
+    {
+        ::fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+          std::move(*sharedCb), "server_error", "Database not available"
+        );
+        return;
+    }
+
+    ::fulla::drogon::services::DeviceCodeService::createDeviceCodeWithResources(
+      deviceCodeHash,
+      userCode,
+      clientId,
+      scope,
+      expiresAt,
+      POLLING_INTERVAL_SECONDS,
+      approvedResources,
+      dbClient,
+      [deviceCode, userCode, sharedCb](bool success) {
+          if (!success)
+          {
+              ::fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                std::move(*sharedCb), "server_error", "Failed to store device authorization"
+              );
+              return;
+          }
+          const std::string verificationUri = getVerificationUri();
+          Json::Value response;
+          response["device_code"] = deviceCode;
+          response["user_code"] = userCode;
+          response["verification_uri"] = verificationUri;
+          response["verification_uri_complete"] =
+            getVerificationUriComplete(verificationUri, userCode);
+          response["expires_in"] = DEVICE_CODE_LIFETIME_SECONDS;
+          response["interval"] = POLLING_INTERVAL_SECONDS;
+
+          auto resp = ::drogon::HttpResponse::newHttpJsonResponse(response);
+          resp->setStatusCode(::drogon::k200OK);
+          (*sharedCb)(resp);
+      }
+    );
+}
+
 }  // namespace
 
 OAuth2Plugin *DeviceAuthController::resolvePlugin() const
@@ -213,6 +302,35 @@ void DeviceAuthController::deviceAuthorization(
         return;
     }
 
+    // RFC 8707 / RFC 8628 §3.1 (Decision 1A): POST /oauth2/device_authorization
+    // accepts `resource` ONLY in the application/x-www-form-urlencoded body;
+    // any `resource` key in the query string is rejected with invalid_request.
+    const bool allowInsecureResourceUri = allowInsecureResourceUriFromConfig();
+    const std::string contentType =
+      !req->getHeader("Content-Type").empty()
+        ? req->getHeader("Content-Type")
+        : (req->getContentType() == ::drogon::CT_APPLICATION_X_FORM
+             ? "application/x-www-form-urlencoded"
+             : "");
+    auto parsedResources = detail::parseFormResourceIndicators(
+      req->query(), req->body(), contentType, allowInsecureResourceUri
+    );
+    if (parsedResources.invalidRequest)
+    {
+        ::fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+          std::move(callback), "invalid_request", parsedResources.errorDescription
+        );
+        return;
+    }
+    if (parsedResources.invalidTarget)
+    {
+        ::fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+          std::move(callback), "invalid_target", parsedResources.errorDescription
+        );
+        return;
+    }
+    auto requestedResources = std::move(parsedResources.resources);
+
     // Validate client exists
     auto plugin = resolvePlugin();
     if (!plugin)
@@ -233,7 +351,13 @@ void DeviceAuthController::deviceAuthorization(
     //   PUBLIC       -> client_id existence check only
     plugin->getClient(
       clientId,
-      [plugin, clientId, clientSecret, scope, sharedCb](
+      [plugin,
+       clientId,
+       clientSecret,
+       scope,
+       requestedResources = std::move(requestedResources),
+       allowInsecureResourceUri,
+       sharedCb](
         std::optional<fulla::oauth2::model::OAuth2Client> client
       ) {
           if (!client)
@@ -283,8 +407,35 @@ void DeviceAuthController::deviceAuthorization(
               }
           }
 
-          auto proceedDeviceAuth = [clientId, scope, sharedCb]() {
-              deviceAuthorizationInner(clientId, scope, sharedCb);
+          // RFC 8707 (v1.8.0 R2): validate every requested resource against
+          // the client's registered allowed_resources allowlist.
+          for (const auto &r : requestedResources)
+          {
+              if (!fulla::oauth2::protocol::isResourceAllowedForClient(
+                    r, client->allowedResources, allowInsecureResourceUri))
+              {
+                  ::fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+                    std::move(*sharedCb),
+                    "invalid_target",
+                    "Requested resource is not allowed for this client"
+                  );
+                  return;
+              }
+          }
+
+          // OIDC Core 1.0 §11 (v1.8.0 R3 P1): device_code flow has no end-user
+          // consent persistence; strip offline_access for strict clients upfront.
+          const std::string effectiveScope =
+            (client->offlineAccessPolicy == fulla::oauth2::protocol::kOfflineAccessPolicyStrict)
+              ? fulla::oauth2::protocol::stripScopeToken(
+                  scope, fulla::oauth2::protocol::kOfflineAccessScope
+                )
+              : scope;
+
+          auto proceedDeviceAuth = [clientId, effectiveScope, requestedResources, sharedCb]() {
+              createAndRespondDeviceCode(
+                clientId, effectiveScope, generateUserCode(), requestedResources, sharedCb
+              );
           };
 
           if (
@@ -327,70 +478,7 @@ void DeviceAuthController::deviceAuthorizationInner(
   const std::shared_ptr<std::function<void(const ::drogon::HttpResponsePtr &)>> &sharedCb
 )
 {
-        // Generate device_code and user_code
-        std::string deviceCode = ::fulla::drogon::utils::generateSecureToken();
-        std::string deviceCodeHash = ::fulla::drogon::utils::hashToken(deviceCode);
-        std::string userCode = generateUserCode();
-
-        auto now = std::chrono::duration_cast<std::chrono::seconds>(
-                     std::chrono::system_clock::now().time_since_epoch()
-        )
-                     .count();
-        int64_t expiresAt = now + DEVICE_CODE_LIFETIME_SECONDS;
-
-        // Store in database (guard memory mode / missing db_clients)
-        ::drogon::orm::DbClientPtr dbClient;
-        if (auto *p = ::drogon::app().getPlugin<OAuth2Plugin>();
-            p == nullptr || p->getStorageType() != "memory")
-        {
-            try
-            {
-                dbClient = ::drogon::app().getDbClient();
-            }
-            catch (...)
-            {
-                dbClient = nullptr;
-            }
-        }
-        if (!dbClient)
-        {
-            ::fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
-              std::move(*sharedCb), "server_error", "Database not available"
-            );
-            return;
-        }
-
-        ::fulla::drogon::services::DeviceCodeService::createDeviceCode(
-          deviceCodeHash,
-          userCode,
-          clientId,
-          scope,
-          expiresAt,
-          POLLING_INTERVAL_SECONDS,
-          dbClient,
-          [deviceCode, userCode, sharedCb](bool success) {
-              if (!success)
-              {
-                  ::fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
-                    std::move(*sharedCb), "server_error", "Failed to store device authorization"
-                  );
-                  return;
-              }
-              // Success - return device authorization response
-              const std::string verificationUri = getVerificationUri();
-              Json::Value response;
-              response["device_code"] = deviceCode;
-              response["user_code"] = userCode;
-              response["verification_uri"] = verificationUri;
-              response["verification_uri_complete"] = getVerificationUriComplete(verificationUri, userCode);
-              response["expires_in"] = DEVICE_CODE_LIFETIME_SECONDS;
-              response["interval"] = POLLING_INTERVAL_SECONDS;
-
-              auto resp = ::drogon::HttpResponse::newHttpJsonResponse(response);
-              resp->setStatusCode(::drogon::k200OK);
-              (*sharedCb)(resp);
-          }
-        );
+    createAndRespondDeviceCode(clientId, scope, generateUserCode(), {}, sharedCb);
 }
 
 void DeviceAuthController::approveDevice(

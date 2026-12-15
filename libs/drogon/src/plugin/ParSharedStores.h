@@ -33,6 +33,11 @@ inline std::string serializeParRequest(const fulla::oauth2::protocol::ParRequest
     v["prompt"] = req.prompt;
     v["max_age"] = req.maxAge;
     v["org_id"] = req.orgId;
+    v["from_par"] = req.fromPar;
+    Json::Value resArr(Json::arrayValue);
+    for (const auto &r : req.resources)
+        resArr.append(r);
+    v["resources"] = resArr;
     Json::StreamWriterBuilder writer;
     writer["indentation"] = "";
     return Json::writeString(writer, v);
@@ -60,6 +65,18 @@ inline bool deserializeParRequest(const std::string &payloadJson, fulla::oauth2:
     out.prompt = strField("prompt");
     out.maxAge = strField("max_age");
     out.orgId = strField("org_id");
+    // Pre-R2 PAR rows lack "from_par"; default true when absent so existing PAR
+    // transactions stored before R2 keep their PAR-origin status.
+    out.fromPar = (v.isMember("from_par") && v["from_par"].isBool()) ? v["from_par"].asBool() : true;
+    out.resources.clear();
+    if (v.isMember("resources") && v["resources"].isArray())
+    {
+        for (const auto &item : v["resources"])
+        {
+            if (item.isString())
+                out.resources.push_back(item.asString());
+        }
+    }
     return true;
 }
 

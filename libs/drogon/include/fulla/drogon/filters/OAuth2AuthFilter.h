@@ -3,6 +3,8 @@
 #include <drogon/HttpFilter.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 
+#include <string>
+
 using namespace drogon;
 
 namespace fulla::drogon::filters
@@ -22,6 +24,14 @@ class OAuth2AuthFilter : public ::drogon::HttpFilter<OAuth2AuthFilter>
         plugin_ = plugin;
     }
 
+    /// RFC 8707 (v1.8.0 R2c): bind this filter instance to a specific resource
+    /// server identifier. When non-empty, only access tokens whose `audience`
+    /// matches this URI are accepted (401 invalid_token otherwise).
+    void setExpectedAudience(std::string expectedAudience)
+    {
+        expectedAudience_ = std::move(expectedAudience);
+    }
+
     void doFilter(
       const HttpRequestPtr &req,
       FilterCallback &&fcb,
@@ -30,6 +40,7 @@ class OAuth2AuthFilter : public ::drogon::HttpFilter<OAuth2AuthFilter>
 
   private:
     ::OAuth2Plugin *plugin_ = nullptr;
+    std::string expectedAudience_;
     ::OAuth2Plugin *resolvePlugin() const;
 };
 

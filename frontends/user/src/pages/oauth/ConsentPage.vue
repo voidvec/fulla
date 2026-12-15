@@ -57,6 +57,10 @@ const orgPrimaryColor = ref('')
 // P1-1 (#279): server-side localized scope descriptions (fallback to the
 // frontend dictionary per missing key).
 const serverScopeDescriptions = ref<Record<string, string>>({})
+// RFC 8707 (v1.8.0 R2): target resource indicators and authoritative scope
+// hydrated from server-side par_tx when present.
+const resources = ref<string[]>([])
+const serverScope = ref('')
 
 onMounted(async () => {
   if (!consentCsrf) return
@@ -69,6 +73,7 @@ onMounted(async () => {
       // P1-1 (#279): localized scope descriptions ride the same call.
       locale: localeTag.value,
     })
+    if (parTx) params.set('par_tx', parTx)
     if (scope) params.set('scope', scope)
     if (state) params.set('state', state)
     const resp = await axios.get('/oauth2/consent/context', { params })
@@ -87,6 +92,14 @@ onMounted(async () => {
           map[d.scope] = d.description_i18n
       }
       serverScopeDescriptions.value = map
+    }
+    if (Array.isArray(resp.data?.resources)) {
+      resources.value = resp.data.resources.filter(
+        (r: unknown): r is string => typeof r === 'string' && r.length > 0,
+      )
+    }
+    if (typeof resp.data?.scope === 'string' && resp.data.scope) {
+      serverScope.value = resp.data.scope
     }
     if (typeof resp.data?.client_name === 'string' && resp.data.client_name)
       clientName.value = resp.data.client_name
@@ -113,7 +126,7 @@ onMounted(async () => {
   }
 })
 
-const scopes = scope.split(' ').filter(Boolean)
+const scopes = computed(() => (serverScope.value || scope).split(' ').filter(Boolean))
 
 // Neither the server-provided nor the store user id is known — submitting
 // would 500 server-side ("failed to get user mapping"). Block the action
@@ -129,6 +142,7 @@ const scopeDescriptions = computed<Record<string, string>>(() => ({
   openid: t('oauth.scopes.openid'),
   profile: t('oauth.scopes.profile'),
   email: t('oauth.scopes.email'),
+  offline_access: t('oauth.scopes.offline_access'),
   admin: t('oauth.scopes.admin'),
   'users:read': t('oauth.scopes.users:read'),
   'users:write': t('oauth.scopes.users:write'),
@@ -326,6 +340,24 @@ async function handleConsent(action: 'approve' | 'deny') {
         </span>
         <span class="flex-1 text-sm text-neutral-600">{{ describeScope(s) }}</span>
         <DData :value="s" />
+      </div>
+    </div>
+
+    <!-- RFC 8707 (v1.8.0 R2): target resource servers bound to this grant -->
+    <div
+      v-if="resources.length > 0"
+      class="mt-6"
+      data-testid="consent-resources"
+    >
+      <p class="text-[10.5px] font-semibold tracking-[0.09em] uppercase text-neutral-500 mb-1">
+        {{ $t('oauth.consent.resourcesHeading') }}
+      </p>
+      <div
+        v-for="r in resources"
+        :key="r"
+        class="flex items-center gap-3 py-2.5 border-b border-neutral-100"
+      >
+        <DData :value="r" />
       </div>
     </div>
 

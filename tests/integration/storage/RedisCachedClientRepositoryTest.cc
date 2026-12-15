@@ -385,3 +385,65 @@ DROGON_TEST(Integration_P1_Storage_RedisCachedClientRepository_ValidateClient_Ca
     evictCacheKey(upperId);
     evictCacheKey(pubId);
 }
+
+DROGON_TEST(Integration_P1_Storage_RedisCachedClientRepository_SchemaV2_EvictsLegacyAndPreservesPolicy)
+{
+    auto redis = getRedisOrNull();
+    if (!redis)
+    {
+        LOG_INFO << "[skip] Redis unavailable — RedisCachedClientRepository schema test skipped";
+        return;
+    }
+
+    const std::string clientId =
+      "cache-test-v2-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    evictCacheKey(clientId);
+
+    // Seed a legacy pre-R2 JSON blob (no cacheSchema field, missing policy fields).
+    const std::string legacyPayload =
+      "{\"clientId\":\"" + clientId +
+      "\",\"clientType\":\"CONFIDENTIAL\",\"clientSecretHash\":\"deadbeefhash\","
+      "\"salt\":\"saltsalt\",\"redirectUris\":[\"https://example.test/cb\"],"
+      "\"allowedScopes\":[\"openid\"]}";
+    waitForVoid([&](auto cb) {
+        redis->execCommandAsync(
+          [cb](const ::drogon::nosql::RedisResult &) { cb(); },
+          [cb](const ::drogon::nosql::RedisException &) { cb(); },
+          "SET fulla:cache:client:%s %s EX 60",
+          clientId.c_str(),
+          legacyPayload.c_str()
+        );
+    });
+
+    auto fake = std::make_shared<CountingFakeClientRepo>();
+    auto authoritative = makeFixtureClient(clientId);
+    authoritative.requirePushedAuthorizationRequests = true;
+    authoritative.jwksJson = "{\"keys\":[{\"kty\":\"RSA\"}]}";
+    authoritative.postLogoutRedirectUris = {"https://example.test/logout"};
+    authoritative.allowedResources = {"https://rs-a.example.test", "https://rs-b.example.test"};
+    fake->store[clientId] = authoritative;
+
+    auto decorator = std::make_shared<RedisCachedClientRepository>(fake, redis);
+
+    // First read MUST treat legacy blob as a miss and re-hydrate from backing repo.
+    auto first = waitForClient([&](auto cb) { decorator->getClient(clientId, std::move(cb)); });
+    REQUIRE(first.has_value());
+    CHECK(fake->getClientCalls.load() == 1);
+    CHECK(first->requirePushedAuthorizationRequests == true);
+    CHECK(first->jwksJson == "{\"keys\":[{\"kty\":\"RSA\"}]}");
+    CHECK(first->postLogoutRedirectUris.size() == 1u);
+    CHECK(first->allowedResources.size() == 2u);
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+
+    // Second read hits cacheSchema=2 and preserves all policy fields without hitting backing repo.
+    auto second = waitForClient([&](auto cb) { decorator->getClient(clientId, std::move(cb)); });
+    REQUIRE(second.has_value());
+    CHECK(fake->getClientCalls.load() == 1);
+    CHECK(second->requirePushedAuthorizationRequests == true);
+    CHECK(second->jwksJson == "{\"keys\":[{\"kty\":\"RSA\"}]}");
+    CHECK(second->postLogoutRedirectUris == authoritative.postLogoutRedirectUris);
+    CHECK(second->allowedResources == authoritative.allowedResources);
+
+    evictCacheKey(clientId);
+}

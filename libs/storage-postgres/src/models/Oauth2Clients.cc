@@ -34,6 +34,8 @@ const std::string Oauth2Clients::Cols::_post_logout_redirect_uris = "\"post_logo
 const std::string Oauth2Clients::Cols::_logo_uri = "\"logo_uri\"";
 const std::string Oauth2Clients::Cols::_jwks = "\"jwks\"";
 const std::string Oauth2Clients::Cols::_require_pushed_authorization_requests = "\"require_pushed_authorization_requests\"";
+const std::string Oauth2Clients::Cols::_allowed_resources = "\"allowed_resources\"";
+const std::string Oauth2Clients::Cols::_offline_access_policy = "\"offline_access_policy\"";
 const std::string Oauth2Clients::primaryKeyName = "client_id";
 const bool Oauth2Clients::hasPrimaryKey = true;
 const std::string Oauth2Clients::tableName = "\"oauth2_clients\"";
@@ -53,7 +55,9 @@ const std::vector<typename Oauth2Clients::MetaData> Oauth2Clients::metaData_={
 {"post_logout_redirect_uris","std::string","text",0,0,0,0},
 {"logo_uri","std::string","character varying",512,0,0,0},
 {"jwks","std::string","jsonb",0,0,0,0},
-{"require_pushed_authorization_requests","bool","boolean",1,0,0,1}
+{"require_pushed_authorization_requests","bool","boolean",1,0,0,1},
+{"allowed_resources","std::string","jsonb",0,0,0,0},
+{"offline_access_policy","std::string","character varying",16,0,0,1}
 };
 const std::string &Oauth2Clients::getColumnName(size_t index) noexcept(false)
 {
@@ -142,11 +146,19 @@ Oauth2Clients::Oauth2Clients(const Row &r, const ssize_t indexOffset) noexcept
         {
             requirePushedAuthorizationRequests_=std::make_shared<bool>(r["require_pushed_authorization_requests"].as<bool>());
         }
+        if(!r["allowed_resources"].isNull())
+        {
+            allowedResources_=std::make_shared<std::string>(r["allowed_resources"].as<std::string>());
+        }
+        if(!r["offline_access_policy"].isNull())
+        {
+            offlineAccessPolicy_=std::make_shared<std::string>(r["offline_access_policy"].as<std::string>());
+        }
     }
     else
     {
         size_t offset = (size_t)indexOffset;
-        if(offset + 15 > r.size())
+        if(offset + 17 > r.size())
         {
             LOG_FATAL << "Invalid SQL result for this model";
             return;
@@ -245,13 +257,23 @@ Oauth2Clients::Oauth2Clients(const Row &r, const ssize_t indexOffset) noexcept
         {
             requirePushedAuthorizationRequests_=std::make_shared<bool>(r[index].as<bool>());
         }
+        index = offset + 15;
+        if(!r[index].isNull())
+        {
+            allowedResources_=std::make_shared<std::string>(r[index].as<std::string>());
+        }
+        index = offset + 16;
+        if(!r[index].isNull())
+        {
+            offlineAccessPolicy_=std::make_shared<std::string>(r[index].as<std::string>());
+        }
     }
 
 }
 
 Oauth2Clients::Oauth2Clients(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 15)
+    if(pMasqueradingVector.size() != 17)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -392,6 +414,22 @@ Oauth2Clients::Oauth2Clients(const Json::Value &pJson, const std::vector<std::st
         if(!pJson[pMasqueradingVector[14]].isNull())
         {
             requirePushedAuthorizationRequests_=std::make_shared<bool>(pJson[pMasqueradingVector[14]].asBool());
+        }
+    }
+    if(!pMasqueradingVector[15].empty() && pJson.isMember(pMasqueradingVector[15]))
+    {
+        dirtyFlag_[15] = true;
+        if(!pJson[pMasqueradingVector[15]].isNull())
+        {
+            allowedResources_=std::make_shared<std::string>(pJson[pMasqueradingVector[15]].asString());
+        }
+    }
+    if(!pMasqueradingVector[16].empty() && pJson.isMember(pMasqueradingVector[16]))
+    {
+        dirtyFlag_[16] = true;
+        if(!pJson[pMasqueradingVector[16]].isNull())
+        {
+            offlineAccessPolicy_=std::make_shared<std::string>(pJson[pMasqueradingVector[16]].asString());
         }
     }
 }
@@ -536,12 +574,28 @@ Oauth2Clients::Oauth2Clients(const Json::Value &pJson) noexcept(false)
             requirePushedAuthorizationRequests_=std::make_shared<bool>(pJson["require_pushed_authorization_requests"].asBool());
         }
     }
+    if(pJson.isMember("allowed_resources"))
+    {
+        dirtyFlag_[15]=true;
+        if(!pJson["allowed_resources"].isNull())
+        {
+            allowedResources_=std::make_shared<std::string>(pJson["allowed_resources"].asString());
+        }
+    }
+    if(pJson.isMember("offline_access_policy"))
+    {
+        dirtyFlag_[16]=true;
+        if(!pJson["offline_access_policy"].isNull())
+        {
+            offlineAccessPolicy_=std::make_shared<std::string>(pJson["offline_access_policy"].asString());
+        }
+    }
 }
 
 void Oauth2Clients::updateByMasqueradedJson(const Json::Value &pJson,
                                             const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 15)
+    if(pMasqueradingVector.size() != 17)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -683,6 +737,22 @@ void Oauth2Clients::updateByMasqueradedJson(const Json::Value &pJson,
             requirePushedAuthorizationRequests_=std::make_shared<bool>(pJson[pMasqueradingVector[14]].asBool());
         }
     }
+    if(!pMasqueradingVector[15].empty() && pJson.isMember(pMasqueradingVector[15]))
+    {
+        dirtyFlag_[15] = true;
+        if(!pJson[pMasqueradingVector[15]].isNull())
+        {
+            allowedResources_=std::make_shared<std::string>(pJson[pMasqueradingVector[15]].asString());
+        }
+    }
+    if(!pMasqueradingVector[16].empty() && pJson.isMember(pMasqueradingVector[16]))
+    {
+        dirtyFlag_[16] = true;
+        if(!pJson[pMasqueradingVector[16]].isNull())
+        {
+            offlineAccessPolicy_=std::make_shared<std::string>(pJson[pMasqueradingVector[16]].asString());
+        }
+    }
 }
 
 void Oauth2Clients::updateByJson(const Json::Value &pJson) noexcept(false)
@@ -822,6 +892,22 @@ void Oauth2Clients::updateByJson(const Json::Value &pJson) noexcept(false)
         if(!pJson["require_pushed_authorization_requests"].isNull())
         {
             requirePushedAuthorizationRequests_=std::make_shared<bool>(pJson["require_pushed_authorization_requests"].asBool());
+        }
+    }
+    if(pJson.isMember("allowed_resources"))
+    {
+        dirtyFlag_[15] = true;
+        if(!pJson["allowed_resources"].isNull())
+        {
+            allowedResources_=std::make_shared<std::string>(pJson["allowed_resources"].asString());
+        }
+    }
+    if(pJson.isMember("offline_access_policy"))
+    {
+        dirtyFlag_[16] = true;
+        if(!pJson["offline_access_policy"].isNull())
+        {
+            offlineAccessPolicy_=std::make_shared<std::string>(pJson["offline_access_policy"].asString());
         }
     }
 }
@@ -1196,6 +1282,55 @@ void Oauth2Clients::setRequirePushedAuthorizationRequests(const bool &pRequirePu
     dirtyFlag_[14] = true;
 }
 
+const std::string &Oauth2Clients::getValueOfAllowedResources() const noexcept
+{
+    static const std::string defaultValue = std::string();
+    if(allowedResources_)
+        return *allowedResources_;
+    return defaultValue;
+}
+const std::shared_ptr<std::string> &Oauth2Clients::getAllowedResources() const noexcept
+{
+    return allowedResources_;
+}
+void Oauth2Clients::setAllowedResources(const std::string &pAllowedResources) noexcept
+{
+    allowedResources_ = std::make_shared<std::string>(pAllowedResources);
+    dirtyFlag_[15] = true;
+}
+void Oauth2Clients::setAllowedResources(std::string &&pAllowedResources) noexcept
+{
+    allowedResources_ = std::make_shared<std::string>(std::move(pAllowedResources));
+    dirtyFlag_[15] = true;
+}
+void Oauth2Clients::setAllowedResourcesToNull() noexcept
+{
+    allowedResources_.reset();
+    dirtyFlag_[15] = true;
+}
+
+const std::string &Oauth2Clients::getValueOfOfflineAccessPolicy() const noexcept
+{
+    static const std::string defaultValue = std::string();
+    if(offlineAccessPolicy_)
+        return *offlineAccessPolicy_;
+    return defaultValue;
+}
+const std::shared_ptr<std::string> &Oauth2Clients::getOfflineAccessPolicy() const noexcept
+{
+    return offlineAccessPolicy_;
+}
+void Oauth2Clients::setOfflineAccessPolicy(const std::string &pOfflineAccessPolicy) noexcept
+{
+    offlineAccessPolicy_ = std::make_shared<std::string>(pOfflineAccessPolicy);
+    dirtyFlag_[16] = true;
+}
+void Oauth2Clients::setOfflineAccessPolicy(std::string &&pOfflineAccessPolicy) noexcept
+{
+    offlineAccessPolicy_ = std::make_shared<std::string>(std::move(pOfflineAccessPolicy));
+    dirtyFlag_[16] = true;
+}
+
 void Oauth2Clients::updateId(const uint64_t id)
 {
 }
@@ -1217,7 +1352,9 @@ const std::vector<std::string> &Oauth2Clients::insertColumns() noexcept
         "post_logout_redirect_uris",
         "logo_uri",
         "jwks",
-        "require_pushed_authorization_requests"
+        "require_pushed_authorization_requests",
+        "allowed_resources",
+        "offline_access_policy"
     };
     return inCols;
 }
@@ -1389,6 +1526,28 @@ void Oauth2Clients::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[15])
+    {
+        if(getAllowedResources())
+        {
+            binder << getValueOfAllowedResources();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
+    if(dirtyFlag_[16])
+    {
+        if(getOfflineAccessPolicy())
+        {
+            binder << getValueOfOfflineAccessPolicy();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 
 const std::vector<std::string> Oauth2Clients::updateColumns() const
@@ -1453,6 +1612,14 @@ const std::vector<std::string> Oauth2Clients::updateColumns() const
     if(dirtyFlag_[14])
     {
         ret.push_back(getColumnName(14));
+    }
+    if(dirtyFlag_[15])
+    {
+        ret.push_back(getColumnName(15));
+    }
+    if(dirtyFlag_[16])
+    {
+        ret.push_back(getColumnName(16));
     }
     return ret;
 }
@@ -1624,6 +1791,28 @@ void Oauth2Clients::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[15])
+    {
+        if(getAllowedResources())
+        {
+            binder << getValueOfAllowedResources();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
+    if(dirtyFlag_[16])
+    {
+        if(getOfflineAccessPolicy())
+        {
+            binder << getValueOfOfflineAccessPolicy();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 Json::Value Oauth2Clients::toJson() const
 {
@@ -1748,6 +1937,22 @@ Json::Value Oauth2Clients::toJson() const
     {
         ret["require_pushed_authorization_requests"]=Json::Value();
     }
+    if(getAllowedResources())
+    {
+        ret["allowed_resources"]=getValueOfAllowedResources();
+    }
+    else
+    {
+        ret["allowed_resources"]=Json::Value();
+    }
+    if(getOfflineAccessPolicy())
+    {
+        ret["offline_access_policy"]=getValueOfOfflineAccessPolicy();
+    }
+    else
+    {
+        ret["offline_access_policy"]=Json::Value();
+    }
     return ret;
 }
 
@@ -1760,7 +1965,7 @@ Json::Value Oauth2Clients::toMasqueradedJson(
     const std::vector<std::string> &pMasqueradingVector) const
 {
     Json::Value ret;
-    if(pMasqueradingVector.size() == 15)
+    if(pMasqueradingVector.size() == 17)
     {
         if(!pMasqueradingVector[0].empty())
         {
@@ -1927,6 +2132,28 @@ Json::Value Oauth2Clients::toMasqueradedJson(
                 ret[pMasqueradingVector[14]]=Json::Value();
             }
         }
+        if(!pMasqueradingVector[15].empty())
+        {
+            if(getAllowedResources())
+            {
+                ret[pMasqueradingVector[15]]=getValueOfAllowedResources();
+            }
+            else
+            {
+                ret[pMasqueradingVector[15]]=Json::Value();
+            }
+        }
+        if(!pMasqueradingVector[16].empty())
+        {
+            if(getOfflineAccessPolicy())
+            {
+                ret[pMasqueradingVector[16]]=getValueOfOfflineAccessPolicy();
+            }
+            else
+            {
+                ret[pMasqueradingVector[16]]=Json::Value();
+            }
+        }
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
@@ -2050,6 +2277,22 @@ Json::Value Oauth2Clients::toMasqueradedJson(
     {
         ret["require_pushed_authorization_requests"]=Json::Value();
     }
+    if(getAllowedResources())
+    {
+        ret["allowed_resources"]=getValueOfAllowedResources();
+    }
+    else
+    {
+        ret["allowed_resources"]=Json::Value();
+    }
+    if(getOfflineAccessPolicy())
+    {
+        ret["offline_access_policy"]=getValueOfOfflineAccessPolicy();
+    }
+    else
+    {
+        ret["offline_access_policy"]=Json::Value();
+    }
     return ret;
 }
 
@@ -2145,13 +2388,23 @@ bool Oauth2Clients::validateJsonForCreation(const Json::Value &pJson, std::strin
         if(!validJsonOfField(14, "require_pushed_authorization_requests", pJson["require_pushed_authorization_requests"], err, true))
             return false;
     }
+    if(pJson.isMember("allowed_resources"))
+    {
+        if(!validJsonOfField(15, "allowed_resources", pJson["allowed_resources"], err, true))
+            return false;
+    }
+    if(pJson.isMember("offline_access_policy"))
+    {
+        if(!validJsonOfField(16, "offline_access_policy", pJson["offline_access_policy"], err, true))
+            return false;
+    }
     return true;
 }
 bool Oauth2Clients::validateMasqueradedJsonForCreation(const Json::Value &pJson,
                                                        const std::vector<std::string> &pMasqueradingVector,
                                                        std::string &err)
 {
-    if(pMasqueradingVector.size() != 15)
+    if(pMasqueradingVector.size() != 17)
     {
         err = "Bad masquerading vector";
         return false;
@@ -2292,6 +2545,22 @@ bool Oauth2Clients::validateMasqueradedJsonForCreation(const Json::Value &pJson,
                   return false;
           }
       }
+      if(!pMasqueradingVector[15].empty())
+      {
+          if(pJson.isMember(pMasqueradingVector[15]))
+          {
+              if(!validJsonOfField(15, pMasqueradingVector[15], pJson[pMasqueradingVector[15]], err, true))
+                  return false;
+          }
+      }
+      if(!pMasqueradingVector[16].empty())
+      {
+          if(pJson.isMember(pMasqueradingVector[16]))
+          {
+              if(!validJsonOfField(16, pMasqueradingVector[16], pJson[pMasqueradingVector[16]], err, true))
+                  return false;
+          }
+      }
     }
     catch(const Json::LogicError &e)
     {
@@ -2382,13 +2651,23 @@ bool Oauth2Clients::validateJsonForUpdate(const Json::Value &pJson, std::string 
         if(!validJsonOfField(14, "require_pushed_authorization_requests", pJson["require_pushed_authorization_requests"], err, false))
             return false;
     }
+    if(pJson.isMember("allowed_resources"))
+    {
+        if(!validJsonOfField(15, "allowed_resources", pJson["allowed_resources"], err, false))
+            return false;
+    }
+    if(pJson.isMember("offline_access_policy"))
+    {
+        if(!validJsonOfField(16, "offline_access_policy", pJson["offline_access_policy"], err, false))
+            return false;
+    }
     return true;
 }
 bool Oauth2Clients::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
                                                      const std::vector<std::string> &pMasqueradingVector,
                                                      std::string &err)
 {
-    if(pMasqueradingVector.size() != 15)
+    if(pMasqueradingVector.size() != 17)
     {
         err = "Bad masquerading vector";
         return false;
@@ -2472,6 +2751,16 @@ bool Oauth2Clients::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
       if(!pMasqueradingVector[14].empty() && pJson.isMember(pMasqueradingVector[14]))
       {
           if(!validJsonOfField(14, pMasqueradingVector[14], pJson[pMasqueradingVector[14]], err, false))
+              return false;
+      }
+      if(!pMasqueradingVector[15].empty() && pJson.isMember(pMasqueradingVector[15]))
+      {
+          if(!validJsonOfField(15, pMasqueradingVector[15], pJson[pMasqueradingVector[15]], err, false))
+              return false;
+      }
+      if(!pMasqueradingVector[16].empty() && pJson.isMember(pMasqueradingVector[16]))
+      {
+          if(!validJsonOfField(16, pMasqueradingVector[16], pJson[pMasqueradingVector[16]], err, false))
               return false;
       }
     }
@@ -2721,6 +3010,37 @@ bool Oauth2Clients::validJsonOfField(size_t index,
             if(!pJson.isBool())
             {
                 err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            break;
+        case 15:
+            if(pJson.isNull())
+            {
+                return true;
+            }
+            if(!pJson.isString())
+            {
+                err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            break;
+        case 16:
+            if(pJson.isNull())
+            {
+                err="The " + fieldName + " column cannot be null";
+                return false;
+            }
+            if(!pJson.isString())
+            {
+                err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
+                .from_bytes(pJson.asCString()).size() > 16)
+            {
+                err="String length exceeds limit for the " +
+                    fieldName +
+                    " field (the maximum value is 16)";
                 return false;
             }
             break;

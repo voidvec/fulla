@@ -5,7 +5,9 @@
 #include <fulla/drogon/authz/OrgContextGate.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/oauth2/protocol/ClientAssertionVerifier.h>
+#include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
 #include <fulla/oauth2/protocol/ParService.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/drogon/utils/OrgContextSlots.h>
 #include <fulla/drogon/validation/RuleSet.h>
 #include <fulla/drogon/validation/HttpResponder.h>
@@ -19,6 +21,7 @@
 #include "AuthorizationCodeResponse.h"
 #include "ConsentRedirect.h"
 #include "ParAuthTxStore.h"
+#include "ResourceIndicatorRequest.h"
 #include "SessionAuthority.h"
 #include <drogon/drogon.h>
 #include <drogon/utils/Utilities.h>
@@ -33,6 +36,20 @@ using namespace fulla::drogon::observability::openapi;
 
 namespace
 {
+bool allowInsecureResourceUriFromConfig()
+{
+    auto customConfig = ::drogon::app().getCustomConfig();
+    if (
+      customConfig.isMember("auth") &&
+      customConfig["auth"].isMember("allow_insecure_resource_uri") &&
+      customConfig["auth"]["allow_insecure_resource_uri"].isBool()
+    )
+    {
+        return customConfig["auth"]["allow_insecure_resource_uri"].asBool();
+    }
+    return false;
+}
+
 // F-007 (RFC 6749 §4.1.2.1): once client_id and redirect_uri have been
 // verified, every authorization-endpoint error MUST be delivered as a 302
 // back to the client's redirect_uri with error/error_description/state in
@@ -409,7 +426,10 @@ void AuthorizationEndpointController::authorize(
              usedPar,
              parOrgId,
              resolvedParReq,
-             sharedAuthCb]() mutable {
+             sharedAuthCb](
+              std::vector<std::string> clientAllowedResources,
+              std::string clientOfflinePolicy
+            ) mutable {
                 std::function<void(const ::drogon::HttpResponsePtr &)> callback =
                   [sharedAuthCb](const ::drogon::HttpResponsePtr &r) { (*sharedAuthCb)(r); };
           // Validate Redirect URI (Async)
@@ -435,6 +455,8 @@ void AuthorizationEndpointController::authorize(
              usedPar,
              parOrgId,
              resolvedParReq,
+             clientAllowedResources = std::move(clientAllowedResources),
+             clientOfflinePolicy = std::move(clientOfflinePolicy),
              callback = std::move(callback)](bool validUri) mutable {
                 if (!validUri)
                 {
@@ -443,6 +465,65 @@ void AuthorizationEndpointController::authorize(
                     resp->setBody("Invalid redirect_uri");
                     callback(resp);
                     return;
+                }
+
+                // RFC 8707 (v1.8.0 R2): validate and canonicalize non-PAR
+                // `resource` query parameters AFTER redirect_uri verification
+                // so invalid_target / invalid_request errors redirect back to
+                // the registered redirect_uri (F-007 / RFC 6749 §4.1.2.1).
+                if (!usedPar)
+                {
+                    const bool allowInsecure = allowInsecureResourceUriFromConfig();
+                    std::string rawQuery = req->query();
+                    if (rawQuery.empty())
+                    {
+                        const std::string fallbackRes = req->getParameter("resource");
+                        if (!fallbackRes.empty())
+                            rawQuery = "resource=" + ::drogon::utils::urlEncodeComponent(fallbackRes);
+                    }
+                    auto parsedRes =
+                      ::fulla::drogon::controllers::detail::parseAuthorizeResourceIndicators(
+                        rawQuery, allowInsecure
+                      );
+                    if (parsedRes.invalidRequest)
+                    {
+                        callback(buildAuthorizeErrorRedirect(
+                          redirectUri,
+                          "invalid_request",
+                          parsedRes.errorDescription,
+                          state,
+                          plugin->getIssuer()
+                        ));
+                        return;
+                    }
+                    if (parsedRes.invalidTarget)
+                    {
+                        callback(buildAuthorizeErrorRedirect(
+                          redirectUri,
+                          "invalid_target",
+                          parsedRes.errorDescription,
+                          state,
+                          plugin->getIssuer()
+                        ));
+                        return;
+                    }
+                    for (const auto &r : parsedRes.resources)
+                    {
+                        if (!fulla::oauth2::protocol::isResourceAllowedForClient(
+                              r, clientAllowedResources, allowInsecure))
+                        {
+                            callback(buildAuthorizeErrorRedirect(
+                              redirectUri,
+                              "invalid_target",
+                              "Requested resource is not allowed for this client",
+                              state,
+                              plugin->getIssuer()
+                            ));
+                            return;
+                        }
+                    }
+                    resolvedParReq.resources = std::move(parsedRes.resources);
+                    resolvedParReq.fromPar = false;
                 }
 
                 // F-013 (RFC 7636 §4.2) + P0-5 (#259): S256-only (RFC 9700
@@ -567,6 +648,7 @@ void AuthorizationEndpointController::authorize(
                    usedPar,
                    parOrgId,
                    resolvedParReq,
+                   clientOfflinePolicy,
                    sharedCb](
                     std::string userId,
                     std::string publicSub,
@@ -618,15 +700,16 @@ void AuthorizationEndpointController::authorize(
                     // authorizeLoginUrl() / authorizeUrlQuerySeparator().
                     std::string loginUrl =
                       ::fulla::drogon::utils::authorizeLoginUrl();
-                    if (usedPar)
+                    if (usedPar || !resolvedParReq.resources.empty())
                     {
-                        // N3 (P1) fix: bind pushed parameters to a one-shot
-                        // server-side transaction so the browser cannot view or
-                        // tamper with scope/state/nonce/code_challenge/org_id.
+                        // N3 (P1) + RFC 8707 (v1.8.0 R2): bind pushed/resource
+                        // parameters to a one-shot server-side transaction so
+                        // the browser cannot view or tamper with scope/state/
+                        // nonce/code_challenge/org_id/resources.
                         par_tx::ParAuthTxStore::instance().mint(
                           plugin,
                           resolvedParReq,
-                          [loginUrl, clientId, sharedCb](std::string txId) {
+                          [loginUrl, clientId, usedPar, sharedCb](std::string txId) {
                               if (txId.empty())
                               {
                                   fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
@@ -641,6 +724,8 @@ void AuthorizationEndpointController::authorize(
                                 ::fulla::drogon::utils::authorizeUrlQuerySeparator(loginUrl) +
                                 "par_tx=" + ::drogon::utils::urlEncodeComponent(txId) +
                                 "&client_id=" + ::drogon::utils::urlEncodeComponent(clientId);
+                              if (!usedPar && ::fulla::drogon::utils::isFirstPartyClient(clientId))
+                                  location += "&first_party=1";
                               (*sharedCb)(::drogon::HttpResponse::newRedirectionResponse(location));
                           });
                         return;
@@ -665,6 +750,8 @@ void AuthorizationEndpointController::authorize(
                     }
                     if (!nonce.empty())
                         location += "&nonce=" + ::drogon::utils::urlEncodeComponent(nonce);
+                    if (promptConsent)
+                        location += "&prompt=consent";
                     // v1.4.0 M1: carry the org context hint through the
                     // login round trip; the login POST re-runs the same
                     // OrgContextGate before issuing the code.
@@ -738,12 +825,12 @@ void AuthorizationEndpointController::authorize(
                     // rejected above, so promptNone is false here.
                     std::string loginUrl =
                       ::fulla::drogon::utils::authorizeLoginUrl();
-                    if (usedPar)
+                    if (usedPar || !resolvedParReq.resources.empty())
                     {
                         par_tx::ParAuthTxStore::instance().mint(
                           plugin,
                           resolvedParReq,
-                          [loginUrl, clientId, sharedCb](std::string txId) {
+                          [loginUrl, clientId, usedPar, sharedCb](std::string txId) {
                               if (txId.empty())
                               {
                                   fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
@@ -758,6 +845,8 @@ void AuthorizationEndpointController::authorize(
                                 ::fulla::drogon::utils::authorizeUrlQuerySeparator(loginUrl) +
                                 "par_tx=" + ::drogon::utils::urlEncodeComponent(txId) +
                                 "&client_id=" + ::drogon::utils::urlEncodeComponent(clientId);
+                              if (!usedPar && ::fulla::drogon::utils::isFirstPartyClient(clientId))
+                                  location += "&first_party=1";
                               (*sharedCb)(::drogon::HttpResponse::newRedirectionResponse(location));
                           });
                         return;
@@ -778,6 +867,8 @@ void AuthorizationEndpointController::authorize(
                     }
                     if (!nonce.empty())
                         location += "&nonce=" + ::drogon::utils::urlEncodeComponent(nonce);
+                    if (promptConsent)
+                        location += "&prompt=consent";
                     // v1.4.0 M1: carry the org context hint through the
                     // login round trip; the login POST re-runs the same
                     // OrgContextGate before issuing the code.
@@ -818,6 +909,7 @@ void AuthorizationEndpointController::authorize(
                   [plugin, consentStore, req, clientId, userId, publicSub, redirectUri, state, scope,
                    codeChallenge, codeChallengeMethod, nonce, promptNone,
                    promptConsent, sessAuthTime, sessAmr, requestedScopes, usedPar, resolvedParReq,
+                   clientOfflinePolicy,
                    callback = std::move(callback)](
                     const ::fulla::drogon::authz::OrgContextDecision &decision) mutable {
                   std::optional<int32_t> orgId;
@@ -908,6 +1000,7 @@ void AuthorizationEndpointController::authorize(
                    orgId,
                    usedPar,
                    resolvedParReq,
+                   clientOfflinePolicy,
                    callback = std::move(callback)](
                     fulla::oauth2::access::ScopeValidationSummary summary
                   ) mutable {
@@ -929,11 +1022,66 @@ void AuthorizationEndpointController::authorize(
                           return;
                       }
 
+                      // OIDC Core 1.0 §11 (v1.8.0 R3 / Decision 3-Strict):
+                      // For `strict` clients requesting `offline_access`:
+                      // - If persisted `offline_access` consent already exists,
+                      //   §11 "other conditions in place" is satisfied -> keep
+                      //   `offline_access`, offlineGranted = true (prompt=consent
+                      //   still forces re-prompt per §3.1.2.1).
+                      // - If NO persisted `offline_access` consent exists and
+                      //   prompt=consent is present -> route to consent screen.
+                      // - If NO persisted `offline_access` consent exists and
+                      //   prompt=consent is ABSENT -> IGNORE `offline_access`
+                      //   (strip from effective scope, offlineGranted = false)
+                      //   and complete authorization normally without issuing RT.
+                      const bool strictOffline =
+                        (clientOfflinePolicy == fulla::oauth2::protocol::kOfflineAccessPolicyStrict);
+                      std::string effectiveScope = scope;
+                      std::optional<bool> offlineGranted = std::nullopt;
+                      bool effectiveNeedsConsent = summary.needsConsent() || promptConsent;
+                      if (strictOffline)
+                      {
+                          if (fulla::oauth2::protocol::hasOfflineAccessScope(scope))
+                          {
+                              const bool offlineNeedsConsent =
+                                std::find(
+                                  summary.consentRequired.begin(),
+                                  summary.consentRequired.end(),
+                                  fulla::oauth2::protocol::kOfflineAccessScope
+                                ) != summary.consentRequired.end();
+                              if (offlineNeedsConsent && !promptConsent)
+                              {
+                                  effectiveScope = fulla::oauth2::protocol::stripScopeToken(
+                                    scope, fulla::oauth2::protocol::kOfflineAccessScope
+                                  );
+                                  resolvedParReq.scope = effectiveScope;
+                                  offlineGranted = false;
+                                  bool otherNeedsConsent = false;
+                                  for (const auto &s : summary.consentRequired)
+                                  {
+                                      if (s != fulla::oauth2::protocol::kOfflineAccessScope)
+                                      {
+                                          otherNeedsConsent = true;
+                                          break;
+                                      }
+                                  }
+                                  effectiveNeedsConsent = otherNeedsConsent;
+                              }
+                              else if (!offlineNeedsConsent)
+                              {
+                                  offlineGranted = true;
+                              }
+                          }
+                          else
+                          {
+                              offlineGranted = false;
+                          }
+                      }
+
                       // F-022 (OIDC Core §3.1.2.1): prompt=consent forces the
                       // consent screen even if prior consent covers every scope;
                       // the OR makes the engine treat consent as required.
-                      bool needsConsent = summary.needsConsent() || promptConsent;
-                      if (needsConsent)
+                      if (effectiveNeedsConsent)
                       {
                           // F-022: prompt=none forbids any UI. If consent is
                           // required (either by the engine or prompt=consent),
@@ -965,14 +1113,14 @@ void AuthorizationEndpointController::authorize(
                           ::fulla::drogon::controllers::detail::ConsentRedirectContext consentCtx;
                           consentCtx.clientId = clientId;
                           consentCtx.publicSub = publicSub;
-                          consentCtx.scope = scope;
+                          consentCtx.scope = effectiveScope;
                           consentCtx.redirectUri = redirectUri;
                           consentCtx.state = state;
                           consentCtx.codeChallenge = codeChallenge;
                           consentCtx.codeChallengeMethod = codeChallengeMethod;
                           consentCtx.nonce = nonce;
                           consentCtx.orgId = orgId;
-                          if (usedPar)
+                          if (usedPar || !resolvedParReq.resources.empty())
                               consentCtx.parReq = resolvedParReq;
                           ::fulla::drogon::controllers::detail::emitConsentRedirect(
                             plugin, consentStore, req, std::move(consentCtx), std::move(callback)
@@ -1018,10 +1166,10 @@ void AuthorizationEndpointController::authorize(
                       // canProceed(): every scope Valid -> issue an auth code.
                       // P0-1 (#255): the subject is the UUID public_sub —
                       // never the numeric internal id.
-                      plugin->generateAuthorizationCode(
+                      plugin->generateAuthorizationCodeWithPolicy(
                         clientId,
                         publicSub,
-                        scope,
+                        effectiveScope,
                         redirectUri,
                         codeChallenge,
                         codeChallengeMethod,
@@ -1063,7 +1211,9 @@ void AuthorizationEndpointController::authorize(
                         },
                         sessAuthTime,
                         sessAmr,
-                        orgId
+                        orgId,
+                        resolvedParReq.resources,
+                        offlineGranted
                       );
                   }
                 );
@@ -1175,21 +1325,16 @@ void AuthorizationEndpointController::authorize(
           );
             };  // close continueWithRedirectValidation
 
-          if (usedPar)
-          {
-              continueWithRedirectValidation();
-              return;
-          }
-
-          // RFC 9126 section 4: reject non-PAR authorize requests when the
-          // client requires pushed authorization requests.
+          // Fetch client metadata (needed for both PAR offline_access_policy
+          // and non-PAR require_par + allowed_resources enforcement).
           plugin->getClient(
             clientId,
-            [sharedAuthCb,
+            [usedPar,
+             sharedAuthCb,
              continueWithRedirectValidation = std::move(continueWithRedirectValidation)](
               std::optional<fulla::oauth2::model::OAuth2Client> client
             ) mutable {
-                if (client && client->requirePushedAuthorizationRequests)
+                if (!usedPar && client && client->requirePushedAuthorizationRequests)
                 {
                     fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
                       [sharedAuthCb](const ::drogon::HttpResponsePtr &r) { (*sharedAuthCb)(r); },
@@ -1198,7 +1343,11 @@ void AuthorizationEndpointController::authorize(
                     );
                     return;
                 }
-                continueWithRedirectValidation();
+                continueWithRedirectValidation(
+                  (!usedPar && client) ? client->allowedResources : std::vector<std::string>{},
+                  client ? client->offlineAccessPolicy
+                         : std::string(fulla::oauth2::protocol::kOfflineAccessPolicyLegacy)
+                );
             }
           );
       }
@@ -1234,6 +1383,7 @@ void AuthorizationEndpointController::authorize(
           "prompt",
           "max_age",
           "org_id",
+          "resource",
         };
         for (const char *forbidden : kForbiddenWithPar)
         {
@@ -1245,6 +1395,11 @@ void AuthorizationEndpointController::authorize(
                   std::string("request_uri cannot be combined with '") + forbidden + "'");
                 return;
             }
+        }
+        if (::fulla::drogon::controllers::detail::queryHasResourceParameter(req->query()))
+        {
+            sendTopErr("invalid_request", "request_uri cannot be combined with 'resource'");
+            return;
         }
         auto parService = plugin->getParService();
         if (!parService)
@@ -1317,6 +1472,7 @@ void AuthorizationEndpointController::authorize(
     directReq.prompt = params["prompt"];
     directReq.maxAge = params["max_age"];
     directReq.orgId = params["org_id"];
+    directReq.fromPar = false;
     continueAuthorize(std::move(directReq), false);
 }
 
@@ -1469,6 +1625,36 @@ void AuthorizationEndpointController::pushedAuthorizationRequest(
               parReq.prompt = parParams["prompt"];
               parReq.maxAge = parParams["max_age"];
               parReq.orgId = parParams["org_id"];
+              parReq.fromPar = true;
+
+              // RFC 8707 + RFC 9126 §2.1 (Decision 1A): `resource` MUST be in
+              // the application/x-www-form-urlencoded request body; any
+              // `resource` key in the query string is rejected with 400
+              // invalid_request.
+              const std::string contentType =
+                !req->getHeader("Content-Type").empty()
+                  ? req->getHeader("Content-Type")
+                  : (req->getContentType() == ::drogon::CT_APPLICATION_X_FORM
+                       ? "application/x-www-form-urlencoded"
+                       : "");
+              auto parsedRes = ::fulla::drogon::controllers::detail::parseFormResourceIndicators(
+                req->query(), req->body(), contentType, allowInsecureResourceUriFromConfig()
+              );
+              if (parsedRes.invalidRequest)
+              {
+                  sendParError(
+                    sharedCb, ::drogon::k400BadRequest, "invalid_request", parsedRes.errorDescription
+                  );
+                  return;
+              }
+              if (parsedRes.invalidTarget)
+              {
+                  sendParError(
+                    sharedCb, ::drogon::k400BadRequest, "invalid_target", parsedRes.errorDescription
+                  );
+                  return;
+              }
+              parReq.resources = std::move(parsedRes.resources);
 
               if (auto uriErr =
                     fulla::drogon::validation::RuleSet::validateRedirectUri(parReq.redirectUri))

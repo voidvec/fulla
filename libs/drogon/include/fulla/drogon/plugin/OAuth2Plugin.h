@@ -182,6 +182,10 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
       const fulla::oauth2::model::OAuth2AccessToken &token,
       std::function<void()> &&callback
     );
+    void saveAccessTokenChecked(
+      const fulla::oauth2::model::OAuth2AccessToken &token,
+      std::function<void(bool ok)> &&callback
+    );
     void saveTokenPair(
       const fulla::oauth2::model::OAuth2AccessToken &accessToken,
       const fulla::oauth2::model::OAuth2RefreshToken &refreshToken,
@@ -264,6 +268,41 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
       int64_t authTime = 0,
       const std::string &amr = "",
       const std::optional<int32_t> &orgId = std::nullopt
+    );
+
+    /// RFC 8707 (v1.8.0 R2): additive authorization-code generator carrying
+    /// three-state approved resource indicators onto oauth2_codes.
+    void generateAuthorizationCodeWithResources(
+      const std::string &clientId,
+      const std::string &subject,
+      const std::string &scope,
+      const std::string &redirectUri,
+      const std::string &codeChallenge,
+      const std::string &codeChallengeMethod,
+      const std::string &nonce,
+      std::function<void(bool, std::string, std::string)> &&callback,
+      int64_t authTime,
+      const std::string &amr,
+      const std::optional<int32_t> &orgId,
+      const std::optional<std::vector<std::string>> &approvedResources
+    );
+
+    /// OIDC Core 1.0 §11 (v1.8.0 R3): additive authorization-code generator
+    /// carrying both approvedResources (RFC 8707) and offlineGranted (OIDC §11).
+    void generateAuthorizationCodeWithPolicy(
+      const std::string &clientId,
+      const std::string &subject,
+      const std::string &scope,
+      const std::string &redirectUri,
+      const std::string &codeChallenge,
+      const std::string &codeChallengeMethod,
+      const std::string &nonce,
+      std::function<void(bool, std::string, std::string)> &&callback,
+      int64_t authTime,
+      const std::string &amr,
+      const std::optional<int32_t> &orgId,
+      const std::optional<std::vector<std::string>> &approvedResources,
+      const std::optional<bool> &offlineGranted
     );
 
     /**

@@ -170,6 +170,25 @@ void MemoryClientRepository::initFromConfig(const Json::Value &clientsConfig)
             client.requirePushedAuthorizationRequests =
               clientData["require_pushed_authorization_requests"].asBool();
         }
+        // RFC 8707 (v1.8.0 R2): per-client allowed resource indicators.
+        if (clientData.isMember("allowed_resources") && clientData["allowed_resources"].isArray())
+        {
+            for (const auto &res : clientData["allowed_resources"])
+            {
+                if (res.isString() && !res.asString().empty())
+                    client.allowedResources.push_back(res.asString());
+            }
+        }
+        // OIDC Core §11 (v1.8.0 R3): per-client offline_access policy.
+        if (
+          clientData.isMember("offline_access_policy") &&
+          clientData["offline_access_policy"].isString()
+        )
+        {
+            const std::string pol = clientData["offline_access_policy"].asString();
+            if (pol == "legacy" || pol == "strict")
+                client.offlineAccessPolicy = pol;
+        }
 
         LOG_DEBUG << "MemoryClientRepository: Loaded client " << clientId << " with "
                   << client.allowedScopes.size() << " allowed scopes";

@@ -267,6 +267,29 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
       issuer
     );
     tokenService_->setJwkManager(jwkManager_);
+    // RFC 8707 (v1.8.0 R2): wire strict default (false) and optional operator
+    // transition flags from custom_config.auth.
+    {
+        bool allowLegacyRebind = false;
+        bool allowInsecureResourceUri = false;
+        if (customConfig.isMember("auth"))
+        {
+            if (
+              customConfig["auth"].isMember("allow_legacy_unbound_resource_rebind") &&
+              customConfig["auth"]["allow_legacy_unbound_resource_rebind"].isBool()
+            )
+                allowLegacyRebind =
+                  customConfig["auth"]["allow_legacy_unbound_resource_rebind"].asBool();
+            if (
+              customConfig["auth"].isMember("allow_insecure_resource_uri") &&
+              customConfig["auth"]["allow_insecure_resource_uri"].isBool()
+            )
+                allowInsecureResourceUri =
+                  customConfig["auth"]["allow_insecure_resource_uri"].asBool();
+        }
+        tokenService_->setAllowLegacyUnboundResourceRebind(allowLegacyRebind);
+        tokenService_->setAllowInsecureResourceUri(allowInsecureResourceUri);
+    }
     // N2 (P1) fix: wire shared persistent stores for PAR (V049 Postgres) and
     // private_key_jwt JTI replay protection (Redis SET NX EX preferred,
     // Postgres V051 fallback, memory only in storage_type=memory).
@@ -324,6 +347,16 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
           std::make_shared<fulla::oauth2::protocol::ClientAssertionVerifier>(std::move(jtiCache));
         parService_ = std::make_shared<fulla::oauth2::protocol::ParService>(
           cryptoProvider, std::move(parStore));
+        {
+            bool allowInsecureResourceUri = false;
+            if (customConfig.isMember("auth") &&
+                customConfig["auth"].isMember("allow_insecure_resource_uri"))
+            {
+                allowInsecureResourceUri =
+                  customConfig["auth"]["allow_insecure_resource_uri"].asBool();
+            }
+            parService_->setAllowInsecureResourceUri(allowInsecureResourceUri);
+        }
     }
     // v1.4.0 M1 (design §2.1 item 3; review 1.4): the org_ctx claim
     // resolver for id_tokens issued in org context (org name + CURRENT
@@ -1116,6 +1149,70 @@ void OAuth2Plugin::generateAuthorizationCode(
     );
 }
 
+void OAuth2Plugin::generateAuthorizationCodeWithResources(
+  const std::string &clientId,
+  const std::string &subject,
+  const std::string &scope,
+  const std::string &redirectUri,
+  const std::string &codeChallenge,
+  const std::string &codeChallengeMethod,
+  const std::string &nonce,
+  std::function<void(bool, std::string, std::string)> &&callback,
+  int64_t authTime,
+  const std::string &amr,
+  const std::optional<int32_t> &orgId,
+  const std::optional<std::vector<std::string>> &approvedResources
+)
+{
+    tokenService_->generateAuthorizationCodeWithResources(
+      clientId,
+      subject,
+      scope,
+      redirectUri,
+      codeChallenge,
+      codeChallengeMethod,
+      nonce,
+      std::move(callback),
+      authTime,
+      amr,
+      orgId,
+      approvedResources
+    );
+}
+
+void OAuth2Plugin::generateAuthorizationCodeWithPolicy(
+  const std::string &clientId,
+  const std::string &subject,
+  const std::string &scope,
+  const std::string &redirectUri,
+  const std::string &codeChallenge,
+  const std::string &codeChallengeMethod,
+  const std::string &nonce,
+  std::function<void(bool, std::string, std::string)> &&callback,
+  int64_t authTime,
+  const std::string &amr,
+  const std::optional<int32_t> &orgId,
+  const std::optional<std::vector<std::string>> &approvedResources,
+  const std::optional<bool> &offlineGranted
+)
+{
+    tokenService_->generateAuthorizationCodeWithPolicy(
+      clientId,
+      subject,
+      scope,
+      redirectUri,
+      codeChallenge,
+      codeChallengeMethod,
+      nonce,
+      std::move(callback),
+      authTime,
+      amr,
+      orgId,
+      approvedResources,
+      offlineGranted
+    );
+}
+
 void OAuth2Plugin::exchangeCodeForToken(
   const std::string &code,
   const std::string &clientId,
@@ -1377,6 +1474,21 @@ void OAuth2Plugin::saveAccessToken(
 {
     if (tokenRepo_)
         tokenRepo_->saveAccessToken(token, std::move(callback));
+}
+
+void OAuth2Plugin::saveAccessTokenChecked(
+  const fulla::oauth2::model::OAuth2AccessToken &token,
+  std::function<void(bool ok)> &&callback
+)
+{
+    if (tokenRepo_)
+    {
+        tokenRepo_->saveAccessTokenChecked(token, std::move(callback));
+        return;
+    }
+    LOG_ERROR << "saveAccessTokenChecked: no token repository configured";
+    if (callback)
+        callback(false);
 }
 
 void OAuth2Plugin::saveTokenPair(

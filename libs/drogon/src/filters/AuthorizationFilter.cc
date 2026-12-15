@@ -6,6 +6,7 @@
 #include <fulla/drogon/authz/ResourceScopeRegistry.h>
 #include <fulla/drogon/authz/ScopeResolver.h>
 #include <fulla/drogon/authz/InsufficientScopeResponder.h>
+#include "TokenAudienceCheck.h"
 #include <drogon/drogon.h>
 
 #include <algorithm>
@@ -227,6 +228,41 @@ void AuthorizationFilter::doFilter(
                   return;
               }
 
+              // RFC 8707 (v1.8.0 R2c): fail-closed cross-RS audience check on
+              // RBAC-protected Fulla endpoints (e.g. /api/admin/*). Shares the
+              // exact helper with OAuth2AuthFilter so both gates never drift.
+              {
+                  const bool enforceAud =
+                    fulla::drogon::filters::detail::isAudienceEnforcedByConfig();
+                  const std::string expectedAud =
+                    fulla::drogon::filters::detail::configuredResourceIndicator();
+                  const bool allowInsecure =
+                    fulla::drogon::filters::detail::allowInsecureResourceUriByConfig();
+
+                  const bool audOk =
+                    !enforceAud ||
+                    fulla::drogon::filters::detail::isTokenAudienceAccepted(
+                      at->audience, at->clientId, expectedAud, plugin->getIssuer(), allowInsecure
+                    );
+                  if (!audOk)
+                  {
+                      LOG_WARN << "AuthorizationFilter: Token audience mismatch (aud='"
+                               << at->audience << "')";
+                      auto error = fulla::common::error::Error::fromCode(
+                        "AUTH_TOKEN_INVALID", fulla::common::error::RequestId::resolve(req)
+                      );
+                      error.message = "Token audience mismatch";
+                      auto resp = fulla::common::error::ErrorResponder::buildResponse(req, error);
+                      resp->addHeader(
+                        "WWW-Authenticate",
+                        "Bearer realm=\"fulla\", error=\"invalid_token\", "
+                        "error_description=\"Token audience mismatch\""
+                      );
+                      (*denyCbPtr)(resp);
+                      return;
+                  }
+              }
+
               // Persist the validated principal onto the request so downstream
               // admin handlers can identify the actor (e.g. for audit logging
               // on create/update). Mirrors OAuth2AuthFilter's attribute writes;
@@ -234,6 +270,7 @@ void AuthorizationFilter::doFilter(
               (*req->getAttributes())["userId"] = at->userId;
               (*req->getAttributes())["scope"] = at->scope;
               (*req->getAttributes())["clientId"] = at->clientId;
+              (*req->getAttributes())["audience"] = at->audience;
               // v1.4.0 M1 (review nit 6): expose the token's org binding
               // so org-aware handlers (userinfo's org_ctx) do not need a
               // second introspection round-trip for a field this filter

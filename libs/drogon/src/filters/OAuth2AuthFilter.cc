@@ -5,7 +5,13 @@
 #include <fulla/drogon/authz/ResourceScopeRegistry.h>
 #include <fulla/drogon/authz/ScopeResolver.h>
 #include <fulla/drogon/authz/InsufficientScopeResponder.h>
+#include "TokenAudienceCheck.h"
 #include <drogon/drogon.h>
+
+using fulla::drogon::filters::detail::allowInsecureResourceUriByConfig;
+using fulla::drogon::filters::detail::configuredResourceIndicator;
+using fulla::drogon::filters::detail::isAudienceEnforcedByConfig;
+using fulla::drogon::filters::detail::isTokenAudienceAccepted;
 
 OAuth2Plugin *fulla::drogon::filters::OAuth2AuthFilter::resolvePlugin() const
 {
@@ -67,9 +73,19 @@ void fulla::drogon::filters::OAuth2AuthFilter::doFilter(
         }
 
         // Async Token Validation
+        const std::string expectedAud =
+          !expectedAudience_.empty() ? expectedAudience_ : configuredResourceIndicator();
+        const bool enforceAud = !expectedAudience_.empty() || isAudienceEnforcedByConfig();
+        const bool allowInsecure = allowInsecureResourceUriByConfig();
+        const std::string issuer = plugin->getIssuer();
+
         plugin->validateAccessToken(
           token,
           [req,
+           expectedAud,
+           enforceAud,
+           allowInsecure,
+           issuer,
            fcb = std::move(fcb),
            fccb = std::move(fccb)](std::shared_ptr<OAuth2Plugin::AccessToken> tokenInfo) {
               if (!tokenInfo)
@@ -93,11 +109,36 @@ void fulla::drogon::filters::OAuth2AuthFilter::doFilter(
                   return;
               }
 
+              // RFC 8707 (v1.8.0 R2c): fail-closed audience verification.
+              if (
+                enforceAud &&
+                !isTokenAudienceAccepted(
+                  tokenInfo->audience, tokenInfo->clientId, expectedAud, issuer, allowInsecure
+                )
+              )
+              {
+                  LOG_WARN << "OAuth2AuthFilter: Token audience mismatch (aud='"
+                           << tokenInfo->audience << "', expected='" << expectedAud << "')";
+                  auto error = fulla::common::error::Error::fromCode(
+                    "AUTH_TOKEN_INVALID", fulla::common::error::RequestId::resolve(req)
+                  );
+                  error.message = "Token audience mismatch";
+                  auto resp = fulla::common::error::ErrorResponder::buildResponse(req, error);
+                  resp->addHeader(
+                    "WWW-Authenticate",
+                    "Bearer realm=\"fulla\", error=\"invalid_token\", "
+                    "error_description=\"Token audience mismatch\""
+                  );
+                  fcb(resp);
+                  return;
+              }
+
               // Success: token validated. Persist the principal for the
               // downstream handler.
               (*req->getAttributes())["userId"] = tokenInfo->userId;
               (*req->getAttributes())["scope"] = tokenInfo->scope;
               (*req->getAttributes())["clientId"] = tokenInfo->clientId;
+              (*req->getAttributes())["audience"] = tokenInfo->audience;
               // v1.4.0 M1 (review nit 6): expose the token's org binding so
               // org-aware handlers (userinfo's org_ctx) skip a second
               // introspection round-trip. Stringified for attribute-shape

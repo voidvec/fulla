@@ -79,6 +79,12 @@ struct OAuth2Client
     std::string jwksJson;
     // RFC 9126 section 3: require Pushed Authorization Requests for this client.
     bool requirePushedAuthorizationRequests = false;
+    // RFC 8707 (v1.8.0 R2): client-registered allowed resource indicators
+    // (normalized absolute URIs). Empty = no client-level allowlist configured.
+    std::vector<std::string> allowedResources;
+    // OIDC Core 1.0 §11 (v1.8.0 R3): refresh-token issuance policy
+    // ("legacy" = unconditional RT; "strict" = requires offline_access + consent + refresh_token grant).
+    std::string offlineAccessPolicy = "legacy";
 };
 
 /**
@@ -107,6 +113,13 @@ struct OAuth2AuthCode
     // org on an org-owned client). The code row carries it; token exchange
     // inherits it onto the access/refresh pair. nullopt = no org context.
     std::optional<int32_t> orgId;
+    // RFC 8707 (v1.8.0 R2): three-state approved resource indicators.
+    // nullopt = legacy pre-R2 row; empty vector = post-R2 no-resource grant;
+    // non-empty sorted unique vector = approved resource target set.
+    std::optional<std::vector<std::string>> approvedResources;
+    // OIDC Core 1.0 §11 (v1.8.0 R3): whether offline_access was legitimately
+    // authorized on this authorization code (nullopt = legacy pre-R3 code).
+    std::optional<bool> offlineGranted;
 };
 
 /**
@@ -155,6 +168,9 @@ struct OAuth2RefreshToken
     // v1.4.0 M1: org context inherited from the code; refresh rotation
     // preserves it along the family.
     std::optional<int32_t> orgId;
+    // RFC 8707 (v1.8.0 R2): three-state approved resource indicators inherited
+    // from the code/device grant and preserved unchanged across rotation.
+    std::optional<std::vector<std::string>> approvedResources;
 };
 
 /**

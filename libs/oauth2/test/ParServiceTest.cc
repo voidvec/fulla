@@ -202,3 +202,55 @@ TEST(ParServiceTest, CoversValidationEdgeCasesAndStoreFailures)
     EXPECT_FALSE(rSaveFail.ok);
     EXPECT_EQ(rSaveFail.error, "server_error");
 }
+
+TEST(ParServiceTest, Rfc8707ResourceValidationCanonicalizationAndAllowlist)
+{
+    auto crypto = std::make_shared<fulla::common::testing::FakeCryptoProvider>();
+    ParService service(crypto, nullptr, 60);
+    auto client = makeTestClient();
+    client.allowedResources = {"https://api-a.example.test", "https://api-b.example.test:443"};
+    const int64_t now = 1700000000;
+
+    // Valid multi-resource request: canonicalized, deduplicated, sorted, fromPar stamped.
+    auto reqOk = makeValidParRequest();
+    reqOk.resources = {
+      "HTTPS://API-B.EXAMPLE.TEST:443",
+      "https://api-a.example.test",
+      "https://api-b.example.test",
+    };
+    auto created = service.createRequest(reqOk, client, true, now);
+    ASSERT_TRUE(created.ok) << created.error << ": " << created.errorDescription;
+    auto consumed = service.consumeRequest(created.requestUri, client.clientId, now + 1);
+    ASSERT_EQ(consumed.status, ParConsumeStatus::Ok);
+    ASSERT_TRUE(consumed.request.has_value());
+    EXPECT_TRUE(consumed.request->fromPar);
+    ASSERT_EQ(consumed.request->resources.size(), 2u);
+    EXPECT_EQ(consumed.request->resources[0], "https://api-a.example.test");
+    EXPECT_EQ(consumed.request->resources[1], "https://api-b.example.test");
+
+    // Disallowed resource against client.allowedResources -> invalid_target.
+    auto reqDisallowed = makeValidParRequest();
+    reqDisallowed.resources = {"https://api-c.example.test"};
+    auto resDisallowed = service.createRequest(reqDisallowed, client, true, now);
+    EXPECT_FALSE(resDisallowed.ok);
+    EXPECT_EQ(resDisallowed.error, "invalid_target");
+
+    // Fragment / malformed URI -> invalid_target.
+    auto reqFrag = makeValidParRequest();
+    reqFrag.resources = {"https://api-a.example.test#frag"};
+    auto resFrag = service.createRequest(reqFrag, client, true, now);
+    EXPECT_FALSE(resFrag.ok);
+    EXPECT_EQ(resFrag.error, "invalid_target");
+
+    // Plain http non-loopback rejected by default, accepted when allowInsecureResourceUri=true.
+    auto clientUnrestricted = makeTestClient();
+    auto reqHttp = makeValidParRequest();
+    reqHttp.resources = {"http://api-a.example.test"};
+    auto resHttpBlocked = service.createRequest(reqHttp, clientUnrestricted, true, now);
+    EXPECT_FALSE(resHttpBlocked.ok);
+    EXPECT_EQ(resHttpBlocked.error, "invalid_target");
+
+    service.setAllowInsecureResourceUri(true);
+    auto resHttpAllowed = service.createRequest(reqHttp, clientUnrestricted, true, now);
+    EXPECT_TRUE(resHttpAllowed.ok);
+}

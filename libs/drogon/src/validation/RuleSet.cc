@@ -1,4 +1,5 @@
 #include <fulla/drogon/validation/RuleSet.h>
+#include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <drogon/HttpRequest.h>
 #include <drogon/HttpResponse.h>
 #include <drogon/drogon.h>
@@ -598,42 +599,26 @@ std::optional<std::string> RuleSet::validateResourceIndicator(const std::string 
         return std::nullopt;
     }
 
-    if (resource.length() > 255)
+    bool allowInsecureHttp = false;
+    try
     {
-        return "resource exceeds maximum length of 255 characters";
-    }
-
-    // RFC 8707 §2: the indicator MUST be an absolute URI (RFC 3986): its
-    // scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) followed by ":".
-    // This accepts https://, urn:, mailto: style absolute URIs alike and
-    // rejects relative references (no scheme). A fragment is forbidden.
-    const auto colon = resource.find(':');
-    if (colon == std::string::npos || colon == 0)
-    {
-        return "resource must be an absolute URI with a scheme";
-    }
-    const auto scheme = resource.substr(0, colon);
-    if (!std::isalpha(static_cast<unsigned char>(scheme[0])))
-    {
-        return "resource must be an absolute URI with a scheme";
-    }
-    for (const char c : scheme)
-    {
-        const auto uc = static_cast<unsigned char>(c);
-        if (!std::isalpha(uc) && !std::isdigit(uc) && c != '+' && c != '-' && c != '.')
+        auto customConfig = ::drogon::app().getCustomConfig();
+        if (customConfig.isMember("auth") &&
+            customConfig["auth"].isMember("allow_insecure_resource_uri"))
         {
-            return "resource scheme contains invalid characters";
+            allowInsecureHttp = customConfig["auth"]["allow_insecure_resource_uri"].asBool();
         }
     }
-    if (resource.find('#') != std::string::npos)
+    catch (...)
     {
-        return "resource must not contain a fragment";
-    }
-    if (resource.find_first_of(" \t\r\n") != std::string::npos)
-    {
-        return "resource must not contain whitespace";
+        allowInsecureHttp = false;
     }
 
+    auto res = fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
+      resource, allowInsecureHttp
+    );
+    if (!res.ok)
+        return res.error;
     return std::nullopt;
 }
 

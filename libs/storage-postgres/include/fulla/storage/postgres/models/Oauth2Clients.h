@@ -65,6 +65,8 @@ class Oauth2Clients
         static const std::string _logo_uri;
         static const std::string _jwks;
         static const std::string _require_pushed_authorization_requests;
+        static const std::string _allowed_resources;
+        static const std::string _offline_access_policy;
     };
 
     static const int primaryKeyNumber;
@@ -258,8 +260,27 @@ class Oauth2Clients
     ///Set the value of the column require_pushed_authorization_requests
     void setRequirePushedAuthorizationRequests(const bool &pRequirePushedAuthorizationRequests) noexcept;
 
+    /**  For column allowed_resources  */
+    ///Get the value of the column allowed_resources, returns the default value if the column is null
+    const std::string &getValueOfAllowedResources() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<std::string> &getAllowedResources() const noexcept;
+    ///Set the value of the column allowed_resources
+    void setAllowedResources(const std::string &pAllowedResources) noexcept;
+    void setAllowedResources(std::string &&pAllowedResources) noexcept;
+    void setAllowedResourcesToNull() noexcept;
 
-    static size_t getColumnNumber() noexcept {  return 15;  }
+    /**  For column offline_access_policy  */
+    ///Get the value of the column offline_access_policy, returns the default value if the column is null
+    const std::string &getValueOfOfflineAccessPolicy() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<std::string> &getOfflineAccessPolicy() const noexcept;
+    ///Set the value of the column offline_access_policy
+    void setOfflineAccessPolicy(const std::string &pOfflineAccessPolicy) noexcept;
+    void setOfflineAccessPolicy(std::string &&pOfflineAccessPolicy) noexcept;
+
+
+    static size_t getColumnNumber() noexcept {  return 17;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
     Json::Value toJson() const;
@@ -316,6 +337,8 @@ class Oauth2Clients
     std::shared_ptr<std::string> logoUri_;
     std::shared_ptr<std::string> jwks_;
     std::shared_ptr<bool> requirePushedAuthorizationRequests_;
+    std::shared_ptr<std::string> allowedResources_;
+    std::shared_ptr<std::string> offlineAccessPolicy_;
     struct MetaData
     {
         const std::string colName_;
@@ -327,7 +350,7 @@ class Oauth2Clients
         const bool notNull_;
     };
     static const std::vector<MetaData> metaData_;
-    bool dirtyFlag_[15]={ false };
+    bool dirtyFlag_[17]={ false };
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
@@ -423,6 +446,17 @@ class Oauth2Clients
         {
             needSelection=true;
         }
+        if(dirtyFlag_[15])
+        {
+            sql += "allowed_resources,";
+            ++parametersCount;
+        }
+        sql += "offline_access_policy,";
+        ++parametersCount;
+        if(!dirtyFlag_[16])
+        {
+            needSelection=true;
+        }
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -513,6 +547,20 @@ class Oauth2Clients
             sql.append(placeholderStr, n);
         }
         if(dirtyFlag_[14])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        else
+        {
+            sql +="default,";
+        }
+        if(dirtyFlag_[15])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        if(dirtyFlag_[16])
         {
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);

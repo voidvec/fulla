@@ -96,6 +96,23 @@ void RedisClientRepository::getClient(const std::string &clientId, ClientCallbac
                           client.redirectUris.push_back(uri.asString());
                   }
               }
+              else if (key == "allowed_resources")
+              {
+                  auto json = parseJson(val);
+                  if (json.isArray())
+                  {
+                      for (const auto &r : json)
+                      {
+                          if (r.isString())
+                              client.allowedResources.push_back(r.asString());
+                      }
+                  }
+              }
+              else if (key == "offline_access_policy")
+              {
+                  if (val == "legacy" || val == "strict")
+                      client.offlineAccessPolicy = val;
+              }
           }
           cb(client);
       },

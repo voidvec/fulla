@@ -18,6 +18,7 @@ def _get_kwargs(
     user_id: str,
     scope: str | Unset = UNSET,
     locale: str | Unset = UNSET,
+    par_tx: str | Unset = UNSET,
 ) -> dict[str, Any]:
 
     params: dict[str, Any] = {}
@@ -35,6 +36,8 @@ def _get_kwargs(
     params["scope"] = scope
 
     params["locale"] = locale
+
+    params["par_tx"] = par_tx
 
     params = {k: v for k, v in params.items() if v is not UNSET and v is not None}
 
@@ -94,6 +97,7 @@ def sync_detailed(
     user_id: str,
     scope: str | Unset = UNSET,
     locale: str | Unset = UNSET,
+    par_tx: str | Unset = UNSET,
 ) -> Response[Any | GetOauth2ConsentContextResponse200]:
     """Consent screen context (owner attribution + org banner)
 
@@ -113,6 +117,7 @@ def sync_detailed(
         user_id (str):
         scope (str | Unset):
         locale (str | Unset):
+        par_tx (str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -130,6 +135,7 @@ def sync_detailed(
         user_id=user_id,
         scope=scope,
         locale=locale,
+        par_tx=par_tx,
     )
 
     response = client.get_httpx_client().request(
@@ -149,6 +155,7 @@ def sync(
     user_id: str,
     scope: str | Unset = UNSET,
     locale: str | Unset = UNSET,
+    par_tx: str | Unset = UNSET,
 ) -> Any | GetOauth2ConsentContextResponse200 | None:
     """Consent screen context (owner attribution + org banner)
 
@@ -168,6 +175,7 @@ def sync(
         user_id (str):
         scope (str | Unset):
         locale (str | Unset):
+        par_tx (str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -186,6 +194,7 @@ def sync(
         user_id=user_id,
         scope=scope,
         locale=locale,
+        par_tx=par_tx,
     ).parsed
 
 
@@ -199,6 +208,7 @@ async def asyncio_detailed(
     user_id: str,
     scope: str | Unset = UNSET,
     locale: str | Unset = UNSET,
+    par_tx: str | Unset = UNSET,
 ) -> Response[Any | GetOauth2ConsentContextResponse200]:
     """Consent screen context (owner attribution + org banner)
 
@@ -218,6 +228,7 @@ async def asyncio_detailed(
         user_id (str):
         scope (str | Unset):
         locale (str | Unset):
+        par_tx (str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -235,6 +246,7 @@ async def asyncio_detailed(
         user_id=user_id,
         scope=scope,
         locale=locale,
+        par_tx=par_tx,
     )
 
     response = await client.get_async_httpx_client().request(**kwargs)
@@ -252,6 +264,7 @@ async def asyncio(
     user_id: str,
     scope: str | Unset = UNSET,
     locale: str | Unset = UNSET,
+    par_tx: str | Unset = UNSET,
 ) -> Any | GetOauth2ConsentContextResponse200 | None:
     """Consent screen context (owner attribution + org banner)
 
@@ -271,6 +284,7 @@ async def asyncio(
         user_id (str):
         scope (str | Unset):
         locale (str | Unset):
+        par_tx (str | Unset):
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -290,5 +304,6 @@ async def asyncio(
             user_id=user_id,
             scope=scope,
             locale=locale,
+            par_tx=par_tx,
         )
     ).parsed

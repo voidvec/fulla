@@ -34,28 +34,45 @@ namespace
 std::string serializeClient(const OAuth2Client &c)
 {
     Json::Value json;
+    // v1.8.0 R3: versioned client cache schema=3 (adds offlineAccessPolicy).
+    // Pre-R3 cache entries are treated as misses so rolling upgrades re-hydrate
+    // all policy fields from Postgres.
+    json["cacheSchema"] = 3;
     json["clientId"] = c.clientId;
     json["clientType"] = ::fulla::oauth2::model::clientTypeToString(c.clientType);
     json["clientSecretHash"] = c.clientSecretHash;
     json["salt"] = c.salt;
     json["tokenEndpointAuthMethod"] = c.tokenEndpointAuthMethod;
+    json["jwksJson"] = c.jwksJson;
+    json["requirePushedAuthorizationRequests"] = c.requirePushedAuthorizationRequests;
+    json["offlineAccessPolicy"] = c.offlineAccessPolicy;
 
     Json::Value redirectUris(Json::arrayValue);
     for (const auto &uri : c.redirectUris)
         redirectUris.append(uri);
     json["redirectUris"] = redirectUris;
 
+    Json::Value postLogoutRedirectUris(Json::arrayValue);
+    for (const auto &uri : c.postLogoutRedirectUris)
+        postLogoutRedirectUris.append(uri);
+    json["postLogoutRedirectUris"] = postLogoutRedirectUris;
+
     Json::Value allowedScopes(Json::arrayValue);
     for (const auto &s : c.allowedScopes)
         allowedScopes.append(s);
     json["allowedScopes"] = allowedScopes;
 
-    // #220: registered grant types. Older cache entries lack the member and
-    // deserialize to an empty list = unrestricted (legacy semantics).
+    // #220: registered grant types.
     Json::Value allowedGrantTypes(Json::arrayValue);
     for (const auto &g : c.allowedGrantTypes)
         allowedGrantTypes.append(g);
     json["allowedGrantTypes"] = allowedGrantTypes;
+
+    // RFC 8707 (v1.8.0 R2): allowed resource indicators.
+    Json::Value allowedResources(Json::arrayValue);
+    for (const auto &r : c.allowedResources)
+        allowedResources.append(r);
+    json["allowedResources"] = allowedResources;
 
     Json::StreamWriterBuilder builder;
     builder["indentation"] = "";
@@ -63,7 +80,7 @@ std::string serializeClient(const OAuth2Client &c)
 }
 
 // Deserialize a JSON string back into an OAuth2Client. Returns false on parse
-// error or missing required fields (the caller treats false as a cache miss).
+// error, schema version mismatch, or missing required fields (treated as cache miss).
 bool deserializeClient(const std::string &jsonStr, OAuth2Client &out)
 {
     Json::Value root;
@@ -76,6 +93,8 @@ bool deserializeClient(const std::string &jsonStr, OAuth2Client &out)
         return false;
     }
     if (!root.isMember("clientId") || !root.isMember("clientType"))
+        return false;
+    if (root.get("cacheSchema", 0).asInt() != 3)
         return false;
 
     out.clientId = root["clientId"].asString();
@@ -97,11 +116,22 @@ bool deserializeClient(const std::string &jsonStr, OAuth2Client &out)
     out.clientSecretHash = root.get("clientSecretHash", "").asString();
     out.salt = root.get("salt", "").asString();
     out.tokenEndpointAuthMethod = root.get("tokenEndpointAuthMethod", "").asString();
+    out.jwksJson = root.get("jwksJson", "").asString();
+    out.requirePushedAuthorizationRequests =
+      root.get("requirePushedAuthorizationRequests", false).asBool();
+    out.offlineAccessPolicy = root.get("offlineAccessPolicy", "legacy").asString();
+    if (out.offlineAccessPolicy != "strict")
+        out.offlineAccessPolicy = "legacy";
 
     if (root.isMember("redirectUris") && root["redirectUris"].isArray())
     {
         for (const auto &uri : root["redirectUris"])
             out.redirectUris.push_back(uri.asString());
+    }
+    if (root.isMember("postLogoutRedirectUris") && root["postLogoutRedirectUris"].isArray())
+    {
+        for (const auto &uri : root["postLogoutRedirectUris"])
+            out.postLogoutRedirectUris.push_back(uri.asString());
     }
     if (root.isMember("allowedScopes") && root["allowedScopes"].isArray())
     {
@@ -112,6 +142,14 @@ bool deserializeClient(const std::string &jsonStr, OAuth2Client &out)
     {
         for (const auto &g : root["allowedGrantTypes"])
             out.allowedGrantTypes.push_back(g.asString());
+    }
+    if (root.isMember("allowedResources") && root["allowedResources"].isArray())
+    {
+        for (const auto &r : root["allowedResources"])
+        {
+            if (r.isString())
+                out.allowedResources.push_back(r.asString());
+        }
     }
     return true;
 }

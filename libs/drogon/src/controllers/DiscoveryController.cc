@@ -43,7 +43,9 @@ constexpr auto kScopesCacheTtl = std::chrono::seconds(60);
 
 const std::vector<std::string> &coreScopesFallback()
 {
-    static const std::vector<std::string> kCore = {"admin", "email", "openid", "org", "profile"};
+    static const std::vector<std::string> kCore = {
+      "admin", "email", "offline_access", "openid", "org", "profile"
+    };
     return kCore;
 }
 
