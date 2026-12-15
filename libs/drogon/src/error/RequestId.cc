@@ -1,5 +1,6 @@
 #include <fulla/drogon/error/RequestId.h>
 #include <fulla/drogon/adapters/OpenSslUuidGenerator.h>
+#include <fulla/drogon/observability/RequestContextHelper.h>
 
 namespace fulla::common::error
 {
@@ -41,11 +42,29 @@ std::string RequestId::resolve(const ::drogon::HttpRequestPtr &req)
 {
     if (req)
     {
-        const std::string header = req->getHeader(kHeader);
-        if (isValid(header))
+        if (auto attrs = req->attributes())
         {
-            return header;
+            try
+            {
+                if (attrs->find(fulla::drogon::observability::kAttrRequestId))
+                {
+                    const auto cached =
+                      attrs->get<std::string>(fulla::drogon::observability::kAttrRequestId);
+                    if (!cached.empty())
+                        return cached;
+                }
+            }
+            catch (...)
+            {
+            }
         }
+        const std::string header = req->getHeader(kHeader);
+        const std::string resolved = isValid(header) ? header : generate();
+        if (auto attrs = req->attributes())
+        {
+            attrs->insert(fulla::drogon::observability::kAttrRequestId, resolved);
+        }
+        return resolved;
     }
     return generate();
 }
