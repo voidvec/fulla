@@ -640,10 +640,17 @@ DROGON_TEST(Unit_P0_ConfigManager_P3_5_HaModeAndPoolSizeValidation)
 
     // 1. Pool size env overrides apply cleanly and pass validation.
     {
+        std::vector<fulla::common::config::EnvOverride> poolRules;
+        for (const auto &rule : fulla::common::config::FULLA_ENV_OVERRIDES)
+        {
+            const std::string name = rule.envVar;
+            if (name == "FULLA_DB_POOL_SIZE" || name == "FULLA_REDIS_POOL_SIZE")
+                poolRules.push_back(rule);
+        }
+        REQUIRE(poolRules.size() == 2u);
+
         Json::Value cfg = makeValidHaConfig();
-        fulla::common::config::ConfigManager::applyEnvOverrides(
-          cfg, fulla::common::config::FULLA_ENV_OVERRIDES
-        );
+        fulla::common::config::ConfigManager::applyEnvOverrides(cfg, poolRules);
         CHECK(cfg["db_clients"][0]["number_of_connections"].asInt() == 8);
         CHECK(cfg["redis_clients"][0]["number_of_connections"].asInt() == 6);
         std::string err;
