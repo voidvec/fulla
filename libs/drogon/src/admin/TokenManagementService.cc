@@ -335,7 +335,7 @@ void TokenManagementService::getOidcKeys(
     // every loaded kid, the active signer, and the rotation procedure note.
     Json::Value jwks = jwkManager ? jwkManager->getJwks() : Json::Value(Json::objectValue);
     Json::Value keys(Json::arrayValue);
-    const std::string &activeKid = jwkManager ? jwkManager->getKeyId() : std::string();
+    const std::string activeKid = jwkManager ? jwkManager->getActiveKeyId() : std::string();
     for (const auto &key : jwks["keys"])
     {
         Json::Value entry;

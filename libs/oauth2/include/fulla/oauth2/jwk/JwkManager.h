@@ -26,6 +26,8 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <utility>
+#include <vector>
 
 namespace fulla::oauth2
 {
@@ -209,6 +211,34 @@ class JwkManager
     /// Check if manager is initialized with a valid key.
     bool isInitialized() const;
 
+    // ── P3-6 K1: Hot-rotation & owned-snapshot safe APIs (additive) ─────────
+    struct SignedJwt
+    {
+        std::string kid;
+        std::string token;
+    };
+
+    /// By-value active key ID accessor (safe across concurrent hot rotations).
+    std::string getActiveKeyId() const;
+
+    /// Sign a JWT payload and return both the kid and signed token from the
+    /// exact same immutable snapshot (returns nullopt if uninitialized or
+    /// signing is suspended due to stale rotation state).
+    std::optional<SignedJwt> signJwtWithKid(const Json::Value &payload) const;
+
+    /// Atomically replace the active keyset snapshot from validated PEMs.
+    /// Rejects empty sets, duplicate kids, malformed PEMs, or missing activeKid
+    /// without mutating the currently published snapshot.
+    bool replaceKeySet(
+      const std::vector<std::pair<std::string, std::string>> &kidPemPairs,
+      const std::string &activeKid
+    );
+
+    /// Suspend or resume new JWT signing (e.g., when rotation source exceeds
+    /// max_stale_seconds). Verification and JWKS remain available while suspended.
+    void setSigningSuspended(bool suspended);
+    bool isSigningSuspended() const;
+
   private:
     /// One loaded signing key. `pkey` is an EVP_PKEY* kept opaque (void*) so
     /// the public header does not pull OpenSSL in -- same convention as the
@@ -224,6 +254,7 @@ class JwkManager
     std::atomic<fulla::common::ports::ILogger *> logger_{nullptr};  // non-owning
     mutable std::mutex initMutex_;
     std::shared_ptr<const KeySet> keySet_;
+    std::atomic<bool> signingSuspended_{false};
 
     /// Find a loaded entry by kid; nullptr when unknown.
     const KeyEntry *findEntry(const KeySet &keySet, const std::string &kid) const;

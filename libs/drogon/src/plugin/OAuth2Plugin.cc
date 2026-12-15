@@ -19,6 +19,10 @@
 #include <fulla/drogon/adapters/OpenSslCryptoProvider.h>
 #include <fulla/drogon/adapters/DrogonAuditSink.h>
 #include <fulla/drogon/adapters/DrogonMetrics.h>
+#include <fulla/drogon/adapters/VaultKvKeySource.h>
+#include <fulla/oauth2/jwk/FileKeystoreRotationSource.h>
+#include <fulla/oauth2/jwk/KeyRotationPolicy.h>
+#include <fstream>
 #include <fulla/drogon/adapters/StorageSubjectResolver.h>
 #include <fulla/oauth2/protocol/AuthorizationService.h>
 #include <fulla/storage/postgres/models/Oauth2Scopes.h>  // #43 §5.5: DB-driven admin-scope load
@@ -107,20 +111,159 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
     // DrogonLogger explicitly here to preserve the pre-move log behavior.
     static fulla::drogon::adapters::DrogonLogger jwkManagerLogger;
     auto jwkManager = std::make_shared<fulla::oauth2::JwkManager>(&jwkManagerLogger);
-    // #102: honor init() failure. A false return previously left the server
-    // running with an UNINITIALIZED JwkManager (signJwt "" -> id_tokens
-    // silently dropped, empty JWKS). Drogon plugin init has no failure
-    // channel, so mirror main.cc's validate-failure handling and exit.
-    const bool jwkOk = jwkManager->init(
-      config.isMember("oidc") ? config["oidc"] : Json::Value(Json::objectValue)
-    );
-    if (!jwkOk)
+    const Json::Value oidcCfg =
+      config.isMember("oidc") && config["oidc"].isObject() ? config["oidc"]
+                                                           : Json::Value(Json::objectValue);
+    const bool rotationEnabled =
+      oidcCfg.isMember("key_rotation") && oidcCfg["key_rotation"].isObject() &&
+      oidcCfg["key_rotation"].isMember("enabled") && oidcCfg["key_rotation"]["enabled"].isBool() &&
+      oidcCfg["key_rotation"]["enabled"].asBool();
+
+    if (rotationEnabled)
     {
-        LOG_FATAL << "OAuth2Plugin: JwkManager initialization failed (see the "
-                     "JwkManager log above) -- refusing to start (#102)";
-        ::exit(1);
+        const auto &rotCfg = oidcCfg["key_rotation"];
+        fulla::oauth2::KeyRotationCoordinatorConfig coordCfg;
+        coordCfg.pollIntervalSeconds =
+          rotCfg.isMember("poll_interval_seconds") && rotCfg["poll_interval_seconds"].isInt64()
+            ? rotCfg["poll_interval_seconds"].asInt64()
+            : fulla::oauth2::kDefaultRotationPollIntervalSeconds;
+        coordCfg.maxStaleSeconds =
+          rotCfg.isMember("max_stale_seconds") && rotCfg["max_stale_seconds"].isInt64()
+            ? rotCfg["max_stale_seconds"].asInt64()
+            : fulla::oauth2::kDefaultRotationMaxStaleSeconds;
+        coordCfg.jwksCacheMaxAgeSeconds =
+          rotCfg.isMember("jwks_cache_max_age_seconds") &&
+              rotCfg["jwks_cache_max_age_seconds"].isInt64()
+            ? rotCfg["jwks_cache_max_age_seconds"].asInt64()
+            : fulla::oauth2::kDefaultJwksCacheMaxAgeRotationSeconds;
+        jwksCacheMaxAgeSeconds_ = coordCfg.jwksCacheMaxAgeSeconds;
+
+        const std::string sourceType = rotCfg.get("source", "file").asString();
+        std::shared_ptr<fulla::oauth2::IKeyRotationSource> rotSource;
+        if (sourceType == "vault")
+        {
+            fulla::drogon::adapters::VaultKvKeySourceConfig vcfg;
+            const auto &vjson = rotCfg.isMember("vault") && rotCfg["vault"].isObject()
+                                  ? rotCfg["vault"]
+                                  : Json::Value(Json::objectValue);
+            vcfg.addr = vjson.get("addr", "").asString();
+            if (const char *envAddr =
+                  fulla::common::config::ConfigManager::getProcessEnv("FULLA_VAULT_ADDR");
+                envAddr && *envAddr != '\0')
+                vcfg.addr = envAddr;
+            vcfg.approleMount = vjson.get("approle_mount", "approle").asString();
+            vcfg.kvMount = vjson.get("kv_mount", "secret").asString();
+            vcfg.secretPath = vjson.get("secret_path", "").asString();
+            vcfg.vaultNamespace = vjson.get("namespace", "").asString();
+            if (vjson.isMember("timeout_seconds") && vjson["timeout_seconds"].isInt64())
+                vcfg.timeoutSeconds = static_cast<long>(vjson["timeout_seconds"].asInt64());
+            if (vjson.isMember("verify_tls") && vjson["verify_tls"].isBool())
+                vcfg.verifyTls = vjson["verify_tls"].asBool();
+            if (vjson.isMember("allow_insecure_http") && vjson["allow_insecure_http"].isBool())
+                vcfg.allowInsecureHttp = vjson["allow_insecure_http"].asBool();
+            if (const char *envRole =
+                  fulla::common::config::ConfigManager::getProcessEnv("FULLA_VAULT_ROLE_ID");
+                envRole && *envRole != '\0')
+                vcfg.roleId = envRole;
+            if (const char *envSecret =
+                  fulla::common::config::ConfigManager::getProcessEnv("FULLA_VAULT_SECRET_ID");
+                envSecret && *envSecret != '\0')
+            {
+                vcfg.secretId = envSecret;
+            }
+            else if (const char *envSecretFile = fulla::common::config::ConfigManager::getProcessEnv(
+                       "FULLA_VAULT_SECRET_ID_FILE"
+                     );
+                     envSecretFile && *envSecretFile != '\0')
+            {
+                std::ifstream sf(envSecretFile);
+                if (sf.is_open())
+                {
+                    std::getline(sf, vcfg.secretId);
+                    while (!vcfg.secretId.empty() &&
+                           (vcfg.secretId.back() == '\r' || vcfg.secretId.back() == '\n'))
+                        vcfg.secretId.pop_back();
+                }
+            }
+            rotSource = std::make_shared<fulla::drogon::adapters::VaultKvKeySource>(std::move(vcfg));
+        }
+        else
+        {
+            const std::string dir = rotCfg.get(
+              "keystore_dir", oidcCfg.get("signing_keystore_dir", "").asString()
+            ).asString();
+            rotSource = std::make_shared<fulla::oauth2::FileKeystoreRotationSource>(dir);
+        }
+
+        keyRotationCoordinator_ = std::make_shared<fulla::oauth2::KeyRotationCoordinator>(
+          jwkManager, std::move(rotSource), coordCfg, &jwkManagerLogger
+        );
+        const int64_t nowEpoch = std::chrono::duration_cast<std::chrono::seconds>(
+                                   std::chrono::system_clock::now().time_since_epoch()
+        )
+                                   .count();
+        if (!keyRotationCoordinator_->refreshOnce(nowEpoch))
+        {
+            LOG_FATAL << "OAuth2Plugin: initial automatic key rotation load failed (source="
+                      << sourceType << ") -- refusing to start (fail-closed)";
+            ::exit(1);
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(keyRotationStopMutex_);
+            keyRotationStopRequested_ = false;
+        }
+        const int64_t pollSec = coordCfg.pollIntervalSeconds;
+        keyRotationThread_ = std::thread([this, pollSec]() {
+            while (true)
+            {
+                std::unique_lock<std::mutex> lock(keyRotationStopMutex_);
+                if (keyRotationStopCv_.wait_for(
+                      lock,
+                      std::chrono::seconds(pollSec),
+                      [this]() { return keyRotationStopRequested_; }
+                    ))
+                {
+                    return;
+                }
+                lock.unlock();
+                if (keyRotationCoordinator_)
+                {
+                    const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                                          std::chrono::system_clock::now().time_since_epoch()
+                    )
+                                          .count();
+                    keyRotationCoordinator_->refreshOnce(now);
+                }
+            }
+        });
     }
-    // Publish as shared_ptr<const JwkManager>: read-only from here on.
+    else
+    {
+        if (oidcCfg.isMember("jwks_cache_max_age_seconds") &&
+            oidcCfg["jwks_cache_max_age_seconds"].isInt64() &&
+            oidcCfg["jwks_cache_max_age_seconds"].asInt64() >= 0)
+        {
+            jwksCacheMaxAgeSeconds_ = oidcCfg["jwks_cache_max_age_seconds"].asInt64();
+        }
+        else
+        {
+            jwksCacheMaxAgeSeconds_ = fulla::oauth2::kDefaultJwksCacheMaxAgeStaticSeconds;
+        }
+        // #102: honor init() failure. A false return previously left the server
+        // running with an UNINITIALIZED JwkManager (signJwt "" -> id_tokens
+        // silently dropped, empty JWKS). Drogon plugin init has no failure
+        // channel, so mirror main.cc's validate-failure handling and exit.
+        const bool jwkOk = jwkManager->init(oidcCfg);
+        if (!jwkOk)
+        {
+            LOG_FATAL << "OAuth2Plugin: JwkManager initialization failed (see the "
+                         "JwkManager log above) -- refusing to start (#102)";
+            ::exit(1);
+        }
+    }
+    // Publish as shared_ptr<const JwkManager>: read-only from here on (mutations
+    // only happen inside KeyRotationCoordinator via atomic snapshot swap).
     jwkManager_ = jwkManager;
 
     // M2b Task 17 slice 11: issuer is now a TokenService constructor
@@ -1022,6 +1165,15 @@ void OAuth2Plugin::shutdown()
     // callback completes. The shared-ownership guarantee makes that deferred
     // destruction safe. We intentionally do not add extra synchronization here:
     // the strong `self` reference is the lifetime contract.
+    {
+        std::lock_guard<std::mutex> lock(keyRotationStopMutex_);
+        keyRotationStopRequested_ = true;
+    }
+    keyRotationStopCv_.notify_all();
+    if (keyRotationThread_.joinable())
+        keyRotationThread_.join();
+    keyRotationCoordinator_.reset();
+
     if (cleanupService_)
         cleanupService_->stop();
 

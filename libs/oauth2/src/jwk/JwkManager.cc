@@ -98,6 +98,95 @@ const std::string &JwkManager::getKeyId() const
     return empty;
 }
 
+std::string JwkManager::getActiveKeyId() const
+{
+    const auto keySet = std::atomic_load(&keySet_);
+    return keySet ? keySet->activeKid : std::string{};
+}
+
+void JwkManager::setSigningSuspended(bool suspended)
+{
+    signingSuspended_.store(suspended, std::memory_order_release);
+}
+
+bool JwkManager::isSigningSuspended() const
+{
+    return signingSuspended_.load(std::memory_order_acquire);
+}
+
+bool JwkManager::replaceKeySet(
+  const std::vector<std::pair<std::string, std::string>> &kidPemPairs,
+  const std::string &activeKid
+)
+{
+    if (kidPemPairs.empty() || activeKid.empty())
+    {
+        log(
+          fulla::common::ports::LogLevel::Error,
+          "JwkManager: replaceKeySet rejected empty key list or empty activeKid"
+        );
+        return false;
+    }
+
+    KeySet pending;
+    pending.keys.reserve(kidPemPairs.size());
+    bool foundActive = false;
+    for (const auto &[kid, pem] : kidPemPairs)
+    {
+        if (kid.empty() || pem.empty())
+        {
+            log(
+              fulla::common::ports::LogLevel::Error,
+              "JwkManager: replaceKeySet rejected empty kid or PEM entry"
+            );
+            return false;
+        }
+        if (findEntry(pending, kid) != nullptr)
+        {
+            log(
+              fulla::common::ports::LogLevel::Error,
+              "JwkManager: replaceKeySet rejected duplicate kid '" + kid + "'"
+            );
+            return false;
+        }
+        KeyEntry entry;
+        entry.kid = kid;
+        if (!loadPemInto(entry, pem))
+        {
+            log(
+              fulla::common::ports::LogLevel::Error,
+              "JwkManager: replaceKeySet failed to parse PEM for kid '" + kid +
+                "'; keeping existing snapshot"
+            );
+            return false;
+        }
+        if (kid == activeKid)
+            foundActive = true;
+        pending.keys.push_back(std::move(entry));
+    }
+
+    if (!foundActive)
+    {
+        log(
+          fulla::common::ports::LogLevel::Error,
+          "JwkManager: replaceKeySet rejected activeKid '" + activeKid +
+            "' not present in key list"
+        );
+        return false;
+    }
+
+    pending.activeKid = activeKid;
+    auto published = std::make_shared<const KeySet>(std::move(pending));
+    std::lock_guard<std::mutex> lock(initMutex_);
+    std::atomic_store(&keySet_, published);
+    log(
+      fulla::common::ports::LogLevel::Info,
+      "JwkManager: atomically replaced keyset (" + std::to_string(published->keys.size()) +
+        " key(s), active kid: " + published->activeKid + ")"
+    );
+    return true;
+}
+
 bool JwkManager::isInitialized() const
 {
     return static_cast<bool>(std::atomic_load(&keySet_));
@@ -544,6 +633,20 @@ std::string JwkManager::base64UrlEncode(const std::string &data)
 
 std::string JwkManager::signJwt(const Json::Value &payload) const
 {
+    auto signedRes = signJwtWithKid(payload);
+    return signedRes ? std::move(signedRes->token) : std::string{};
+}
+
+std::optional<JwkManager::SignedJwt> JwkManager::signJwtWithKid(const Json::Value &payload) const
+{
+    if (signingSuspended_.load(std::memory_order_acquire))
+    {
+        log(
+          fulla::common::ports::LogLevel::Error,
+          "JwkManager: Cannot sign JWT - signing suspended (key rotation snapshot stale)"
+        );
+        return std::nullopt;
+    }
     const auto keySet = std::atomic_load(&keySet_);
     const KeyEntry *active = keySet ? findEntry(*keySet, keySet->activeKid) : nullptr;
     if (!active)
@@ -552,7 +655,7 @@ std::string JwkManager::signJwt(const Json::Value &payload) const
           fulla::common::ports::LogLevel::Error,
           "JwkManager: Cannot sign JWT - not initialized (or active kid missing)"
         );
-        return "";
+        return std::nullopt;
     }
 
     Json::Value header;
@@ -574,41 +677,41 @@ std::string JwkManager::signJwt(const Json::Value &payload) const
 
     EVP_MD_CTX *mdCtx = EVP_MD_CTX_new();
     if (!mdCtx)
-        return "";
+        return std::nullopt;
 
     EVP_PKEY *pkey = static_cast<EVP_PKEY *>(active->pkey);
 
     if (EVP_DigestSignInit(mdCtx, nullptr, EVP_sha256(), nullptr, pkey) <= 0)
     {
         EVP_MD_CTX_free(mdCtx);
-        return "";
+        return std::nullopt;
     }
 
     if (EVP_DigestSignUpdate(mdCtx, signingInput.c_str(), signingInput.length()) <= 0)
     {
         EVP_MD_CTX_free(mdCtx);
-        return "";
+        return std::nullopt;
     }
 
     size_t sigLen = 0;
     if (EVP_DigestSignFinal(mdCtx, nullptr, &sigLen) <= 0)
     {
         EVP_MD_CTX_free(mdCtx);
-        return "";
+        return std::nullopt;
     }
 
     std::vector<unsigned char> signature(sigLen);
     if (EVP_DigestSignFinal(mdCtx, signature.data(), &sigLen) <= 0)
     {
         EVP_MD_CTX_free(mdCtx);
-        return "";
+        return std::nullopt;
     }
 
     EVP_MD_CTX_free(mdCtx);
 
     std::string sigB64 = base64UrlEncode(signature.data(), sigLen);
 
-    return signingInput + "." + sigB64;
+    return SignedJwt{active->kid, signingInput + "." + sigB64};
 }
 
 namespace
