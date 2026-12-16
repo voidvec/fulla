@@ -222,6 +222,36 @@ TEST(KeyRotationCoordinatorTest, LifecycleStaleSuspensionRecoveryAndAtomicReject
       jwk->verifyJwt(tok2->token, "https://auth.example.test", now + 170, "client-abc"),
       JwkManager::JwtVerificationResult::Ok
     );
+
+    // P0: Emergency revocation of active key with NO successor must suspend
+    // signing IMMEDIATELY (without waiting maxStaleSeconds), and resume on next valid snapshot.
+    KeySetSnapshot g4;
+    g4.generation = 4;
+    g4.activeKid = "k2";
+    g4.keys = {{"k2", pem2, KeyLifecycleState::EmergencyRevoked, now, now}};
+    source->nextSnapshot = g4;
+    EXPECT_FALSE(coord.refreshOnce(now + 175));  // only +5s << maxStaleSeconds
+    EXPECT_TRUE(coord.status().signingSuspended);
+    EXPECT_TRUE(jwk->isSigningSuspended());
+    EXPECT_FALSE(jwk->signJwtWithKid(makeTestClaims(now + 175)).has_value());
+
+    // Strict lifecycle state parsing fails closed on unknown/misspelled states.
+    EXPECT_FALSE(fulla::oauth2::parseKeyLifecycleStateStrict("revked").has_value());
+    EXPECT_EQ(
+      fulla::oauth2::parseKeyLifecycleStateStrict("Emergency_Revoked"),
+      KeyLifecycleState::EmergencyRevoked
+    );
+
+    // Recovery with new active key k1 resumes signing immediately.
+    KeySetSnapshot g5;
+    g5.generation = 5;
+    g5.activeKid = "k1";
+    g5.keys = {{"k1", pem1, KeyLifecycleState::Active, now, now}};
+    source->nextSnapshot = g5;
+    ASSERT_TRUE(coord.refreshOnce(now + 180));
+    EXPECT_FALSE(coord.status().signingSuspended);
+    EXPECT_FALSE(jwk->isSigningSuspended());
+    EXPECT_TRUE(jwk->signJwtWithKid(makeTestClaims(now + 180)).has_value());
 }
 
 TEST(FileKeystoreRotationSourceTest, HotRotatesWithoutRestart)

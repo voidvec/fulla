@@ -743,6 +743,16 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                                                 idTokenClaims[k] = mappedClaims[k];
                                             std::string idToken =
                                               self->jwkManager_->signJwt(idTokenClaims);
+                                            if (idToken.empty() &&
+                                                self->jwkManager_->isSigningSuspended())
+                                            {
+                                                Json::Value err;
+                                                err["error"] = "server_error";
+                                                err["error_description"] =
+                                                  "OIDC ID token signing is currently suspended";
+                                                callback(err);
+                                                return;
+                                            }
                                             if (!idToken.empty())
                                             {
                                                 json["id_token"] = idToken;
@@ -1122,6 +1132,16 @@ void TokenService::refreshAccessTokenWithScope(
                                           idTokenClaims[k] = mappedClaims[k];
                                       std::string idToken =
                                         self->jwkManager_->signJwt(idTokenClaims);
+                                      if (idToken.empty() &&
+                                          self->jwkManager_->isSigningSuspended())
+                                      {
+                                          Json::Value err;
+                                          err["error"] = "server_error";
+                                          err["error_description"] =
+                                            "OIDC ID token signing is currently suspended";
+                                          callback(err);
+                                          return;
+                                      }
                                       if (!idToken.empty())
                                           json["id_token"] = idToken;
                                       callback(json);

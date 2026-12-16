@@ -2,8 +2,12 @@
 
 #include <fulla/oauth2/jwk/IKeyRotationSource.h>
 
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -68,15 +72,29 @@ inline WindowValidationResult validateRotationWindows(const KeyRotationWindowCon
     return {true, {}};
 }
 
+/// Strict case-insensitive parser for key lifecycle states.
+/// Returns std::nullopt on any unknown/misspelled state so callers fail closed.
+inline std::optional<KeyLifecycleState> parseKeyLifecycleStateStrict(std::string_view raw)
+{
+    std::string lower;
+    lower.reserve(raw.size());
+    for (unsigned char c : raw)
+        lower.push_back(static_cast<char>(std::tolower(c)));
+    if (lower == "published" || lower == "pending")
+        return KeyLifecycleState::Published;
+    if (lower == "active")
+        return KeyLifecycleState::Active;
+    if (lower == "retiring")
+        return KeyLifecycleState::Retiring;
+    if (lower == "emergency_revoked" || lower == "revoked")
+        return KeyLifecycleState::EmergencyRevoked;
+    return std::nullopt;
+}
+
 inline KeyLifecycleState parseKeyLifecycleState(const std::string &raw)
 {
-    if (raw == "active")
-        return KeyLifecycleState::Active;
-    if (raw == "retiring")
-        return KeyLifecycleState::Retiring;
-    if (raw == "emergency_revoked" || raw == "revoked")
-        return KeyLifecycleState::EmergencyRevoked;
-    return KeyLifecycleState::Published;
+    auto parsed = parseKeyLifecycleStateStrict(raw);
+    return parsed.value_or(KeyLifecycleState::Published);
 }
 
 /**

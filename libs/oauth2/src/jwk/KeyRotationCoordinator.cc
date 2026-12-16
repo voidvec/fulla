@@ -103,6 +103,39 @@ bool KeyRotationCoordinator::refreshOnce(int64_t nowEpoch)
         return true;
     }
 
+    // P0: If the active key is marked emergency_revoked with no successor,
+    // suspend signing IMMEDIATELY (never wait maxStaleSeconds) and evict any
+    // emergency-revoked keys from the published JWKS if non-revoked keys remain.
+    bool activeEmergencyRevoked = false;
+    std::vector<std::pair<std::string, std::string>> survivingKeys;
+    for (const auto &k : snap.keys)
+    {
+        if (k.state == KeyLifecycleState::EmergencyRevoked)
+        {
+            if (k.kid == snap.activeKid)
+                activeEmergencyRevoked = true;
+            continue;
+        }
+        if (!k.kid.empty() && !k.pem.empty())
+            survivingKeys.emplace_back(k.kid, k.pem);
+    }
+    if (activeEmergencyRevoked)
+    {
+        status_.consecutiveFailures++;
+        status_.lastError =
+          "Active key '" + snap.activeKid +
+          "' is marked emergency_revoked with no successor; suspending signing immediately";
+        if (!survivingKeys.empty())
+        {
+            // Keep non-revoked keys published for verification while dropping the revoked key.
+            jwkManager_->replaceKeySet(survivingKeys, survivingKeys.front().first);
+        }
+        status_.signingSuspended = true;
+        jwkManager_->setSigningSuspended(true);
+        log(fulla::common::ports::LogLevel::Error, "KeyRotationCoordinator: " + status_.lastError);
+        return false;
+    }
+
     std::vector<std::pair<std::string, std::string>> pairs;
     std::string filterErr;
     if (!filterPublishableKeys(snap, pairs, filterErr))

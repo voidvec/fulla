@@ -493,7 +493,35 @@ void DiscoveryController::jwks(
     const int64_t maxAge = plugin->getJwksCacheMaxAgeSeconds();
     const std::string cacheControl = "public, max-age=" + std::to_string(maxAge >= 0 ? maxAge : 0);
 
-    if (req && req->getHeader("If-None-Match") == etag)
+    auto matchesIfNoneMatch = [](const std::string &header, const std::string &currentEtag) -> bool {
+        if (header.empty())
+            return false;
+        size_t pos = 0;
+        while (pos < header.size())
+        {
+            const size_t comma = header.find(',', pos);
+            std::string token = (comma == std::string::npos) ? header.substr(pos)
+                                                             : header.substr(pos, comma - pos);
+            const size_t first = token.find_first_not_of(" \t");
+            const size_t last = token.find_last_not_of(" \t");
+            if (first != std::string::npos)
+            {
+                token = token.substr(first, last - first + 1);
+                if (token == "*")
+                    return true;
+                if (token.rfind("W/", 0) == 0 || token.rfind("w/", 0) == 0)
+                    token = token.substr(2);
+                if (token == currentEtag)
+                    return true;
+            }
+            if (comma == std::string::npos)
+                break;
+            pos = comma + 1;
+        }
+        return false;
+    };
+
+    if (req && matchesIfNoneMatch(req->getHeader("If-None-Match"), etag))
     {
         auto resp = ::drogon::HttpResponse::newHttpResponse();
         resp->setStatusCode(::drogon::k304NotModified);
