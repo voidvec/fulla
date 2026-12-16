@@ -99,7 +99,7 @@ spec:
     - name: http
       port: {{ .Values.backend.listenPort }}
       targetPort: http
-{{- if .Values.backend.legacyAliasService.enabled }}
+{{- if and .Values.backend.legacyAliasService.enabled (ne (printf "%s-backend" (include "fulla.fullname" .)) "fulla-backend") }}
 ---
 {{/*
 Fixed-name alias Service: the frontend/admin nginx images hardcode

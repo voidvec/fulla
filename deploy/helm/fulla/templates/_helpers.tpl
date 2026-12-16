@@ -107,10 +107,15 @@ and total PostgreSQL connection budget at `helm template` / `helm install` time.
   {{- fail "backend.podDisruptionBudget.minAvailable and maxUnavailable are mutually exclusive" -}}
 {{- end -}}
 {{- $maxReplicas := int (.Values.backend.autoscaling.enabled | ternary .Values.backend.autoscaling.maxReplicas .Values.backend.replicaCount) -}}
+{{- $surge := 1 -}}
+{{- if and .Values.backend.rollingUpdate (not (kindIs "invalid" .Values.backend.rollingUpdate.maxSurge)) (not (kindIs "string" .Values.backend.rollingUpdate.maxSurge)) -}}
+  {{- $surge = int .Values.backend.rollingUpdate.maxSurge -}}
+{{- end -}}
+{{- $peakReplicas := add $maxReplicas $surge -}}
 {{- $dbPool := int .Values.backend.dbPoolSize -}}
 {{- $budget := int .Values.ha.dbMaxConnectionsBudget -}}
-{{- if gt (mul $maxReplicas $dbPool) $budget -}}
-  {{- fail (printf "DB connection budget exceeded: maxReplicas(%d) * backend.dbPoolSize(%d) = %d > ha.dbMaxConnectionsBudget(%d)" $maxReplicas $dbPool (mul $maxReplicas $dbPool) $budget) -}}
+{{- if gt (mul $peakReplicas $dbPool) $budget -}}
+  {{- fail (printf "DB connection budget exceeded: (maxReplicas(%d) + maxSurge(%d)) * backend.dbPoolSize(%d) = %d > ha.dbMaxConnectionsBudget(%d)" $maxReplicas $surge $dbPool (mul $peakReplicas $dbPool) $budget) -}}
 {{- end -}}
 {{- end }}
 

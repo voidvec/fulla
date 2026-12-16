@@ -718,4 +718,31 @@ DROGON_TEST(Unit_P0_ConfigManager_P3_5_HaModeAndPoolSizeValidation)
         CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
         CHECK(err.find("FULLA_AUTO_MIGRATE") != std::string::npos);
     }
+
+    // 8. HA mode rejects per-feature shared-state override pinned to memory.
+    {
+        ScopedEnvVar badRateLimit("FULLA_RATE_LIMIT_BACKEND", "memory");
+        Json::Value cfg = makeValidHaConfig();
+        std::string err;
+        CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.find("FULLA_RATE_LIMIT_BACKEND") != std::string::npos);
+    }
+
+    // 9. HA mode rejects omitted storage_type (OAuth2Plugin defaults to memory).
+    {
+        Json::Value cfg = makeValidHaConfig();
+        cfg["plugins"][0]["config"].removeMember("storage_type");
+        std::string err;
+        CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.find("memory") != std::string::npos);
+    }
+
+    // 10. Non-HA single-node allows pool sizes > 64 (e.g. benchmark configs).
+    {
+        ScopedEnvVar haOff("FULLA_HA_MODE", "false");
+        Json::Value cfg = makeValidHaConfig();
+        cfg["db_clients"][0]["number_of_connections"] = 128;
+        std::string err;
+        CHECK(fulla::common::config::ConfigManager::validate(cfg, err));
+    }
 }

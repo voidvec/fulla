@@ -35,6 +35,18 @@ spec:
               command: ["/bin/sh", "-euo", "pipefail", "-c"]
               args:
                 - |
+                  umask 077
+                  for tool in pg_dump psql aws sha256sum; do
+                    if ! command -v "${tool}" >/dev/null 2>&1; then
+                      echo "ERROR: required backup tool '${tool}' is missing from backup.image; use an image containing PostgreSQL client + AWS CLI" >&2
+                      exit 1
+                    fi
+                  done
+                  if [ -n "${BACKUP_AGE_RECIPIENT:-}" ] && ! command -v age >/dev/null 2>&1; then
+                    echo "ERROR: backup.ageRecipient is set but 'age' is missing from backup.image" >&2
+                    exit 1
+                  fi
+                  START_EPOCH="$(date -u +%s)"
                   TS="$(date -u +%Y%m%dT%H%M%SZ)"
                   WORK="/tmp/fulla-backup-${TS}"
                   mkdir -p "${WORK}"
@@ -55,8 +67,10 @@ spec:
                   (cd "${WORK}" && sha256sum "$(basename "${ARTIFACT}")" > SHA256SUMS)
                   SHA="$(awk '{print $1}' "${WORK}/SHA256SUMS")"
                   SIZE="$(wc -c < "${ARTIFACT}" | tr -d ' ')"
-                  printf '{"timestamp":"%s","database":"%s","schema_version":"%s","format":"pg_dump_custom","encryption":"%s","artifact":"%s","size_bytes":%s,"sha256":"%s"}\n' \
-                    "${TS}" "${PGDATABASE}" "${SCHEMA_VER}" "${ENC}" "$(basename "${ARTIFACT}")" "${SIZE}" "${SHA}" \
+                  END_EPOCH="$(date -u +%s)"
+                  DURATION="$((END_EPOCH - START_EPOCH))"
+                  printf '{"timestamp_utc":"%s","database":"%s","schema_version":"%s","format":"pg_dump_custom","encryption":"%s","artifact":"%s","size_bytes":%s,"sha256":"%s","duration_seconds":%s}\n' \
+                    "${TS}" "${PGDATABASE}" "${SCHEMA_VER}" "${ENC}" "$(basename "${ARTIFACT}")" "${SIZE}" "${SHA}" "${DURATION}" \
                     > "${WORK}/backup-manifest.json"
                   AWS_ARGS=""
                   [ -n "${BACKUP_S3_ENDPOINT_URL:-}" ] && AWS_ARGS="${AWS_ARGS} --endpoint-url ${BACKUP_S3_ENDPOINT_URL}"
@@ -71,6 +85,20 @@ spec:
                   aws ${AWS_ARGS} s3 cp "${WORK}/SHA256SUMS" "${DEST}/SHA256SUMS" ${SSE_ARGS}
                   aws ${AWS_ARGS} s3 cp "${WORK}/backup-manifest.json" "${DEST}/backup-manifest.json" ${SSE_ARGS}
                   echo "Backup uploaded cleanly: ${DEST} (sha256=${SHA}, bytes=${SIZE})"
+                  if [ -n "${BACKUP_RETENTION_COUNT:-}" ] && [ "${BACKUP_RETENTION_COUNT}" -gt 0 ] 2>/dev/null; then
+                    PREFIXES="$(aws ${AWS_ARGS} s3 ls "s3://${BACKUP_S3_BUCKET}/${BACKUP_S3_PREFIX}/" \
+                      | awk '$1 == "PRE" { gsub("/", "", $2); print $2 }' \
+                      | grep -E '^[0-9]{8}T[0-9]{6}Z$' | sort || true)"
+                    TOTAL="$(printf '%s\n' "${PREFIXES}" | grep -c . || true)"
+                    if [ "${TOTAL}" -gt "${BACKUP_RETENTION_COUNT}" ]; then
+                      PRUNE_N="$((TOTAL - BACKUP_RETENTION_COUNT))"
+                      printf '%s\n' "${PREFIXES}" | head -n "${PRUNE_N}" | while IFS= read -r OLD_TS; do
+                        [ -n "${OLD_TS}" ] || continue
+                        echo "Pruning expired backup prefix: s3://${BACKUP_S3_BUCKET}/${BACKUP_S3_PREFIX}/${OLD_TS}/"
+                        aws ${AWS_ARGS} s3 rm --recursive "s3://${BACKUP_S3_BUCKET}/${BACKUP_S3_PREFIX}/${OLD_TS}/"
+                      done
+                    fi
+                  fi
               env:
                 - name: PGHOST
                   value: {{ include "fulla.dbHost" . | quote }}
@@ -94,6 +122,8 @@ spec:
                   value: {{ .Values.backup.s3.sseKmsKeyId | quote }}
                 - name: BACKUP_AGE_RECIPIENT
                   value: {{ .Values.backup.ageRecipient | quote }}
+                - name: BACKUP_RETENTION_COUNT
+                  value: {{ .Values.backup.retentionCount | toString | quote }}
               envFrom:
                 - secretRef:
                     name: {{ $secretName }}

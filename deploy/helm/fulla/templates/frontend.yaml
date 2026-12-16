@@ -26,6 +26,9 @@ spec:
         - name: frontend
           image: {{ include "fulla.frontendImage" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: FULLA_BACKEND_UPSTREAM
+              value: {{ printf "http://%s-backend:%d" (include "fulla.fullname" .) (int .Values.backend.listenPort) | quote }}
           ports:
             - name: http
               containerPort: 80

@@ -9,6 +9,7 @@
 # Bucket creation and IAM policies are managed out-of-band by the operator.
 
 set -euo pipefail
+umask 077
 
 usage() {
   cat <<'EOF'
@@ -164,6 +165,7 @@ if [[ -n "${S3_BUCKET}" ]]; then
     mapfile -t PREFIXES < <(
       aws "${AWS_ARGS[@]}" s3 ls "s3://${S3_BUCKET}/${S3_PREFIX%/}/" \
         | awk '$1 == "PRE" { gsub("/", "", $2); print $2 }' \
+        | grep -E '^[0-9]{8}T[0-9]{6}Z$' \
         | sort
     )
     TOTAL="${#PREFIXES[@]}"
