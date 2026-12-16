@@ -43,6 +43,18 @@ class IDataEncryptor
 
     /// True if value carries the versioned envelope prefix ("enc:v1:").
     virtual bool isEncrypted(std::string_view value) const noexcept = 0;
+
+    /// Extracts the key id (`<kid>`) from a well-formed envelope, or std::nullopt.
+    virtual std::optional<std::string> keyIdOf(std::string_view value) const
+    {
+        if (!isEncrypted(value))
+            return std::nullopt;
+        const std::string_view rest = value.substr(kEnvelopePrefix.size());
+        const size_t sep = rest.find(':');
+        if (sep == std::string_view::npos || sep == 0)
+            return std::nullopt;
+        return std::string(rest.substr(0, sep));
+    }
 };
 
 /// AES-256-GCM envelope encryptor with multi-key decryption ring.

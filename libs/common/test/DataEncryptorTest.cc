@@ -34,6 +34,14 @@ TEST(DataEncryptorTest, RoundTripAndRandomNonceUniqueness)
     ASSERT_TRUE(p2.has_value());
     EXPECT_EQ(*p1, "JBSWY3DPEHPK3PXP");
     EXPECT_EQ(*p2, "JBSWY3DPEHPK3PXP");
+    EXPECT_EQ(enc->keyIdOf(*c1), "k1");
+
+    // Empty plaintext round-trip
+    auto emptyCt = enc->encrypt("", "users.mfa_secret:usr_empty");
+    ASSERT_TRUE(emptyCt.has_value());
+    auto emptyPt = enc->decrypt(*emptyCt, "users.mfa_secret:usr_empty");
+    ASSERT_TRUE(emptyPt.has_value());
+    EXPECT_EQ(*emptyPt, "");
 }
 
 TEST(DataEncryptorTest, FailClosedOnWrongAadTamperAndEmptyAad)
@@ -106,6 +114,13 @@ TEST(DataEncryptorTest, EmailBlindIndexNormalizationAndKeySeparation)
     ASSERT_TRUE(idx2.has_value());
     EXPECT_EQ(idx1->size(), 64u);
     EXPECT_EQ(*idx1, *idx2);
+
+    // Matches EmailNormalizer canonicalization (Gmail dot & +tag folding)
+    auto gmail1 = computeEmailBlindIndex(*key1, "Alice.X+tag@GMail.com");
+    auto gmail2 = computeEmailBlindIndex(*key1, "alicex@gmail.com");
+    ASSERT_TRUE(gmail1.has_value());
+    ASSERT_TRUE(gmail2.has_value());
+    EXPECT_EQ(*gmail1, *gmail2);
 
     // Different index key yields different blind index
     auto idxOtherKey = computeEmailBlindIndex(*key2, "alice@example.com");

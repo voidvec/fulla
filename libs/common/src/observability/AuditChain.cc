@@ -131,7 +131,7 @@ std::optional<std::vector<uint8_t>> base64UrlDecode(std::string_view input)
     {
         int a = b64UrlCharValue(static_cast<unsigned char>(input[i]));
         int b = b64UrlCharValue(static_cast<unsigned char>(input[i + 1]));
-        if (a < 0 || b < 0)
+        if (a < 0 || b < 0 || (b & 0x0F) != 0)
             return std::nullopt;
         uint32_t triple = (static_cast<uint32_t>(a) << 18) | (static_cast<uint32_t>(b) << 12);
         out.push_back(static_cast<uint8_t>((triple >> 16) & 0xFF));
@@ -141,7 +141,7 @@ std::optional<std::vector<uint8_t>> base64UrlDecode(std::string_view input)
         int a = b64UrlCharValue(static_cast<unsigned char>(input[i]));
         int b = b64UrlCharValue(static_cast<unsigned char>(input[i + 1]));
         int c = b64UrlCharValue(static_cast<unsigned char>(input[i + 2]));
-        if (a < 0 || b < 0 || c < 0)
+        if (a < 0 || b < 0 || c < 0 || (c & 0x03) != 0)
             return std::nullopt;
         uint32_t triple =
           (static_cast<uint32_t>(a) << 18) |
@@ -217,17 +217,39 @@ AuditChainEntry appendToAuditChain(
 {
     draft.streamId = std::move(streamId);
     draft.sequence = prevSequence + 1;
-    draft.prevHash = prevHash.empty() ? std::string(kAuditChainGenesisHash) : std::move(prevHash);
+    // Only sequence 1 (prevSequence == 0) may default an empty prevHash to genesis.
+    if (prevSequence == 0 && prevHash.empty())
+        draft.prevHash = std::string(kAuditChainGenesisHash);
+    else
+        draft.prevHash = std::move(prevHash);
     draft.eventHash = computeAuditEventHash(draft);
     return draft;
 }
 
+AuditChainVerificationResult verifyAuditChainLinkage(
+  const std::vector<AuditChainEntry> &entries
+)
+{
+    return verifyAuditChain(entries, std::nullopt, {});
+}
+
 AuditChainVerificationResult verifyAuditChain(
   const std::vector<AuditChainEntry> &entries,
-  const std::optional<AuditChainCheckpoint> &anchor
+  const std::optional<AuditChainCheckpoint> &anchor,
+  std::string_view rsaPublicKeyPem
 )
 {
     AuditChainVerificationResult result;
+    if (anchor.has_value())
+    {
+        // Fail closed: an unverified/forged checkpoint must never be trusted.
+        if (rsaPublicKeyPem.empty() || !verifyAuditCheckpointSignature(*anchor, rsaPublicKeyPem))
+        {
+            result.ok = false;
+            result.reason = "checkpoint signature verification failed or public key missing";
+            return result;
+        }
+    }
     if (entries.empty())
     {
         if (anchor.has_value() && anchor->upToSequence > 0)
@@ -356,7 +378,7 @@ std::optional<AuditChainCheckpoint> signAuditCheckpoint(
     std::unique_ptr<EVP_PKEY, EvpPkeyDeleter> pkey(
       PEM_read_bio_PrivateKey(bio.get(), nullptr, nullptr, nullptr)
     );
-    if (!pkey)
+    if (!pkey || EVP_PKEY_base_id(pkey.get()) != EVP_PKEY_RSA || EVP_PKEY_bits(pkey.get()) < 2048)
         return std::nullopt;
 
     std::unique_ptr<EVP_MD_CTX, EvpMdCtxDeleter> mdCtx(EVP_MD_CTX_new());
@@ -408,7 +430,7 @@ bool verifyAuditCheckpointSignature(
     std::unique_ptr<EVP_PKEY, EvpPkeyDeleter> pkey(
       PEM_read_bio_PUBKEY(bio.get(), nullptr, nullptr, nullptr)
     );
-    if (!pkey)
+    if (!pkey || EVP_PKEY_base_id(pkey.get()) != EVP_PKEY_RSA || EVP_PKEY_bits(pkey.get()) < 2048)
         return false;
 
     std::unique_ptr<EVP_MD_CTX, EvpMdCtxDeleter> mdCtx(EVP_MD_CTX_new());
