@@ -2071,6 +2071,32 @@ void UserSelfServiceController::exportMyData(
         return;
     }
 
+    // Per-user rate limit (max 5 exports / 60s) to prevent export-endpoint abuse.
+    {
+        static std::mutex exportRlMutex;
+        static std::map<std::string, std::vector<int64_t>> exportHistory;
+        const int64_t nowSec = std::chrono::duration_cast<std::chrono::seconds>(
+                                 std::chrono::steady_clock::now().time_since_epoch()
+        )
+                                 .count();
+        std::lock_guard<std::mutex> lock(exportRlMutex);
+        auto &stamps = exportHistory[publicSub];
+        stamps.erase(
+          std::remove_if(
+            stamps.begin(), stamps.end(), [nowSec](int64_t ts) { return nowSec - ts >= 60; }
+          ),
+          stamps.end()
+        );
+        if (stamps.size() >= 5)
+        {
+            respondError(
+              req, sharedCb, "RATE_LIMIT_EXCEEDED", "export rate limit exceeded; retry later"
+            );
+            return;
+        }
+        stamps.push_back(nowSec);
+    }
+
     struct ExportState
     {
         Json::Value payload{Json::objectValue};
@@ -2106,7 +2132,7 @@ void UserSelfServiceController::exportMyData(
         (*sharedCb)(resp);
     };
 
-    auto loadSessionsAndFinish = [this, state, finishExport]() {
+    auto loadSessionsAndFinish = [this, req, sharedCb, state, finishExport]() {
         if (!sessionStore_)
         {
             state->payload["sessions"] = Json::Value(Json::arrayValue);
@@ -2115,30 +2141,39 @@ void UserSelfServiceController::exportMyData(
         }
         sessionStore_->listByUser(
           state->publicSub,
-          [state, finishExport](
+          [req, sharedCb, state, finishExport](
             fulla::identity::SessionStoreStatus status,
             std::vector<fulla::identity::SessionRecord> records
           ) {
-              Json::Value sessionsArr(Json::arrayValue);
-              if (status == fulla::identity::SessionStoreStatus::Ok)
+              if (status != fulla::identity::SessionStoreStatus::Ok)
               {
-                  for (const auto &rec : records)
-                  {
-                      Json::Value item(Json::objectValue);
-                      // Prefix-only session identifier so raw session IDs are never
-                      // leaked in an offline export bundle.
-                      if (rec.sessionId.size() > 8)
-                          item["session_id_prefix"] = rec.sessionId.substr(0, 8) + "...";
-                      else
-                          item["session_id_prefix"] = rec.sessionId;
-                      item["ip_address"] = rec.ipAddress;
-                      item["user_agent"] = rec.userAgent;
-                      item["amr"] = rec.amr;
-                      item["created_at"] = static_cast<Json::Int64>(rec.createdAt);
-                      item["last_seen_at"] = static_cast<Json::Int64>(rec.lastSeenAt);
-                      item["expires_at"] = static_cast<Json::Int64>(rec.expiresAt);
-                      sessionsArr.append(item);
-                  }
+                  LOG_ERROR << "exportMyData: session store unavailable for user="
+                            << state->publicSub;
+                  respondError(
+                    req,
+                    sharedCb,
+                    "INTERNAL_ERROR",
+                    "failed to load active sessions for data export"
+                  );
+                  return;
+              }
+              Json::Value sessionsArr(Json::arrayValue);
+              for (const auto &rec : records)
+              {
+                  Json::Value item(Json::objectValue);
+                  // Prefix-only session identifier so raw session IDs are never
+                  // leaked in an offline export bundle.
+                  if (rec.sessionId.size() > 8)
+                      item["session_id_prefix"] = rec.sessionId.substr(0, 8) + "...";
+                  else
+                      item["session_id_prefix"] = rec.sessionId;
+                  item["ip_address"] = rec.ipAddress;
+                  item["user_agent"] = rec.userAgent;
+                  item["amr"] = rec.amr;
+                  item["created_at"] = static_cast<Json::Int64>(rec.createdAt);
+                  item["last_seen_at"] = static_cast<Json::Int64>(rec.lastSeenAt);
+                  item["expires_at"] = static_cast<Json::Int64>(rec.expiresAt);
+                  sessionsArr.append(item);
               }
               state->payload["sessions"] = std::move(sessionsArr);
               finishExport();
@@ -2276,17 +2311,29 @@ void UserSelfServiceController::exportMyData(
                                       state->payload["organizations"] = std::move(orgsArr);
 
                                       // Step 4: recent audit events (bounded to 200, newest first).
+                                      // Include leading actor_type='user' so idx_audit_actor
+                                      // (actor_type, actor_id) is used, and match both public_sub
+                                      // and internal numeric user_id (e.g. WebAuthn clone events).
                                       try
                                       {
+                                          const std::vector<std::string> actorIds = {
+                                            state->publicSub,
+                                            std::to_string(state->internalUserId)
+                                          };
                                           Mapper<AuditLogs>(db)
                                             .orderBy(AuditLogs::Cols::_timestamp, SortOrder::DESC)
                                             .limit(200)
                                             .findBy(
                                               Criteria(
-                                                AuditLogs::Cols::_actor_id,
+                                                AuditLogs::Cols::_actor_type,
                                                 CompareOperator::EQ,
-                                                state->publicSub
-                                              ),
+                                                "user"
+                                              ) &&
+                                                Criteria(
+                                                  AuditLogs::Cols::_actor_id,
+                                                  CompareOperator::In,
+                                                  actorIds
+                                                ),
                                               [state, loadSessionsAndFinish](
                                                 const std::vector<AuditLogs> &logs
                                               ) {
@@ -2316,12 +2363,13 @@ void UserSelfServiceController::exportMyData(
                                                   loadSessionsAndFinish();
                                               },
                                               [req, sharedCb](const DrogonDbException &e) {
+                                                  LOG_ERROR << "exportMyData audit query failed: "
+                                                            << e.base().what();
                                                   respondError(
                                                     req,
                                                     sharedCb,
                                                     "DB_QUERY_ERROR",
-                                                    std::string("exportMyData audit query failed: ") +
-                                                      e.base().what()
+                                                    "failed to load audit events for data export"
                                                   );
                                               }
                                             );
@@ -2337,12 +2385,13 @@ void UserSelfServiceController::exportMyData(
                                       }
                                   },
                                   [req, sharedCb](const DrogonDbException &e) {
+                                      LOG_ERROR << "exportMyData org query failed: "
+                                                << e.base().what();
                                       respondError(
                                         req,
                                         sharedCb,
                                         "DB_QUERY_ERROR",
-                                        std::string("exportMyData org query failed: ") +
-                                          e.base().what()
+                                        "failed to load organizations for data export"
                                       );
                                   }
                                 );
@@ -2358,11 +2407,12 @@ void UserSelfServiceController::exportMyData(
                             }
                         },
                         [req, sharedCb](const DrogonDbException &e) {
+                            LOG_ERROR << "exportMyData consents query failed: " << e.base().what();
                             respondError(
                               req,
                               sharedCb,
                               "DB_QUERY_ERROR",
-                              std::string("exportMyData consents query failed: ") + e.base().what()
+                              "failed to load authorized applications for data export"
                             );
                         }
                       );
@@ -2378,11 +2428,12 @@ void UserSelfServiceController::exportMyData(
                   }
               },
               [req, sharedCb](const DrogonDbException &e) {
+                  LOG_ERROR << "exportMyData user query failed: " << e.base().what();
                   respondError(
                     req,
                     sharedCb,
                     "DB_QUERY_ERROR",
-                    std::string("exportMyData user query failed: ") + e.base().what()
+                    "failed to load user profile for data export"
                   );
               }
             );
