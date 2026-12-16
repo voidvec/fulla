@@ -113,7 +113,9 @@ fulla::common::observability::TraceContext OtlpHttpTracer::startRootContext(
         ctx.traceId = incomingParent->traceId;
         ctx.parentSpanId = incomingParent->parentSpanId;
         ctx.spanId = randomHexBytes(8);
-        ctx.sampled = config_.enabled && (incomingParent->sampled || shouldSample(ctx.traceId));
+        // Gate remote-parent sampling by configured sampleRatio so unauthenticated
+        // clients cannot force 100% export when sampleRatio < 1.0.
+        ctx.sampled = config_.enabled && shouldSample(ctx.traceId);
         ctx.traceFlags = ctx.sampled ? 0x01u : 0x00u;
         return ctx;
     }
@@ -291,6 +293,8 @@ void OtlpHttpTracer::exportBatch(
 
 void OtlpHttpTracer::workerLoop()
 {
+    constexpr auto kMaxShutdownDrain = std::chrono::milliseconds(5000);
+    std::optional<std::chrono::steady_clock::time_point> shutdownDeadline;
     while (true)
     {
         std::vector<fulla::common::observability::SpanData> batch;
@@ -302,6 +306,15 @@ void OtlpHttpTracer::workerLoop()
               std::chrono::milliseconds(config_.batchIntervalMs),
               [this]() { return stopRequested_ || queue_.size() >= config_.maxBatchSize; }
             );
+            if (stopRequested_ && !shutdownDeadline.has_value())
+                shutdownDeadline = std::chrono::steady_clock::now() + kMaxShutdownDrain;
+            if (shutdownDeadline.has_value() &&
+                std::chrono::steady_clock::now() >= *shutdownDeadline)
+            {
+                droppedSpans_.fetch_add(queue_.size(), std::memory_order_relaxed);
+                queue_.clear();
+                return;
+            }
             const size_t n = (std::min)(queue_.size(), config_.maxBatchSize);
             batch.reserve(n);
             for (size_t i = 0; i < n; ++i)

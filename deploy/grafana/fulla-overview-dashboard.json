@@ -88,13 +88,13 @@
           "refId": "A"
         },
         {
-          "expr": "sum(rate(oauth2_introspect_requests_total[5m]))",
-          "legendFormat": "oauth2_introspect_requests_total",
+          "expr": "sum(rate(oauth2_client_requests_total{operation=\"introspect\"}[5m])) or sum(rate(oauth2_introspect_requests_total[5m]))",
+          "legendFormat": "introspect_requests",
           "refId": "B"
         },
         {
-          "expr": "sum(rate(oauth2_revocation_requests_total[5m]))",
-          "legendFormat": "oauth2_revocation_requests_total",
+          "expr": "sum(rate(oauth2_client_requests_total{operation=\"revoke\"}[5m])) or sum(rate(oauth2_revocation_requests_total[5m]))",
+          "legendFormat": "revocation_requests",
           "refId": "C"
         }
       ]

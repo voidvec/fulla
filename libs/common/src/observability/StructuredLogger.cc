@@ -1,6 +1,7 @@
 #include <fulla/common/observability/StructuredLogger.h>
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -35,12 +36,42 @@ std::string formatUtcIso8601Now()
     return out;
 }
 
+size_t findCaseInsensitive(std::string_view haystack, std::string_view needle, size_t start)
+{
+    if (needle.empty() || start + needle.size() > haystack.size())
+        return std::string::npos;
+    for (size_t i = start; i + needle.size() <= haystack.size(); ++i)
+    {
+        bool match = true;
+        for (size_t j = 0; j < needle.size(); ++j)
+        {
+            if (std::tolower(static_cast<unsigned char>(haystack[i + j])) !=
+                std::tolower(static_cast<unsigned char>(needle[j])))
+            {
+                match = false;
+                break;
+            }
+        }
+        if (match)
+            return i;
+    }
+    return std::string::npos;
+}
+
 void redactPrefixToken(std::string &text, std::string_view marker)
 {
     size_t pos = 0;
-    while ((pos = text.find(marker, pos)) != std::string::npos)
+    while ((pos = findCaseInsensitive(text, marker, pos)) != std::string::npos)
     {
-        const size_t valStart = pos + marker.size();
+        size_t valStart = pos + marker.size();
+        // Allow optional whitespace and opening quote after ':' (e.g. `"client_secret": "val"`).
+        if (!marker.empty() && marker.back() == ':')
+        {
+            while (valStart < text.size() && (text[valStart] == ' ' || text[valStart] == '\t'))
+                ++valStart;
+            if (valStart < text.size() && text[valStart] == '"')
+                ++valStart;
+        }
         size_t valEnd = valStart;
         while (valEnd < text.size())
         {
@@ -94,21 +125,32 @@ std::string sanitizeLogMessage(std::string_view raw, size_t maxBytes)
         }
     }
 
-    // Redact common secret key=value / Bearer token patterns.
+    // Redact common secret key=value / Bearer / Basic / JSON / URL-encoded patterns
+    // (case-insensitive, allowing optional whitespace after JSON colons).
     for (const std::string_view marker : {
-           std::string_view("Bearer "),
            std::string_view("bearer "),
+           std::string_view("basic "),
            std::string_view("password="),
+           std::string_view("password%3d"),
            std::string_view("passwd="),
            std::string_view("client_secret="),
+           std::string_view("client_secret%3d"),
+           std::string_view("client_assertion="),
            std::string_view("refresh_token="),
            std::string_view("access_token="),
+           std::string_view("id_token="),
            std::string_view("secret_id="),
-           std::string_view("X-Vault-Token: "),
-           std::string_view("\"password\":\""),
-           std::string_view("\"client_secret\":\""),
-           std::string_view("\"refresh_token\":\""),
-           std::string_view("\"access_token\":\"")
+           std::string_view("api_key="),
+           std::string_view("code="),
+           std::string_view("x-vault-token:"),
+           std::string_view("x-api-key:"),
+           std::string_view("\"password\":"),
+           std::string_view("\"client_secret\":"),
+           std::string_view("\"client_assertion\":"),
+           std::string_view("\"refresh_token\":"),
+           std::string_view("\"access_token\":"),
+           std::string_view("\"id_token\":"),
+           std::string_view("\"api_key\":")
          })
     {
         redactPrefixToken(out, marker);
