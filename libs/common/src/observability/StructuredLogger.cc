@@ -24,20 +24,15 @@ std::string formatUtcIso8601Now()
 #else
     gmtime_r(&tt, &utcTm);
 #endif
-    char buf[32];
-    std::snprintf(
-      buf,
-      sizeof(buf),
-      "%04d-%02d-%02dT%02d:%02d:%02d.%03lldZ",
-      utcTm.tm_year + 1900,
-      utcTm.tm_mon + 1,
-      utcTm.tm_mday,
-      utcTm.tm_hour,
-      utcTm.tm_min,
-      utcTm.tm_sec,
-      static_cast<long long>(ms)
-    );
-    return std::string(buf);
+    const unsigned msClamped =
+      (ms >= 0 && ms < 1000) ? static_cast<unsigned>(ms) : 0u;
+    char dateBuf[32];
+    const size_t dateLen = std::strftime(dateBuf, sizeof(dateBuf), "%Y-%m-%dT%H:%M:%S", &utcTm);
+    char msBuf[16];
+    std::snprintf(msBuf, sizeof(msBuf), ".%03uZ", msClamped);
+    std::string out(dateBuf, dateLen);
+    out.append(msBuf);
+    return out;
 }
 
 void redactPrefixToken(std::string &text, std::string_view marker)
