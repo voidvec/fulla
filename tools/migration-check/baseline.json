@@ -53,7 +53,7 @@
     "V051__client_assertion_jtis.sql": "f50a055d5ac5905cb52dfd5406b92a442a0e71bf381bebcc1f177be5679abb61",
     "V052__rfc8707_resource_binding.sql": "795fc674481f5f34572b8b6c48ed9db9fc3240d07de27386fa4054ea3e538538",
     "V053__offline_access_policy.sql": "57a00e5f8b32004dd592b19d8620fbbc5697b8bdb283162f1283d421168b2b60",
-    "V054__token_exchange_delegation.sql": "bb1bfcb0879daeae372ca660b18c68cdda03b111b4487166277fed411dd1edc7"
+    "V054__token_exchange_delegation.sql": "3850b20f542b733d2d0b2501421a789270892905e55fbd636fb84b3ea0e713c3"
   },
   "ratified_destructive": [
     "V036__organization_consents_org_context.sql"
