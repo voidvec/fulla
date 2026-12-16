@@ -1,4 +1,5 @@
 #include <fulla/common/crypto/DataEncryptor.h>
+#include <fulla/common/utils/EmailNormalizer.h>
 
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -128,7 +129,7 @@ std::optional<std::vector<uint8_t>> base64UrlDecode(std::string_view input)
     {
         int a = b64UrlCharValue(static_cast<unsigned char>(input[i]));
         int b = b64UrlCharValue(static_cast<unsigned char>(input[i + 1]));
-        if (a < 0 || b < 0)
+        if (a < 0 || b < 0 || (b & 0x0F) != 0)
             return std::nullopt;
         uint32_t triple = (static_cast<uint32_t>(a) << 18) | (static_cast<uint32_t>(b) << 12);
         out.push_back(static_cast<uint8_t>((triple >> 16) & 0xFF));
@@ -138,7 +139,7 @@ std::optional<std::vector<uint8_t>> base64UrlDecode(std::string_view input)
         int a = b64UrlCharValue(static_cast<unsigned char>(input[i]));
         int b = b64UrlCharValue(static_cast<unsigned char>(input[i + 1]));
         int c = b64UrlCharValue(static_cast<unsigned char>(input[i + 2]));
-        if (a < 0 || b < 0 || c < 0)
+        if (a < 0 || b < 0 || c < 0 || (c & 0x03) != 0)
             return std::nullopt;
         uint32_t triple =
           (static_cast<uint32_t>(a) << 18) |
@@ -216,8 +217,13 @@ std::shared_ptr<AesGcmDataEncryptor> AesGcmDataEncryptor::create(
     for (auto &entry : keyRing)
     {
         if (!isValidKid(entry.kid))
+        {
+            for (auto &e : keyRing)
+                OPENSSL_cleanse(e.key.data(), e.key.size());
             return nullptr;
+        }
         keys[entry.kid] = entry.key;
+        OPENSSL_cleanse(entry.key.data(), entry.key.size());
     }
     if (keys.find(activeKid) == keys.end())
         return nullptr;
@@ -406,7 +412,11 @@ std::optional<std::string> AesGcmDataEncryptor::decrypt(
           reinterpret_cast<unsigned char *>(plaintext.data()) + ptLen,
           &finalLen
         ) != 1)
+    {
+        if (!plaintext.empty())
+            OPENSSL_cleanse(plaintext.data(), plaintext.size());
         return std::nullopt;
+    }
 
     plaintext.resize(static_cast<size_t>(ptLen + finalLen));
     return plaintext;
@@ -417,32 +427,12 @@ std::optional<std::string> computeEmailBlindIndex(
   std::string_view email
 )
 {
-    size_t start = 0;
-    while (start < email.size() &&
-           (email[start] == ' ' || email[start] == '\t' || email[start] == '\r' ||
-            email[start] == '\n'))
-    {
-        ++start;
-    }
-    size_t end = email.size();
-    while (end > start &&
-           (email[end - 1] == ' ' || email[end - 1] == '\t' || email[end - 1] == '\r' ||
-            email[end - 1] == '\n'))
-    {
-        --end;
-    }
-    if (start >= end)
+    const std::string normalized = fulla::common::utils::normalizeEmail(std::string(email));
+    if (normalized.empty())
         return std::nullopt;
 
-    std::string normalized;
-    normalized.reserve(end - start);
-    for (size_t i = start; i < end; ++i)
-    {
-        unsigned char c = static_cast<unsigned char>(email[i]);
-        if (c >= 'A' && c <= 'Z')
-            c = static_cast<unsigned char>(c - 'A' + 'a');
-        normalized.push_back(static_cast<char>(c));
-    }
+    // Domain-separated HMAC input so an index key can never collide with other usages.
+    const std::string domainInput = "fulla:email_blind_index:v1:" + normalized;
 
     unsigned char digest[EVP_MAX_MD_SIZE];
     unsigned int digestLen = 0;
@@ -450,8 +440,8 @@ std::optional<std::string> computeEmailBlindIndex(
           EVP_sha256(),
           indexKey.data(),
           static_cast<int>(indexKey.size()),
-          reinterpret_cast<const unsigned char *>(normalized.data()),
-          normalized.size(),
+          reinterpret_cast<const unsigned char *>(domainInput.data()),
+          domainInput.size(),
           digest,
           &digestLen
         ) == nullptr ||

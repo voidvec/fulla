@@ -64,11 +64,19 @@ AuditChainEntry appendToAuditChain(
   AuditChainEntry draft
 );
 
+/// Verifies hash linkage and stream consistency of an ordered audit stream (sequence 1..N)
+/// without an external signed checkpoint anchor.
+AuditChainVerificationResult verifyAuditChainLinkage(
+  const std::vector<AuditChainEntry> &entries
+);
+
 /// Verifies an ordered audit stream (sequence 1..N) against hash linkage,
-/// stream consistency, and optional external checkpoint anchor (detecting tail truncation).
+/// stream consistency, and (when anchor is provided) an RS256-signed external
+/// checkpoint verified with `rsaPublicKeyPem` (fail-closed on bad/missing signature).
 AuditChainVerificationResult verifyAuditChain(
   const std::vector<AuditChainEntry> &entries,
-  const std::optional<AuditChainCheckpoint> &anchor = std::nullopt
+  const std::optional<AuditChainCheckpoint> &anchor = std::nullopt,
+  std::string_view rsaPublicKeyPem = {}
 );
 
 /// Signs a checkpoint over headEntry using RS256 (RSA PKCS#1 v1.5 + SHA-256).

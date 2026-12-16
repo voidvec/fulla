@@ -14,11 +14,6 @@ class OAuth2Plugin;
 
 // Task 24 slice 5 (fulla-sdk-refactor): see SessionController.h's
 // identical forward-declaration comment.
-namespace fulla::common::crypto
-{
-class IDataEncryptor;
-}
-
 namespace fulla::common::ports
 {
 class IFailureRateLimiter;
@@ -77,15 +72,6 @@ class MfaController : public ::drogon::HttpController<MfaController, false>
     )
     {
         failureRateLimiter_ = std::move(limiter);
-    }
-
-    // P3-8 C2: optional AEAD field encryptor for transparent mfa_secret
-    // envelope protection (legacy plaintext rows remain readable).
-    void setDataEncryptor(
-      std::shared_ptr<fulla::common::crypto::IDataEncryptor> encryptor
-    )
-    {
-        dataEncryptor_ = std::move(encryptor);
     }
 
     METHOD_LIST_BEGIN
@@ -148,7 +134,6 @@ class MfaController : public ::drogon::HttpController<MfaController, false>
     fulla::identity::IUserRepository *userRepo_ = nullptr;
     std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
     std::shared_ptr<fulla::common::ports::IFailureRateLimiter> failureRateLimiter_;
-    std::shared_ptr<fulla::common::crypto::IDataEncryptor> dataEncryptor_;
     int64_t sessionTtlSeconds_ = 3600;
 };
 

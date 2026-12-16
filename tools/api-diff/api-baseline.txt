@@ -131,6 +131,8 @@ std::string_view ciphertext,
 std::string_view aad
 ) const = 0;
 virtual bool isEncrypted(std::string_view value) const noexcept = 0;
+virtual std::optional<std::string> keyIdOf(std::string_view value) const
+;
 };
 class AesGcmDataEncryptor final : public IDataEncryptor
 {
@@ -647,9 +649,13 @@ uint64_t prevSequence,
 std::string prevHash,
 AuditChainEntry draft
 );
+AuditChainVerificationResult verifyAuditChainLinkage(
+const std::vector<AuditChainEntry> &entries
+);
 AuditChainVerificationResult verifyAuditChain(
 const std::vector<AuditChainEntry> &entries,
-const std::optional<AuditChainCheckpoint> &anchor = std::nullopt
+const std::optional<AuditChainCheckpoint> &anchor = std::nullopt,
+std::string_view rsaPublicKeyPem = {}
 );
 std::optional<AuditChainCheckpoint> signAuditCheckpoint(
 const AuditChainEntry &headEntry,
@@ -3422,10 +3428,6 @@ OAuth2Plugin *resolvePlugin() const;
 #include <cstdint>
 #include <memory>
 class OAuth2Plugin;
-namespace fulla::common::crypto
-{
-class IDataEncryptor;
-}
 namespace fulla::common::ports
 {
 class IFailureRateLimiter;
@@ -3452,10 +3454,6 @@ int64_t ttlSeconds = 3600)
 ;
 void setFailureRateLimiter(
 std::shared_ptr<fulla::common::ports::IFailureRateLimiter> limiter
-)
-;
-void setDataEncryptor(
-std::shared_ptr<fulla::common::crypto::IDataEncryptor> encryptor
 )
 ;
 METHOD_LIST_BEGIN
@@ -3513,7 +3511,6 @@ fulla::identity::MfaService *mfaService_ = nullptr;
 fulla::identity::IUserRepository *userRepo_ = nullptr;
 std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
 std::shared_ptr<fulla::common::ports::IFailureRateLimiter> failureRateLimiter_;
-std::shared_ptr<fulla::common::crypto::IDataEncryptor> dataEncryptor_;
 int64_t sessionTtlSeconds_ = 3600;
 };
 }

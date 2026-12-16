@@ -81,9 +81,12 @@ TEST(AuditChainTest, ValidChainAndSignedCheckpointPassVerification)
     ASSERT_TRUE(cp.has_value());
     EXPECT_TRUE(verifyAuditCheckpointSignature(*cp, pubPem));
 
-    auto res = verifyAuditChain(chain, *cp);
+    auto res = verifyAuditChain(chain, *cp, pubPem);
     EXPECT_TRUE(res.ok) << res.reason;
     EXPECT_EQ(res.verifiedCount, 5u);
+
+    // Without trusted public key, checkpoint verification fails closed
+    EXPECT_FALSE(verifyAuditChain(chain, *cp).ok);
 }
 
 TEST(AuditChainTest, DetectsFieldTamperingDeletionReorderingAndCrossStream)
@@ -145,9 +148,17 @@ TEST(AuditChainTest, DetectsTailTruncationAndForgedCheckpointSignature)
 
     // Tail truncation (drop last 2 entries) detected by checkpoint anchor
     chain.resize(3);
-    auto res = verifyAuditChain(chain, *cp);
+    auto res = verifyAuditChain(chain, *cp, pubPem);
     EXPECT_FALSE(res.ok);
     EXPECT_NE(res.reason.find("tail truncation"), std::string::npos);
+
+    // Truncated chain + forged unsigned checkpoint MUST be rejected fail-closed
+    AuditChainCheckpoint forgedShort = *cp;
+    forgedShort.upToSequence = 3;
+    forgedShort.headHash = chain.back().eventHash;
+    auto forgedRes = verifyAuditChain(chain, forgedShort, pubPem);
+    EXPECT_FALSE(forgedRes.ok);
+    EXPECT_NE(forgedRes.reason.find("signature"), std::string::npos);
 }
 
 }  // namespace
