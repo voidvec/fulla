@@ -26,3 +26,7 @@ CREATE INDEX IF NOT EXISTS idx_oauth2_delegation_policies_actor
 ALTER TABLE oauth2_access_tokens
     ADD COLUMN IF NOT EXISTS actor_claim TEXT NULL,
     ADD COLUMN IF NOT EXISTS exchanged_from_token_hash VARCHAR(128) NULL;
+
+CREATE INDEX IF NOT EXISTS idx_oauth2_access_tokens_exchanged_from
+    ON oauth2_access_tokens (exchanged_from_token_hash)
+    WHERE exchanged_from_token_hash IS NOT NULL;

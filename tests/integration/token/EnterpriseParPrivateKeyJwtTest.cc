@@ -2011,7 +2011,7 @@ DROGON_TEST(Integration_P0_TokenExchange_D2SingleHopActorClaimAiWave3)
         CHECK((*json)["act"]["sub"].asString() == "d2-mcp-agent");
     }
 
-    // 8. Chained second-hop exchange MUST be rejected (400 invalid_grant).
+    // 8. Chained second-hop exchange MUST be rejected (400 invalid_request, RFC 8693 §2.2.2).
     {
         auto req = drogon::HttpRequest::newHttpRequest();
         req->setMethod(drogon::Post);
@@ -2030,7 +2030,29 @@ DROGON_TEST(Integration_P0_TokenExchange_D2SingleHopActorClaimAiWave3)
         CHECK(resp->getStatusCode() == drogon::k400BadRequest);
         auto json = resp->getJsonObject();
         REQUIRE(json != nullptr);
-        CHECK((*json)["error"].asString() == "invalid_grant");
+        CHECK((*json)["error"].asString() == "invalid_request");
+    }
+
+    // 8b. Duplicate audience parameter MUST be rejected (400 invalid_request).
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setMethod(drogon::Post);
+        req->setContentTypeCode(drogon::CT_APPLICATION_X_FORM);
+        req->setBody(
+          "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange"
+          "&client_id=d2-mcp-agent&client_secret=agent-secret-d2"
+          "&subject_token=" + ::drogon::utils::urlEncodeComponent(subjectAt) +
+          "&subject_token_type=urn%3Aietf%3Aparams%3Aoauth%3Atoken-type%3Aaccess_token"
+          "&audience=https%3A%2F%2Forders-rs.example.test"
+          "&audience=https%3A%2F%2Fbilling-rs.example.test"
+        );
+        drogon::HttpResponsePtr resp;
+        tokenCtrl.token(req, [&](const drogon::HttpResponsePtr &r) { resp = r; });
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == drogon::k400BadRequest);
+        auto json = resp->getJsonObject();
+        REQUIRE(json != nullptr);
+        CHECK((*json)["error"].asString() == "invalid_request");
     }
 
     // 9. Original user AT remains active (non-consuming).

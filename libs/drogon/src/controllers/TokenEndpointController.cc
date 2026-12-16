@@ -2714,6 +2714,58 @@ void TokenEndpointController::token(
         std::optional<std::string> resourceOpt;
         if (!resource.empty())
             resourceOpt = resource;
+
+        // Profile restriction (RFC 8693 §2.1): `audience` must be supplied in
+        // the POST form body only (never in the query string) and at most once.
+        auto hasQueryParam = [](std::string_view query, std::string_view key) -> bool {
+            size_t pos = 0;
+            while (pos < query.size())
+            {
+                const size_t amp = query.find('&', pos);
+                const auto pair =
+                  (amp == std::string_view::npos) ? query.substr(pos) : query.substr(pos, amp - pos);
+                const size_t eq = pair.find('=');
+                const auto k = (eq == std::string_view::npos) ? pair : pair.substr(0, eq);
+                if (k == key)
+                    return true;
+                if (amp == std::string_view::npos)
+                    break;
+                pos = amp + 1;
+            }
+            return false;
+        };
+        auto countBodyParam = [](std::string_view body, std::string_view key) -> size_t {
+            size_t count = 0;
+            size_t pos = 0;
+            while (pos < body.size())
+            {
+                const size_t amp = body.find('&', pos);
+                const auto pair =
+                  (amp == std::string_view::npos) ? body.substr(pos) : body.substr(pos, amp - pos);
+                const size_t eq = pair.find('=');
+                const auto k = (eq == std::string_view::npos) ? pair : pair.substr(0, eq);
+                if (k == key)
+                    ++count;
+                if (amp == std::string_view::npos)
+                    break;
+                pos = amp + 1;
+            }
+            return count;
+        };
+        if (hasQueryParam(req->query(), "audience") || countBodyParam(req->body(), "audience") > 1)
+        {
+            fulla::common::error::OAuth2ErrorHandler::sendErrorResponse(
+              [sharedCb](const ::drogon::HttpResponsePtr &r) { (*sharedCb)(r); },
+              "invalid_request",
+              "audience parameter must be provided at most once in the request body"
+            );
+            if (auto m = plugin->getMetrics())
+                m->incrementCounter(
+                  "oauth2_requests_total",
+                  fulla::common::ports::MetricLabels{{"endpoint", "token"}, {"status", "400"}}
+                );
+            return;
+        }
         std::optional<std::string> audienceOpt;
         if (params.count("audience") > 0 && !params["audience"].empty())
             audienceOpt = params["audience"];

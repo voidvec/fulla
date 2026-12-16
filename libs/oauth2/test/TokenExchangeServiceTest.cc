@@ -230,7 +230,7 @@ TEST(TokenExchangeServiceTest, EndToEndEnforcesAllSixSecurityRedLines)
       /*exchangeMaxTtlSeconds=*/300,
       "https://auth.example.com",
       /*allowInsecureResourceUri=*/false,
-      /*emitActorClaim=*/false
+      /*emitActorClaim=*/true
     );
 
     const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
@@ -351,7 +351,7 @@ TEST(TokenExchangeServiceTest, EndToEndEnforcesAllSixSecurityRedLines)
         EXPECT_EQ(body["error"].asString(), "invalid_scope");
     }
 
-    // 5. Cross-tenant mismatch -> 400 invalid_grant.
+    // 5. Cross-tenant mismatch -> 400 invalid_request (RFC 8693 §2.2.2).
     {
         tokens->accessTokens[subjectHash].orgId = 99;
         TokenExchangeRequest req;
@@ -363,12 +363,12 @@ TEST(TokenExchangeServiceTest, EndToEndEnforcesAllSixSecurityRedLines)
         auto [status, body] = run(req);
         tokens->accessTokens[subjectHash].orgId = 42;
         EXPECT_EQ(status, 400);
-        EXPECT_EQ(body["error"].asString(), "invalid_grant");
+        EXPECT_EQ(body["error"].asString(), "invalid_request");
     }
 
-    // 6. Chained exchange (subject token already has actorClaim) -> 400 invalid_grant.
+    // 6. Chained exchange (exchangedFromTokenHash set even without actorClaim) -> 400 invalid_request.
     {
-        tokens->accessTokens[subjectHash].actorClaim = "{\"sub\":\"prev-actor\"}";
+        tokens->accessTokens[subjectHash].exchangedFromTokenHash = "sha256:prev-hop";
         TokenExchangeRequest req;
         req.actorClient = actor;
         req.subjectToken = rawSubjectToken;
@@ -376,9 +376,30 @@ TEST(TokenExchangeServiceTest, EndToEndEnforcesAllSixSecurityRedLines)
         req.resource = "https://rs-orders.example.com";
         req.scope = "read:orders";
         auto [status, body] = run(req);
-        tokens->accessTokens[subjectHash].actorClaim.reset();
+        tokens->accessTokens[subjectHash].exchangedFromTokenHash.reset();
         EXPECT_EQ(status, 400);
-        EXPECT_EQ(body["error"].asString(), "invalid_grant");
+        EXPECT_EQ(body["error"].asString(), "invalid_request");
+    }
+
+    // 6b. Fail-closed when emitActorClaim=false in delegation mode -> 400 invalid_request.
+    {
+        auto disabledActSvc = std::make_shared<TokenExchangeService>(
+          tokens, policies, crypto, nullptr, 3600, 300, "https://auth.example.com", false, false
+        );
+        TokenExchangeRequest req;
+        req.actorClient = actor;
+        req.subjectToken = rawSubjectToken;
+        req.subjectTokenType = kTokenTypeAccessToken;
+        req.resource = "https://rs-orders.example.com";
+        req.scope = "read:orders";
+        int status = 0;
+        Json::Value body;
+        disabledActSvc->exchange(req, [&](const Json::Value &r, int s) {
+            body = r;
+            status = s;
+        });
+        EXPECT_EQ(status, 400);
+        EXPECT_EQ(body["error"].asString(), "invalid_request");
     }
 
     // 7. Policy lookup failure -> 500 server_error.
@@ -569,7 +590,7 @@ TEST(TokenExchangeServiceTest, D2SingleHopActorClaimChainedGuardAndStructuredAud
     hop2.scope = "read:orders";
     auto [s2, b2] = run(hop2);
     EXPECT_EQ(s2, 400);
-    EXPECT_EQ(b2["error"].asString(), "invalid_grant");
+    EXPECT_EQ(b2["error"].asString(), "invalid_request");
     ASSERT_GE(audit->events.size(), 2u);
     const auto &denyEv = audit->events.back();
     EXPECT_EQ(denyEv.action, "token_exchange_denied");

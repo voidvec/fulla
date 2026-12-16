@@ -20,6 +20,8 @@ inline constexpr char kBackchannelLogout[] = "backchannel_logout";
 
 // ---- token lifecycle ----------------------------------------------------
 inline constexpr char kTokenIssued[] = "token_issued";
+inline constexpr char kTokenExchanged[] = "token_exchanged";
+inline constexpr char kTokenExchangeDenied[] = "token_exchange_denied";
 inline constexpr char kTokenRefreshed[] = "token_refreshed";
 inline constexpr char kTokenRevoked[] = "token_revoked";
 inline constexpr char kRefreshTokenReuseDetected[] = "refresh_token_reuse_detected";
@@ -71,6 +73,9 @@ inline constexpr char kAuditExported[] = "audit_exported";
 inline constexpr char kClientRegistered[] = "client_registered";
 inline constexpr char kClientSuspended[] = "client_suspended";
 inline constexpr char kClientResumed[] = "client_resumed";
+inline constexpr char kDelegationPolicyCreated[] = "delegation_policy_created";
+inline constexpr char kDelegationPolicyUpdated[] = "delegation_policy_updated";
+inline constexpr char kDelegationPolicyDeleted[] = "delegation_policy_deleted";
 
 // ---- open platform (self-registered applications) ------------------------
 inline constexpr char kApplicationCreated[] = "application_created";
@@ -116,7 +121,7 @@ inline constexpr char kScimGroupDeleted[] = "scim_group_deleted";
 // by VALUE (uppercase SOCIAL_LOGIN_TOKEN_ISSUED sorts first); AuditActionsTest
 // and the arch-guard both enforce membership and ordering, so binary-search
 // validation stays available.
-inline constexpr std::array<std::string_view, 74> kAllEvents{
+inline constexpr std::array<std::string_view, 79> kAllEvents{
   kSocialLoginTokenIssued,
   kAccountDeleted,
   kAppAuthorizationRevoked,
@@ -132,6 +137,9 @@ inline constexpr std::array<std::string_view, 74> kAllEvents{
   kClientRegistered,
   kClientResumed,
   kClientSuspended,
+  kDelegationPolicyCreated,
+  kDelegationPolicyDeleted,
+  kDelegationPolicyUpdated,
   kEmailTemplateUpdated,
   kEmailTestSent,
   kLoginFailure,
@@ -180,6 +188,8 @@ inline constexpr std::array<std::string_view, 74> kAllEvents{
   kSocialAccountLinked,
   kSocialAccountUnlinkBlocked,
   kSocialAccountUnlinked,
+  kTokenExchangeDenied,
+  kTokenExchanged,
   kTokenIssued,
   kTokenRefreshed,
   kTokenRevoked,
@@ -193,7 +203,7 @@ inline constexpr std::array<std::string_view, 74> kAllEvents{
   kWebauthnRegistered,
 };
 
-static_assert(kAllEvents.size() == 74, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 79, "register new audit events in kAllEvents");
 
 // True iff `name` is a registered event value. No production caller yet;
 // emitters should use the constants directly instead of validating strings.
