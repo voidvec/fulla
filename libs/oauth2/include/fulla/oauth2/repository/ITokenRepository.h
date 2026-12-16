@@ -41,6 +41,18 @@ class ITokenRepository
 
     using AccessTokenCallback =
       std::function<void(std::optional<fulla::oauth2::model::OAuth2AccessToken>)>;
+    enum class AccessTokenLookupStatus
+    {
+        Found,
+        NotFound,
+        StorageError,
+    };
+    struct AccessTokenLookupResult
+    {
+        AccessTokenLookupStatus status = AccessTokenLookupStatus::StorageError;
+        std::optional<fulla::oauth2::model::OAuth2AccessToken> token;
+    };
+    using AccessTokenCheckedCallback = std::function<void(AccessTokenLookupResult)>;
     using RefreshTokenCallback =
       std::function<void(std::optional<fulla::oauth2::model::OAuth2RefreshToken>)>;
     using VoidCallback = std::function<void()>;
@@ -95,6 +107,27 @@ class ITokenRepository
       const fulla::oauth2::model::OAuth2AccessToken &token,
       VoidCallback &&cb
     ) = 0;
+
+    /// Fail-visible access token lookup distinguishing NotFound from StorageError.
+    /// Default fallback delegates to getAccessToken() for legacy/mock repositories.
+    virtual void getAccessTokenChecked(
+      const std::string &token,
+      AccessTokenCheckedCallback &&cb
+    )
+    {
+        auto sharedCb = std::make_shared<AccessTokenCheckedCallback>(std::move(cb));
+        getAccessToken(
+          token,
+          [sharedCb](std::optional<fulla::oauth2::model::OAuth2AccessToken> found) {
+              if (!*sharedCb)
+                  return;
+              if (found.has_value())
+                  (*sharedCb)({AccessTokenLookupStatus::Found, std::move(found)});
+              else
+                  (*sharedCb)({AccessTokenLookupStatus::NotFound, std::nullopt});
+          }
+        );
+    }
 
     /// Fail-visible variant of saveAccessToken: reports false on DB/storage
     /// failure so callers never issue an unpersisted access token (v1.8.0 R3 P2).

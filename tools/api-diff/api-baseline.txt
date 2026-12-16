@@ -368,6 +368,8 @@ inline constexpr char kLoginSuccess[] = "login_success";
 inline constexpr char kLoginFailure[] = "login_failure";
 inline constexpr char kBackchannelLogout[] = "backchannel_logout";
 inline constexpr char kTokenIssued[] = "token_issued";
+inline constexpr char kTokenExchanged[] = "token_exchanged";
+inline constexpr char kTokenExchangeDenied[] = "token_exchange_denied";
 inline constexpr char kTokenRefreshed[] = "token_refreshed";
 inline constexpr char kTokenRevoked[] = "token_revoked";
 inline constexpr char kRefreshTokenReuseDetected[] = "refresh_token_reuse_detected";
@@ -408,6 +410,9 @@ inline constexpr char kAuditExported[] = "audit_exported";
 inline constexpr char kClientRegistered[] = "client_registered";
 inline constexpr char kClientSuspended[] = "client_suspended";
 inline constexpr char kClientResumed[] = "client_resumed";
+inline constexpr char kDelegationPolicyCreated[] = "delegation_policy_created";
+inline constexpr char kDelegationPolicyUpdated[] = "delegation_policy_updated";
+inline constexpr char kDelegationPolicyDeleted[] = "delegation_policy_deleted";
 inline constexpr char kApplicationCreated[] = "application_created";
 inline constexpr char kApplicationSecretRotated[] = "application_secret_rotated";
 inline constexpr char kApplicationTransferred[] = "application_transferred";
@@ -440,7 +445,7 @@ inline constexpr char kScimUserDeleted[] = "scim_user_deleted";
 inline constexpr char kScimGroupCreated[] = "scim_group_created";
 inline constexpr char kScimGroupUpdated[] = "scim_group_updated";
 inline constexpr char kScimGroupDeleted[] = "scim_group_deleted";
-inline constexpr std::array<std::string_view, 74> kAllEvents{
+inline constexpr std::array<std::string_view, 79> kAllEvents{
 kSocialLoginTokenIssued,
 kAccountDeleted,
 kAppAuthorizationRevoked,
@@ -456,6 +461,9 @@ kClaimMappingUpdated,
 kClientRegistered,
 kClientResumed,
 kClientSuspended,
+kDelegationPolicyCreated,
+kDelegationPolicyDeleted,
+kDelegationPolicyUpdated,
 kEmailTemplateUpdated,
 kEmailTestSent,
 kLoginFailure,
@@ -504,6 +512,8 @@ kSocialAccountLinkFailed,
 kSocialAccountLinked,
 kSocialAccountUnlinkBlocked,
 kSocialAccountUnlinked,
+kTokenExchangeDenied,
+kTokenExchanged,
 kTokenIssued,
 kTokenRefreshed,
 kTokenRevoked,
@@ -516,7 +526,7 @@ kWebauthnCloneDetected,
 kWebauthnCredentialDeleted,
 kWebauthnRegistered,
 };
-static_assert(kAllEvents.size() == 74, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 79, "register new audit events in kAllEvents");
 inline constexpr bool isKnownEvent(std::string_view name)
 ;
 }
@@ -9643,6 +9653,7 @@ VoidCallback &&cb
 #pragma once
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -9669,6 +9680,19 @@ using PolicyListCallback =
 std::function<void(std::optional<std::vector<DelegationPolicy>>)>;
 using PolicyCallback = std::function<void(std::optional<DelegationPolicy>)>;
 using BoolCallback = std::function<void(bool ok)>;
+enum class RepoStatus
+{
+Ok,
+NotFound,
+StorageError,
+};
+struct PolicyResult
+{
+RepoStatus status = RepoStatus::StorageError;
+std::optional<DelegationPolicy> policy;
+};
+using PolicyResultCallback = std::function<void(PolicyResult)>;
+using DeleteResultCallback = std::function<void(RepoStatus)>;
 virtual void findEnabledByActor(
 const std::string &actorClientId,
 PolicyListCallback &&cb
@@ -9681,6 +9705,12 @@ virtual void getPolicy(int64_t id, PolicyCallback &&cb) = 0;
 virtual void createPolicy(const DelegationPolicy &policy, PolicyCallback &&cb) = 0;
 virtual void updatePolicy(const DelegationPolicy &policy, PolicyCallback &&cb) = 0;
 virtual void deletePolicy(int64_t id, BoolCallback &&cb) = 0;
+virtual void getPolicyChecked(int64_t id, PolicyResultCallback &&cb)
+;
+virtual void updatePolicyChecked(const DelegationPolicy &policy, PolicyResultCallback &&cb)
+;
+virtual void deletePolicyChecked(int64_t id, DeleteResultCallback &&cb)
+;
 };
 }
 === libs/oauth2/include/fulla/oauth2/repository/IGrantRepository.h
@@ -9743,6 +9773,18 @@ public:
 virtual ~ITokenRepository() = default;
 using AccessTokenCallback =
 std::function<void(std::optional<fulla::oauth2::model::OAuth2AccessToken>)>;
+enum class AccessTokenLookupStatus
+{
+Found,
+NotFound,
+StorageError,
+};
+struct AccessTokenLookupResult
+{
+AccessTokenLookupStatus status = AccessTokenLookupStatus::StorageError;
+std::optional<fulla::oauth2::model::OAuth2AccessToken> token;
+};
+using AccessTokenCheckedCallback = std::function<void(AccessTokenLookupResult)>;
 using RefreshTokenCallback =
 std::function<void(std::optional<fulla::oauth2::model::OAuth2RefreshToken>)>;
 using VoidCallback = std::function<void()>;
@@ -9769,6 +9811,11 @@ virtual void saveAccessToken(
 const fulla::oauth2::model::OAuth2AccessToken &token,
 VoidCallback &&cb
 ) = 0;
+virtual void getAccessTokenChecked(
+const std::string &token,
+AccessTokenCheckedCallback &&cb
+)
+;
 virtual void saveAccessTokenChecked(
 const fulla::oauth2::model::OAuth2AccessToken &token,
 SaveResultCallback &&cb
@@ -10578,6 +10625,12 @@ const fulla::oauth2::repository::DelegationPolicy &policy,
 PolicyCallback &&cb
 ) override;
 void deletePolicy(int64_t id, BoolCallback &&cb) override;
+void getPolicyChecked(int64_t id, PolicyResultCallback &&cb) override;
+void updatePolicyChecked(
+const fulla::oauth2::repository::DelegationPolicy &policy,
+PolicyResultCallback &&cb
+) override;
+void deletePolicyChecked(int64_t id, DeleteResultCallback &&cb) override;
 };
 }
 === libs/storage-postgres/include/fulla/storage/postgres/PostgresGrantRepository.h
@@ -10913,6 +10966,10 @@ const ::fulla::oauth2::model::OAuth2AccessToken &token,
 SaveResultCallback &&cb
 ) override;
 void getAccessToken(const std::string &token, AccessTokenCallback &&cb) override;
+void getAccessTokenChecked(
+const std::string &token,
+AccessTokenCheckedCallback &&cb
+) override;
 void saveTokenPair(
 const ::fulla::oauth2::model::OAuth2AccessToken &at,
 const ::fulla::oauth2::model::OAuth2RefreshToken &rt,

@@ -1,5 +1,6 @@
 #include <fulla/oauth2/protocol/TokenExchangeService.h>
 
+#include <fulla/common/observability/AuditActions.h>
 #include <fulla/common/observability/AuditEvent.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/oauth2/protocol/TokenCrypto.h>
@@ -7,6 +8,8 @@
 #include <chrono>
 #include <memory>
 #include <vector>
+
+namespace ae = ::fulla::common::observability::audit_events;
 
 namespace fulla::oauth2::protocol
 {
@@ -111,12 +114,29 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
         return;
     }
 
+    // Fail-closed in delegation mode: never mint a lineage-bearing token
+    // without an explicit `act` claim (impersonation semantics are forbidden).
+    if (!emitActorClaim_)
+    {
+        emitAudit(
+          ae::kTokenExchangeDenied,
+          "failure",
+          request.actorClient.clientId,
+          "",
+          "emit_actor_claim disabled in delegation mode"
+        );
+        (*sharedCb)(
+          makeErrorJson("invalid_request", "Delegation mode requires emit_actor_claim=true"), 400
+        );
+        return;
+    }
+
     // Defense-in-depth client eligibility checks (caller must also authenticate
     // the client and verify grant allowlist before invoking this service).
     if (request.actorClient.clientType != fulla::oauth2::model::ClientType::CONFIDENTIAL)
     {
         emitAudit(
-          "token_exchange_denied",
+          ae::kTokenExchangeDenied,
           "failure",
           request.actorClient.clientId,
           "",
@@ -131,7 +151,7 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
     if (!clientExplicitlyAllowsTokenExchange(request.actorClient.allowedGrantTypes))
     {
         emitAudit(
-          "token_exchange_denied",
+          ae::kTokenExchangeDenied,
           "failure",
           request.actorClient.clientId,
           "",
@@ -207,7 +227,7 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
         ))
     {
         emitAudit(
-          "token_exchange_denied",
+          ae::kTokenExchangeDenied,
           "failure",
           request.actorClient.clientId,
           "",
@@ -225,26 +245,47 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
     const std::string subjectTokenHash = hashToken(*crypto_, request.subjectToken);
     auto self = shared_from_this();
 
-    tokens_->getAccessToken(
+    tokens_->getAccessTokenChecked(
       subjectTokenHash,
       [self, sharedCb, request, targetResource, subjectTokenHash](
-        std::optional<fulla::oauth2::model::OAuth2AccessToken> subjectAtOpt
+        fulla::oauth2::repository::ITokenRepository::AccessTokenLookupResult lookup
       ) {
+          using LookupStatus =
+            fulla::oauth2::repository::ITokenRepository::AccessTokenLookupStatus;
+          if (lookup.status == LookupStatus::StorageError)
+          {
+              self->emitAudit(
+                ae::kTokenExchangeDenied,
+                "error",
+                request.actorClient.clientId,
+                "",
+                "subject_token storage lookup failed"
+              );
+              (*sharedCb)(
+                makeErrorJson("server_error", "Failed to validate subject_token"), 500
+              );
+              return;
+          }
+
           const int64_t now = nowEpochSeconds();
+          const auto &subjectAtOpt = lookup.token;
           if (
-            !subjectAtOpt || subjectAtOpt->revoked || subjectAtOpt->expiresAt <= now ||
+            lookup.status != LookupStatus::Found || !subjectAtOpt || subjectAtOpt->revoked ||
+            subjectAtOpt->expiresAt <= now ||
             (subjectAtOpt->notBefore > 0 && subjectAtOpt->notBefore > now)
           )
           {
               self->emitAudit(
-                "token_exchange_denied",
+                ae::kTokenExchangeDenied,
                 "failure",
                 request.actorClient.clientId,
                 "",
                 "invalid, revoked, or expired subject_token"
               );
+              // RFC 8693 §2.2.2: invalid/expired/revoked subject_token MUST return invalid_request.
               (*sharedCb)(
-                makeErrorJson("invalid_grant", "subject_token is invalid, expired, or revoked"), 400
+                makeErrorJson("invalid_request", "subject_token is invalid, expired, or revoked"),
+                400
               );
               return;
           }
@@ -255,22 +296,27 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
           if (subjectAt.userId.empty() || subjectAt.userId == subjectAt.clientId)
           {
               self->emitAudit(
-                "token_exchange_denied",
+                ae::kTokenExchangeDenied,
                 "failure",
                 request.actorClient.clientId,
                 subjectAt.userId,
                 "subject_token does not represent an end-user principal"
               );
               (*sharedCb)(
-                makeErrorJson("invalid_grant", "subject_token must represent an end-user subject"),
+                makeErrorJson("invalid_request", "subject_token must represent an end-user subject"),
                 400
               );
               return;
           }
 
           // Single-hop guard (D2): reject exchanging a token that is already an
-          // exchanged delegation token (prevents multi-hop escalation / loops).
-          if (subjectAt.actorClaim.has_value() && !subjectAt.actorClaim->empty())
+          // exchanged delegation token (keyed on unconditional lineage marker
+          // exchangedFromTokenHash as well as actorClaim).
+          if (
+            (subjectAt.exchangedFromTokenHash.has_value() &&
+             !subjectAt.exchangedFromTokenHash->empty()) ||
+            (subjectAt.actorClaim.has_value() && !subjectAt.actorClaim->empty())
+          )
           {
               Json::Value d(Json::objectValue);
               d["actor_client_id"] = request.actorClient.clientId;
@@ -283,7 +329,7 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
               d["reason"] = "chained_exchange_rejected";
               emitStructuredAudit(
                 self->auditSink_,
-                "token_exchange_denied",
+                ae::kTokenExchangeDenied,
                 "failure",
                 request.actorClient.clientId,
                 subjectAt.userId,
@@ -291,7 +337,7 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
               );
               (*sharedCb)(
                 makeErrorJson(
-                  "invalid_grant", "Chained token exchange is not supported (single-hop only)"
+                  "invalid_request", "Chained token exchange is not supported (single-hop only)"
                 ),
                 400
               );
@@ -306,7 +352,7 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
                 if (!policiesOpt)
                 {
                     self->emitAudit(
-                      "token_exchange_denied",
+                      ae::kTokenExchangeDenied,
                       "error",
                       request.actorClient.clientId,
                       subjectAt.userId,
@@ -321,7 +367,7 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
                 // Evaluate explicit enabled policies (fail-closed: no match -> reject).
                 std::optional<fulla::oauth2::repository::DelegationPolicy> matchedPolicy;
                 std::string matchedScope;
-                std::string bestFailureCode = "invalid_grant";
+                std::string bestFailureCode = "invalid_request";
                 std::string bestFailureDesc =
                   "No enabled delegation policy permits this token exchange";
 
@@ -336,7 +382,7 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
                     {
                         if (!subjectAt.orgId.has_value() || *subjectAt.orgId != *pol.orgId)
                         {
-                            bestFailureCode = "invalid_grant";
+                            bestFailureCode = "invalid_request";
                             bestFailureDesc = "subject_token organization does not match policy";
                             continue;
                         }
@@ -350,7 +396,7 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
                           self->allowInsecureResourceUri_
                         ))
                     {
-                        bestFailureCode = "invalid_grant";
+                        bestFailureCode = "invalid_request";
                         bestFailureDesc = "subject_token audience is not permitted by policy";
                         continue;
                     }
@@ -390,7 +436,7 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
                 if (!matchedPolicy)
                 {
                     self->emitAudit(
-                      "token_exchange_denied",
+                      ae::kTokenExchangeDenied,
                       "failure",
                       request.actorClient.clientId,
                       subjectAt.userId,
@@ -409,7 +455,7 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
                 );
                 if (ttl <= 0)
                 {
-                    (*sharedCb)(makeErrorJson("invalid_grant", "subject_token has expired"), 400);
+                    (*sharedCb)(makeErrorJson("invalid_request", "subject_token has expired"), 400);
                     return;
                 }
 
@@ -471,7 +517,7 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
                           d["reason"] = "persist_failed";
                           emitStructuredAudit(
                             self->auditSink_,
-                            "token_exchange_denied",
+                            ae::kTokenExchangeDenied,
                             "error",
                             actorClientId,
                             subjectUserId,
@@ -498,7 +544,7 @@ void TokenExchangeService::exchange(const TokenExchangeRequest &request, TokenEx
                       d["actor_claim_emitted"] = actorClaimEmitted;
                       emitStructuredAudit(
                         self->auditSink_,
-                        "token_exchanged",
+                        ae::kTokenExchanged,
                         "success",
                         actorClientId,
                         subjectUserId,

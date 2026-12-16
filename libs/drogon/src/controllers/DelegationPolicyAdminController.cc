@@ -1,5 +1,7 @@
 #include <fulla/drogon/controllers/DelegationPolicyAdminController.h>
 
+#include <fulla/common/observability/AuditActions.h>
+#include <fulla/drogon/adapters/DrogonAuditSink.h>
 #include <fulla/drogon/error/ErrorResponder.h>
 #include <fulla/drogon/observability/openapi/OpenApiGenerator.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
@@ -18,7 +20,28 @@ namespace fulla::drogon::controllers
 namespace
 {
 
+namespace ae = ::fulla::common::observability::audit_events;
 using fulla::oauth2::repository::DelegationPolicy;
+using fulla::oauth2::repository::IDelegationPolicyRepository;
+
+std::string resolveAdminActorId(const ::drogon::HttpRequestPtr &req)
+{
+    if (req && req->getAttributes() && req->getAttributes()->find("userId"))
+        return req->getAttributes()->get<std::string>("userId");
+    return "admin";
+}
+
+Json::Value policyAuditDetails(const DelegationPolicy &p)
+{
+    Json::Value details(Json::objectValue);
+    details["policy_id"] = static_cast<Json::Int64>(p.id);
+    details["actor_client_id"] = p.actorClientId;
+    Json::Value targets(Json::arrayValue);
+    for (const auto &r : p.allowedTargetResources)
+        targets.append(r);
+    details["allowed_target_resources"] = std::move(targets);
+    return details;
+}
 
 void respondError(
   const ::drogon::HttpRequestPtr &req,
@@ -358,14 +381,26 @@ void DelegationPolicyAdminController::createPolicy(
         respondError(req, cb, "INTERNAL_ERROR", "Delegation policy repository unavailable");
         return;
     }
+    auto auditSink = plugin ? plugin->getAuditSink() : nullptr;
+    const std::string actorId = resolveAdminActorId(req);
     repo->createPolicy(
       policy,
-      [req, cb](std::optional<DelegationPolicy> created) {
+      [req, cb, auditSink, actorId](std::optional<DelegationPolicy> created) {
           if (!created)
           {
               respondError(req, cb, "DB_QUERY_ERROR", "Failed to create delegation policy");
               return;
           }
+          ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+            auditSink,
+            ae::kDelegationPolicyCreated,
+            "success",
+            req,
+            actorId,
+            "delegation_policy",
+            std::to_string(created->id),
+            policyAuditDetails(*created)
+          );
           auto resp = ::drogon::HttpResponse::newHttpJsonResponse(policyToJson(*created));
           resp->setStatusCode(::drogon::k201Created);
           (*cb)(resp);
@@ -394,15 +429,20 @@ void DelegationPolicyAdminController::getPolicy(
         respondError(req, cb, "INTERNAL_ERROR", "Delegation policy repository unavailable");
         return;
     }
-    repo->getPolicy(
+    repo->getPolicyChecked(
       policyId,
-      [req, cb](std::optional<DelegationPolicy> found) {
-          if (!found)
+      [req, cb](IDelegationPolicyRepository::PolicyResult res) {
+          if (res.status == IDelegationPolicyRepository::RepoStatus::StorageError)
+          {
+              respondError(req, cb, "DB_QUERY_ERROR", "Failed to load delegation policy");
+              return;
+          }
+          if (res.status != IDelegationPolicyRepository::RepoStatus::Ok || !res.policy)
           {
               respondError(req, cb, "VALIDATION_RESOURCE_NOT_FOUND", "Delegation policy not found");
               return;
           }
-          (*cb)(::drogon::HttpResponse::newHttpJsonResponse(policyToJson(*found)));
+          (*cb)(::drogon::HttpResponse::newHttpJsonResponse(policyToJson(*res.policy)));
       }
     );
 }
@@ -443,15 +483,32 @@ void DelegationPolicyAdminController::updatePolicy(
         respondError(req, cb, "INTERNAL_ERROR", "Delegation policy repository unavailable");
         return;
     }
-    repo->updatePolicy(
+    auto auditSink = plugin ? plugin->getAuditSink() : nullptr;
+    const std::string actorId = resolveAdminActorId(req);
+    repo->updatePolicyChecked(
       policy,
-      [req, cb](std::optional<DelegationPolicy> updated) {
-          if (!updated)
+      [req, cb, auditSink, actorId](IDelegationPolicyRepository::PolicyResult res) {
+          if (res.status == IDelegationPolicyRepository::RepoStatus::StorageError)
+          {
+              respondError(req, cb, "DB_QUERY_ERROR", "Failed to update delegation policy");
+              return;
+          }
+          if (res.status != IDelegationPolicyRepository::RepoStatus::Ok || !res.policy)
           {
               respondError(req, cb, "VALIDATION_RESOURCE_NOT_FOUND", "Delegation policy not found");
               return;
           }
-          (*cb)(::drogon::HttpResponse::newHttpJsonResponse(policyToJson(*updated)));
+          ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+            auditSink,
+            ae::kDelegationPolicyUpdated,
+            "success",
+            req,
+            actorId,
+            "delegation_policy",
+            std::to_string(res.policy->id),
+            policyAuditDetails(*res.policy)
+          );
+          (*cb)(::drogon::HttpResponse::newHttpJsonResponse(policyToJson(*res.policy)));
       }
     );
 }
@@ -477,14 +534,33 @@ void DelegationPolicyAdminController::deletePolicy(
         respondError(req, cb, "INTERNAL_ERROR", "Delegation policy repository unavailable");
         return;
     }
-    repo->deletePolicy(
+    auto auditSink = plugin ? plugin->getAuditSink() : nullptr;
+    const std::string actorId = resolveAdminActorId(req);
+    repo->deletePolicyChecked(
       policyId,
-      [req, cb](bool deleted) {
-          if (!deleted)
+      [req, cb, auditSink, actorId, policyId](IDelegationPolicyRepository::RepoStatus status) {
+          if (status == IDelegationPolicyRepository::RepoStatus::StorageError)
+          {
+              respondError(req, cb, "DB_QUERY_ERROR", "Failed to delete delegation policy");
+              return;
+          }
+          if (status != IDelegationPolicyRepository::RepoStatus::Ok)
           {
               respondError(req, cb, "VALIDATION_RESOURCE_NOT_FOUND", "Delegation policy not found");
               return;
           }
+          Json::Value details(Json::objectValue);
+          details["policy_id"] = static_cast<Json::Int64>(policyId);
+          ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+            auditSink,
+            ae::kDelegationPolicyDeleted,
+            "success",
+            req,
+            actorId,
+            "delegation_policy",
+            std::to_string(policyId),
+            details
+          );
           Json::Value resp(Json::objectValue);
           resp["status"] = "deleted";
           (*cb)(::drogon::HttpResponse::newHttpJsonResponse(resp));

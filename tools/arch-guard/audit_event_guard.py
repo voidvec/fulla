@@ -66,6 +66,8 @@ EMITTERS: List[Tuple[re.Pattern, int, str]] = [
     (re.compile(r"\bauditFromRequest\s*\("), 1, "auditFromRequest"),
     (re.compile(r"\bauditOrg\s*\("), 1, "auditOrg"),
     (re.compile(r"\bauditClaimMapping\s*\("), 1, "auditClaimMapping"),
+    (re.compile(r"\bemitAudit\s*\("), 0, "emitAudit"),
+    (re.compile(r"\bemitStructuredAudit\s*\("), 1, "emitStructuredAudit"),
 ]
 
 OPENERS = "([{"

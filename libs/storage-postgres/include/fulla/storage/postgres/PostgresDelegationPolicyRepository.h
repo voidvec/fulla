@@ -39,6 +39,13 @@ class PostgresDelegationPolicyRepository
     ) override;
 
     void deletePolicy(int64_t id, BoolCallback &&cb) override;
+
+    void getPolicyChecked(int64_t id, PolicyResultCallback &&cb) override;
+    void updatePolicyChecked(
+      const fulla::oauth2::repository::DelegationPolicy &policy,
+      PolicyResultCallback &&cb
+    ) override;
+    void deletePolicyChecked(int64_t id, DeleteResultCallback &&cb) override;
 };
 
 }  // namespace fulla::storage::postgres

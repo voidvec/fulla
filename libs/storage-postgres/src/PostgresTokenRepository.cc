@@ -596,6 +596,66 @@ void PostgresTokenRepository::getAccessToken(const std::string &token, AccessTok
     }
 }
 
+void PostgresTokenRepository::getAccessTokenChecked(
+  const std::string &token,
+  AccessTokenCheckedCallback &&cb
+)
+{
+    auto sharedCb = std::make_shared<AccessTokenCheckedCallback>(std::move(cb));
+    if (!dbClientMaster_)
+    {
+        (*sharedCb)({AccessTokenLookupStatus::StorageError, std::nullopt});
+        return;
+    }
+    try
+    {
+        Mapper<Oauth2AccessTokens> mapper(dbClientMaster_);
+        mapper.findBy(
+          Criteria(Oauth2AccessTokens::Cols::_token, CompareOperator::EQ, token),
+          [sharedCb](const std::vector<Oauth2AccessTokens> &rows) {
+              if (rows.empty())
+              {
+                  (*sharedCb)({AccessTokenLookupStatus::NotFound, std::nullopt});
+                  return;
+              }
+              const auto &row = rows.front();
+              OAuth2AccessToken t;
+              t.token = row.getValueOfToken();
+              t.clientId = row.getValueOfClientId();
+              t.userId = row.getValueOfUserId();
+              t.scope = row.getValueOfScope();
+              t.expiresAt = row.getValueOfExpiresAt();
+              t.revoked = row.getValueOfRevoked();
+              t.issuedAt = row.getValueOfIssuedAt();
+              t.notBefore = row.getValueOfNotBefore();
+              t.issuer = row.getValueOfIssuer();
+              t.audience = row.getValueOfAudience();
+              t.orgId = row.getOrgId() ? std::optional<int32_t>(*row.getOrgId())
+                                       : std::nullopt;
+              if (row.getActorClaim() != nullptr)
+                  t.actorClaim = *row.getActorClaim();
+              if (row.getExchangedFromTokenHash() != nullptr)
+                  t.exchangedFromTokenHash = *row.getExchangedFromTokenHash();
+              (*sharedCb)({AccessTokenLookupStatus::Found, std::move(t)});
+          },
+          [sharedCb](const DrogonDbException &e) {
+              LOG_ERROR << "getAccessTokenChecked DB error: " << e.base().what();
+              (*sharedCb)({AccessTokenLookupStatus::StorageError, std::nullopt});
+          }
+        );
+    }
+    catch (const std::exception &e)
+    {
+        LOG_ERROR << "getAccessTokenChecked Exception: " << e.what();
+        (*sharedCb)({AccessTokenLookupStatus::StorageError, std::nullopt});
+    }
+    catch (...)
+    {
+        LOG_ERROR << "getAccessTokenChecked Unknown Exception";
+        (*sharedCb)({AccessTokenLookupStatus::StorageError, std::nullopt});
+    }
+}
+
 void PostgresTokenRepository::saveRefreshToken(const OAuth2RefreshToken &token, VoidCallback &&cb)
 {
     if (!dbClientMaster_)

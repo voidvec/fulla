@@ -76,7 +76,9 @@ void PostgresDelegationPolicyRepository::findEnabledByActor(
 )
 {
     auto sharedCb = std::make_shared<PolicyListCallback>(std::move(cb));
-    auto db = dbClientReader_ ? dbClientReader_ : dbClientMaster_;
+    // Read authorization policies from the primary so disabling/deleting a
+    // policy takes effect immediately without replication lag.
+    auto db = dbClientMaster_;
     if (!db)
     {
         LOG_ERROR << "findEnabledByActor: DB client not available";
@@ -350,6 +352,142 @@ void PostgresDelegationPolicyRepository::deletePolicy(int64_t id, BoolCallback &
     {
         if (*sharedCb)
             (*sharedCb)(false);
+    }
+}
+
+void PostgresDelegationPolicyRepository::getPolicyChecked(
+  int64_t id,
+  PolicyResultCallback &&cb
+)
+{
+    auto sharedCb = std::make_shared<PolicyResultCallback>(std::move(cb));
+    auto db = dbClientMaster_;
+    if (!db)
+    {
+        if (*sharedCb)
+            (*sharedCb)({RepoStatus::StorageError, std::nullopt});
+        return;
+    }
+    try
+    {
+        Mapper<Oauth2DelegationPolicies> mapper(db);
+        mapper.findBy(
+          Criteria(Oauth2DelegationPolicies::Cols::_id, CompareOperator::EQ, id),
+          [sharedCb](const std::vector<Oauth2DelegationPolicies> &rows) {
+              if (!*sharedCb)
+                  return;
+              if (rows.empty())
+                  (*sharedCb)({RepoStatus::NotFound, std::nullopt});
+              else
+                  (*sharedCb)({RepoStatus::Ok, rowToPolicy(rows.front())});
+          },
+          [sharedCb](const DrogonDbException &e) {
+              LOG_ERROR << "getPolicyChecked DB error: " << e.base().what();
+              if (*sharedCb)
+                  (*sharedCb)({RepoStatus::StorageError, std::nullopt});
+          }
+        );
+    }
+    catch (const std::exception &e)
+    {
+        LOG_ERROR << "getPolicyChecked exception: " << e.what();
+        if (*sharedCb)
+            (*sharedCb)({RepoStatus::StorageError, std::nullopt});
+    }
+    catch (...)
+    {
+        if (*sharedCb)
+            (*sharedCb)({RepoStatus::StorageError, std::nullopt});
+    }
+}
+
+void PostgresDelegationPolicyRepository::updatePolicyChecked(
+  const DelegationPolicy &policy,
+  PolicyResultCallback &&cb
+)
+{
+    auto sharedCb = std::make_shared<PolicyResultCallback>(std::move(cb));
+    if (!dbClientMaster_)
+    {
+        if (*sharedCb)
+            (*sharedCb)({RepoStatus::StorageError, std::nullopt});
+        return;
+    }
+    try
+    {
+        Mapper<Oauth2DelegationPolicies> mapper(dbClientMaster_);
+        Oauth2DelegationPolicies row;
+        row.setId(policy.id);
+        fillRowFromPolicy(row, policy);
+        row.setUpdatedAt(::trantor::Date::now());
+        mapper.update(
+          row,
+          [sharedCb, policy](const size_t count) {
+              if (!*sharedCb)
+                  return;
+              if (count == 0)
+                  (*sharedCb)({RepoStatus::NotFound, std::nullopt});
+              else
+                  (*sharedCb)({RepoStatus::Ok, policy});
+          },
+          [sharedCb](const DrogonDbException &e) {
+              LOG_ERROR << "updatePolicyChecked DB error: " << e.base().what();
+              if (*sharedCb)
+                  (*sharedCb)({RepoStatus::StorageError, std::nullopt});
+          }
+        );
+    }
+    catch (const std::exception &e)
+    {
+        LOG_ERROR << "updatePolicyChecked exception: " << e.what();
+        if (*sharedCb)
+            (*sharedCb)({RepoStatus::StorageError, std::nullopt});
+    }
+    catch (...)
+    {
+        if (*sharedCb)
+            (*sharedCb)({RepoStatus::StorageError, std::nullopt});
+    }
+}
+
+void PostgresDelegationPolicyRepository::deletePolicyChecked(
+  int64_t id,
+  DeleteResultCallback &&cb
+)
+{
+    auto sharedCb = std::make_shared<DeleteResultCallback>(std::move(cb));
+    if (!dbClientMaster_)
+    {
+        if (*sharedCb)
+            (*sharedCb)(RepoStatus::StorageError);
+        return;
+    }
+    try
+    {
+        Mapper<Oauth2DelegationPolicies> mapper(dbClientMaster_);
+        mapper.deleteByPrimaryKey(
+          id,
+          [sharedCb](const size_t count) {
+              if (*sharedCb)
+                  (*sharedCb)(count > 0 ? RepoStatus::Ok : RepoStatus::NotFound);
+          },
+          [sharedCb](const DrogonDbException &e) {
+              LOG_ERROR << "deletePolicyChecked DB error: " << e.base().what();
+              if (*sharedCb)
+                  (*sharedCb)(RepoStatus::StorageError);
+          }
+        );
+    }
+    catch (const std::exception &e)
+    {
+        LOG_ERROR << "deletePolicyChecked exception: " << e.what();
+        if (*sharedCb)
+            (*sharedCb)(RepoStatus::StorageError);
+    }
+    catch (...)
+    {
+        if (*sharedCb)
+            (*sharedCb)(RepoStatus::StorageError);
     }
 }
 
