@@ -35,7 +35,8 @@ services:
   migrate:
     build:
       context: ../..
-      dockerfile: deploy/docker/Dockerfile.backend
+      dockerfile: deploy/docker/Dockerfile
+      target: backend-runtime
     command: ["./fulla-server", "--migrate-only"]
     environment:
       FULLA_ENV: development
@@ -64,7 +65,8 @@ services:
   fulla-backend-1:
     build:
       context: ../..
-      dockerfile: deploy/docker/Dockerfile.backend
+      dockerfile: deploy/docker/Dockerfile
+      target: backend-runtime
     environment: &ha_backend_env
       FULLA_ENV: development
       FULLA_HA_MODE: "true"
@@ -98,7 +100,8 @@ services:
   fulla-backend-2:
     build:
       context: ../..
-      dockerfile: deploy/docker/Dockerfile.backend
+      dockerfile: deploy/docker/Dockerfile
+      target: backend-runtime
     environment: *ha_backend_env
     volumes:
       - ${FULLA_HA_KEY_FILE:?Set FULLA_HA_KEY_FILE to a shared RSA PEM path}:/app/keys/signing.pem:ro

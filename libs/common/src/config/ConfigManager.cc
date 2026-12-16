@@ -410,17 +410,18 @@ bool ConfigManager::validate(const Json::Value &config, std::string &errorMessag
         }
     }
 
-    // P3-5 H1: validate DB / Redis connection pool bounds (1..64 per replica)
-    // so HPA scaling never silently exhausts PostgreSQL max_connections.
+    // P3-5 H1: validate DB / Redis connection pool lower bound globally (>= 1);
+    // the strict upper cap (<= 64 per replica) is enforced in HA mode below so
+    // single-node benchmark pools above 64 remain valid.
     if (
       config["db_clients"].size() > 0 &&
       config["db_clients"][0].isMember("number_of_connections")
     )
     {
         const int poolSize = config["db_clients"][0]["number_of_connections"].asInt();
-        if (poolSize < 1 || poolSize > 64)
+        if (poolSize < 1)
         {
-            errorMessage = "DB connection pool size out of range (1-64); check FULLA_DB_POOL_SIZE";
+            errorMessage = "DB connection pool size must be >= 1; check FULLA_DB_POOL_SIZE";
             return false;
         }
     }
@@ -430,10 +431,9 @@ bool ConfigManager::validate(const Json::Value &config, std::string &errorMessag
     )
     {
         const int poolSize = config["redis_clients"][0]["number_of_connections"].asInt();
-        if (poolSize < 1 || poolSize > 64)
+        if (poolSize < 1)
         {
-            errorMessage =
-              "Redis connection pool size out of range (1-64); check FULLA_REDIS_POOL_SIZE";
+            errorMessage = "Redis connection pool size must be >= 1; check FULLA_REDIS_POOL_SIZE";
             return false;
         }
     }
@@ -639,8 +639,32 @@ bool ConfigManager::validate(const Json::Value &config, std::string &errorMessag
                                config["custom_config"]["ha"]["enabled"].asBool();
         if (haFromEnv || haFromCfg)
         {
-            // 1. Storage must be PostgreSQL (never in-memory).
-            std::string storageType = "postgres";
+            // 0. Enforce per-replica pool cap (<= 64) in HA mode to prevent
+            // HPA scale-out from exhausting PostgreSQL / Redis connections.
+            if (
+              config["db_clients"].size() > 0 &&
+              config["db_clients"][0].isMember("number_of_connections") &&
+              config["db_clients"][0]["number_of_connections"].asInt() > 64
+            )
+            {
+                errorMessage =
+                  "HA mode caps DB connection pool size at 64 per replica; check FULLA_DB_POOL_SIZE";
+                return false;
+            }
+            if (
+              config["redis_clients"].size() > 0 &&
+              config["redis_clients"][0].isMember("number_of_connections") &&
+              config["redis_clients"][0]["number_of_connections"].asInt() > 64
+            )
+            {
+                errorMessage =
+                  "HA mode caps Redis connection pool size at 64 per replica; check FULLA_REDIS_POOL_SIZE";
+                return false;
+            }
+
+            // 1. Storage must be PostgreSQL (never in-memory; OAuth2Plugin defaults
+            // omitted storage_type to "memory", so match that fail-closed default here).
+            std::string storageType = "memory";
             std::string cfgKeyPath;
             std::string cfgKeystoreDir;
             if (config.isMember("plugins") && config["plugins"].isArray())
@@ -742,6 +766,47 @@ bool ConfigManager::validate(const Json::Value &config, std::string &errorMessag
                 return false;
             }
 
+            // Per-feature shared-state overrides take precedence over the global
+            // selector in IdentityAssembly::resolveSharedStateBackend; verify
+            // none of the four stores is pinned back to memory in HA mode.
+            struct FeatureOverride
+            {
+                const char *envKey;
+                const char *cfgKey;
+            };
+            constexpr FeatureOverride kFeatureOverrides[] = {
+              {"FULLA_RATE_LIMIT_BACKEND", "rate_limit"},
+              {"FULLA_CONSENT_CHALLENGE_BACKEND", "consent"},
+              {"FULLA_SESSION_STATE_BACKEND", "session"},
+              {"FULLA_WEBAUTHN_CHALLENGE_BACKEND", "webauthn"},
+            };
+            for (const auto &ov : kFeatureOverrides)
+            {
+                std::string resolved = sharedBackend;
+                if (
+                  config.isMember("custom_config") &&
+                  config["custom_config"].isMember("shared_state") &&
+                  config["custom_config"]["shared_state"].isObject() &&
+                  config["custom_config"]["shared_state"].isMember(ov.cfgKey) &&
+                  config["custom_config"]["shared_state"][ov.cfgKey].isString() &&
+                  !config["custom_config"]["shared_state"][ov.cfgKey].asString().empty()
+                )
+                {
+                    resolved = config["custom_config"]["shared_state"][ov.cfgKey].asString();
+                }
+                if (const char *envVal = getEnvValue(ov.envKey); envVal && *envVal != '\0')
+                {
+                    resolved = envVal;
+                }
+                if (resolved != "redis")
+                {
+                    errorMessage = std::string("HA mode requires ") + ov.envKey +
+                                   " (custom_config.shared_state." + ov.cfgKey +
+                                   ") to resolve to 'redis', got '" + resolved + "'";
+                    return false;
+                }
+            }
+
             // 4. Shared persistent signing key must be declared (no per-pod ephemeral keys).
             const char *keyEnv = getProcessEnv("FULLA_SIGNING_KEY");
             const char *keyPathEnv = getProcessEnv("FULLA_JWT_KEY_PATH");
@@ -757,7 +822,8 @@ bool ConfigManager::validate(const Json::Value &config, std::string &errorMessag
             }
 
             // 5. Concurrent pod auto-migration is forbidden in multi-replica HA.
-            if (isTruthy(getEnvValue("FULLA_AUTO_MIGRATE")))
+            // Use getProcessEnv to match MigrationRunner.cc:105 (ignores .env).
+            if (isTruthy(getProcessEnv("FULLA_AUTO_MIGRATE")))
             {
                 errorMessage =
                   "HA mode forbids FULLA_AUTO_MIGRATE=true; run migrations via the dedicated "
