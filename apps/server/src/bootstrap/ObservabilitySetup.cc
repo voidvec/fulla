@@ -33,6 +33,14 @@ ObservabilityState &obsState()
     return state;
 }
 
+void writeAtomicJsonLine(std::string line)
+{
+    line.push_back('\n');
+    static std::mutex jsonStdoutMutex;
+    std::lock_guard<std::mutex> lock(jsonStdoutMutex);
+    std::cout.write(line.data(), static_cast<std::streamsize>(line.size()));
+}
+
 }  // namespace
 
 void setupObservability(const Json::Value &config)
@@ -62,7 +70,7 @@ void setupObservability(const Json::Value &config)
             if (tr.isMember("service_name") && tr["service_name"].isString() &&
                 !tr["service_name"].asString().empty())
                 tcfg.serviceName = tr["service_name"].asString();
-            if (tr.isMember("sample_ratio") && tr["sample_ratio"].isDouble())
+            if (tr.isMember("sample_ratio") && tr["sample_ratio"].isNumeric())
                 tcfg.sampleRatio = tr["sample_ratio"].asDouble();
             if (tr.isMember("max_queue_size") && tr["max_queue_size"].isUInt64())
                 tcfg.maxQueueSize = static_cast<size_t>(tr["max_queue_size"].asUInt64());
@@ -88,6 +96,25 @@ void setupObservability(const Json::Value &config)
         envEndpoint && *envEndpoint != '\0')
     {
         tcfg.endpoint = envEndpoint;
+    }
+
+    if (logFmt == fulla::common::observability::LogFormat::Json)
+    {
+        // Route all trantor LOG_* application logs through the sanitized
+        // structured JSON formatter with atomic per-line writes.
+        trantor::Logger::setOutputFunction(
+          [](const char *msg, const uint64_t len) {
+              std::string raw(msg, static_cast<size_t>(len));
+              while (!raw.empty() && (raw.back() == '\n' || raw.back() == '\r'))
+                  raw.pop_back();
+              writeAtomicJsonLine(
+                fulla::common::observability::formatStructuredLogJson(
+                  fulla::common::ports::LogLevel::Info, "app", raw, nullptr, {}
+                )
+              );
+          },
+          []() { std::cout.flush(); }
+        );
     }
 
     std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> tracer;
@@ -184,7 +211,7 @@ void setupObservability(const Json::Value &config)
               const auto level = status >= 500 ? fulla::common::ports::LogLevel::Error
                                  : status >= 400 ? fulla::common::ports::LogLevel::Warn
                                                  : fulla::common::ports::LogLevel::Info;
-              const std::string line = fulla::common::observability::formatStructuredLogJson(
+              std::string line = fulla::common::observability::formatStructuredLogJson(
                 level,
                 "http",
                 std::string(req->methodString()) + " " + route + " -> " + std::to_string(status),
@@ -193,7 +220,7 @@ void setupObservability(const Json::Value &config)
                  {"http.route", route},
                  {"http.status_code", std::to_string(status)}}
               );
-              std::cout << line << "\n";
+              writeAtomicJsonLine(std::move(line));
           }
       }
     );

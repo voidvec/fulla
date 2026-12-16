@@ -124,45 +124,110 @@ inline std::string normalizeHttpRouteTemplate(std::string_view rawPath)
     if (rawPath.empty())
         return "/";
 
-    auto isDynamicSegment = [](std::string_view seg) -> bool {
-        if (seg.empty())
-            return false;
-        // Pure integer segment.
-        bool allDigits = true;
-        for (unsigned char c : seg)
+    // Strict static-segment allowlist: any segment outside known API route
+    // keywords (including dotted usernames, emails, JWTs, tenant slugs, and
+    // attacker-chosen strings) is collapsed to ":id" to bound span/log cardinality.
+    auto isStaticRouteSegment = [](std::string_view seg) -> bool {
+        static constexpr std::string_view kStaticSegments[] = {
+          ".well-known",
+          "Groups",
+          "ResourceTypes",
+          "Schemas",
+          "ServiceProviderConfig",
+          "Users",
+          "admin",
+          "api",
+          "applications",
+          "approve",
+          "audit",
+          "auth",
+          "authorize",
+          "authorize-context",
+          "authorized-apps",
+          "claim-mappings",
+          "clients",
+          "consent",
+          "consent-requests",
+          "consents",
+          "context",
+          "credentials",
+          "custom-attributes",
+          "dashboard",
+          "delegation-policies",
+          "device",
+          "disable",
+          "docs",
+          "email-templates",
+          "enable",
+          "end_session",
+          "export",
+          "github",
+          "google",
+          "health",
+          "import",
+          "info",
+          "introspect",
+          "invitations",
+          "jwks.json",
+          "keys",
+          "links",
+          "live",
+          "login",
+          "logout",
+          "logs",
+          "me",
+          "members",
+          "metrics",
+          "mfa",
+          "oauth-authorization-server",
+          "oauth2",
+          "oidc",
+          "openapi.json",
+          "openid-configuration",
+          "organizations",
+          "par",
+          "password",
+          "permissions",
+          "profile",
+          "providers",
+          "ready",
+          "register",
+          "registration-invitations",
+          "reset-secret",
+          "resources",
+          "resume",
+          "revoke",
+          "revoke-by-client",
+          "revoke-by-user",
+          "roles",
+          "rotate-secret",
+          "scim",
+          "scopes",
+          "sessions",
+          "setup",
+          "social",
+          "stats",
+          "successor-nomination",
+          "suspend",
+          "test-send",
+          "token",
+          "tokens",
+          "transfer-ownership",
+          "upstream-providers",
+          "userinfo",
+          "users",
+          "v1",
+          "v2",
+          "verify",
+          "verify-email",
+          "webauthn",
+          "webhooks",
+          "wechat",
+        };
+        for (std::string_view known : kStaticSegments)
         {
-            if (c < '0' || c > '9')
-            {
-                allDigits = false;
-                break;
-            }
-        }
-        if (allDigits)
-            return true;
-        // Canonical 36-char UUID (8-4-4-4-12).
-        if (seg.size() == 36 && seg[8] == '-' && seg[13] == '-' && seg[18] == '-' && seg[23] == '-')
-        {
-            bool hexOk = true;
-            for (size_t i = 0; i < 36; ++i)
-            {
-                if (i == 8 || i == 13 || i == 18 || i == 23)
-                    continue;
-                const unsigned char c = static_cast<unsigned char>(seg[i]);
-                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))
-                {
-                    hexOk = false;
-                    break;
-                }
-            }
-            if (hexOk)
+            if (seg == known)
                 return true;
-        }
-        // Long opaque identifiers (tokens, hashes, base64url handles).
-        if (seg.size() >= 24 && seg.find('.') == std::string_view::npos &&
-            seg.find("openid-configuration") == std::string_view::npos &&
-            seg.find("oauth-authorization-server") == std::string_view::npos)
-        {
-            return true;
         }
         return false;
     };
@@ -182,7 +247,7 @@ inline std::string normalizeHttpRouteTemplate(std::string_view rawPath)
         const size_t nextSlash = rawPath.find('/', i);
         const std::string_view seg =
           (nextSlash == std::string_view::npos) ? rawPath.substr(i) : rawPath.substr(i, nextSlash - i);
-        if (isDynamicSegment(seg))
+        if (!isStaticRouteSegment(seg))
             out += ":id";
         else
             out.append(seg.data(), seg.size());
