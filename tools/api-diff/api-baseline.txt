@@ -8692,8 +8692,12 @@ KeyRotationStatus status_;
 === libs/oauth2/include/fulla/oauth2/jwk/KeyRotationPolicy.h
 #pragma once
 #include <fulla/oauth2/jwk/IKeyRotationSource.h>
+#include <algorithm>
+#include <cctype>
 #include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 namespace fulla::oauth2
@@ -8717,6 +8721,8 @@ bool ok = false;
 std::string error;
 };
 inline WindowValidationResult validateRotationWindows(const KeyRotationWindowConfig &cfg)
+;
+inline std::optional<KeyLifecycleState> parseKeyLifecycleStateStrict(std::string_view raw)
 ;
 inline KeyLifecycleState parseKeyLifecycleState(const std::string &raw)
 ;

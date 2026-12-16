@@ -138,7 +138,9 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
             : fulla::oauth2::kDefaultJwksCacheMaxAgeRotationSeconds;
         jwksCacheMaxAgeSeconds_ = coordCfg.jwksCacheMaxAgeSeconds;
 
-        const std::string sourceType = rotCfg.get("source", "file").asString();
+        const std::string sourceType =
+          (rotCfg.isMember("source") && rotCfg["source"].isString()) ? rotCfg["source"].asString()
+                                                                     : "file";
         std::shared_ptr<fulla::oauth2::IKeyRotationSource> rotSource;
         if (sourceType == "vault")
         {
@@ -161,6 +163,14 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
                 vcfg.verifyTls = vjson["verify_tls"].asBool();
             if (vjson.isMember("allow_insecure_http") && vjson["allow_insecure_http"].isBool())
                 vcfg.allowInsecureHttp = vjson["allow_insecure_http"].asBool();
+            const char *fullaEnv = fulla::common::config::ConfigManager::getEnv("FULLA_ENV");
+            const bool isProd = fullaEnv && std::string(fullaEnv) == "production";
+            if (isProd && (!vcfg.verifyTls || vcfg.allowInsecureHttp))
+            {
+                LOG_FATAL << "OAuth2Plugin: Vault TLS downgrade (verify_tls=false or "
+                             "allow_insecure_http=true) is forbidden in production";
+                ::exit(1);
+            }
             if (const char *envRole =
                   fulla::common::config::ConfigManager::getProcessEnv("FULLA_VAULT_ROLE_ID");
                 envRole && *envRole != '\0')
@@ -187,12 +197,18 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
             }
             rotSource = std::make_shared<fulla::drogon::adapters::VaultKvKeySource>(std::move(vcfg));
         }
-        else
+        else if (sourceType == "file")
         {
             const std::string dir = rotCfg.get(
               "keystore_dir", oidcCfg.get("signing_keystore_dir", "").asString()
             ).asString();
             rotSource = std::make_shared<fulla::oauth2::FileKeystoreRotationSource>(dir);
+        }
+        else
+        {
+            LOG_FATAL << "OAuth2Plugin: unsupported oidc.key_rotation.source='" << sourceType
+                      << "' (must be 'file' or 'vault') -- refusing to start";
+            ::exit(1);
         }
 
         keyRotationCoordinator_ = std::make_shared<fulla::oauth2::KeyRotationCoordinator>(
@@ -213,7 +229,7 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
             std::lock_guard<std::mutex> lock(keyRotationStopMutex_);
             keyRotationStopRequested_ = false;
         }
-        const int64_t pollSec = coordCfg.pollIntervalSeconds;
+        const int64_t pollSec = keyRotationCoordinator_->config().pollIntervalSeconds;
         keyRotationThread_ = std::thread([this, pollSec]() {
             while (true)
             {
@@ -229,11 +245,22 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
                 lock.unlock();
                 if (keyRotationCoordinator_)
                 {
-                    const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
-                                          std::chrono::system_clock::now().time_since_epoch()
-                    )
-                                          .count();
-                    keyRotationCoordinator_->refreshOnce(now);
+                    try
+                    {
+                        const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                                              std::chrono::system_clock::now().time_since_epoch()
+                        )
+                                              .count();
+                        keyRotationCoordinator_->refreshOnce(now);
+                    }
+                    catch (const std::exception &e)
+                    {
+                        LOG_ERROR << "OAuth2Plugin: key rotation poll threw exception: " << e.what();
+                    }
+                    catch (...)
+                    {
+                        LOG_ERROR << "OAuth2Plugin: key rotation poll threw unknown exception";
+                    }
                 }
             }
         });

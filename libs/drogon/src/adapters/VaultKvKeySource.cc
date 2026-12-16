@@ -168,17 +168,27 @@ bool VaultKvKeySource::loginAppRole(std::string &errorOut)
         return false;
     }
     const auto &auth = root["auth"];
-    const std::string tok = auth.get("client_token", "").asString();
-    if (tok.empty())
+    if (!auth.isMember("client_token") || !auth["client_token"].isString() ||
+        auth["client_token"].asString().empty())
     {
-        errorOut = "Vault AppRole login response missing client_token";
+        errorOut = "Vault AppRole login response missing string client_token";
+        return false;
+    }
+    if (auth.isMember("lease_duration") && !auth["lease_duration"].isInt64())
+    {
+        errorOut = "Vault AppRole login response has non-integer lease_duration";
+        return false;
+    }
+    if (auth.isMember("renewable") && !auth["renewable"].isBool())
+    {
+        errorOut = "Vault AppRole login response has non-boolean renewable flag";
         return false;
     }
 
-    clientToken_ = tok;
+    clientToken_ = auth["client_token"].asString();
     tokenAcquiredAt_ = clockFn_();
-    tokenLeaseDuration_ = auth.get("lease_duration", Json::Int64(0)).asInt64();
-    tokenRenewable_ = auth.get("renewable", false).asBool();
+    tokenLeaseDuration_ = auth.isMember("lease_duration") ? auth["lease_duration"].asInt64() : 0;
+    tokenRenewable_ = auth.isMember("renewable") ? auth["renewable"].asBool() : false;
     return true;
 }
 
@@ -207,9 +217,21 @@ bool VaultKvKeySource::renewToken(std::string &errorOut)
         errorOut = "Vault token renew-self returned malformed JSON";
         return false;
     }
+    const auto &authObj = root["auth"];
+    if (authObj.isMember("lease_duration") && !authObj["lease_duration"].isInt64())
+    {
+        errorOut = "Vault token renew-self returned non-integer lease_duration";
+        return false;
+    }
+    if (authObj.isMember("renewable") && !authObj["renewable"].isBool())
+    {
+        errorOut = "Vault token renew-self returned non-boolean renewable flag";
+        return false;
+    }
     tokenAcquiredAt_ = clockFn_();
-    tokenLeaseDuration_ = root["auth"].get("lease_duration", Json::Int64(0)).asInt64();
-    tokenRenewable_ = root["auth"].get("renewable", false).asBool();
+    tokenLeaseDuration_ =
+      authObj.isMember("lease_duration") ? authObj["lease_duration"].asInt64() : 0;
+    tokenRenewable_ = authObj.isMember("renewable") ? authObj["renewable"].asBool() : false;
     return true;
 }
 
@@ -308,12 +330,14 @@ std::optional<fulla::oauth2::KeySetSnapshot> VaultKvKeySource::fetchSnapshot(std
         version = outer["metadata"]["version"].asUInt64();
     }
 
-    const std::string activeKid = secret.get("active_kid", "").asString();
-    if (activeKid.empty() || !secret.isMember("keys") || !secret["keys"].isObject())
+    if (!secret.isMember("active_kid") || !secret["active_kid"].isString() ||
+        secret["active_kid"].asString().empty() || !secret.isMember("keys") ||
+        !secret["keys"].isObject())
     {
-        errorOut = "Vault KV v2 secret must contain non-empty active_kid and keys object";
+        errorOut = "Vault KV v2 secret must contain non-empty string active_kid and keys object";
         return std::nullopt;
     }
+    const std::string activeKid = secret["active_kid"].asString();
 
     fulla::oauth2::KeySetSnapshot snap;
     snap.generation = version;
@@ -333,12 +357,42 @@ std::optional<fulla::oauth2::KeySetSnapshot> VaultKvKeySource::fetchSnapshot(std
         }
         else if (entry.isObject())
         {
-            mat.pem = entry.get("pem", "").asString();
-            const std::string stateStr = entry.get("state", "").asString();
-            mat.state = stateStr.empty()
-                          ? ((kid == activeKid) ? fulla::oauth2::KeyLifecycleState::Active
-                                                : fulla::oauth2::KeyLifecycleState::Published)
-                          : fulla::oauth2::parseKeyLifecycleState(stateStr);
+            if (!entry.isMember("pem") || !entry["pem"].isString())
+            {
+                errorOut = "Vault KV v2 key entry '" + kid + "' missing string 'pem'";
+                return std::nullopt;
+            }
+            mat.pem = entry["pem"].asString();
+            if (entry.isMember("state"))
+            {
+                if (!entry["state"].isString())
+                {
+                    errorOut = "Vault KV v2 key entry '" + kid + "' has non-string 'state'";
+                    return std::nullopt;
+                }
+                const std::string stateStr = entry["state"].asString();
+                if (stateStr.empty())
+                {
+                    mat.state = (kid == activeKid) ? fulla::oauth2::KeyLifecycleState::Active
+                                                   : fulla::oauth2::KeyLifecycleState::Published;
+                }
+                else
+                {
+                    auto parsed = fulla::oauth2::parseKeyLifecycleStateStrict(stateStr);
+                    if (!parsed.has_value())
+                    {
+                        errorOut = "Vault KV v2 key entry '" + kid +
+                                   "' has unknown lifecycle state '" + stateStr + "'";
+                        return std::nullopt;
+                    }
+                    mat.state = *parsed;
+                }
+            }
+            else
+            {
+                mat.state = (kid == activeKid) ? fulla::oauth2::KeyLifecycleState::Active
+                                               : fulla::oauth2::KeyLifecycleState::Published;
+            }
         }
         else
         {
