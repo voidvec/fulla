@@ -12,6 +12,7 @@
 // (mfa_secret/mfa_enabled/mfa_backup_codes/mfa_pending_client_id/
 // mfa_pending_redirect_uri) into this repository.
 
+#include <fulla/common/crypto/DataEncryptor.h>
 #include <fulla/identity/IMfaRepository.h>
 
 #include <drogon/orm/DbClient.h>
@@ -28,6 +29,13 @@ class PostgresMfaRepository : public fulla::identity::IMfaRepository,
     explicit PostgresMfaRepository(::drogon::orm::DbClientPtr dbClient)
         : dbClient_(std::move(dbClient))
     {
+    }
+
+    /// P3-8 C2: inject optional AEAD encryptor for transparent users.mfa_secret
+    /// envelope encryption/decryption (legacy plaintext rows remain readable).
+    void setDataEncryptor(std::shared_ptr<fulla::common::crypto::IDataEncryptor> encryptor)
+    {
+        dataEncryptor_ = std::move(encryptor);
     }
 
     void getMfaData(int32_t userId, MfaDataCallback &&cb) override;
@@ -48,6 +56,7 @@ class PostgresMfaRepository : public fulla::identity::IMfaRepository,
 
   private:
     ::drogon::orm::DbClientPtr dbClient_;
+    std::shared_ptr<fulla::common::crypto::IDataEncryptor> dataEncryptor_;
 };
 
 }  // namespace fulla::storage::postgres

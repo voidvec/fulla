@@ -40,6 +40,7 @@
 #include <fulla/drogon/services/SocialLoginGuard.h>
 #include <fulla/common/utils/SocialAuthConfig.h>
 #include <fulla/common/config/ConfigManager.h>
+#include <fulla/common/crypto/DataEncryptor.h>
 #include <fulla/storage/postgres/PostgresIdentityRepository.h>
 #include <fulla/storage/postgres/PostgresMfaRepository.h>
 #include <fulla/storage/postgres/PostgresSocialAccountRepository.h>
@@ -988,6 +989,71 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
     // scope, see IMfaRepository.h's header comment -- not a new crypto/
     // clock).
     auto mfaRepo = std::make_shared<fulla::storage::postgres::PostgresMfaRepository>(dbClient);
+
+    // P3-8 C2: optional field-level AEAD key ring (FULLA_DATA_ENCRYPTION_KEYS="k1:<hex64>,k2:<hex64>")
+    // and email blind index key (FULLA_EMAIL_BLIND_INDEX_KEY="<hex64>").
+    if (const char *rawKeys =
+          fulla::common::config::ConfigManager::getProcessEnv("FULLA_DATA_ENCRYPTION_KEYS");
+        rawKeys && *rawKeys != '\0')
+    {
+        std::map<std::string, std::string> hexKeys;
+        std::string firstKid;
+        std::string s(rawKeys);
+        size_t pos = 0;
+        while (pos < s.size())
+        {
+            size_t comma = s.find(',', pos);
+            std::string item =
+              (comma == std::string::npos) ? s.substr(pos) : s.substr(pos, comma - pos);
+            size_t colon = item.find(':');
+            if (colon != std::string::npos && colon > 0 && colon + 1 < item.size())
+            {
+                std::string kid = item.substr(0, colon);
+                std::string hex = item.substr(colon + 1);
+                if (firstKid.empty())
+                    firstKid = kid;
+                hexKeys[kid] = hex;
+            }
+            if (comma == std::string::npos)
+                break;
+            pos = comma + 1;
+        }
+        std::string activeKid = firstKid;
+        if (const char *envActive = fulla::common::config::ConfigManager::getProcessEnv(
+              "FULLA_DATA_ENCRYPTION_ACTIVE_KID"
+            );
+            envActive && *envActive != '\0')
+        {
+            activeKid = envActive;
+        }
+        auto enc = fulla::common::crypto::AesGcmDataEncryptor::fromHexKeys(activeKid, hexKeys);
+        if (enc)
+        {
+            mfaRepo->setDataEncryptor(enc);
+            LOG_INFO << "IdentityAssembly: C2 field encryption enabled for users.mfa_secret (active_kid="
+                     << activeKid << ", ring_size=" << hexKeys.size() << ")";
+        }
+        else
+        {
+            LOG_ERROR << "IdentityAssembly: invalid FULLA_DATA_ENCRYPTION_KEYS / "
+                         "FULLA_DATA_ENCRYPTION_ACTIVE_KID; refusing to enable MFA encryption";
+        }
+    }
+    if (const char *rawBlindKey =
+          fulla::common::config::ConfigManager::getProcessEnv("FULLA_EMAIL_BLIND_INDEX_KEY");
+        rawBlindKey && *rawBlindKey != '\0')
+    {
+        auto decoded = fulla::common::crypto::decodeHexKey32(rawBlindKey);
+        if (decoded.has_value())
+        {
+            userRepo->setEmailBlindIndexKey(decoded);
+            LOG_INFO << "IdentityAssembly: C2 email blind index enabled for users.email_blind_index";
+        }
+        else
+        {
+            LOG_ERROR << "IdentityAssembly: invalid FULLA_EMAIL_BLIND_INDEX_KEY (expected 64 hex chars)";
+        }
+    }
 
     // custom_config is read by both WebAuthn (rp_id/rp_name) and Social
     // (external_auth.*) config below; read it once here (only the

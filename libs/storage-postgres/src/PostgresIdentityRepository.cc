@@ -1,4 +1,5 @@
 #include <fulla/storage/postgres/PostgresIdentityRepository.h>
+#include <fulla/common/crypto/DataEncryptor.h>
 
 #include <fulla/storage/postgres/models/Users.h>
 #include <fulla/storage/postgres/models/Roles.h>
@@ -97,9 +98,20 @@ void PostgresIdentityRepository::findByEmail(
     try
     {
         Mapper<Users> mapper(dbClient_);
+        Criteria emailCrit(Users::Cols::_email, CompareOperator::EQ, email);
+        if (emailBlindIndexKey_.has_value())
+        {
+            if (auto idx =
+                  fulla::common::crypto::computeEmailBlindIndex(*emailBlindIndexKey_, email);
+                idx.has_value())
+            {
+                emailCrit =
+                  Criteria(Users::Cols::_email_blind_index, CompareOperator::EQ, *idx) ||
+                  emailCrit;
+            }
+        }
         mapper.findOne(
-          Criteria(Users::Cols::_email, CompareOperator::EQ, email) &&
-            Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull),
+          emailCrit && Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull),
           [sharedCb](const Users &row) { (*sharedCb)(toUserData(row)); },
           [sharedCb](const DrogonDbException &) { (*sharedCb)(std::nullopt); }
         );
@@ -211,7 +223,19 @@ void PostgresIdentityRepository::create(
     newUser.setPasswordHash(userData.passwordHash);
     newUser.setSalt(userData.salt);
     if (!userData.email.empty())
+    {
         newUser.setEmail(userData.email);
+        if (emailBlindIndexKey_.has_value())
+        {
+            if (auto idx = fulla::common::crypto::computeEmailBlindIndex(
+                  *emailBlindIndexKey_, userData.email
+                );
+                idx.has_value())
+            {
+                newUser.setEmailBlindIndex(*idx);
+            }
+        }
+    }
 
     auto sharedCb = std::make_shared<std::function<void(std::optional<int32_t>, std::string)>>(
       std::move(callback)

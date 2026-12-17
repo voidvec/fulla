@@ -1,6 +1,9 @@
 #include <fulla/drogon/observability/AuditLogger.h>
 #include <drogon/drogon.h>
+#include <fulla/common/config/ConfigManager.h>
+#include <fulla/common/observability/AuditChain.h>
 #include <fulla/drogon/adapters/DrogonLogger.h>
+#include <fulla/drogon/adapters/OpenSslUuidGenerator.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/storage/postgres/models/AuditLogs.h>
 
@@ -26,6 +29,32 @@ struct ListenerState
 ListenerState &listenerState()
 {
     static ListenerState state;
+    return state;
+}
+
+struct AuditChainState
+{
+    std::mutex mutex;
+    std::string streamId;
+    uint64_t sequence = 0;
+    std::string prevHash = fulla::common::observability::kAuditChainGenesisHash;
+
+    AuditChainState()
+    {
+        fulla::drogon::adapters::OpenSslUuidGenerator uuidGen;
+        const std::string bootSuffix = uuidGen.generate().substr(0, 8);
+        const char *envPrefix =
+          fulla::common::config::ConfigManager::getProcessEnv("FULLA_AUDIT_CHAIN_STREAM_ID");
+        if (envPrefix && *envPrefix != '\0')
+            streamId = std::string(envPrefix) + "-" + bootSuffix;
+        else
+            streamId = "node-" + bootSuffix;
+    }
+};
+
+AuditChainState &auditChainState()
+{
+    static AuditChainState state;
     return state;
 }
 
@@ -96,7 +125,32 @@ void AuditLogger::log(const fulla::common::observability::AuditEvent &event)
         std::string detailsStr =
           event.details.isNull() ? "{}" : Json::writeString(writer, event.details);
 
+        // P3-8 C3 (V055): stamp tamper-evident per-stream hash chain metadata
+        // under an in-process mutex (zero DB row-lock contention across HA replicas).
+        const auto nowDate = ::trantor::Date::now();
+        const std::string timestampIso = nowDate.toCustomFormattedString("%Y-%m-%dT%H:%M:%SZ");
+        fulla::common::observability::AuditChainEntry stamped;
+        {
+            auto &cs = auditChainState();
+            std::lock_guard<std::mutex> lock(cs.mutex);
+            fulla::common::observability::AuditChainEntry draft;
+            draft.eventId = event.requestId;
+            draft.timestampIso = timestampIso;
+            draft.actorId = event.actorId;
+            draft.action = event.action;
+            draft.targetType = event.targetType;
+            draft.targetId = event.targetId;
+            draft.outcome = event.outcome;
+            draft.detailsCanonicalJson = detailsStr;
+            stamped = fulla::common::observability::appendToAuditChain(
+              cs.streamId, cs.sequence, cs.prevHash, std::move(draft)
+            );
+            cs.sequence = stamped.sequence;
+            cs.prevHash = stamped.eventHash;
+        }
+
         drogon_model::fulla_db::AuditLogs auditLog;
+        auditLog.setTimestamp(nowDate);
         auditLog.setActorType(event.actorType);
         auditLog.setActorId(event.actorId);
         auditLog.setAction(event.action);
@@ -107,6 +161,10 @@ void AuditLogger::log(const fulla::common::observability::AuditEvent &event)
         auditLog.setUserAgent(event.userAgent);
         auditLog.setRequestId(event.requestId);
         auditLog.setDetails(detailsStr);
+        auditLog.setChainStreamId(stamped.streamId);
+        auditLog.setChainSequence(static_cast<int64_t>(stamped.sequence));
+        auditLog.setChainPrevHash(stamped.prevHash);
+        auditLog.setChainEventHash(stamped.eventHash);
         // V036 org dimension: org-scoped actions carry the numeric org id
         // (string in AuditEvent; stoi is safe — writers pass std::to_string
         // of an int32). Empty/non-numeric leaves the column NULL.
