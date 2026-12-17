@@ -11318,6 +11318,9 @@ void purgeExpired() override;
 #include <fulla/identity/IRoleRepository.h>
 #include <fulla/identity/ISubjectMappingRepository.h>
 #include <drogon/orm/DbClient.h>
+#include <array>
+#include <cstdint>
+#include <optional>
 #include <memory>
 namespace fulla::storage::postgres
 {
@@ -11329,6 +11332,8 @@ public std::enable_shared_from_this<PostgresIdentityRepository>
 public:
 explicit PostgresIdentityRepository(::drogon::orm::DbClientPtr dbClient)
 : dbClient_(std::move(dbClient))
+;
+void setEmailBlindIndexKey(std::optional<std::array<uint8_t, 32>> key)
 ;
 void findByEmail(
 const std::string &email,
@@ -11387,10 +11392,12 @@ std::function<void(std::optional<int32_t>)> &&cb
 ) override;
 private:
 ::drogon::orm::DbClientPtr dbClient_;
+std::optional<std::array<uint8_t, 32>> emailBlindIndexKey_;
 };
 }
 === libs/storage-postgres/include/fulla/storage/postgres/PostgresMfaRepository.h
 #pragma once
+#include <fulla/common/crypto/DataEncryptor.h>
 #include <fulla/identity/IMfaRepository.h>
 #include <drogon/orm/DbClient.h>
 #include <memory>
@@ -11402,6 +11409,8 @@ public std::enable_shared_from_this<PostgresMfaRepository>
 public:
 explicit PostgresMfaRepository(::drogon::orm::DbClientPtr dbClient)
 : dbClient_(std::move(dbClient))
+;
+void setDataEncryptor(std::shared_ptr<fulla::common::crypto::IDataEncryptor> encryptor)
 ;
 void getMfaData(int32_t userId, MfaDataCallback &&cb) override;
 void setSecret(int32_t userId, const std::string &secret, BoolCallback &&cb) override;
@@ -11420,6 +11429,7 @@ BoolCallback &&cb
 void clearPendingBinding(int32_t userId, BoolCallback &&cb) override;
 private:
 ::drogon::orm::DbClientPtr dbClient_;
+std::shared_ptr<fulla::common::crypto::IDataEncryptor> dataEncryptor_;
 };
 }
 === libs/storage-postgres/include/fulla/storage/postgres/PostgresRepositoryBase.h
@@ -11747,6 +11757,151 @@ private:
 ::drogon::orm::DbClientPtr dbClient_;
 };
 }
+=== libs/storage-postgres/include/fulla/storage/postgres/models/AuditChainCheckpoints.h
+#pragma once
+#include <drogon/orm/Result.h>
+#include <drogon/orm/Row.h>
+#include <drogon/orm/Field.h>
+#include <drogon/orm/SqlBinder.h>
+#include <drogon/orm/Mapper.h>
+#include <drogon/orm/BaseBuilder.h>
+#ifdef __cpp_impl_coroutine
+#include <drogon/orm/CoroMapper.h>
+#endif
+#include <trantor/utils/Date.h>
+#include <trantor/utils/Logger.h>
+#include <json/json.h>
+#include <string>
+#include <string_view>
+#include <memory>
+#include <vector>
+#include <tuple>
+#include <stdint.h>
+#include <iostream>
+namespace drogon
+{
+namespace orm
+{
+class DbClient;
+using DbClientPtr = std::shared_ptr<DbClient>;
+}
+}
+namespace drogon_model
+{
+namespace fulla_db
+{
+class AuditChainCheckpoints
+{
+public:
+struct Cols
+{
+static const std::string _id;
+static const std::string _stream_id;
+static const std::string _up_to_sequence;
+static const std::string _head_hash;
+static const std::string _key_id;
+static const std::string _signature_b64url;
+static const std::string _created_at;
+};
+static const int primaryKeyNumber;
+static const std::string tableName;
+static const bool hasPrimaryKey;
+static const std::string primaryKeyName;
+using PrimaryKeyType = int64_t;
+const PrimaryKeyType &getPrimaryKey() const;
+explicit AuditChainCheckpoints(const drogon::orm::Row &r, const ssize_t indexOffset = 0) noexcept;
+explicit AuditChainCheckpoints(const Json::Value &pJson) noexcept(false);
+AuditChainCheckpoints(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+AuditChainCheckpoints() = default;
+void updateByJson(const Json::Value &pJson) noexcept(false);
+void updateByMasqueradedJson(const Json::Value &pJson,
+const std::vector<std::string> &pMasqueradingVector) noexcept(false);
+static bool validateJsonForCreation(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForCreation(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validateJsonForUpdate(const Json::Value &pJson, std::string &err);
+static bool validateMasqueradedJsonForUpdate(const Json::Value &,
+const std::vector<std::string> &pMasqueradingVector,
+std::string &err);
+static bool validJsonOfField(size_t index,
+const std::string &fieldName,
+const Json::Value &pJson,
+std::string &err,
+bool isForCreation);
+const int64_t &getValueOfId() const noexcept;
+const std::shared_ptr<int64_t> &getId() const noexcept;
+void setId(const int64_t &pId) noexcept;
+const std::string &getValueOfStreamId() const noexcept;
+const std::shared_ptr<std::string> &getStreamId() const noexcept;
+void setStreamId(const std::string &pStreamId) noexcept;
+void setStreamId(std::string &&pStreamId) noexcept;
+const int64_t &getValueOfUpToSequence() const noexcept;
+const std::shared_ptr<int64_t> &getUpToSequence() const noexcept;
+void setUpToSequence(const int64_t &pUpToSequence) noexcept;
+const std::string &getValueOfHeadHash() const noexcept;
+const std::shared_ptr<std::string> &getHeadHash() const noexcept;
+void setHeadHash(const std::string &pHeadHash) noexcept;
+void setHeadHash(std::string &&pHeadHash) noexcept;
+const std::string &getValueOfKeyId() const noexcept;
+const std::shared_ptr<std::string> &getKeyId() const noexcept;
+void setKeyId(const std::string &pKeyId) noexcept;
+void setKeyId(std::string &&pKeyId) noexcept;
+const std::string &getValueOfSignatureB64url() const noexcept;
+const std::shared_ptr<std::string> &getSignatureB64url() const noexcept;
+void setSignatureB64url(const std::string &pSignatureB64url) noexcept;
+void setSignatureB64url(std::string &&pSignatureB64url) noexcept;
+const ::trantor::Date &getValueOfCreatedAt() const noexcept;
+const std::shared_ptr<::trantor::Date> &getCreatedAt() const noexcept;
+void setCreatedAt(const ::trantor::Date &pCreatedAt) noexcept;
+static size_t getColumnNumber() noexcept ;
+static const std::string &getColumnName(size_t index) noexcept(false);
+Json::Value toJson() const;
+std::string toString() const;
+Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
+private:
+friend drogon::orm::Mapper<AuditChainCheckpoints>;
+friend drogon::orm::BaseBuilder<AuditChainCheckpoints, true, true>;
+friend drogon::orm::BaseBuilder<AuditChainCheckpoints, true, false>;
+friend drogon::orm::BaseBuilder<AuditChainCheckpoints, false, true>;
+friend drogon::orm::BaseBuilder<AuditChainCheckpoints, false, false>;
+#ifdef __cpp_impl_coroutine
+friend drogon::orm::CoroMapper<AuditChainCheckpoints>;
+#endif
+static const std::vector<std::string> &insertColumns() noexcept;
+void outputArgs(drogon::orm::internal::SqlBinder &binder) const;
+const std::vector<std::string> updateColumns() const;
+void updateArgs(drogon::orm::internal::SqlBinder &binder) const;
+void updateId(const uint64_t id);
+std::shared_ptr<int64_t> id_;
+std::shared_ptr<std::string> streamId_;
+std::shared_ptr<int64_t> upToSequence_;
+std::shared_ptr<std::string> headHash_;
+std::shared_ptr<std::string> keyId_;
+std::shared_ptr<std::string> signatureB64url_;
+std::shared_ptr<::trantor::Date> createdAt_;
+struct MetaData
+{
+const std::string colName_;
+const std::string colType_;
+const std::string colDatabaseType_;
+const ssize_t colLength_;
+const bool isAutoVal_;
+const bool isPrimaryKey_;
+const bool notNull_;
+};
+static const std::vector<MetaData> metaData_;
+bool dirtyFlag_[7]={ false };
+public:
+static const std::string &sqlForFindingByPrimaryKey()
+;
+static const std::string &sqlForDeletingByPrimaryKey()
+;
+std::string sqlForInserting(bool &needSelection) const
+;
+};
+}
+}
 === libs/storage-postgres/include/fulla/storage/postgres/models/AuditLogs.h
 #pragma once
 #include <drogon/orm/Result.h>
@@ -11798,6 +11953,10 @@ static const std::string _user_agent;
 static const std::string _request_id;
 static const std::string _details;
 static const std::string _org_id;
+static const std::string _chain_stream_id;
+static const std::string _chain_sequence;
+static const std::string _chain_prev_hash;
+static const std::string _chain_event_hash;
 };
 static const int primaryKeyNumber;
 static const std::string tableName;
@@ -11882,6 +12041,25 @@ const int32_t &getValueOfOrgId() const noexcept;
 const std::shared_ptr<int32_t> &getOrgId() const noexcept;
 void setOrgId(const int32_t &pOrgId) noexcept;
 void setOrgIdToNull() noexcept;
+const std::string &getValueOfChainStreamId() const noexcept;
+const std::shared_ptr<std::string> &getChainStreamId() const noexcept;
+void setChainStreamId(const std::string &pChainStreamId) noexcept;
+void setChainStreamId(std::string &&pChainStreamId) noexcept;
+void setChainStreamIdToNull() noexcept;
+const int64_t &getValueOfChainSequence() const noexcept;
+const std::shared_ptr<int64_t> &getChainSequence() const noexcept;
+void setChainSequence(const int64_t &pChainSequence) noexcept;
+void setChainSequenceToNull() noexcept;
+const std::string &getValueOfChainPrevHash() const noexcept;
+const std::shared_ptr<std::string> &getChainPrevHash() const noexcept;
+void setChainPrevHash(const std::string &pChainPrevHash) noexcept;
+void setChainPrevHash(std::string &&pChainPrevHash) noexcept;
+void setChainPrevHashToNull() noexcept;
+const std::string &getValueOfChainEventHash() const noexcept;
+const std::shared_ptr<std::string> &getChainEventHash() const noexcept;
+void setChainEventHash(const std::string &pChainEventHash) noexcept;
+void setChainEventHash(std::string &&pChainEventHash) noexcept;
+void setChainEventHashToNull() noexcept;
 static size_t getColumnNumber() noexcept ;
 static const std::string &getColumnName(size_t index) noexcept(false);
 Json::Value toJson() const;
@@ -11914,6 +12092,10 @@ std::shared_ptr<std::string> userAgent_;
 std::shared_ptr<std::string> requestId_;
 std::shared_ptr<std::string> details_;
 std::shared_ptr<int32_t> orgId_;
+std::shared_ptr<std::string> chainStreamId_;
+std::shared_ptr<int64_t> chainSequence_;
+std::shared_ptr<std::string> chainPrevHash_;
+std::shared_ptr<std::string> chainEventHash_;
 struct MetaData
 {
 const std::string colName_;
@@ -11925,7 +12107,7 @@ const bool isPrimaryKey_;
 const bool notNull_;
 };
 static const std::vector<MetaData> metaData_;
-bool dirtyFlag_[13]={ false };
+bool dirtyFlag_[17]={ false };
 public:
 static const std::string &sqlForFindingByPrimaryKey()
 ;
@@ -16950,6 +17132,7 @@ static const std::string _avatar_url;
 static const std::string _custom_attributes;
 static const std::string _scim_external_id;
 static const std::string _updated_at;
+static const std::string _email_blind_index;
 };
 static const int primaryKeyNumber;
 static const std::string tableName;
@@ -17079,6 +17262,11 @@ void setScimExternalIdToNull() noexcept;
 const ::trantor::Date &getValueOfUpdatedAt() const noexcept;
 const std::shared_ptr<::trantor::Date> &getUpdatedAt() const noexcept;
 void setUpdatedAt(const ::trantor::Date &pUpdatedAt) noexcept;
+const std::string &getValueOfEmailBlindIndex() const noexcept;
+const std::shared_ptr<std::string> &getEmailBlindIndex() const noexcept;
+void setEmailBlindIndex(const std::string &pEmailBlindIndex) noexcept;
+void setEmailBlindIndex(std::string &&pEmailBlindIndex) noexcept;
+void setEmailBlindIndexToNull() noexcept;
 static size_t getColumnNumber() noexcept ;
 static const std::string &getColumnName(size_t index) noexcept(false);
 Json::Value toJson() const;
@@ -17154,6 +17342,7 @@ std::shared_ptr<std::string> avatarUrl_;
 std::shared_ptr<std::string> customAttributes_;
 std::shared_ptr<std::string> scimExternalId_;
 std::shared_ptr<::trantor::Date> updatedAt_;
+std::shared_ptr<std::string> emailBlindIndex_;
 struct MetaData
 {
 const std::string colName_;
@@ -17165,7 +17354,7 @@ const bool isPrimaryKey_;
 const bool notNull_;
 };
 static const std::vector<MetaData> metaData_;
-bool dirtyFlag_[24]={ false };
+bool dirtyFlag_[25]={ false };
 public:
 static const std::string &sqlForFindingByPrimaryKey()
 ;

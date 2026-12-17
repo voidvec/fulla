@@ -46,6 +46,7 @@ const std::string Users::Cols::_avatar_url = "\"avatar_url\"";
 const std::string Users::Cols::_custom_attributes = "\"custom_attributes\"";
 const std::string Users::Cols::_scim_external_id = "\"scim_external_id\"";
 const std::string Users::Cols::_updated_at = "\"updated_at\"";
+const std::string Users::Cols::_email_blind_index = "\"email_blind_index\"";
 const std::string Users::primaryKeyName = "id";
 const bool Users::hasPrimaryKey = true;
 const std::string Users::tableName = "\"users\"";
@@ -60,7 +61,7 @@ const std::vector<typename Users::MetaData> Users::metaData_={
 {"public_sub","std::string","uuid",0,0,0,1},
 {"email_verified","bool","boolean",1,0,0,0},
 {"mfa_enabled","bool","boolean",1,0,0,0},
-{"mfa_secret","std::string","character varying",64,0,0,0},
+{"mfa_secret","std::string","text",0,0,0,0},
 {"mfa_backup_codes","std::string","text",0,0,0,0},
 {"failed_login_count","int32_t","integer",4,0,0,0},
 {"locked_until","int64_t","bigint",8,0,0,0},
@@ -74,7 +75,8 @@ const std::vector<typename Users::MetaData> Users::metaData_={
 {"avatar_url","std::string","text",0,0,0,0},
 {"custom_attributes","std::string","jsonb",0,0,0,1},
 {"scim_external_id","std::string","character varying",255,0,0,0},
-{"updated_at","::trantor::Date","timestamp with time zone",0,0,0,1}
+{"updated_at","::trantor::Date","timestamp with time zone",0,0,0,1},
+{"email_blind_index","std::string","character varying",64,0,0,0}
 };
 const std::string &Users::getColumnName(size_t index) noexcept(false)
 {
@@ -235,11 +237,15 @@ Users::Users(const Row &r, const ssize_t indexOffset) noexcept
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+        if(!r["email_blind_index"].isNull())
+        {
+            emailBlindIndex_=std::make_shared<std::string>(r["email_blind_index"].as<std::string>());
+        }
     }
     else
     {
         size_t offset = (size_t)indexOffset;
-        if(offset + 24 > r.size())
+        if(offset + 25 > r.size())
         {
             LOG_FATAL << "Invalid SQL result for this model";
             return;
@@ -419,13 +425,18 @@ Users::Users(const Row &r, const ssize_t indexOffset) noexcept
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+        index = offset + 24;
+        if(!r[index].isNull())
+        {
+            emailBlindIndex_=std::make_shared<std::string>(r[index].as<std::string>());
+        }
     }
 
 }
 
 Users::Users(const Json::Value &pJson, const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 24)
+    if(pMasqueradingVector.size() != 25)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -674,6 +685,14 @@ Users::Users(const Json::Value &pJson, const std::vector<std::string> &pMasquera
                 }
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
+        }
+    }
+    if(!pMasqueradingVector[24].empty() && pJson.isMember(pMasqueradingVector[24]))
+    {
+        dirtyFlag_[24] = true;
+        if(!pJson[pMasqueradingVector[24]].isNull())
+        {
+            emailBlindIndex_=std::make_shared<std::string>(pJson[pMasqueradingVector[24]].asString());
         }
     }
 }
@@ -926,12 +945,20 @@ Users::Users(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+    if(pJson.isMember("email_blind_index"))
+    {
+        dirtyFlag_[24]=true;
+        if(!pJson["email_blind_index"].isNull())
+        {
+            emailBlindIndex_=std::make_shared<std::string>(pJson["email_blind_index"].asString());
+        }
+    }
 }
 
 void Users::updateByMasqueradedJson(const Json::Value &pJson,
                                             const std::vector<std::string> &pMasqueradingVector) noexcept(false)
 {
-    if(pMasqueradingVector.size() != 24)
+    if(pMasqueradingVector.size() != 25)
     {
         LOG_ERROR << "Bad masquerading vector";
         return;
@@ -1181,6 +1208,14 @@ void Users::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+    if(!pMasqueradingVector[24].empty() && pJson.isMember(pMasqueradingVector[24]))
+    {
+        dirtyFlag_[24] = true;
+        if(!pJson[pMasqueradingVector[24]].isNull())
+        {
+            emailBlindIndex_=std::make_shared<std::string>(pJson[pMasqueradingVector[24]].asString());
+        }
+    }
 }
 
 void Users::updateByJson(const Json::Value &pJson) noexcept(false)
@@ -1428,6 +1463,14 @@ void Users::updateByJson(const Json::Value &pJson) noexcept(false)
                 }
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
+        }
+    }
+    if(pJson.isMember("email_blind_index"))
+    {
+        dirtyFlag_[24] = true;
+        if(!pJson["email_blind_index"].isNull())
+        {
+            emailBlindIndex_=std::make_shared<std::string>(pJson["email_blind_index"].asString());
         }
     }
 }
@@ -1995,6 +2038,33 @@ void Users::setUpdatedAt(const ::trantor::Date &pUpdatedAt) noexcept
     dirtyFlag_[23] = true;
 }
 
+const std::string &Users::getValueOfEmailBlindIndex() const noexcept
+{
+    static const std::string defaultValue = std::string();
+    if(emailBlindIndex_)
+        return *emailBlindIndex_;
+    return defaultValue;
+}
+const std::shared_ptr<std::string> &Users::getEmailBlindIndex() const noexcept
+{
+    return emailBlindIndex_;
+}
+void Users::setEmailBlindIndex(const std::string &pEmailBlindIndex) noexcept
+{
+    emailBlindIndex_ = std::make_shared<std::string>(pEmailBlindIndex);
+    dirtyFlag_[24] = true;
+}
+void Users::setEmailBlindIndex(std::string &&pEmailBlindIndex) noexcept
+{
+    emailBlindIndex_ = std::make_shared<std::string>(std::move(pEmailBlindIndex));
+    dirtyFlag_[24] = true;
+}
+void Users::setEmailBlindIndexToNull() noexcept
+{
+    emailBlindIndex_.reset();
+    dirtyFlag_[24] = true;
+}
+
 void Users::updateId(const uint64_t id)
 {
 }
@@ -2024,7 +2094,8 @@ const std::vector<std::string> &Users::insertColumns() noexcept
         "avatar_url",
         "custom_attributes",
         "scim_external_id",
-        "updated_at"
+        "updated_at",
+        "email_blind_index"
     };
     return inCols;
 }
@@ -2284,6 +2355,17 @@ void Users::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[24])
+    {
+        if(getEmailBlindIndex())
+        {
+            binder << getValueOfEmailBlindIndex();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 
 const std::vector<std::string> Users::updateColumns() const
@@ -2380,6 +2462,10 @@ const std::vector<std::string> Users::updateColumns() const
     if(dirtyFlag_[23])
     {
         ret.push_back(getColumnName(23));
+    }
+    if(dirtyFlag_[24])
+    {
+        ret.push_back(getColumnName(24));
     }
     return ret;
 }
@@ -2639,6 +2725,17 @@ void Users::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+    if(dirtyFlag_[24])
+    {
+        if(getEmailBlindIndex())
+        {
+            binder << getValueOfEmailBlindIndex();
+        }
+        else
+        {
+            binder << nullptr;
+        }
+    }
 }
 Json::Value Users::toJson() const
 {
@@ -2835,6 +2932,14 @@ Json::Value Users::toJson() const
     {
         ret["updated_at"]=Json::Value();
     }
+    if(getEmailBlindIndex())
+    {
+        ret["email_blind_index"]=getValueOfEmailBlindIndex();
+    }
+    else
+    {
+        ret["email_blind_index"]=Json::Value();
+    }
     return ret;
 }
 
@@ -2847,7 +2952,7 @@ Json::Value Users::toMasqueradedJson(
     const std::vector<std::string> &pMasqueradingVector) const
 {
     Json::Value ret;
-    if(pMasqueradingVector.size() == 24)
+    if(pMasqueradingVector.size() == 25)
     {
         if(!pMasqueradingVector[0].empty())
         {
@@ -3113,6 +3218,17 @@ Json::Value Users::toMasqueradedJson(
                 ret[pMasqueradingVector[23]]=Json::Value();
             }
         }
+        if(!pMasqueradingVector[24].empty())
+        {
+            if(getEmailBlindIndex())
+            {
+                ret[pMasqueradingVector[24]]=getValueOfEmailBlindIndex();
+            }
+            else
+            {
+                ret[pMasqueradingVector[24]]=Json::Value();
+            }
+        }
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
@@ -3308,6 +3424,14 @@ Json::Value Users::toMasqueradedJson(
     {
         ret["updated_at"]=Json::Value();
     }
+    if(getEmailBlindIndex())
+    {
+        ret["email_blind_index"]=getValueOfEmailBlindIndex();
+    }
+    else
+    {
+        ret["email_blind_index"]=Json::Value();
+    }
     return ret;
 }
 
@@ -3443,13 +3567,18 @@ bool Users::validateJsonForCreation(const Json::Value &pJson, std::string &err)
         if(!validJsonOfField(23, "updated_at", pJson["updated_at"], err, true))
             return false;
     }
+    if(pJson.isMember("email_blind_index"))
+    {
+        if(!validJsonOfField(24, "email_blind_index", pJson["email_blind_index"], err, true))
+            return false;
+    }
     return true;
 }
 bool Users::validateMasqueradedJsonForCreation(const Json::Value &pJson,
                                                const std::vector<std::string> &pMasqueradingVector,
                                                std::string &err)
 {
-    if(pMasqueradingVector.size() != 24)
+    if(pMasqueradingVector.size() != 25)
     {
         err = "Bad masquerading vector";
         return false;
@@ -3657,6 +3786,14 @@ bool Users::validateMasqueradedJsonForCreation(const Json::Value &pJson,
                   return false;
           }
       }
+      if(!pMasqueradingVector[24].empty())
+      {
+          if(pJson.isMember(pMasqueradingVector[24]))
+          {
+              if(!validJsonOfField(24, pMasqueradingVector[24], pJson[pMasqueradingVector[24]], err, true))
+                  return false;
+          }
+      }
     }
     catch(const Json::LogicError &e)
     {
@@ -3792,13 +3929,18 @@ bool Users::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
         if(!validJsonOfField(23, "updated_at", pJson["updated_at"], err, false))
             return false;
     }
+    if(pJson.isMember("email_blind_index"))
+    {
+        if(!validJsonOfField(24, "email_blind_index", pJson["email_blind_index"], err, false))
+            return false;
+    }
     return true;
 }
 bool Users::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
                                              const std::vector<std::string> &pMasqueradingVector,
                                              std::string &err)
 {
-    if(pMasqueradingVector.size() != 24)
+    if(pMasqueradingVector.size() != 25)
     {
         err = "Bad masquerading vector";
         return false;
@@ -3927,6 +4069,11 @@ bool Users::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
       if(!pMasqueradingVector[23].empty() && pJson.isMember(pMasqueradingVector[23]))
       {
           if(!validJsonOfField(23, pMasqueradingVector[23], pJson[pMasqueradingVector[23]], err, false))
+              return false;
+      }
+      if(!pMasqueradingVector[24].empty() && pJson.isMember(pMasqueradingVector[24]))
+      {
+          if(!validJsonOfField(24, pMasqueradingVector[24], pJson[pMasqueradingVector[24]], err, false))
               return false;
       }
     }
@@ -4093,14 +4240,6 @@ bool Users::validJsonOfField(size_t index,
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
-                return false;
-            }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
-            {
-                err="String length exceeds limit for the " +
-                    fieldName +
-                    " field (the maximum value is 64)";
                 return false;
             }
             break;
@@ -4282,6 +4421,25 @@ bool Users::validJsonOfField(size_t index,
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            break;
+        case 24:
+            if(pJson.isNull())
+            {
+                return true;
+            }
+            if(!pJson.isString())
+            {
+                err="Type error in the "+fieldName+" field";
+                return false;
+            }
+            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
+                .from_bytes(pJson.asCString()).size() > 64)
+            {
+                err="String length exceeds limit for the " +
+                    fieldName +
+                    " field (the maximum value is 64)";
                 return false;
             }
             break;

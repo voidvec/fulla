@@ -28,6 +28,10 @@
 
 #include <drogon/orm/DbClient.h>
 
+#include <array>
+#include <cstdint>
+#include <optional>
+
 #include <memory>
 
 namespace fulla::storage::postgres
@@ -61,6 +65,13 @@ class PostgresIdentityRepository : public fulla::identity::IUserRepository,
     explicit PostgresIdentityRepository(::drogon::orm::DbClientPtr dbClient)
         : dbClient_(std::move(dbClient))
     {
+    }
+
+    /// P3-8 C2: inject optional 256-bit HMAC key to populate and query
+    /// users.email_blind_index on user creation / email lookup.
+    void setEmailBlindIndexKey(std::optional<std::array<uint8_t, 32>> key)
+    {
+        emailBlindIndexKey_ = std::move(key);
     }
 
     // --- IUserRepository ---
@@ -137,6 +148,7 @@ class PostgresIdentityRepository : public fulla::identity::IUserRepository,
 
   private:
     ::drogon::orm::DbClientPtr dbClient_;
+    std::optional<std::array<uint8_t, 32>> emailBlindIndexKey_;
 };
 
 }  // namespace fulla::storage::postgres

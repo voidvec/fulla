@@ -41,7 +41,8 @@
   "scim_group_members",
   "oauth2_pushed_authorization_requests",
   "oauth2_client_assertion_jtis",
-  "oauth2_delegation_policies"
+  "oauth2_delegation_policies",
+  "audit_chain_checkpoints"
  ],
  "relationships": {
   "enabled": true,

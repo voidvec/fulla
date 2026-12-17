@@ -57,6 +57,10 @@ class AuditLogs
         static const std::string _request_id;
         static const std::string _details;
         static const std::string _org_id;
+        static const std::string _chain_stream_id;
+        static const std::string _chain_sequence;
+        static const std::string _chain_prev_hash;
+        static const std::string _chain_event_hash;
     };
 
     static const int primaryKeyNumber;
@@ -230,8 +234,47 @@ class AuditLogs
     void setOrgId(const int32_t &pOrgId) noexcept;
     void setOrgIdToNull() noexcept;
 
+    /**  For column chain_stream_id  */
+    ///Get the value of the column chain_stream_id, returns the default value if the column is null
+    const std::string &getValueOfChainStreamId() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<std::string> &getChainStreamId() const noexcept;
+    ///Set the value of the column chain_stream_id
+    void setChainStreamId(const std::string &pChainStreamId) noexcept;
+    void setChainStreamId(std::string &&pChainStreamId) noexcept;
+    void setChainStreamIdToNull() noexcept;
 
-    static size_t getColumnNumber() noexcept {  return 13;  }
+    /**  For column chain_sequence  */
+    ///Get the value of the column chain_sequence, returns the default value if the column is null
+    const int64_t &getValueOfChainSequence() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<int64_t> &getChainSequence() const noexcept;
+    ///Set the value of the column chain_sequence
+    void setChainSequence(const int64_t &pChainSequence) noexcept;
+    void setChainSequenceToNull() noexcept;
+
+    /**  For column chain_prev_hash  */
+    ///Get the value of the column chain_prev_hash, returns the default value if the column is null
+    const std::string &getValueOfChainPrevHash() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<std::string> &getChainPrevHash() const noexcept;
+    ///Set the value of the column chain_prev_hash
+    void setChainPrevHash(const std::string &pChainPrevHash) noexcept;
+    void setChainPrevHash(std::string &&pChainPrevHash) noexcept;
+    void setChainPrevHashToNull() noexcept;
+
+    /**  For column chain_event_hash  */
+    ///Get the value of the column chain_event_hash, returns the default value if the column is null
+    const std::string &getValueOfChainEventHash() const noexcept;
+    ///Return a shared_ptr object pointing to the column const value, or an empty shared_ptr object if the column is null
+    const std::shared_ptr<std::string> &getChainEventHash() const noexcept;
+    ///Set the value of the column chain_event_hash
+    void setChainEventHash(const std::string &pChainEventHash) noexcept;
+    void setChainEventHash(std::string &&pChainEventHash) noexcept;
+    void setChainEventHashToNull() noexcept;
+
+
+    static size_t getColumnNumber() noexcept {  return 17;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
     Json::Value toJson() const;
@@ -266,6 +309,10 @@ class AuditLogs
     std::shared_ptr<std::string> requestId_;
     std::shared_ptr<std::string> details_;
     std::shared_ptr<int32_t> orgId_;
+    std::shared_ptr<std::string> chainStreamId_;
+    std::shared_ptr<int64_t> chainSequence_;
+    std::shared_ptr<std::string> chainPrevHash_;
+    std::shared_ptr<std::string> chainEventHash_;
     struct MetaData
     {
         const std::string colName_;
@@ -277,7 +324,7 @@ class AuditLogs
         const bool notNull_;
     };
     static const std::vector<MetaData> metaData_;
-    bool dirtyFlag_[13]={ false };
+    bool dirtyFlag_[17]={ false };
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
@@ -358,6 +405,26 @@ class AuditLogs
             sql += "org_id,";
             ++parametersCount;
         }
+        if(dirtyFlag_[13])
+        {
+            sql += "chain_stream_id,";
+            ++parametersCount;
+        }
+        if(dirtyFlag_[14])
+        {
+            sql += "chain_sequence,";
+            ++parametersCount;
+        }
+        if(dirtyFlag_[15])
+        {
+            sql += "chain_prev_hash,";
+            ++parametersCount;
+        }
+        if(dirtyFlag_[16])
+        {
+            sql += "chain_event_hash,";
+            ++parametersCount;
+        }
         needSelection=true;
         if(parametersCount > 0)
         {
@@ -431,6 +498,26 @@ class AuditLogs
             sql.append(placeholderStr, n);
         }
         if(dirtyFlag_[12])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        if(dirtyFlag_[13])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        if(dirtyFlag_[14])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        if(dirtyFlag_[15])
+        {
+            n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
+            sql.append(placeholderStr, n);
+        }
+        if(dirtyFlag_[16])
         {
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
