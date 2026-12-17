@@ -2,7 +2,7 @@
     "version": "0.5",
     "requires": [
         "zlib/1.3.1#cac0f6daea041b0ccf42934163defb20%1765284699.337",
-        "util-linux-libuuid/2.39.2#1dfa3ed14bda06d72ffda9104262e4a5%1781172625.037",
+        "util-linux-libuuid/2.39.2#c80bf767449675d9917ac22a6de2d4f9%1797345135.368",
         "trantor/1.5.26#93b95558caf83407405ab7cf1bce0a46%1777644957.057",
         "sqlite3/3.53.3#3e65f6cb355519ff366968fd823fb057%1782637204.273",
         "openssl/3.5.7#2a1163c3859f349512f8a1d1ac64d808%1781031657.767",
