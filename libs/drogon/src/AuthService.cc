@@ -1,4 +1,6 @@
 #include <fulla/drogon/AuthService.h>
+#include <fulla/common/config/ConfigManager.h>
+#include <fulla/common/crypto/DataEncryptor.h>
 #include <fulla/storage/postgres/models/Users.h>
 #include <fulla/storage/postgres/models/Roles.h>
 #include <fulla/storage/postgres/models/UserRoles.h>
@@ -57,7 +59,24 @@ void attemptRegistrationInsert(
     newUser.setPasswordHash(passwordHash);
     newUser.setSalt(salt);
     if (!email.empty())
-        newUser.setEmail(fulla::common::utils::normalizeEmail(email));
+    {
+        const std::string normalizedEmail = fulla::common::utils::normalizeEmail(email);
+        newUser.setEmail(normalizedEmail);
+        const char *rawKey =
+          fulla::common::config::ConfigManager::getProcessEnv("FULLA_EMAIL_BLIND_INDEX_KEY");
+        if (rawKey && rawKey[0] != '\0')
+        {
+            if (auto key = fulla::common::crypto::decodeHexKey32(rawKey); key.has_value())
+            {
+                if (auto idx =
+                      fulla::common::crypto::computeEmailBlindIndex(*key, normalizedEmail);
+                    idx.has_value())
+                {
+                    newUser.setEmailBlindIndex(*idx);
+                }
+            }
+        }
+    }
 
     try
     {

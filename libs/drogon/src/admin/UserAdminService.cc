@@ -1,4 +1,6 @@
 #include <fulla/drogon/admin/UserAdminService.h>
+#include <fulla/common/config/ConfigManager.h>
+#include <fulla/common/crypto/DataEncryptor.h>
 #include <fulla/common/observability/AuditActions.h>
 #include <fulla/drogon/validation/RuleSet.h>
 
@@ -47,6 +49,25 @@ void respondError(
       std::move(code),
       std::move(detailForLog)
     );
+}
+
+void syncEmailBlindIndex(drogon_model::fulla_db::Users &row, const std::string &email)
+{
+    const char *rawKey =
+      ::fulla::common::config::ConfigManager::getProcessEnv("FULLA_EMAIL_BLIND_INDEX_KEY");
+    if (rawKey && rawKey[0] != '\0' && !email.empty())
+    {
+        if (auto key = ::fulla::common::crypto::decodeHexKey32(rawKey); key.has_value())
+        {
+            if (auto idx = ::fulla::common::crypto::computeEmailBlindIndex(*key, email);
+                idx.has_value())
+            {
+                row.setEmailBlindIndex(*idx);
+                return;
+            }
+        }
+    }
+    row.setEmailBlindIndexToNull();
 }
 
 // R1 (P0) defense-in-depth: enforce privilege ceiling on role grants so a
@@ -784,7 +805,9 @@ void UserAdminService::createUser(const ::drogon::HttpRequestPtr &req, ResponseC
     row.setSalt("");
     if (!email.empty())
     {
-        row.setEmail(::fulla::common::utils::normalizeEmail(email));
+        const std::string normalizedEmail = ::fulla::common::utils::normalizeEmail(email);
+        row.setEmail(normalizedEmail);
+        syncEmailBlindIndex(row, normalizedEmail);
     }
     row.setEmailVerified(emailVerified);
     row.setMfaEnabled(mfaEnabled);
@@ -1197,7 +1220,10 @@ void UserAdminService::updateUser(
                       Users rowLocal = row;
                       if (hasEmail)
                       {
-                          rowLocal.setEmail(::fulla::common::utils::normalizeEmail((*jsonBody)["email"].asString()));
+                          const std::string normalizedEmail =
+                            ::fulla::common::utils::normalizeEmail((*jsonBody)["email"].asString());
+                          rowLocal.setEmail(normalizedEmail);
+                          syncEmailBlindIndex(rowLocal, normalizedEmail);
                       }
                       if (hasEmailVerified)
                       {

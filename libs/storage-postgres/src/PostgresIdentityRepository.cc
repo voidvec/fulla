@@ -1,5 +1,6 @@
 #include <fulla/storage/postgres/PostgresIdentityRepository.h>
 #include <fulla/common/crypto/DataEncryptor.h>
+#include <fulla/common/utils/EmailNormalizer.h>
 
 #include <fulla/storage/postgres/models/Users.h>
 #include <fulla/storage/postgres/models/Roles.h>
@@ -110,9 +111,21 @@ void PostgresIdentityRepository::findByEmail(
                   emailCrit;
             }
         }
-        mapper.findOne(
+        const std::string normalizedTarget = fulla::common::utils::normalizeEmail(email);
+        mapper.findBy(
           emailCrit && Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull),
-          [sharedCb](const Users &row) { (*sharedCb)(toUserData(row)); },
+          [sharedCb, normalizedTarget](const std::vector<Users> &rows) {
+              for (const auto &row : rows)
+              {
+                  if (fulla::common::utils::normalizeEmail(row.getValueOfEmail()) ==
+                      normalizedTarget)
+                  {
+                      (*sharedCb)(toUserData(row));
+                      return;
+                  }
+              }
+              (*sharedCb)(std::nullopt);
+          },
           [sharedCb](const DrogonDbException &) { (*sharedCb)(std::nullopt); }
         );
     }
