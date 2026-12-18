@@ -8,6 +8,7 @@
 #include <fulla/drogon/error/RequestId.h>
 #include <fulla/drogon/observability/RequestContextHelper.h>
 
+#include <atomic>
 #include <iostream>
 #include <mutex>
 #include <string>
@@ -22,9 +23,10 @@ struct ObservabilityState
 {
     std::mutex mutex;
     std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> tracer;
-    fulla::common::observability::LogFormat logFormat =
-      fulla::common::observability::LogFormat::Text;
-    bool tracingEnabled = false;
+    std::atomic<int> logFormat{
+      static_cast<int>(fulla::common::observability::LogFormat::Text)
+    };
+    std::atomic<bool> tracingEnabled{false};
 };
 
 ObservabilityState &obsState()
@@ -128,17 +130,28 @@ void setupObservability(const Json::Value &config)
     {
         std::lock_guard<std::mutex> lock(obsState().mutex);
         obsState().tracer = tracer;
-        obsState().logFormat = logFmt;
-        obsState().tracingEnabled = tcfg.enabled;
+        obsState().logFormat.store(static_cast<int>(logFmt), std::memory_order_release);
+        obsState().tracingEnabled.store(tcfg.enabled, std::memory_order_release);
     }
 
     ::drogon::app().registerPreRoutingAdvice([](const ::drogon::HttpRequestPtr &req) {
         if (!req)
             return;
+        const bool tracing = obsState().tracingEnabled.load(std::memory_order_acquire);
+        const auto fmt = static_cast<fulla::common::observability::LogFormat>(
+          obsState().logFormat.load(std::memory_order_acquire)
+        );
+        // Zero-overhead fast path when neither OTLP tracing nor JSON access
+        // logging is enabled: avoid per-request global mutex locks, OpenSSL
+        // CSPRNG UUID generation, and attribute-map allocations on hot paths.
+        if (!tracing && fmt != fulla::common::observability::LogFormat::Json)
+            return;
+
         fulla::common::observability::RequestContext ctx;
         ctx.requestId = fulla::common::error::RequestId::resolve(req);
 
         std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> activeTracer;
+        if (tracing)
         {
             std::lock_guard<std::mutex> lock(obsState().mutex);
             activeTracer = obsState().tracer;
@@ -159,20 +172,36 @@ void setupObservability(const Json::Value &config)
       [](const ::drogon::HttpRequestPtr &req, const ::drogon::HttpResponsePtr &resp) {
           if (!req || !resp)
               return;
-          const auto ctx = fulla::drogon::observability::loadRequestContext(req);
           constexpr const char *kRequestIdHeader = "X-Request-ID";
+          const bool tracing = obsState().tracingEnabled.load(std::memory_order_acquire);
+          const auto fmt = static_cast<fulla::common::observability::LogFormat>(
+            obsState().logFormat.load(std::memory_order_acquire)
+          );
+          if (!tracing && fmt != fulla::common::observability::LogFormat::Json)
+          {
+              // Fast path: echo a valid caller-supplied X-Request-ID without
+              // touching RNG, mutexes, or route normalization.
+              const std::string &incomingId = req->getHeader(kRequestIdHeader);
+              if (!incomingId.empty() &&
+                  fulla::common::error::RequestId::isValid(incomingId) &&
+                  resp->getHeader(kRequestIdHeader).empty())
+              {
+                  resp->addHeader(kRequestIdHeader, incomingId);
+              }
+              return;
+          }
+
+          const auto ctx = fulla::drogon::observability::loadRequestContext(req);
           if (!ctx.requestId.empty() && resp->getHeader(kRequestIdHeader).empty())
           {
               resp->addHeader(kRequestIdHeader, ctx.requestId);
           }
 
           std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> activeTracer;
-          fulla::common::observability::LogFormat fmt =
-            fulla::common::observability::LogFormat::Text;
+          if (tracing)
           {
               std::lock_guard<std::mutex> lock(obsState().mutex);
               activeTracer = obsState().tracer;
-              fmt = obsState().logFormat;
           }
 
           const std::string route =
@@ -232,7 +261,7 @@ void shutdownObservability()
     {
         std::lock_guard<std::mutex> lock(obsState().mutex);
         tracer = std::move(obsState().tracer);
-        obsState().tracingEnabled = false;
+        obsState().tracingEnabled.store(false, std::memory_order_release);
     }
     if (tracer)
         tracer->shutdown();

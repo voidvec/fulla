@@ -43,7 +43,7 @@ namespace
 
 bool allowInsecureResourceUriFromConfig()
 {
-    auto customConfig = ::drogon::app().getCustomConfig();
+    const auto &customConfig = ::drogon::app().getCustomConfig();
     if (
       customConfig.isMember("auth") &&
       customConfig["auth"].isMember("allow_insecure_resource_uri") &&
@@ -57,7 +57,7 @@ bool allowInsecureResourceUriFromConfig()
 
 bool allowLegacyUnboundResourceRebindFromConfig()
 {
-    auto customConfig = ::drogon::app().getCustomConfig();
+    const auto &customConfig = ::drogon::app().getCustomConfig();
     if (
       customConfig.isMember("auth") &&
       customConfig["auth"].isMember("allow_legacy_unbound_resource_rebind") &&

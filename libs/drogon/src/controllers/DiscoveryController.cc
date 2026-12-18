@@ -226,7 +226,7 @@ void DiscoveryController::metadata(
 
     // Base URL from configuration (required for production)
     std::string baseUrl;
-    auto customConfig = ::drogon::app().getCustomConfig();
+    const auto &customConfig = ::drogon::app().getCustomConfig();
     if (customConfig.isMember("metadata") && customConfig["metadata"].isMember("issuer"))
     {
         baseUrl = normalizeIssuer(customConfig["metadata"]["issuer"].asString());
@@ -341,7 +341,7 @@ void DiscoveryController::oidcDiscovery(
 {
     // OpenID Connect Discovery 1.0
     std::string baseUrl;
-    auto customConfig = ::drogon::app().getCustomConfig();
+    const auto &customConfig = ::drogon::app().getCustomConfig();
     if (customConfig.isMember("metadata") && customConfig["metadata"].isMember("issuer"))
     {
         baseUrl = normalizeIssuer(customConfig["metadata"]["issuer"].asString());

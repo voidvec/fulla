@@ -10,7 +10,7 @@ namespace fulla::drogon::filters::detail
 
 inline bool isAudienceEnforcedByConfig()
 {
-    auto cfg = ::drogon::app().getCustomConfig();
+    const auto &cfg = ::drogon::app().getCustomConfig();
     if (
       cfg.isMember("oauth2") &&
       cfg["oauth2"].isMember("enforce_audience") &&
@@ -24,7 +24,7 @@ inline bool isAudienceEnforcedByConfig()
 
 inline std::string configuredResourceIndicator()
 {
-    auto cfg = ::drogon::app().getCustomConfig();
+    const auto &cfg = ::drogon::app().getCustomConfig();
     if (
       cfg.isMember("oauth2") &&
       cfg["oauth2"].isMember("resource_indicator") &&
@@ -38,7 +38,7 @@ inline std::string configuredResourceIndicator()
 
 inline bool allowInsecureResourceUriByConfig()
 {
-    auto cfg = ::drogon::app().getCustomConfig();
+    const auto &cfg = ::drogon::app().getCustomConfig();
     if (
       cfg.isMember("auth") &&
       cfg["auth"].isMember("allow_insecure_resource_uri") &&
