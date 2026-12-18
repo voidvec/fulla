@@ -1,5 +1,7 @@
 #include <fulla/drogon/admin/UserImportService.h>
 
+#include <fulla/common/config/ConfigManager.h>
+#include <fulla/common/crypto/DataEncryptor.h>
 #include <fulla/common/observability/AuditActions.h>
 #include <fulla/common/utils/EmailNormalizer.h>
 #include <fulla/drogon/adapters/DrogonAuditSink.h>
@@ -52,6 +54,25 @@ constexpr std::size_t kHashWorkers = 8;
 constexpr std::size_t kInFlightRows = 8;
 constexpr std::size_t kMaxDefaultRoles = 32;
 constexpr double kImportDeadlineSeconds = 180.0;
+
+void syncEmailBlindIndex(Users &row, const std::string &email)
+{
+    const char *rawKey =
+      ::fulla::common::config::ConfigManager::getProcessEnv("FULLA_EMAIL_BLIND_INDEX_KEY");
+    if (rawKey && rawKey[0] != '\0' && !email.empty())
+    {
+        if (auto key = ::fulla::common::crypto::decodeHexKey32(rawKey); key.has_value())
+        {
+            if (auto idx = ::fulla::common::crypto::computeEmailBlindIndex(*key, email);
+                idx.has_value())
+            {
+                row.setEmailBlindIndex(*idx);
+                return;
+            }
+        }
+    }
+    row.setEmailBlindIndexToNull();
+}
 
 void respondError(
   const ::drogon::HttpRequestPtr &req,
@@ -364,7 +385,10 @@ void writeImportedUser(
     // Salt is embedded in the PBKDF2 string (the AuthService convention).
     user.setSalt("");
     if (!row.email.empty())
+    {
         user.setEmail(row.email);
+        syncEmailBlindIndex(user, row.email);
+    }
     user.setEmailVerified(emailVerified);
     user.setMfaEnabled(false);
     // An issued temporary password must be replaced at first sign-in.

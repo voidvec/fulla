@@ -5,6 +5,8 @@
 // callbacks) has its own try/catch and reports failure via the shared callback.
 
 #include <fulla/storage/postgres/PostgresScimRepository.h>
+#include <fulla/common/config/ConfigManager.h>
+#include <fulla/common/crypto/DataEncryptor.h>
 #include <fulla/storage/postgres/models/Oauth2AccessTokens.h>
 #include <fulla/storage/postgres/models/Oauth2RefreshTokens.h>
 #include <fulla/storage/postgres/models/Roles.h>
@@ -49,6 +51,25 @@ int64_t nowEpochSeconds()
       std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::system_clock::now().time_since_epoch())
         .count());
+}
+
+void syncEmailBlindIndex(Users &row, const std::string &email)
+{
+    const char *rawKey =
+      fulla::common::config::ConfigManager::getProcessEnv("FULLA_EMAIL_BLIND_INDEX_KEY");
+    if (rawKey && rawKey[0] != '\0' && !email.empty())
+    {
+        if (auto key = fulla::common::crypto::decodeHexKey32(rawKey); key.has_value())
+        {
+            if (auto idx = fulla::common::crypto::computeEmailBlindIndex(*key, email);
+                idx.has_value())
+            {
+                row.setEmailBlindIndex(*idx);
+                return;
+            }
+        }
+    }
+    row.setEmailBlindIndexToNull();
 }
 
 std::string formatIso8601(const trantor::Date &d)
@@ -487,6 +508,7 @@ void PostgresScimRepository::createUser(const ScimUserRecord &record, UserCallba
     row.setPublicSub(record.publicSub);
     row.setUsername(record.username);
     row.setEmail(record.email);
+    syncEmailBlindIndex(row, record.email);
     row.setPasswordHash(record.passwordHash);
     row.setSalt(record.salt);
     row.setEmailVerified(record.emailVerified);
@@ -560,6 +582,7 @@ void PostgresScimRepository::updateUser(const ScimUserRecord &record, UserCallba
               Users row = rows.front();
               row.setUsername(record.username);
               row.setEmail(record.email);
+              syncEmailBlindIndex(row, record.email);
               if (record.displayName.empty())
               {
                   row.setDisplayNameToNull();

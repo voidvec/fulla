@@ -29,20 +29,55 @@ def _lp(value: str) -> str:
     return f"{len(encoded)}:{value}|"
 
 
+def _opt_str(entry: Dict[str, Any], *keys: str, default: str = "") -> str:
+    for key in keys:
+        if key in entry:
+            val = entry[key]
+            return default if val is None else str(val)
+    return default
+
+
+def _canonicalize_details(entry: Dict[str, Any]) -> str:
+    if "details" in entry:
+        raw = entry["details"]
+        if raw is None:
+            return "{}"
+    elif "details_canonical_json" in entry:
+        raw = entry["details_canonical_json"]
+        if raw is None:
+            return ""
+    else:
+        return ""
+
+    if isinstance(raw, (dict, list, bool, int, float)):
+        return json.dumps(raw, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
+
+    text = str(raw)
+    if not text:
+        return ""
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, (dict, list)):
+            return json.dumps(parsed, separators=(",", ":"), sort_keys=True, ensure_ascii=False)
+    except (ValueError, TypeError):
+        pass
+    return text
+
+
 def compute_event_hash(entry: Dict[str, Any]) -> str:
     canonical = (
         _lp("fulla-audit-chain-v1")
-        + _lp(str(entry.get("chain_stream_id", entry.get("stream_id", ""))))
-        + _lp(str(entry.get("chain_sequence", entry.get("sequence", 0))))
-        + _lp(str(entry.get("request_id", entry.get("event_id", ""))))
-        + _lp(str(entry.get("timestamp", entry.get("timestamp_iso", ""))))
-        + _lp(str(entry.get("actor_id", "")))
-        + _lp(str(entry.get("action", "")))
-        + _lp(str(entry.get("target_type", "")))
-        + _lp(str(entry.get("target_id", "")))
-        + _lp(str(entry.get("outcome", "")))
-        + _lp(str(entry.get("details", entry.get("details_canonical_json", ""))))
-        + _lp(str(entry.get("chain_prev_hash", entry.get("prev_hash", ""))))
+        + _lp(_opt_str(entry, "chain_stream_id", "stream_id"))
+        + _lp(_opt_str(entry, "chain_sequence", "sequence", default="0"))
+        + _lp(_opt_str(entry, "request_id", "event_id"))
+        + _lp(_opt_str(entry, "timestamp", "timestamp_iso"))
+        + _lp(_opt_str(entry, "actor_id"))
+        + _lp(_opt_str(entry, "action"))
+        + _lp(_opt_str(entry, "target_type"))
+        + _lp(_opt_str(entry, "target_id"))
+        + _lp(_opt_str(entry, "outcome"))
+        + _lp(_canonicalize_details(entry))
+        + _lp(_opt_str(entry, "chain_prev_hash", "prev_hash"))
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 

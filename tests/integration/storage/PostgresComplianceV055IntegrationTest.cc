@@ -93,6 +93,40 @@ DROGON_TEST(Integration_P0_Compliance_V055_MfaEncryptionBlindIndexAndAuditChain)
         CHECK(found->id == userId);
     }
 
+    // Defense-in-depth: even if email is mutated externally leaving a stale email_blind_index,
+    // findByEmail(oldEmail) must NOT resolve to the renamed account.
+    {
+        const std::string updatedEmail = "renamed_" + suffix + "@example.com";
+        Mapper<Users> mapper(db);
+        auto rows = mapper.findBy(Criteria(Users::Cols::_id, CompareOperator::EQ, userId));
+        REQUIRE(rows.size() == 1u);
+        Users staleRow = rows.front();
+        staleRow.setEmail(updatedEmail);
+        // Deliberately leave staleRow.email_blind_index pointing to the old email.
+        mapper.update(staleRow);
+
+        {
+            std::promise<std::optional<fulla::identity::UserData>> p;
+            auto f = p.get_future();
+            idRepo->findByEmail(
+              canonicalEmail,
+              [&p](std::optional<fulla::identity::UserData> found) { p.set_value(std::move(found)); }
+            );
+            CHECK(!f.get().has_value());
+        }
+        {
+            std::promise<std::optional<fulla::identity::UserData>> p;
+            auto f = p.get_future();
+            idRepo->findByEmail(
+              updatedEmail,
+              [&p](std::optional<fulla::identity::UserData> found) { p.set_value(std::move(found)); }
+            );
+            auto found = f.get();
+            REQUIRE(found.has_value());
+            CHECK(found->id == userId);
+        }
+    }
+
     // 2. Verify PostgresMfaRepository encrypts mfa_secret into widened TEXT column (> 89 chars)
     //    and decrypts transparently, while failing closed on wrong key.
     auto encA = AesGcmDataEncryptor::fromHexKeys("k1", {{"k1", kHexKeyA}});
