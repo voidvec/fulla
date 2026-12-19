@@ -33,6 +33,7 @@
 #include <fulla/storage/postgres/PostgresClientRepository.h>
 #include <fulla/storage/redis/RedisClientRepository.h>
 #include <fulla/storage/memory/MemoryClientRepository.h>
+#include <fulla/storage/memory/MemoryDelegationPolicyRepository.h>
 
 #include "ContractFixtures.h"
 
@@ -537,4 +538,135 @@ DROGON_TEST(
         });
         CHECK(!client.has_value());
     }
+}
+
+DROGON_TEST(
+  Integration_P1_Contract_Functional_ClientRepository_Memory_InitFromConfig_R2R3PolicyFields
+)
+{
+    auto repo = std::make_shared<fulla::storage::memory::MemoryClientRepository>();
+    Json::Value cfg;
+    cfg["r23-strict"]["client_type"] = "CONFIDENTIAL";
+    cfg["r23-strict"]["secret"] = "s";
+    cfg["r23-strict"]["allowed_resources"] = Json::Value(Json::arrayValue);
+    cfg["r23-strict"]["allowed_resources"].append("https://api.example.com");
+    cfg["r23-strict"]["allowed_resources"].append("");
+    cfg["r23-strict"]["offline_access_policy"] = "strict";
+
+    cfg["r23-legacy"]["client_type"] = "PUBLIC";
+    cfg["r23-legacy"]["offline_access_policy"] = "legacy";
+    repo->initFromConfig(cfg);
+
+    auto strictClient = waitForValue<std::optional<OAuth2Client>>([&](auto cb) {
+        repo->getClient("r23-strict", std::move(cb));
+    });
+    REQUIRE(strictClient.has_value());
+    REQUIRE(strictClient->allowedResources.size() == 1u);
+    CHECK(strictClient->allowedResources[0] == "https://api.example.com");
+    CHECK(strictClient->offlineAccessPolicy == "strict");
+
+    auto legacyClient = waitForValue<std::optional<OAuth2Client>>([&](auto cb) {
+        repo->getClient("r23-legacy", std::move(cb));
+    });
+    REQUIRE(legacyClient.has_value());
+    CHECK(legacyClient->offlineAccessPolicy == "legacy");
+}
+
+DROGON_TEST(
+  Integration_P1_Contract_Functional_DelegationPolicyRepository_Memory_CrudAndFilters
+)
+{
+    auto repo = std::make_shared<fulla::storage::memory::MemoryDelegationPolicyRepository>();
+
+    DelegationPolicy p1;
+    p1.actorClientId = "agent-a";
+    p1.allowedTargetResources = {"https://rs.example.com"};
+    p1.allowedScopes = "read write";
+    p1.enabled = true;
+
+    DelegationPolicy p2;
+    p2.actorClientId = "agent-a";
+    p2.allowedTargetResources = {"https://disabled.example.com"};
+    p2.enabled = false;
+
+    DelegationPolicy p3;
+    p3.actorClientId = "agent-b";
+    p3.allowedTargetResources = {"https://other.example.com"};
+    p3.enabled = true;
+
+    auto c1 = waitForValue<std::optional<DelegationPolicy>>([&](auto cb) {
+        repo->createPolicy(p1, std::move(cb));
+    });
+    auto c2 = waitForValue<std::optional<DelegationPolicy>>([&](auto cb) {
+        repo->createPolicy(p2, std::move(cb));
+    });
+    auto c3 = waitForValue<std::optional<DelegationPolicy>>([&](auto cb) {
+        repo->createPolicy(p3, std::move(cb));
+    });
+    REQUIRE(c1.has_value());
+    REQUIRE(c2.has_value());
+    REQUIRE(c3.has_value());
+    CHECK(c1->id > 0);
+
+    // getPolicy hit & miss
+    auto got = waitForValue<std::optional<DelegationPolicy>>([&](auto cb) {
+        repo->getPolicy(c1->id, std::move(cb));
+    });
+    REQUIRE(got.has_value());
+    CHECK(got->actorClientId == "agent-a");
+
+    auto missing = waitForValue<std::optional<DelegationPolicy>>([&](auto cb) {
+        repo->getPolicy(999999, std::move(cb));
+    });
+    CHECK(!missing.has_value());
+
+    // findEnabledByActor returns only enabled policies for matching actor
+    auto enabledA = waitForValue<std::optional<std::vector<DelegationPolicy>>>([&](auto cb) {
+        repo->findEnabledByActor("agent-a", std::move(cb));
+    });
+    REQUIRE(enabledA.has_value());
+    REQUIRE(enabledA->size() == 1u);
+    CHECK((*enabledA)[0].id == c1->id);
+
+    // listPolicies unfiltered and filtered
+    auto all = waitForValue<std::optional<std::vector<DelegationPolicy>>>([&](auto cb) {
+        repo->listPolicies(std::nullopt, std::move(cb));
+    });
+    REQUIRE(all.has_value());
+    CHECK(all->size() == 3u);
+
+    auto onlyB = waitForValue<std::optional<std::vector<DelegationPolicy>>>([&](auto cb) {
+        repo->listPolicies(std::string("agent-b"), std::move(cb));
+    });
+    REQUIRE(onlyB.has_value());
+    REQUIRE(onlyB->size() == 1u);
+    CHECK((*onlyB)[0].id == c3->id);
+
+    // updatePolicy hit & miss
+    DelegationPolicy mod = *c1;
+    mod.allowedTargetResources = {"https://rs2.example.com"};
+    auto updated = waitForValue<std::optional<DelegationPolicy>>([&](auto cb) {
+        repo->updatePolicy(mod, std::move(cb));
+    });
+    REQUIRE(updated.has_value());
+    REQUIRE(updated->allowedTargetResources.size() == 1u);
+    CHECK(updated->allowedTargetResources[0] == "https://rs2.example.com");
+
+    DelegationPolicy bogus = mod;
+    bogus.id = 888888;
+    auto updatedMiss = waitForValue<std::optional<DelegationPolicy>>([&](auto cb) {
+        repo->updatePolicy(bogus, std::move(cb));
+    });
+    CHECK(!updatedMiss.has_value());
+
+    // deletePolicy hit & miss
+    auto delOk = waitForValue<bool>([&](auto cb) {
+        repo->deletePolicy(c2->id, std::move(cb));
+    });
+    CHECK(delOk == true);
+
+    auto delMiss = waitForValue<bool>([&](auto cb) {
+        repo->deletePolicy(c2->id, std::move(cb));
+    });
+    CHECK(delMiss == false);
 }
