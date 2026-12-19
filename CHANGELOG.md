@@ -11,8 +11,113 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-19
+
+The P3 protocol completeness & production depth release — delivers the entire
+Stage P3 roadmap: RFC 8707 end-to-end resource binding (`R2`), OIDC Core 1.0
+§11 `offline_access` issuance policy (`R3`), RFC 8693 OAuth 2.0 Token Exchange
+with single-hop `act` delegation claims (`P3-4`), multi-replica HA fail-closed
+guards / Helm HPA+PDB / backup & restore drills (`P3-5`), automatic JWK hot
+rotation with HashiCorp Vault AppRole KV v2 key source (`P3-6`), bounded latency
+histograms + OTLP/HTTP async tracer + sanitized structured JSON logging (`P3-7`),
+and the compliance baseline (`P3-8`: GDPR Art. 20 self-service data export,
+AES-256-GCM MFA secret encryption, HMAC-SHA256 email blind index, and
+tamper-evident per-stream audit hash chains with an offline verifier). Four
+additive migrations (`V052`–`V055`). The thin client SDKs (`clients/python`,
+`clients/go`, `clients/ts`) and `examples/nextjs-demo` are now MIT-licensed.
+The pre-release five-scenario ABBA benchmark gate against v1.7.1 caught and
+fixed two hot-path regressions (unconditional `ObservabilitySetup` mutex/CSPRNG
+overhead when tracing/JSON logging are off, and `Json::Value` deep copies of
+`getCustomConfig()`), restoring all five scenarios to full parity (S1 peak
+104.0%, S2 peak 96.3% / c=256 145.6%, S3 peak 99.1%, S5 peak 130.6%, S6 peak
+96.1%).
+
+### ⚠️ Breaking (security hardening)
+
+- **RFC 8707 audience verification is now enforced by default (`oauth2.enforce_audience = true`)**:
+  `OAuth2AuthFilter` and `AuthorizationFilter` fail closed when a bearer token's
+  `aud` claim is bound to an external resource indicator URI that does not match
+  this resource server (`oauth2.resource_indicator`) or the authorization server
+  issuer. Multi-RS deployments must register `allowed_resources` on clients and
+  set `oauth2.resource_indicator` on each resource server (or explicitly set
+  `oauth2.enforce_audience: false` during migration).
+- **Multi-replica HA fail-closed startup guards (`ha.enabled = true`)**:
+  enabling `ha.enabled` now rejects `storage.type = memory`, requires Redis for
+  sessions/shared state/refresh tokens, and rejects missing or default
+  production credentials at startup instead of silently falling back to
+  single-node in-process state.
+- **Fresh-login consent re-prompt for third-party clients**: every
+  re-authentication of a third-party relying party now re-shows the
+  authorization (consent) screen, Google-style, instead of silently issuing a
+  code from remembered consent. First-party clients (`fulla-portal`,
+  `fulla-admin-console`, plus `oauth2.first_party_client_ids` and
+  `admin_console.client_ids`) keep direct issuance. The `json=true` login API is
+  unchanged for programmatic consumers.
+
 ### Added
 
+- **RFC 8707 end-to-end resource binding (`P3-1 R2`)**:
+  - Migration `V052__rfc8707_resource_binding.sql` adds `allowed_resources` to
+    `oauth2_clients` and persists approved target resource lists across
+    `oauth2_authorization_codes`, `oauth2_refresh_tokens`, and
+    `oauth2_device_codes`, with cache schema v2/v3 roll-forward across
+    Postgres, Memory, and Redis storage layers.
+  - Wired RFC 8707 `resource` validation and three-state binding through PAR,
+    `/oauth2/authorize`, login, MFA, consent, device authorization, and
+    `/oauth2/token` (including refresh rotation and `client_credentials`), plus
+    Admin/DCR `allowed_resources` management, OpenAPI/SDK sync, and dual-RS
+    cross-audience E2E tests.
+- **OIDC Core 1.0 §11 `offline_access` issuance policy (`P3-1 R3`)**:
+  - Migration `V053__client_offline_access_policy.sql` adds
+    `offline_access_policy` (`legacy` | `strict`) to `oauth2_clients`.
+  - In `strict` mode, `refresh_token` is issued only when `offline_access` is
+    explicitly requested, consented (and bound to the server-side consent
+    challenge), and `refresh_token` is in `allowed_grant_types`; device-code
+    flows without persisted user consent omit `refresh_token`, and
+    `saveAccessTokenChecked` keeps access-token persistence fail-visible.
+- **RFC 8693 OAuth 2.0 Token Exchange (`P3-4 D1+D2`)**:
+  - Migration `V054__token_exchange_delegation.sql` adds
+    `oauth2_delegation_policies` and `actor_claim` / `exchanged_from_token_hash`
+    columns on `oauth2_access_tokens`.
+  - Implemented `urn:ietf:params:oauth:grant-type:token-exchange` on
+    `/oauth2/token` with explicit per-client grant opt-in, delegation policy
+    evaluation, single-hop `act` claim emission (introspection + Redis L2
+    pass-through), Admin CRUD endpoints (`/api/admin/delegation-policies`),
+    OpenAPI/SDK sync, and AI Wave 3 delegation E2E tests.
+- **Refresh access-token scope narrowing**: `POST /oauth2/token` with
+  `grant_type=refresh_token` now supports requesting a narrower `scope` subset
+  for the newly issued access token while preserving the refresh token's
+  original granted scope.
+- **Multi-replica HA hardening, Helm HPA/PDB, and backup/restore drills (`P3-5`)**:
+  - Added startup HA fail-closed configuration guards, Helm HPA/PDB templates,
+    JSON schema validation for `values.yaml`, a multi-replica
+    `deploy/docker/docker-compose.ha.yml` topology, and PostgreSQL backup/restore
+    scripts + runbooks (`docs/operate/ha-backup-restore.md` and zh-CN mirror).
+- **Automatic JWK hot rotation & HashiCorp Vault KV v2 key source (`P3-6`)**:
+  - Added policy-driven JWK hot rotation (`KeyRotationPolicy`,
+    `FileKeystoreRotationSource`, `VaultKvKeySource` with AppRole auth and
+    production TLS guards), immediate emergency revocation, and RFC 9110
+    `ETag` / `Cache-Control` support on `/.well-known/jwks.json`.
+- **Observability stack (`P3-7 O1–O3`)**:
+  - Added bounded cumulative controller latency histograms (`O1`) with explicit
+    legacy/bounded client counter export modes and 9-CTest isolation suite.
+  - Added shared `RequestContext`, W3C `traceparent` propagation, async
+    OTLP/HTTP span exporter (`OtlpHttpTracer`), sanitized structured JSON
+    logging (`StructuredLogger`), and a Grafana dashboard template.
+- **Compliance baseline (`P3-8 C1–C3` + `V055`)**:
+  - Added `GET /api/me/export` GDPR Art. 20 self-service data export with
+    per-user rate limiting, indexed audit queries, and fail-closed session
+    store handling.
+  - Migration `V055__compliance_encryption_audit_chain.sql` widens
+    `users.mfa_secret` to `TEXT`, adds `users.email_blind_index`, adds
+    `audit_logs.chain_*` hash-chain columns, and creates
+    `audit_chain_checkpoints`.
+  - Wired `AesGcmDataEncryptor` (AES-256-GCM envelope encryption with mandatory
+    AAD and multi-key decryption ring) into `PostgresMfaRepository`,
+    HMAC-SHA256 email blind indexing across all user write/update paths and
+    `PostgresIdentityRepository::findByEmail`, per-stream SHA-256 audit hash
+    chaining in `AuditLogger`, and the offline verifier
+    `scripts/ops/verify-audit-chain.py` with RS256 checkpoint verification.
 - **CLA check on pull requests** (`.github/workflows/cla.yml`): a bot comments on pull requests listing the commit authors who have not signed the [CLA](CLA.md); a contributor signs by replying with one sentence, and signatures are recorded on the `cla-signatures` branch. Each GitHub account signs once per CLA version (see [CONTRIBUTING.md](CONTRIBUTING.md#contributor-license-agreement)).
 - **CLA signature backup tool** (`scripts/cla/export-signatures.sh`): exports the signature record from the `cla-signatures` branch into a dated local backup — raw `cla.json`, a readable index, a snapshot of the CLA text, and forward-only restore instructions (the branch is append-only). Run it before repository transfers or migrations, or on a schedule of your choosing.
 - **Third-party notices** ([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)): records that the repository tree is entirely first-party (AGPL-3.0; the thin client SDKs and the Next.js demo MIT), audits the near-miss directories, and points artifact-level attribution at the dependency manifests and the per-image SPDX SBOMs attached to each GitHub Release.
@@ -28,11 +133,13 @@ Changelog entries are written in English (see CONTRIBUTING).
 - **Community policy in the contribution docs**: [SUPPORT.md](SUPPORT.md) now says Fulla is maintained by a solo maintainer (there is still no SLA); [CONTRIBUTING.md](CONTRIBUTING.md) gains an "Other ways to contribute" section, an "AI-assisted contributions" policy (issue reports, comments and PR descriptions must be in the contributor's own words, and only changes the author understands and can explain are accepted), and a note that nobody needs permission to work on an open issue; the pull request template gets a matching checklist line; the README gains a Support section.
 - **Commercial inquiries go through email**: the [commercial licensing page](https://fulla.dev/commercial) no longer offers an "open an issue" route for commercial inquiries. The maintainer's email is the primary contact, so inquiries stay private. The `commercial` label is kept for the maintainer's own triage.
 - **Theme toggle on the login screens**: the user portal's auth layout (login/register/callback — every page outside the app shell) and the admin console's login page now carry a dark/light toggle next to the locale switcher; both previously had no way to switch theme before signing in.
-- **Fresh-login consent re-prompt for third-party clients**: every re-authentication of a third-party relying party now re-shows the authorization (consent) screen, Google-style, instead of silently issuing a code from remembered consent. Two paths implement it: the user SPA's authorize resume carries `prompt=consent` after a login triggered by `/oauth2/authorize` (backend F-022 handling forces the screen even when recorded consent covers every scope), and the hosted backend login form (`POST /oauth2/login` without `json=true`) redirects third-party clients to the consent screen instead of issuing the code directly. First-party clients (`fulla-portal`, `fulla-admin-console`, plus the new `oauth2.first_party_client_ids` config list and `admin_console.client_ids`) keep the legacy direct issuance — their SPAs consume the code from the JSON body. The `json=true` login API is unchanged for programmatic consumers; the consent-redirect emission is extracted into a shared helper (`ConsentRedirect.h`) used verbatim by the authorize endpoint.
 - **Contributor License Agreement finalized (v1.0)**: [CLA.md](CLA.md) supersedes the v0.1 framework draft. The patent grant now covers recipients of the commercial distribution as well as AGPL recipients; contributors confirm their submissions are original (or licensed so the project can be dual-licensed) and disclose third-party code; organizations sign the Entity CLA in the same document (§10); revocation names the release test and when it takes effect; signing no longer depends on a specific tool. Copyright ownership of existing code is unchanged.
 
 ### Fixed
 
+- **Pre-release hot-path lock and config-copy regressions**: added lock-free atomic fast paths in `ObservabilitySetup` when OTLP tracing and JSON logging are disabled (avoiding per-request global mutexes and `OpenSslUuidGenerator` DRBG contention) and replaced by-value `drogon::app().getCustomConfig()` copies with `const auto &` in `TokenAudienceCheck`, `TokenEndpointController`, and `DiscoveryController`.
+- **SCIM reverse-proxy routing (#465)**: routed `/scim/*` to the backend across the gateway, SPA Nginx images, and Helm ingress.
+- **Conan `util-linux-libuuid/2.39.2` mirror 404**: bumped recipe revision in `conan.lock` to the `cdn.kernel.org` revision so Linux coverage/sanitizer/interop builds resolve cleanly.
 - **Production stdout logging stall after SMTP sends (#391)**:
   - Configure `stdout` line buffering (`_IOLBF`) and unbuffered `stderr` at `fulla-server` startup on POSIX so `INFO`/`WARN` log lines flush immediately when `stdout` is piped (Docker `json-file` / systemd) instead of sitting in glibc's 4 KiB full buffer until an `ERROR` triggers `fflush`.
   - Initialize libcurl and the global email service on the main thread before `drogon::app().run()` spawns worker threads (the SMTP and webhook paths would otherwise call the non-thread-safe `curl_global_init()` lazily from a worker thread), set `CURLOPT_NOSIGNAL=1` alongside libcurl SMTP timeouts, and install a discard `CURLOPT_WRITEFUNCTION` so libcurl never falls back to writing to `stdout`.
