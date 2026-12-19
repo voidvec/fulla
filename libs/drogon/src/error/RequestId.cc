@@ -2,6 +2,8 @@
 #include <fulla/drogon/adapters/OpenSslUuidGenerator.h>
 #include <fulla/drogon/observability/RequestContextHelper.h>
 
+#include <mutex>
+
 namespace fulla::common::error
 {
 
@@ -38,12 +40,25 @@ std::string RequestId::generate()
     return uuidGenerator.generate();
 }
 
+namespace
+{
+// Protects concurrent lazy cache reads/inserts on req->attributes() (a plain
+// std::map) when multiple async DB callbacks invoke RequestId::resolve() on
+// the same HttpRequest from different IO threads.
+std::mutex &requestIdAttrMutex()
+{
+    static std::mutex m;
+    return m;
+}
+}  // namespace
+
 std::string RequestId::resolve(const ::drogon::HttpRequestPtr &req)
 {
     if (req)
     {
         if (auto attrs = req->attributes())
         {
+            std::lock_guard<std::mutex> lock(requestIdAttrMutex());
             try
             {
                 if (attrs->find(fulla::drogon::observability::kAttrRequestId))
@@ -59,12 +74,26 @@ std::string RequestId::resolve(const ::drogon::HttpRequestPtr &req)
             }
         }
         const std::string header = req->getHeader(kHeader);
-        const std::string resolved = isValid(header) ? header : generate();
+        const std::string candidate = isValid(header) ? header : generate();
         if (auto attrs = req->attributes())
         {
-            attrs->insert(fulla::drogon::observability::kAttrRequestId, resolved);
+            std::lock_guard<std::mutex> lock(requestIdAttrMutex());
+            try
+            {
+                if (attrs->find(fulla::drogon::observability::kAttrRequestId))
+                {
+                    const auto existing =
+                      attrs->get<std::string>(fulla::drogon::observability::kAttrRequestId);
+                    if (!existing.empty())
+                        return existing;
+                }
+            }
+            catch (...)
+            {
+            }
+            attrs->insert(fulla::drogon::observability::kAttrRequestId, candidate);
         }
-        return resolved;
+        return candidate;
     }
     return generate();
 }
