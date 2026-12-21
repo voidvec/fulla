@@ -3807,6 +3807,41 @@ export type DeleteApiMeSessionsSessionIdResponses = {
 
 export type DeleteApiMeSessionsSessionIdResponse = DeleteApiMeSessionsSessionIdResponses[keyof DeleteApiMeSessionsSessionIdResponses];
 
+export type GetApiMeApplicationsScopesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/me/applications/scopes';
+};
+
+export type GetApiMeApplicationsScopesErrors = {
+    /**
+     * Unauthorized
+     */
+    401: unknown;
+    /**
+     * Forbidden
+     */
+    403: unknown;
+};
+
+export type GetApiMeApplicationsScopesResponses = {
+    /**
+     * Self-service scopes returned
+     */
+    200: {
+        scopes: Array<{
+            name: string;
+            description: string;
+            description_zh: string;
+            requires_admin_role: boolean;
+            is_default: boolean;
+        }>;
+    };
+};
+
+export type GetApiMeApplicationsScopesResponse = GetApiMeApplicationsScopesResponses[keyof GetApiMeApplicationsScopesResponses];
+
 export type GetApiMeApplicationsData = {
     body?: never;
     path?: never;

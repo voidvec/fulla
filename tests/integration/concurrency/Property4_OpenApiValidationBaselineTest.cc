@@ -170,6 +170,7 @@ const std::string &expectedFingerprint()
       "GET /api/auth/providers\n"
       "GET /api/me\n"
       "GET /api/me/applications\n"
+      "GET /api/me/applications/scopes\n"
       "GET /api/me/authorized-apps\n"
       "GET /api/me/export\n"
       "GET /api/me/organizations\n"

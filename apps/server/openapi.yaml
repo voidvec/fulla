@@ -4573,9 +4573,9 @@ paths:
                   - scopes
           description: Self-service scopes returned
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: Unauthorized
         '403':
-          $ref: '#/components/responses/Forbidden'
+          description: Forbidden
       security:
         - bearerAuth: []
       summary: List Self-Service Application Scopes
