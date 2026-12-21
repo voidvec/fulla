@@ -1,10 +1,13 @@
 {{/*
 Versioned schema-migration executor (Task 37): runs
 `fulla-server --migrate-only` as a Helm hook Job. The Job gets its own
-hook-scoped ConfigMap/Secret copies (same helper-rendered data as the
-regular ones) because pre-install hooks execute before regular resources
-exist. hook-delete-policy=before-hook-creation keeps the last run (and its
-logs) around for inspection until the next install/upgrade.
+hook-scoped ConfigMap/Secret copies because pre-install hooks execute
+before regular resources exist. The ConfigMap copy is the backend's, the
+Secret copy is not: it carries only fulla.migrationSecretData (database,
+Redis and portal credentials -- what loading and validating the
+configuration and running the migrations needs), because
+hook-delete-policy=before-hook-creation keeps the last run (and this
+Secret) around until the next install/upgrade.
 
 Rollback strategy: migrations are forward-compatible within a major
 (enforced offline by tools/migration-check M4), so `helm rollback` only
@@ -36,7 +39,7 @@ metadata:
     "helm.sh/hook-delete-policy": before-hook-creation
 type: Opaque
 stringData:
-  {{- include "fulla.backendSecretData" . | nindent 2 }}
+  {{- include "fulla.migrationSecretData" . | nindent 2 }}
 {{- end }}
 ---
 apiVersion: batch/v1

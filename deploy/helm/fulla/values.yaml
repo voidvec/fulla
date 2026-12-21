@@ -54,8 +54,9 @@ backend:
   googleRedirectUri: ""
   # Compliance (v1.8.0, opt-in). dataEncryptionActiveKid picks the
   # secrets.dataEncryptionKeys entry that encrypts new values; empty = the
-  # first kid in the ring. auditChainStreamId is an optional stream prefix;
-  # empty = node-<id>.
+  # first kid in the ring. auditChainStreamId is an optional prefix of the
+  # audit chain stream id (<prefix>-<8 hex chars>, new on every start);
+  # empty = node-.
   dataEncryptionActiveKid: ""
   auditChainStreamId: ""
   detailedValidationErrors: "false"
@@ -130,8 +131,11 @@ secrets:
   smtpPassword: ""
   # Compliance (v1.8.0, opt-in). dataEncryptionKeys: key ring
   # "kid:<hex64>,..."; empty = field encryption off. emailBlindIndexKey: 64
-  # hex chars; empty = email blind index off. Both land in the same Secret as
-  # the other backend credentials; every replica must share them.
+  # hex chars; empty = email blind index off. Both land in the backend's
+  # Secret together with the other backend credentials (the migration hook's
+  # Secret does not get them); every replica must share them. A malformed
+  # value fails `helm template` / `helm install` up front: the server alone
+  # would only log an error and keep the feature off.
   dataEncryptionKeys: ""
   emailBlindIndexKey: ""
   # #103 first-boot admin bootstrap: when the deployment's database has no
