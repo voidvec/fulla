@@ -301,7 +301,7 @@ docker exec -it fulla-postgres psql -U fulla_user -d fulla_db -c "\dt"
 # 执行 seed 脚本
 docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_admin_user.sql
 docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_admin_console_client.sql
-docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_vue_client.sql
+docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_portal_client.sql
 docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_backend_client.sql
 ```
 
@@ -313,7 +313,7 @@ Get-Content apps\server\seed\dev_admin_user.sql | docker exec -i fulla-postgres 
 Get-Content apps\server\seed\dev_admin_console_client.sql | docker exec -i fulla-postgres psql -U fulla_user -d fulla_db
 
 # 执行 Vue 客户端 seed
-Get-Content apps\server\seed\dev_vue_client.sql | docker exec -i fulla-postgres psql -U fulla_user -d fulla_db
+Get-Content apps\server\seed\dev_portal_client.sql | docker exec -i fulla-postgres psql -U fulla_user -d fulla_db
 
 # 执行 backend-svc 客户端 seed
 Get-Content apps\server\seed\dev_backend_client.sql | docker exec -i fulla-postgres psql -U fulla_user -d fulla_db
@@ -476,7 +476,7 @@ Test Results: 59/59 passed, 0 failed
 # 执行必需的 seed 脚本
 docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_admin_user.sql
 docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_admin_console_client.sql
-docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_vue_client.sql
+docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_portal_client.sql
 
 # 可选：创建测试客户端（提高测试通过率）
 docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_backend_client.sql

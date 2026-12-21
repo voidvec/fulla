@@ -62,7 +62,7 @@ description: fulla 部署 runbook——正式服务器版本升级流程与回�
 ## env 文件体系与消费真相
 
 - **`.env.docker.dev`**（dev compose 用）：只有 `FULLA_SMTP_*`（全空=Console 模式）和
-  `FULLA_CMAKE_PRESET` 真被消费——dev compose **硬编码一切**（DB/Redis 密码、vue-client
+  `FULLA_CMAKE_PRESET` 真被消费——dev compose **硬编码一切**（DB/Redis 密码、fulla-portal
   secret、`FULLA_FRONTEND_URL=http://localhost:8080`、不传 `FULLA_ENV`=development 模式+
   临时 JWT key）。
 - **`.env.docker.prod`**（prod compose 用）：真实域名（issuer=裸域名如 `https://auth.fulla.dev`，

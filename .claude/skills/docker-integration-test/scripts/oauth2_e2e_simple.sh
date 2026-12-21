@@ -12,7 +12,7 @@ echo ""
 echo "🔐 步骤1: 登录获取授权码..."
 
 LOGIN_RESPONSE=$(curl -s -w "\n---STATUS---\n%{http_code}" -X POST "http://localhost:5555/oauth2/login" \
-  -d "username=admin&password=admin&client_id=vue-client&redirect_uri=http://localhost:5173/callback&scope=openid&state=e2e_test&response_type=code")
+  -d "username=admin&password=admin&client_id=fulla-portal&redirect_uri=http://localhost:5173/callback&scope=openid&state=e2e_test&response_type=code")
 
 HTTP_CODE=$(echo "$LOGIN_RESPONSE" | grep -A1 "---STATUS---" | tail -1)
 HEADERS=$(echo "$LOGIN_RESPONSE" | grep -B1 "---STATUS---" | head -1)
@@ -35,7 +35,7 @@ if [ -n "$LOCATION" ]; then
         echo "🎫 步骤2: 使用授权码交换token..."
 
         TOKEN_RESPONSE=$(curl -s -X POST "http://localhost:5555/oauth2/token" \
-          -d "grant_type=authorization_code&code=$AUTH_CODE&client_id=vue-client&redirect_uri=http://localhost:5173/callback")
+          -d "grant_type=authorization_code&code=$AUTH_CODE&client_id=fulla-portal&redirect_uri=http://localhost:5173/callback")
 
         echo "   Token响应: $TOKEN_RESPONSE"
 

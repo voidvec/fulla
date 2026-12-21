@@ -143,12 +143,12 @@ curl -s http://localhost:5555/health > "${RESULTS_DIR}/health_endpoint.txt" 2>&1
 
 # 测试2: 授权端点
 echo "测试2: 授权端点"
-curl -s "http://localhost:5555/oauth2/authorize?response_type=code&client_id=vue-client&redirect_uri=http://localhost:8080/callback" > "${RESULTS_DIR}/authorize_endpoint.txt" 2>&1 || echo "授权端点测试失败"
+curl -s "http://localhost:5555/oauth2/authorize?response_type=code&client_id=fulla-portal&redirect_uri=http://localhost:8080/callback" > "${RESULTS_DIR}/authorize_endpoint.txt" 2>&1 || echo "授权端点测试失败"
 
 # 测试3: Token端点
 echo "测试3: Token端点"
 curl -s -X POST "http://localhost:5555/oauth2/token" \
-  -d "grant_type=client_credentials&client_id=vue-client" \
+  -d "grant_type=client_credentials&client_id=fulla-portal" \
   > "${RESULTS_DIR}/token_endpoint.txt" 2>&1 || echo "Token端点测试失败"
 
 # 步骤7: 生成测试结果JSON

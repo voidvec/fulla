@@ -27,7 +27,7 @@ echo ""
 echo "🔐 步骤1: 测试登录获取授权码..."
 
 LOGIN_RESPONSE=$(curl -s -w "\n%{http_code}" -X POST "$BASE_URL/oauth2/login" \
-  -d "username=admin&password=admin&client_id=vue-client&redirect_uri=http://localhost:5173/callback&scope=openid&state=e2e_test&response_type=code" \
+  -d "username=admin&password=admin&client_id=fulla-portal&redirect_uri=http://localhost:5173/callback&scope=openid&state=e2e_test&response_type=code" \
   --max-redirs 0 2>&1)
 
 HTTP_CODE=$(echo "$LOGIN_RESPONSE" | tail -n1)
@@ -105,7 +105,7 @@ echo ""
 echo "🎫 步骤2: 测试授权码交换token..."
 
 TOKEN_RESPONSE=$(curl -s -X POST "$BASE_URL/oauth2/token" \
-  -d "grant_type=authorization_code&code=$AUTH_CODE&client_id=vue-client&redirect_uri=http://localhost:5173/callback")
+  -d "grant_type=authorization_code&code=$AUTH_CODE&client_id=fulla-portal&redirect_uri=http://localhost:5173/callback")
 
 echo "   Token响应: $TOKEN_RESPONSE" | head -5
 

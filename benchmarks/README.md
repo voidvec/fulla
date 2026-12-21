@@ -171,7 +171,7 @@ migration-created tables exist (the migration runs on a detached startup thread)
 The seed files are:
 
 - `dev_backend_client.sql` — the `backend-svc` CONFIDENTIAL client (S2 needs this)
-- `dev_vue_client.sql` — the `fulla-portal` PUBLIC client (M2 S4/S5/S6)
+- `dev_portal_client.sql` — the `fulla-portal` PUBLIC client (M2 S4/S5/S6)
 - `dev_admin_user.sql` — `admin/admin` (**smoke only; do not load-test** —
   progressive lockout at 5/10/15/20 failed logins, `AuthService.cc:149-157`)
 - `bench_users.sql` — **512 dedicated `bench_user_NNNN` users** (password

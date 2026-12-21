@@ -42,7 +42,7 @@ class OAuth2E2ETester:
         login_data = {
             "username": "admin",
             "password": "admin",
-            "client_id": "vue-client",
+            "client_id": "fulla-portal",
             "redirect_uri": "http://localhost:5173/callback",
             "scope": "openid",
             "state": "e2e_test",
@@ -96,7 +96,7 @@ class OAuth2E2ETester:
         token_data = {
             "grant_type": "authorization_code",
             "code": self.auth_code,
-            "client_id": "vue-client",
+            "client_id": "fulla-portal",
             "client_secret": "123456",
             "redirect_uri": "http://localhost:5173/callback"
         }

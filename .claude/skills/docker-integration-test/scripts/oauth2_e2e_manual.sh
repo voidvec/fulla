@@ -13,7 +13,7 @@ echo "🔐 步骤1: 登录获取授权码..."
 
 # 直接获取location header
 LOCATION=$(curl -s -X POST "http://localhost:5555/oauth2/login" \
-  -d "username=admin&password=admin&client_id=vue-client&redirect_uri=http://localhost:5173/callback&scope=openid&state=e2e_test&response_type=code" \
+  -d "username=admin&password=admin&client_id=fulla-portal&redirect_uri=http://localhost:5173/callback&scope=openid&state=e2e_test&response_type=code" \
   -i | grep -i "location:" | sed 's/.*location: //i' | tr -d '\r')
 
 echo "   重定向URL: $LOCATION"
@@ -30,7 +30,7 @@ if [ -n "$LOCATION" ]; then
         echo "🎫 步骤2: 使用授权码交换token..."
 
         TOKEN_RESPONSE=$(curl -s -X POST "http://localhost:5555/oauth2/token" \
-          -d "grant_type=authorization_code&code=$AUTH_CODE&client_id=vue-client&redirect_uri=http://localhost:5173/callback")
+          -d "grant_type=authorization_code&code=$AUTH_CODE&client_id=fulla-portal&redirect_uri=http://localhost:5173/callback")
 
         echo "   Token响应: $TOKEN_RESPONSE"
 

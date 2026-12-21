@@ -86,7 +86,7 @@ Used to exchange an authorization code for an access token.
 | `code` | Yes | The code obtained in the previous step | `SplxlOBeZQQYbYS6WxSbIA` |
 | `redirect_uri` | Yes | Must be identical to the one used to obtain the code | `http://localhost:5173/callback` |
 | `client_id` | Yes | Client ID | `fulla-portal` |
-| `client_secret` | Yes | Client secret (used for authentication) | `vue-secret` |
+| `client_secret` | Yes | Client secret (used for authentication) | `portal-secret` |
 
 ### Response
 
