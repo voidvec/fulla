@@ -190,6 +190,10 @@ export default {
       authorize: '授权',
       authorizing: '授权中…',
       signedInAs: '已登录：{name}',
+      adminScopeBadge: '管理员权限',
+      adminScopeWarningTitle: '该应用正在申请高权限管理员作用域',
+      adminScopeWarningBody: '授予管理员权限可能允许该应用读取或修改系统敏感数据。请仅在完全信任该应用及其归属方时确认授权。',
+      adminScopeConfirmLabel: '我已了解风险，确认向该应用授予管理员权限。',
     },
     scopes: {
       openid: '验证您的身份',

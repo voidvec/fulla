@@ -196,6 +196,10 @@ export default {
       authorize: 'Authorize',
       authorizing: 'Authorizing...',
       signedInAs: 'signed in as {name}',
+      adminScopeBadge: 'Admin privilege',
+      adminScopeWarningTitle: 'High-privilege administrative access requested',
+      adminScopeWarningBody: 'This application is requesting administrative scopes. Only approve if you fully trust this application and its owner.',
+      adminScopeConfirmLabel: 'I understand this grants administrative access and trust this application.',
     },
     scopes: {
       openid: 'Verify your identity',
