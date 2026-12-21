@@ -73,10 +73,11 @@ test.describe('OAuth2 Consent Page', () => {
     await expect(page.getByTestId('consent-org-banner')).toHaveCount(0)
   })
 
-  // Context-fetch failure (expired nonce, session loss, network) degrades
-  // silently: no attribution, no banner — but the consent screen stays
-  // usable (the POST is unaffected by rendering).
-  test('context fetch failure degrades silently and the page stays usable', async ({ page }) => {
+  // #542 fail-closed: if /oauth2/consent/context fails, the SPA cannot verify
+  // whether any requested scope carries requires_admin_role=true (or authoritative
+  // PAR scopes). Approve must be disabled with an error banner while Deny stays
+  // enabled so the user can always abort safely.
+  test('context fetch failure fails closed on Authorize while keeping Deny usable', async ({ page }) => {
     await page.route('**/oauth2/consent/context*', async (route) => {
       await route.fulfill({
         status: 400,
@@ -87,8 +88,43 @@ test.describe('OAuth2 Consent Page', () => {
     await page.goto('/consent?client_id=third-party&scope=openid&redirect_uri=http://example.com/callback&state=t&consent_csrf=csrf1&user_id=u1')
     await expect(page.getByTestId('consent-owner-name')).toHaveCount(0)
     await expect(page.getByTestId('consent-org-banner')).toHaveCount(0)
-    await expect(page.locator('button:has-text("Authorize")')).toBeEnabled()
+    await expect(page.getByTestId('consent-context-error')).toBeVisible()
+    await expect(page.locator('button:has-text("Authorize")')).toBeDisabled()
     await expect(page.locator('button:has-text("Deny")')).toBeEnabled()
+  })
+
+  // #542 (B12): scopes flagged requires_admin_role=true must render a prominent
+  // warning banner, gate Authorize behind explicit confirmation, and submit
+  // admin_scope_confirmed=true on approval.
+  test('admin-privileged scope requires explicit secondary confirmation before Authorize', async ({ page }) => {
+    await page.route('**/oauth2/consent/context*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          owner_name: '',
+          org: null,
+          scope_descriptions: [
+            { scope: 'openid', description_i18n: 'Verify your identity', requires_admin_role: false },
+            { scope: 'users:write', description_i18n: 'Manage users', requires_admin_role: true },
+          ],
+        }),
+      })
+    })
+    await page.goto('/consent?client_id=admin-app&scope=openid+users:write&redirect_uri=http://example.com/callback&state=t&consent_csrf=csrf1&user_id=u1')
+    await expect(page.getByTestId('consent-admin-scope-warning')).toBeVisible()
+    await expect(page.getByTestId('consent-admin-scope-badge')).toBeVisible()
+    await expect(page.locator('button:has-text("Authorize")')).toBeDisabled()
+
+    await page.getByTestId('consent-admin-scope-confirm').check()
+    await expect(page.locator('button:has-text("Authorize")')).toBeEnabled()
+
+    const consentRequest = page.waitForRequest('**/oauth2/consent')
+    await page.locator('button:has-text("Authorize")').click()
+    const request = await consentRequest
+    const body = request.postData() || ''
+    expect(body).toContain('action=approve')
+    expect(body).toContain('admin_scope_confirmed=true')
   })
 })
 
