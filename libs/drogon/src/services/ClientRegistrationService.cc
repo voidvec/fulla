@@ -3,6 +3,8 @@
 
 #include <fulla/drogon/adapters/DrogonAuditSink.h>
 #include <fulla/storage/postgres/models/Oauth2Clients.h>
+#include <fulla/storage/postgres/models/Oauth2ClientScopes.h>
+#include <fulla/storage/postgres/models/Oauth2Scopes.h>
 #include <fulla/drogon/error/ErrorResponder.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
@@ -13,7 +15,11 @@
 
 #include <drogon/drogon.h>
 
+#include <atomic>
 #include <chrono>
+#include <set>
+#include <sstream>
+#include <vector>
 
 namespace fulla::drogon::services
 {
@@ -377,6 +383,39 @@ void ClientRegistrationService::registerClient(
         }
     }
 
+    // #327 (RFC 7591 §2): parse optional space-delimited `scope` metadata.
+    // If omitted, seed the minimal OIDC default ("openid") so dynamically
+    // registered clients can authenticate immediately without an out-of-band
+    // admin PUT /scopes call. Explicit scopes are validated against
+    // oauth2_scopes (self_service = true AND requires_admin_role = false).
+    std::vector<std::string> requestedScopes;
+    bool explicitScopesRequested = false;
+    if (jsonBody->isMember("scope") && !(*jsonBody)["scope"].isNull())
+    {
+        if (!(*jsonBody)["scope"].isString())
+        {
+            respondError(
+              req, sharedCb, "VALIDATION_FORMAT_ERROR", "registerClient: scope must be a string"
+            );
+            return;
+        }
+        std::istringstream iss((*jsonBody)["scope"].asString());
+        std::string tok;
+        std::set<std::string> seen;
+        while (iss >> tok)
+        {
+            if (seen.insert(tok).second)
+            {
+                requestedScopes.push_back(tok);
+            }
+        }
+        explicitScopesRequested = !requestedScopes.empty();
+    }
+    if (!explicitScopesRequested)
+    {
+        requestedScopes.push_back("openid");
+    }
+
     std::string clientId = ::drogon::utils::getUuid();
     const bool issueSecret =
       (tokenEndpointAuthMethod != "private_key_jwt" && tokenEndpointAuthMethod != "none");
@@ -426,10 +465,10 @@ void ClientRegistrationService::registerClient(
         );
         client.setOfflineAccessPolicy(offlineAccessPolicy);
 
-        Mapper<Oauth2Clients> mapper(db);
-        mapper.insert(
-          client,
-          [sharedCb,
+        auto persistClientAndScopes =
+          [db,
+           client,
+           sharedCb,
            clientId,
            clientSecret,
            issueSecret,
@@ -444,62 +483,235 @@ void ClientRegistrationService::registerClient(
            hasJwks,
            jwksValue,
            requirePar,
-           req](const Oauth2Clients &) {
-              Json::Value json;
-              json["client_id"] = clientId;
-              if (issueSecret)
+           req](std::vector<std::string> grantedScopes) {
+              std::string grantedScopeStr;
+              for (size_t i = 0; i < grantedScopes.size(); ++i)
               {
-                  json["client_secret"] = clientSecret;
-                  json["client_secret_expires_at"] = 0;
+                  if (i > 0)
+                      grantedScopeStr += " ";
+                  grantedScopeStr += grantedScopes[i];
               }
-              json["client_name"] = clientName;
-              json["redirect_uris"] = redirectUrisArray;
-              json["grant_types"] = grantTypesArray;
-              json["token_endpoint_auth_method"] = tokenEndpointAuthMethod;
-              json["post_logout_redirect_uris"] = postLogoutUrisArray;
-              json["require_pushed_authorization_requests"] = requirePar;
-              json["allowed_resources"] = allowedResourcesArray;
-              json["offline_access_policy"] = offlineAccessPolicy;
-              if (hasJwks)
+
+              auto emitCreated =
+                [sharedCb,
+                 clientId,
+                 clientSecret,
+                 issueSecret,
+                 clientName,
+                 redirectUrisArray,
+                 grantTypesArray,
+                 postLogoutUrisArray,
+                 allowedResourcesArray,
+                 offlineAccessPolicy,
+                 issuedAt,
+                 tokenEndpointAuthMethod,
+                 hasJwks,
+                 jwksValue,
+                 requirePar,
+                 grantedScopeStr,
+                 req]() {
+                    Json::Value json;
+                    json["client_id"] = clientId;
+                    if (issueSecret)
+                    {
+                        json["client_secret"] = clientSecret;
+                        json["client_secret_expires_at"] = 0;
+                    }
+                    json["client_name"] = clientName;
+                    json["redirect_uris"] = redirectUrisArray;
+                    json["grant_types"] = grantTypesArray;
+                    json["token_endpoint_auth_method"] = tokenEndpointAuthMethod;
+                    json["post_logout_redirect_uris"] = postLogoutUrisArray;
+                    json["require_pushed_authorization_requests"] = requirePar;
+                    json["allowed_resources"] = allowedResourcesArray;
+                    json["offline_access_policy"] = offlineAccessPolicy;
+                    if (!grantedScopeStr.empty())
+                    {
+                        json["scope"] = grantedScopeStr;
+                    }
+                    if (hasJwks)
+                    {
+                        json["jwks"] = jwksValue;
+                    }
+                    json["client_id_issued_at"] = static_cast<Json::Int64>(issuedAt);
+
+                    auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
+                    resp->setStatusCode(::drogon::k201Created);
+
+                    ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                      ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
+                      ::fulla::common::observability::audit_events::kClientRegistered,
+                      "success",
+                      req,
+                      "",
+                      "client",
+                      clientId
+                    );
+
+                    (*sharedCb)(resp);
+                };
+
+              try
               {
-                  json["jwks"] = jwksValue;
+                  Mapper<Oauth2Clients> mapper(db);
+                  mapper.insert(
+                    client,
+                    [db, clientId, grantedScopes = std::move(grantedScopes), emitCreated, sharedCb, req](
+                      const Oauth2Clients &
+                    ) {
+                        if (grantedScopes.empty())
+                        {
+                            emitCreated();
+                            return;
+                        }
+                        auto remaining = std::make_shared<std::atomic<size_t>>(grantedScopes.size());
+                        auto failed = std::make_shared<std::atomic<bool>>(false);
+                        for (const auto &scopeName : grantedScopes)
+                        {
+                            try
+                            {
+                                Oauth2ClientScopes cs;
+                                cs.setClientId(clientId);
+                                cs.setScopeName(scopeName);
+                                Mapper<Oauth2ClientScopes> csMapper(db);
+                                csMapper.insert(
+                                  cs,
+                                  [remaining, failed, emitCreated](const Oauth2ClientScopes &) {
+                                      if (remaining->fetch_sub(1) == 1 && !failed->load())
+                                      {
+                                          emitCreated();
+                                      }
+                                  },
+                                  [remaining, failed, sharedCb, req](const DrogonDbException &e) {
+                                      if (!failed->exchange(true))
+                                      {
+                                          respondError(
+                                            req,
+                                            sharedCb,
+                                            "DB_QUERY_ERROR",
+                                            std::string("registerClient: failed to grant scope: ") +
+                                              e.base().what()
+                                          );
+                                      }
+                                  }
+                                );
+                            }
+                            catch (const std::exception &e)
+                            {
+                                if (!failed->exchange(true))
+                                {
+                                    respondError(req, sharedCb, "DB_QUERY_ERROR", e.what());
+                                }
+                                return;
+                            }
+                            catch (...)
+                            {
+                                if (!failed->exchange(true))
+                                {
+                                    respondError(req, sharedCb, "DB_QUERY_ERROR", "Failed to grant scope");
+                                }
+                                return;
+                            }
+                        }
+                    },
+                    [sharedCb, req](const DrogonDbException &e) {
+                        ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                          ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
+                          ::fulla::common::observability::audit_events::kClientRegistered,
+                          "failure",
+                          req,
+                          "",
+                          "client",
+                          "",
+                          Json::Value(e.base().what())
+                        );
+                        respondError(
+                          req,
+                          sharedCb,
+                          "DB_QUERY_ERROR",
+                          std::string("registerClient: failed to register client: ") + e.base().what()
+                        );
+                    }
+                  );
               }
-              json["client_id_issued_at"] = static_cast<Json::Int64>(issuedAt);
+              catch (const std::exception &e)
+              {
+                  respondError(req, sharedCb, "DB_QUERY_ERROR", e.what());
+              }
+              catch (...)
+              {
+                  respondError(req, sharedCb, "DB_QUERY_ERROR", "registerClient: database error");
+              }
+          };
 
-              auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
-              resp->setStatusCode(::drogon::k201Created);
-
-              ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
-                ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
-                ::fulla::common::observability::audit_events::kClientRegistered,
-                "success",
-                req,
-                "",
-                "client",
-                clientId
-              );
-
-              (*sharedCb)(resp);
-          },
-          [sharedCb, req](const DrogonDbException &e) {
-              ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
-                ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
-                ::fulla::common::observability::audit_events::kClientRegistered,
-                "failure",
-                req,
-                "",
-                "client",
-                "",
-                Json::Value(e.base().what())
-              );
-              respondError(
-                req,
-                sharedCb,
-                "DB_QUERY_ERROR",
-                std::string("registerClient: failed to register client: ") + e.base().what()
-              );
-          }
-        );
+        // Validate requested scopes against oauth2_scopes catalog before inserting.
+        try
+        {
+            Mapper<Oauth2Scopes> scopeMapper(db);
+            scopeMapper.findBy(
+              Criteria(Oauth2Scopes::Cols::_name, CompareOperator::In, requestedScopes),
+              [requestedScopes,
+               explicitScopesRequested,
+               persistClientAndScopes = std::move(persistClientAndScopes),
+               sharedCb,
+               req](const std::vector<Oauth2Scopes> &foundScopes) {
+                  std::set<std::string> allowed;
+                  for (const auto &s : foundScopes)
+                  {
+                      if (s.getValueOfSelfService() && !s.getValueOfRequiresAdminRole())
+                      {
+                          allowed.insert(s.getValueOfName());
+                      }
+                  }
+                  if (explicitScopesRequested)
+                  {
+                      for (const auto &rs : requestedScopes)
+                      {
+                          if (allowed.find(rs) == allowed.end())
+                          {
+                              respondError(
+                                req,
+                                sharedCb,
+                                "VALIDATION_INVALID_INPUT",
+                                "registerClient: scope '" + rs +
+                                  "' is unknown or not allowed for dynamic client registration"
+                              );
+                              return;
+                          }
+                      }
+                      persistClientAndScopes(requestedScopes);
+                  }
+                  else
+                  {
+                      std::vector<std::string> defaults;
+                      for (const auto &rs : requestedScopes)
+                      {
+                          if (allowed.find(rs) != allowed.end())
+                          {
+                              defaults.push_back(rs);
+                          }
+                      }
+                      persistClientAndScopes(std::move(defaults));
+                  }
+              },
+              [sharedCb, req](const DrogonDbException &e) {
+                  respondError(
+                    req,
+                    sharedCb,
+                    "DB_QUERY_ERROR",
+                    std::string("registerClient: failed to validate scopes: ") + e.base().what()
+                  );
+              }
+            );
+        }
+        catch (const std::exception &e)
+        {
+            respondError(req, sharedCb, "DB_QUERY_ERROR", e.what());
+        }
+        catch (...)
+        {
+            respondError(req, sharedCb, "DB_QUERY_ERROR", "registerClient: scope validation error");
+        }
     }
     catch (...)
     {
