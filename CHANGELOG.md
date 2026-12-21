@@ -11,6 +11,11 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Compose and Helm now pass the v1.8.0 compliance variables to the backend** (#492): `FULLA_DATA_ENCRYPTION_KEYS`, `FULLA_DATA_ENCRYPTION_ACTIVE_KID`, `FULLA_EMAIL_BLIND_INDEX_KEY` and `FULLA_AUDIT_CHAIN_STREAM_ID` were read by the server but listed in no deployment surface, so a key set in `.env.docker` never reached the process. `docker-compose.prod.yml` and `docker-compose.ha.yml` pass them with empty defaults, and the Helm chart exposes them as `backend.dataEncryptionActiveKid`, `backend.auditChainStreamId`, `secrets.dataEncryptionKeys` and `secrets.emailBlindIndexKey`. The same pass wires five more variables: the inline signing key (`FULLA_SIGNING_KEY`), the login / consent page URLs (`FULLA_OAUTH2_LOGIN_URL`, `FULLA_OAUTH2_CONSENT_URL`) and the external-login provider tiers (`FULLA_EXTERNAL_TIER_DOMESTIC`, `FULLA_EXTERNAL_TIER_INTERNATIONAL` — numeric overrides, so they default to `1`; an empty value would have switched the tier off). `tools/deploy/check_env_wiring.py` runs in CI and fails when the backend reads a variable that the compose file neither passes nor waives with a reason. The variables that stay unreachable through compose or Helm are listed in #537.
+- **The compose production quick start works as documented** (`docs/operate/deployment.md`, README): the previous steps started the stack without ever running the `migrate` service, against a stack whose env template keeps `FULLA_AUTO_MIGRATE=false`; the sample used the deprecated `FULLA_VUE_*` names and gave the Google callback as `/callback` instead of `/callback/google`. The guide now goes keys → environment → pull → data services + `migrate` → `up` → verification → real certificate through one `DC` alias, and documents the compliance keys: how to generate them, why `FULLA_DATA_ENCRYPTION_ACTIVE_KID` has to be set explicitly (empty means the first entry of the ring), and what does and does not change once they are on.
+
 ## [1.8.0] - 2026-12-19
 
 The P3 protocol completeness & production depth release — delivers the entire
