@@ -20,6 +20,12 @@ class ApplicationController : public ::drogon::HttpController<ApplicationControl
       "fulla::drogon::filters::OAuth2AuthFilter"
     );
     ADD_METHOD_TO(
+      ApplicationController::listScopes,
+      "/api/me/applications/scopes",
+      ::drogon::Get,
+      "fulla::drogon::filters::OAuth2AuthFilter"
+    );
+    ADD_METHOD_TO(
       ApplicationController::create,
       "/api/me/applications",
       ::drogon::Post,
@@ -64,6 +70,10 @@ class ApplicationController : public ::drogon::HttpController<ApplicationControl
     METHOD_LIST_END
 
     void list(
+      const ::drogon::HttpRequestPtr &req,
+      std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+    );
+    void listScopes(
       const ::drogon::HttpRequestPtr &req,
       std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
     );

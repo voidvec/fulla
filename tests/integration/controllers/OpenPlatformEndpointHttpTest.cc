@@ -996,3 +996,51 @@ DROGON_TEST(Integration_P1_OpenPlatform_OwnerDbFailure_ManageEndpoints500Not404)
       userA);
     CHECK(cleaned.get_future().get());
 }
+
+// ---------------------------------------------------------------------------
+// #540 (B6): GET /api/me/applications/scopes returns only self_service=true
+// scopes with localized descriptions and requires_admin_role metadata.
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P1_OpenPlatform_ListScopes_ReturnsSelfServiceOnly)
+{
+    if (!postgresAvailable())
+    {
+        CHECK(true);
+        return;
+    }
+
+    auto unauth = sendGet("/api/me/applications/scopes", "");
+    REQUIRE(unauth != nullptr);
+    CHECK(statusIs(unauth, drogon::k401Unauthorized));
+
+    auto adminToken = fulla::test::http::loginAsAdmin();
+    REQUIRE(adminToken.has_value());
+
+    auto resp = sendGet("/api/me/applications/scopes", *adminToken);
+    REQUIRE(resp != nullptr);
+    REQUIRE(statusIs(resp, drogon::k200OK));
+
+    Json::Value body;
+    REQUIRE(parseJsonBody(resp, body));
+    REQUIRE(body.isMember("scopes"));
+    REQUIRE(body["scopes"].isArray());
+    REQUIRE(body["scopes"].size() >= 1);
+
+    bool sawOpenid = false;
+    bool sawAdmin = false;
+    for (const auto &item : body["scopes"])
+    {
+        CHECK(item.isMember("name"));
+        CHECK(item.isMember("description"));
+        CHECK(item.isMember("description_zh"));
+        CHECK(item.isMember("requires_admin_role"));
+        CHECK(item.isMember("is_default"));
+        const std::string name = item["name"].asString();
+        if (name == "openid")
+            sawOpenid = true;
+        if (name == "admin")
+            sawAdmin = true;
+    }
+    CHECK(sawOpenid);
+    CHECK(!sawAdmin);
+}

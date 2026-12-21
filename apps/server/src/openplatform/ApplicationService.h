@@ -36,6 +36,10 @@ class ApplicationService
     /// GET /api/me/applications — personal apps + org apps I can manage.
     static void list(const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
 
+    /// GET /api/me/applications/scopes — self-service scopes selectable when
+    /// creating or updating an open-platform application (#540).
+    static void listScopes(const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
+
     /// POST /api/me/applications — create (gated); CONFIDENTIAL secret is
     /// returned exactly once.
     static void create(const ::drogon::HttpRequestPtr &req, ResponseCallback cb);

@@ -411,6 +411,7 @@ export default {
       redirectUris: 'Redirect URIs (https, comma- or space-separated)',
       redirectUrisPlaceholder: 'https://my-app.example/callback',
       scopes: 'Scopes (space-separated, from the self-service allowlist)',
+      scopeAdminOnly: 'Admin consent required',
       logoUri: 'Logo URI (optional, https)',
       logoUriPlaceholder: 'https://cdn.example.com/logo.svg',
       submit: 'Register',

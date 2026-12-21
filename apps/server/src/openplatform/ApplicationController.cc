@@ -56,6 +56,10 @@ void ApplicationController::initApiDocsImpl()
       "List the caller's self-registered applications (personal plus org apps "
       "the caller can manage). Secrets are never included."));
     openapi::OpenApiGenerator::addEndpoint(meAppEp(
+      "/api/me/applications/scopes", "GET", "List Self-Service Application Scopes",
+      "List OAuth2 scopes flagged self_service=true that may be selected when "
+      "creating or updating a self-registered application."));
+    openapi::OpenApiGenerator::addEndpoint(meAppEp(
       "/api/me/applications", "POST", "Register Application (self-service)",
       "Register an OAuth2/OIDC application (RP self-registration). Gated by "
       "the open_platform config: enabled, require_org, per-user/per-org "
@@ -97,6 +101,16 @@ void ApplicationController::list(
     auto sharedCb =
       std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
     ApplicationService::list(req, sharedCb);
+}
+
+void ApplicationController::listScopes(
+  const ::drogon::HttpRequestPtr &req,
+  std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
+)
+{
+    auto sharedCb =
+      std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
+    ApplicationService::listScopes(req, sharedCb);
 }
 
 void ApplicationController::create(
