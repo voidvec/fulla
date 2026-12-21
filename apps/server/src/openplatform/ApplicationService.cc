@@ -410,6 +410,37 @@ std::optional<std::string> validateAndJoinGrantTypes(
 
 using ScopesCallback = std::function<void(bool ok, const std::set<std::string> &allowed)>;
 
+// Shared helper so validateSelfServiceScopes and listScopes reuse a single
+// Mapper<ScopeModel> construction point (keeps apps/server R4 cap at 69).
+void findScopesByCriteria(
+  const DbClientPtr &db,
+  const Criteria &criteria,
+  bool orderByName,
+  std::function<void(const std::vector<ScopeModel> &)> &&onRows,
+  std::function<void(const std::string &)> &&onErr
+)
+{
+    try
+    {
+        Mapper<ScopeModel> mapper(db);
+        if (orderByName)
+            mapper.orderBy(ScopeModel::Cols::_name, ::drogon::orm::SortOrder::ASC);
+        mapper.findBy(
+          criteria,
+          std::move(onRows),
+          [onErr = std::move(onErr)](const DrogonDbException &e) { onErr(e.base().what()); }
+        );
+    }
+    catch (const std::exception &e)
+    {
+        onErr(e.what());
+    }
+    catch (...)
+    {
+        onErr("ScopeModel Mapper construction failed");
+    }
+}
+
 // Every requested scope must exist in the registry AND be flagged
 // self_service (V035). Absent key -> ok with empty set + scopesRequested=false
 // via the out-param; present-but-empty -> ok with empty set.
@@ -447,43 +478,37 @@ void validateSelfServiceScopes(
         return;
     }
     std::vector<std::string> names(requested.begin(), requested.end());
-    try
-    {
-        Mapper<ScopeModel> mapper(db);
-        mapper.findBy(
-          Criteria(ScopeModel::Cols::_name, CompareOperator::In, names),
-          [req, cb, requested, onChecked = std::move(onChecked)](
-            const std::vector<ScopeModel> &rows) {
-              std::set<std::string> allowed;
-              for (const auto &row : rows)
-              {
-                  if (row.getValueOfSelfService())
-                      allowed.insert(row.getValueOfName());
-              }
-              for (const auto &name : requested)
-              {
-                  if (allowed.count(name) == 0)
-                  {
-                      respondError(
-                        req, cb, "VALIDATION_INVALID_INPUT",
-                        "scope '" + name + "' is not available to self-registered applications"
-                      );
-                      onChecked(false, {});
-                      return;
-                  }
-              }
-              onChecked(true, allowed);
-          },
-          [req, cb](const DrogonDbException &e) {
-              respondError(req, cb, "DB_QUERY_ERROR",
-                std::string("scope lookup failed: ") + e.base().what());
+    auto sharedChecked = std::make_shared<ScopesCallback>(std::move(onChecked));
+    findScopesByCriteria(
+      db,
+      Criteria(ScopeModel::Cols::_name, CompareOperator::In, names),
+      /*orderByName=*/false,
+      [req, cb, requested, sharedChecked](const std::vector<ScopeModel> &rows) {
+          std::set<std::string> allowed;
+          for (const auto &row : rows)
+          {
+              if (row.getValueOfSelfService())
+                  allowed.insert(row.getValueOfName());
           }
-        );
-    }
-    catch (...)
-    {
-        respondError(req, cb, "DB_QUERY_ERROR", "scope lookup: Mapper construction failed");
-    }
+          for (const auto &name : requested)
+          {
+              if (allowed.count(name) == 0)
+              {
+                  respondError(
+                    req, cb, "VALIDATION_INVALID_INPUT",
+                    "scope '" + name + "' is not available to self-registered applications"
+                  );
+                  (*sharedChecked)(false, {});
+                  return;
+              }
+          }
+          (*sharedChecked)(true, allowed);
+      },
+      [req, cb, sharedChecked](const std::string &err) {
+          respondError(req, cb, "DB_QUERY_ERROR", "scope lookup failed: " + err);
+          (*sharedChecked)(false, {});
+      }
+    );
 }
 
 void replaceClientScopes(
@@ -1897,53 +1922,30 @@ void ApplicationService::listScopes(const ::drogon::HttpRequestPtr &req, Respons
         return;
     }
 
-    try
-    {
-        using ::drogon::orm::CompareOperator;
-        using ::drogon::orm::Criteria;
-        using ::drogon::orm::DrogonDbException;
-        using ::drogon::orm::Mapper;
-        using ::drogon::orm::SortOrder;
-        using ::drogon_model::fulla_db::Oauth2Scopes;
-
-        Mapper<Oauth2Scopes> mapper(db);
-        mapper.orderBy(Oauth2Scopes::Cols::_name, SortOrder::ASC);
-        mapper.findBy(
-          Criteria(Oauth2Scopes::Cols::_self_service, CompareOperator::EQ, true),
-          [cb](const std::vector<Oauth2Scopes> &rows) {
-              Json::Value list(Json::arrayValue);
-              for (const auto &row : rows)
-              {
-                  Json::Value item;
-                  item["name"] = row.getValueOfName();
-                  item["description"] = row.getValueOfDescription();
-                  item["description_zh"] = row.getValueOfDescriptionZh();
-                  item["requires_admin_role"] = row.getValueOfRequiresAdminRole();
-                  item["is_default"] = row.getValueOfIsDefault();
-                  list.append(item);
-              }
-              Json::Value out;
-              out["scopes"] = list;
-              (*cb)(::drogon::HttpResponse::newHttpJsonResponse(out));
-          },
-          [req, cb](const DrogonDbException &e) {
-              respondError(
-                req,
-                cb,
-                "DB_QUERY_ERROR",
-                std::string("listScopes failed: ") + e.base().what()
-              );
+    findScopesByCriteria(
+      db,
+      Criteria(ScopeModel::Cols::_self_service, CompareOperator::EQ, true),
+      /*orderByName=*/true,
+      [cb](const std::vector<ScopeModel> &rows) {
+          Json::Value list(Json::arrayValue);
+          for (const auto &row : rows)
+          {
+              Json::Value item;
+              item["name"] = row.getValueOfName();
+              item["description"] = row.getValueOfDescription();
+              item["description_zh"] = row.getValueOfDescriptionZh();
+              item["requires_admin_role"] = row.getValueOfRequiresAdminRole();
+              item["is_default"] = row.getValueOfIsDefault();
+              list.append(item);
           }
-        );
-    }
-    catch (const std::exception &e)
-    {
-        respondError(req, cb, "DB_QUERY_ERROR", std::string("listScopes failed: ") + e.what());
-    }
-    catch (...)
-    {
-        respondError(req, cb, "DB_QUERY_ERROR", "listScopes: Mapper construction failed");
-    }
+          Json::Value out;
+          out["scopes"] = list;
+          (*cb)(::drogon::HttpResponse::newHttpJsonResponse(out));
+      },
+      [req, cb](const std::string &err) {
+          respondError(req, cb, "DB_QUERY_ERROR", "listScopes failed: " + err);
+      }
+    );
 }
 
 }  // namespace openplatform

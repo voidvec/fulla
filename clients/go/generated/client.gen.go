@@ -3699,6 +3699,13 @@ type ClientInterface interface {
 	// Corresponds with POST /api/me/applications (the `PostApiMeApplications` operationId).
 	PostApiMeApplications(ctx context.Context, body PostApiMeApplicationsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetApiMeApplicationsScopes List Self-Service Application Scopes
+	//
+	// List OAuth2 scopes flagged self_service=true that may be selected when creating or updating a self-registered application.
+	//
+	// Corresponds with GET /api/me/applications/scopes (the `GetApiMeApplicationsScopes` operationId).
+	GetApiMeApplicationsScopes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteApiMeApplicationsClientId Delete Application
 	//
 	// Soft-delete a self-registered application; it disappears from every flow immediately (authorization, token, introspection).
@@ -7199,6 +7206,23 @@ func (c *Client) PostApiMeApplicationsWithBody(ctx context.Context, contentType 
 // Corresponds with POST /api/me/applications (the `PostApiMeApplications` operationId).
 func (c *Client) PostApiMeApplications(ctx context.Context, body PostApiMeApplicationsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPostApiMeApplicationsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetApiMeApplicationsScopes List Self-Service Application Scopes
+//
+// List OAuth2 scopes flagged self_service=true that may be selected when creating or updating a self-registered application.
+//
+// Corresponds with GET /api/me/applications/scopes (the `GetApiMeApplicationsScopes` operationId).
+func (c *Client) GetApiMeApplicationsScopes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetApiMeApplicationsScopesRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -13246,6 +13270,33 @@ func NewPostApiMeApplicationsRequestWithBody(server string, contentType string, 
 	return req, nil
 }
 
+// NewGetApiMeApplicationsScopesRequest constructs an http.Request for the GetApiMeApplicationsScopes method
+func NewGetApiMeApplicationsScopesRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/me/applications/scopes")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDeleteApiMeApplicationsClientIdRequest constructs an http.Request for the DeleteApiMeApplicationsClientId method
 func NewDeleteApiMeApplicationsClientIdRequest(server string, clientId string) (*http.Request, error) {
 	var err error
@@ -18406,6 +18457,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /api/me/applications (the `PostApiMeApplications` operationId).
 	PostApiMeApplicationsWithResponse(ctx context.Context, body PostApiMeApplicationsJSONRequestBody, reqEditors ...RequestEditorFn) (*PostApiMeApplicationsResponse, error)
 
+	// GetApiMeApplicationsScopesWithResponse List Self-Service Application Scopes
+	//
+	// List OAuth2 scopes flagged self_service=true that may be selected when creating or updating a self-registered application.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /api/me/applications/scopes (the `GetApiMeApplicationsScopes` operationId).
+	GetApiMeApplicationsScopesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiMeApplicationsScopesResponse, error)
+
 	// DeleteApiMeApplicationsClientIdWithResponse Delete Application
 	//
 	// Soft-delete a self-registered application; it disappears from every flow immediately (authorization, token, introspection).
@@ -23335,6 +23395,63 @@ func (r PostApiMeApplicationsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostApiMeApplicationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetApiMeApplicationsScopesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Scopes []struct {
+			Description       string `json:"description"`
+			DescriptionZh     string `json:"description_zh"`
+			IsDefault         bool   `json:"is_default"`
+			Name              string `json:"name"`
+			RequiresAdminRole bool   `json:"requires_admin_role"`
+		} `json:"scopes"`
+	}
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetApiMeApplicationsScopesResponse) GetJSON200() *struct {
+	Scopes []struct {
+		Description       string `json:"description"`
+		DescriptionZh     string `json:"description_zh"`
+		IsDefault         bool   `json:"is_default"`
+		Name              string `json:"name"`
+		RequiresAdminRole bool   `json:"requires_admin_role"`
+	} `json:"scopes"`
+} {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetApiMeApplicationsScopesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetApiMeApplicationsScopesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetApiMeApplicationsScopesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetApiMeApplicationsScopesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -30246,6 +30363,21 @@ func (c *ClientWithResponses) PostApiMeApplicationsWithResponse(ctx context.Cont
 	return ParsePostApiMeApplicationsResponse(rsp)
 }
 
+// GetApiMeApplicationsScopesWithResponse List Self-Service Application Scopes
+//
+// List OAuth2 scopes flagged self_service=true that may be selected when creating or updating a self-registered application.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /api/me/applications/scopes (the `GetApiMeApplicationsScopes` operationId).
+func (c *ClientWithResponses) GetApiMeApplicationsScopesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiMeApplicationsScopesResponse, error) {
+	rsp, err := c.GetApiMeApplicationsScopes(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetApiMeApplicationsScopesResponse(rsp)
+}
+
 // DeleteApiMeApplicationsClientIdWithResponse Delete Application
 //
 // Soft-delete a self-registered application; it disappears from every flow immediately (authorization, token, introspection).
@@ -34622,6 +34754,46 @@ func ParsePostApiMeApplicationsResponse(rsp *http.Response) (*PostApiMeApplicati
 			return nil, err
 		}
 		response.JSON429 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetApiMeApplicationsScopesResponse parses an HTTP response from a GetApiMeApplicationsScopesWithResponse call
+func ParseGetApiMeApplicationsScopesResponse(rsp *http.Response) (*GetApiMeApplicationsScopesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetApiMeApplicationsScopesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Scopes []struct {
+				Description       string `json:"description"`
+				DescriptionZh     string `json:"description_zh"`
+				IsDefault         bool   `json:"is_default"`
+				Name              string `json:"name"`
+				RequiresAdminRole bool   `json:"requires_admin_role"`
+			} `json:"scopes"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 401:
+		break // No content-type
+
+	case rsp.StatusCode == 403:
+		break // No content-type
 
 	}
 

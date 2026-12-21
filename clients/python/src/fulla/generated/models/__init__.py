@@ -69,6 +69,8 @@ from .get_api_me_applications_response_200_applications_item_client_type import 
 from .get_api_me_applications_response_200_applications_item_status import (
     GetApiMeApplicationsResponse200ApplicationsItemStatus,
 )
+from .get_api_me_applications_scopes_response_200 import GetApiMeApplicationsScopesResponse200
+from .get_api_me_applications_scopes_response_200_scopes_item import GetApiMeApplicationsScopesResponse200ScopesItem
 from .get_api_me_organizations_response_200 import GetApiMeOrganizationsResponse200
 from .get_api_me_organizations_response_200_organizations_item import GetApiMeOrganizationsResponse200OrganizationsItem
 from .get_api_me_organizations_response_200_organizations_item_role import (
@@ -358,6 +360,8 @@ __all__ = (
     "GetApiMeApplicationsResponse200ApplicationsItem",
     "GetApiMeApplicationsResponse200ApplicationsItemClientType",
     "GetApiMeApplicationsResponse200ApplicationsItemStatus",
+    "GetApiMeApplicationsScopesResponse200",
+    "GetApiMeApplicationsScopesResponse200ScopesItem",
     "GetApiMeOrganizationsResponse200",
     "GetApiMeOrganizationsResponse200OrganizationsItem",
     "GetApiMeOrganizationsResponse200OrganizationsItemRole",
