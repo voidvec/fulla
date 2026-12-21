@@ -562,124 +562,153 @@ void ClientRegistrationService::registerClient(
                     (*sharedCb)(resp);
                 };
 
-              std::shared_ptr<Transaction> transaction;
               try
               {
-                  transaction = db->newTransaction();
+                  db->newTransactionAsync(
+                    [req,
+                     sharedCb,
+                     client,
+                     clientId,
+                     grantedScopes = std::move(grantedScopes),
+                     emitCreated = std::move(emitCreated)](
+                      const std::shared_ptr<Transaction> &transaction
+                    ) mutable {
+                        if (!transaction)
+                        {
+                            respondError(
+                              req,
+                              sharedCb,
+                              "DB_QUERY_ERROR",
+                              "registerClient: failed to start transaction"
+                            );
+                            return;
+                        }
+
+                        auto responded = std::make_shared<std::atomic<bool>>(false);
+                        auto failTx = [req, sharedCb, responded, transaction](
+                                        const std::string &errMsg
+                                      ) {
+                            if (!responded->exchange(true))
+                            {
+                                transaction->rollback();
+                                ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                                  ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
+                                  ::fulla::common::observability::audit_events::kClientRegistered,
+                                  "failure",
+                                  req,
+                                  "",
+                                  "client",
+                                  "",
+                                  Json::Value(errMsg)
+                                );
+                                respondError(
+                                  req,
+                                  sharedCb,
+                                  "DB_QUERY_ERROR",
+                                  "registerClient: " + errMsg
+                                );
+                            }
+                        };
+
+                        transaction->setCommitCallback(
+                          [responded, emitCreated = std::move(emitCreated), req, sharedCb](
+                            bool committed
+                          ) {
+                              if (responded->exchange(true))
+                              {
+                                  return;
+                              }
+                              if (!committed)
+                              {
+                                  ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                                    ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
+                                    ::fulla::common::observability::audit_events::kClientRegistered,
+                                    "failure",
+                                    req,
+                                    "",
+                                    "client",
+                                    "",
+                                    Json::Value("transaction commit failed")
+                                  );
+                                  respondError(
+                                    req,
+                                    sharedCb,
+                                    "DB_QUERY_ERROR",
+                                    "registerClient: transaction commit failed"
+                                  );
+                                  return;
+                              }
+                              emitCreated();
+                          }
+                        );
+
+                        try
+                        {
+                            Mapper<Oauth2Clients> mapper(transaction);
+                            mapper.insert(
+                              client,
+                              [transaction,
+                               clientId,
+                               grantedScopes = std::move(grantedScopes),
+                               failTx](const Oauth2Clients &) {
+                                  for (const auto &scopeName : grantedScopes)
+                                  {
+                                      try
+                                      {
+                                          Oauth2ClientScopes cs;
+                                          cs.setClientId(clientId);
+                                          cs.setScopeName(scopeName);
+                                          Mapper<Oauth2ClientScopes> csMapper(transaction);
+                                          csMapper.insert(
+                                            cs,
+                                            [](const Oauth2ClientScopes &) {},
+                                            [failTx](const DrogonDbException &e) {
+                                                failTx(
+                                                  std::string("failed to grant scope: ") +
+                                                  e.base().what()
+                                                );
+                                            }
+                                          );
+                                      }
+                                      catch (const std::exception &e)
+                                      {
+                                          failTx(e.what());
+                                          return;
+                                      }
+                                      catch (...)
+                                      {
+                                          failTx("failed to grant scope");
+                                          return;
+                                      }
+                                  }
+                              },
+                              [failTx](const DrogonDbException &e) {
+                                  failTx(
+                                    std::string("failed to register client: ") + e.base().what()
+                                  );
+                              }
+                            );
+                        }
+                        catch (const std::exception &e)
+                        {
+                            failTx(e.what());
+                        }
+                        catch (...)
+                        {
+                            failTx("database error");
+                        }
+                    }
+                  );
               }
               catch (const std::exception &e)
               {
                   respondError(req, sharedCb, "DB_QUERY_ERROR", e.what());
-                  return;
               }
               catch (...)
               {
                   respondError(
                     req, sharedCb, "DB_QUERY_ERROR", "registerClient: failed to start transaction"
                   );
-                  return;
-              }
-
-              auto responded = std::make_shared<std::atomic<bool>>(false);
-              auto failTx = [req, sharedCb, responded, transaction](const std::string &errMsg) {
-                  if (!responded->exchange(true))
-                  {
-                      transaction->rollback();
-                      ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
-                        ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
-                        ::fulla::common::observability::audit_events::kClientRegistered,
-                        "failure",
-                        req,
-                        "",
-                        "client",
-                        "",
-                        Json::Value(errMsg)
-                      );
-                      respondError(
-                        req,
-                        sharedCb,
-                        "DB_QUERY_ERROR",
-                        "registerClient: " + errMsg
-                      );
-                  }
-              };
-
-              transaction->setCommitCallback([responded, emitCreated, req, sharedCb](bool committed) {
-                  if (responded->exchange(true))
-                  {
-                      return;
-                  }
-                  if (!committed)
-                  {
-                      ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
-                        ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
-                        ::fulla::common::observability::audit_events::kClientRegistered,
-                        "failure",
-                        req,
-                        "",
-                        "client",
-                        "",
-                        Json::Value("transaction commit failed")
-                      );
-                      respondError(
-                        req,
-                        sharedCb,
-                        "DB_QUERY_ERROR",
-                        "registerClient: transaction commit failed"
-                      );
-                      return;
-                  }
-                  emitCreated();
-              });
-
-              try
-              {
-                  Mapper<Oauth2Clients> mapper(transaction);
-                  mapper.insert(
-                    client,
-                    [transaction, clientId, grantedScopes = std::move(grantedScopes), failTx](
-                      const Oauth2Clients &
-                    ) {
-                        for (const auto &scopeName : grantedScopes)
-                        {
-                            try
-                            {
-                                Oauth2ClientScopes cs;
-                                cs.setClientId(clientId);
-                                cs.setScopeName(scopeName);
-                                Mapper<Oauth2ClientScopes> csMapper(transaction);
-                                csMapper.insert(
-                                  cs,
-                                  [](const Oauth2ClientScopes &) {},
-                                  [failTx](const DrogonDbException &e) {
-                                      failTx(std::string("failed to grant scope: ") + e.base().what());
-                                  }
-                                );
-                            }
-                            catch (const std::exception &e)
-                            {
-                                failTx(e.what());
-                                return;
-                            }
-                            catch (...)
-                            {
-                                failTx("failed to grant scope");
-                                return;
-                            }
-                        }
-                    },
-                    [failTx](const DrogonDbException &e) {
-                        failTx(std::string("failed to register client: ") + e.base().what());
-                    }
-                  );
-              }
-              catch (const std::exception &e)
-              {
-                  failTx(e.what());
-              }
-              catch (...)
-              {
-                  failTx("database error");
               }
           };
 

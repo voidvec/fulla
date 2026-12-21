@@ -1030,26 +1030,19 @@ void ClientManagementService::deleteClient(
     // #327: oauth2_refresh_tokens, oauth2_access_tokens, oauth2_codes, and
     // oauth2_device_codes reference oauth2_clients(client_id) without
     // ON DELETE CASCADE (V002/V014). Run all lookups and deletes inside a
-    // single DB transaction so a mid-way failure or concurrent token issuance
-    // can never leave a half-deleted client, and invalidate both client and
-    // active access-token Redis L2 caches in the post-commit callback.
-    std::shared_ptr<::drogon::orm::Transaction> transaction;
+    // single async DB transaction so a mid-way failure or concurrent token
+    // issuance can never leave a half-deleted client, and invalidate both
+    // client and active access-token Redis L2 caches in the post-commit
+    // callback.
     try
     {
-        transaction = db->newTransaction();
-    }
-    catch (const std::exception &e)
-    {
-        respondError(
-          req, cb, "DB_QUERY_ERROR", std::string("Failed to start transaction: ") + e.what()
-        );
-        return;
-    }
-    catch (...)
-    {
-        respondError(req, cb, "DB_QUERY_ERROR", "Failed to start transaction");
-        return;
-    }
+        db->newTransactionAsync(
+          [req, cb, clientId](const std::shared_ptr<::drogon::orm::Transaction> &transaction) {
+              if (!transaction)
+              {
+                  respondError(req, cb, "DB_QUERY_ERROR", "Failed to start transaction");
+                  return;
+              }
 
     struct DeleteCommitState
     {
@@ -1325,6 +1318,19 @@ void ClientManagementService::deleteClient(
     catch (...)
     {
         failTx("DB_QUERY_ERROR", "Failed to delete client");
+    }
+          }
+        );
+    }
+    catch (const std::exception &e)
+    {
+        respondError(
+          req, cb, "DB_QUERY_ERROR", std::string("Failed to start transaction: ") + e.what()
+        );
+    }
+    catch (...)
+    {
+        respondError(req, cb, "DB_QUERY_ERROR", "Failed to start transaction");
     }
 }
 
