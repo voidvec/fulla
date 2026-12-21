@@ -619,10 +619,14 @@ DROGON_TEST(Unit_P1_Utils_RateLimiter_DevicePollingPendingExemptFromFailureBucke
         return req;
     };
 
-    // Poll 4 times rapidly: triggers authorization_pending / slow_down (HTTP 400),
-    // yet failure count MUST stay 0 and never hit 429.
-    for (int i = 0; i < 4; ++i)
+    // Poll 3 times at compliant intervals (reset last_polled_at=0 between polls):
+    // authorization_pending (HTTP 400) MUST NOT increment the failure bucket.
+    for (int i = 0; i < 3; ++i)
     {
+        dbClient->execSqlSync(
+          "UPDATE oauth2_device_codes SET last_polled_at = 0 WHERE device_code_hash = $1",
+          deviceCodeHash
+        );
         auto pollResp = callControllerSync([&](auto &&cb) {
             tokenCtrl.token(makePollReq(deviceCode), std::move(cb));
         });
@@ -630,19 +634,30 @@ DROGON_TEST(Unit_P1_Utils_RateLimiter_DevicePollingPendingExemptFromFailureBucke
         CHECK(pollResp->getStatusCode() == k400BadRequest);
         auto pj = pollResp->getJsonObject();
         REQUIRE(pj != nullptr);
-        const std::string err = (*pj)["error"].asString();
-        CHECK((err == "authorization_pending" || err == "slow_down"));
+        CHECK((*pj)["error"].asString() == "authorization_pending");
     }
     CHECK(limiter->totalFailures() == 0);
     CHECK(limiter->totalSuccesses() == 0);
 
-    // An invalid device_code (invalid_grant) MUST still count as a failure.
+    // Polling immediately again violates interval_seconds -> slow_down MUST count
+    // as a failure to prevent DB write-amplification DoS.
+    auto slowResp = callControllerSync([&](auto &&cb) {
+        tokenCtrl.token(makePollReq(deviceCode), std::move(cb));
+    });
+    REQUIRE(slowResp != nullptr);
+    CHECK(slowResp->getStatusCode() == k400BadRequest);
+    auto sj = slowResp->getJsonObject();
+    REQUIRE(sj != nullptr);
+    CHECK((*sj)["error"].asString() == "slow_down");
+    CHECK(limiter->totalFailures() == 1);
+
+    // An invalid device_code (invalid_grant) MUST also count as a failure.
     auto badResp = callControllerSync([&](auto &&cb) {
         tokenCtrl.token(makePollReq("nonexistent_device_code_539_000000"), std::move(cb));
     });
     REQUIRE(badResp != nullptr);
     CHECK(badResp->getStatusCode() == k400BadRequest);
-    CHECK(limiter->totalFailures() == 1);
+    CHECK(limiter->totalFailures() == 2);
 
     try
     {

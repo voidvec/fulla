@@ -302,10 +302,19 @@ DROGON_TEST(Integration_P1_AdminAudit_ListLogs_FiltersAndJsonFields)
     CHECK(first["request_id"].asString() == reqId);
     CHECK(first.isMember("org_id"));
 
-    // Invalid org_id -> 400.
+    // Invalid org_id (non-numeric and > INT32_MAX) -> 400.
     auto badOrg = sendGet("/api/admin/logs?org_id=notanumber", *token);
     REQUIRE(badOrg != nullptr);
     CHECK(statusIs(badOrg, drogon::k400BadRequest));
+
+    auto overflowOrg = sendGet("/api/admin/logs?org_id=4294967297", *token);
+    REQUIRE(overflowOrg != nullptr);
+    CHECK(statusIs(overflowOrg, drogon::k400BadRequest));
+
+    // Huge epoch timestamp (would overflow * 1000000) -> 400.
+    auto overflowFrom = sendGet("/api/admin/logs?from=9223372036854775", *token);
+    REQUIRE(overflowFrom != nullptr);
+    CHECK(statusIs(overflowFrom, drogon::k400BadRequest));
 
     // Inverted window from > to -> 400.
     auto badWindow = sendGet("/api/admin/logs?from=2000&to=1000", *token);

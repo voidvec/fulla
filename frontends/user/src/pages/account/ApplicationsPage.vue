@@ -115,16 +115,26 @@ function loadAvailableScopes(): Promise<void> {
   return scopesRequest
 }
 
-function selectedNewScopes(): string[] {
-  return newScopes.value.split(/[\s,]+/).filter(Boolean)
-}
+const selectedNewScopesSet = computed(
+  () => new Set(newScopes.value.split(/[\s,]+/).filter(Boolean)),
+)
 
 function toggleNewScope(scopeName: string) {
-  const current = selectedNewScopes()
-  const next = current.includes(scopeName)
-    ? current.filter((s) => s !== scopeName)
-    : [...current, scopeName]
-  newScopes.value = next.join(' ')
+  const next = new Set(selectedNewScopesSet.value)
+  if (next.has(scopeName)) next.delete(scopeName)
+  else next.add(scopeName)
+  newScopes.value = [...next].join(' ')
+}
+
+const selectedEditScopesSet = computed(
+  () => new Set(editScopes.value.split(/[\s,]+/).filter(Boolean)),
+)
+
+function toggleEditScope(scopeName: string) {
+  const next = new Set(selectedEditScopesSet.value)
+  if (next.has(scopeName)) next.delete(scopeName)
+  else next.add(scopeName)
+  editScopes.value = [...next].join(' ')
 }
 
 function scopeDescription(s: SelfServiceScope): string {
@@ -196,6 +206,9 @@ async function createApp() {
     oneTimeSecretFor.value = resp.data?.client_id || ''
     showCreate.value = false
     newName.value = ''
+    newRedirectUris.value = ''
+    newScopes.value = 'openid profile'
+    newLogoUri.value = ''
     newOrgSlug.value = ''
     newGrants.value = ['authorization_code']
     success.value = t('account.applications.created')
@@ -435,6 +448,7 @@ function openEdit(app: any) {
   editLogoUri.value = ''
   editClearLogo.value = false
   editOpen.value = true
+  void loadAvailableScopes()
 }
 
 function toggleEditGrant(gt: string) {
@@ -676,7 +690,7 @@ onMounted(() => {
               <input
                 type="checkbox"
                 class="mt-0.5"
-                :checked="selectedNewScopes().includes(s.name)"
+                :checked="selectedNewScopesSet.has(s.name)"
                 :data-testid="`app-create-scope-${s.name}`"
                 @change="toggleNewScope(s.name)"
               >
@@ -1022,6 +1036,41 @@ onMounted(() => {
         </div>
         <div>
           <label class="block text-sm font-medium text-neutral-500">{{ $t('account.applications.scopes') }}</label>
+          <div
+            v-if="availableScopes.length > 0"
+            data-testid="app-edit-scopes-list"
+            class="mt-1 mb-2 space-y-2 rounded-ctl border border-neutral-200 p-3 bg-surface"
+          >
+            <label
+              v-for="s in availableScopes"
+              :key="s.name"
+              class="flex items-start gap-2 text-sm text-neutral-700 cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                class="mt-0.5"
+                :checked="selectedEditScopesSet.has(s.name)"
+                :data-testid="`app-edit-scope-${s.name}`"
+                @change="toggleEditScope(s.name)"
+              >
+              <span class="flex-1">
+                <span class="font-mono text-xs font-medium text-neutral-900">{{ s.name }}</span>
+                <AppBadge
+                  v-if="s.requires_admin_role"
+                  variant="warning"
+                  class="ml-1.5"
+                >
+                  {{ $t('account.applications.scopeAdminOnly') }}
+                </AppBadge>
+                <span
+                  v-if="scopeDescription(s)"
+                  class="block text-xs text-neutral-500"
+                >
+                  {{ scopeDescription(s) }}
+                </span>
+              </span>
+            </label>
+          </div>
           <input
             v-model="editScopes"
             :placeholder="$t('account.applications.editScopesHint')"

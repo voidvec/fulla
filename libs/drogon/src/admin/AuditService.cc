@@ -13,6 +13,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <limits>
+#include <optional>
 #include <cstdio>
 #include <ctime>
 #include <sstream>
@@ -133,21 +135,27 @@ void AuditService::listLogs(const ::drogon::HttpRequestPtr &req, ResponseCallbac
     if (!orgIdStr.empty())
     {
         int64_t v = 0;
-        if (!parseStrictInt64(orgIdStr, v) || v <= 0)
+        if (!parseStrictInt64(orgIdStr, v) || v <= 0 || v > (std::numeric_limits<int32_t>::max)())
         {
-            respondError(req, cb, "VALIDATION_FORMAT_ERROR", "org_id must be a positive integer");
+            respondError(req, cb, "VALIDATION_FORMAT_ERROR", "org_id must be a positive 32-bit integer");
             return;
         }
         orgId = static_cast<int32_t>(v);
     }
 
+    // Cap epoch timestamps at 9999-12-31T23:59:59Z so (*epoch) * 1000000
+    // never overflows int64_t (UB) or PostgreSQL timestamp bounds.
+    constexpr int64_t kMaxEpochSeconds = 253402300799LL;
+
     std::optional<int64_t> fromEpoch;
     if (!fromStr.empty())
     {
         int64_t v = 0;
-        if (!parseStrictInt64(fromStr, v) || v < 0)
+        if (!parseStrictInt64(fromStr, v) || v < 0 || v > kMaxEpochSeconds)
         {
-            respondError(req, cb, "VALIDATION_FORMAT_ERROR", "from must be a non-negative epoch timestamp");
+            respondError(
+              req, cb, "VALIDATION_FORMAT_ERROR", "from must be a valid non-negative epoch timestamp"
+            );
             return;
         }
         fromEpoch = v;
@@ -157,9 +165,11 @@ void AuditService::listLogs(const ::drogon::HttpRequestPtr &req, ResponseCallbac
     if (!toStr.empty())
     {
         int64_t v = 0;
-        if (!parseStrictInt64(toStr, v) || v < 0)
+        if (!parseStrictInt64(toStr, v) || v < 0 || v > kMaxEpochSeconds)
         {
-            respondError(req, cb, "VALIDATION_FORMAT_ERROR", "to must be a non-negative epoch timestamp");
+            respondError(
+              req, cb, "VALIDATION_FORMAT_ERROR", "to must be a valid non-negative epoch timestamp"
+            );
             return;
         }
         toEpoch = v;

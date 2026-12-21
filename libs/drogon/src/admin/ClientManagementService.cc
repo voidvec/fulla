@@ -1029,93 +1029,240 @@ void ClientManagementService::deleteClient(
 
     // #327: oauth2_refresh_tokens, oauth2_access_tokens, oauth2_codes, and
     // oauth2_device_codes reference oauth2_clients(client_id) without
-    // ON DELETE CASCADE (V002/V014). Verify client existence first, then clean
-    // up those four child tables in FK order before deleting oauth2_clients.
-    // Every Mapper construction is guarded by its own try/catch (db-operations.md).
+    // ON DELETE CASCADE (V002/V014). Run all lookups and deletes inside a
+    // single DB transaction so a mid-way failure or concurrent token issuance
+    // can never leave a half-deleted client, and invalidate both client and
+    // active access-token Redis L2 caches in the post-commit callback.
+    std::shared_ptr<::drogon::orm::Transaction> transaction;
     try
     {
-        Mapper<Oauth2Clients> findMapper(db);
+        transaction = db->newTransaction();
+    }
+    catch (const std::exception &e)
+    {
+        respondError(
+          req, cb, "DB_QUERY_ERROR", std::string("Failed to start transaction: ") + e.what()
+        );
+        return;
+    }
+    catch (...)
+    {
+        respondError(req, cb, "DB_QUERY_ERROR", "Failed to start transaction");
+        return;
+    }
+
+    struct DeleteCommitState
+    {
+        std::atomic<bool> responded{false};
+        std::mutex mu;
+        std::vector<std::string> activeAccessTokenHashes;
+    };
+    auto state = std::make_shared<DeleteCommitState>();
+
+    transaction->setCommitCallback([cb, req, clientId, state](bool committed) {
+        if (state->responded.exchange(true))
+        {
+            return;
+        }
+        if (!committed)
+        {
+            respondError(req, cb, "DB_QUERY_ERROR", "Failed to commit client deletion");
+            return;
+        }
+        fulla::drogon::ClientCacheInvalidator::instance().invalidate(clientId);
+
+        // Invalidate Redis L2 token caches (negative-cache-before-DEL, matching
+        // RedisCachedTokenRepository::revokeAccessToken) so deleted clients'
+        // access tokens stop working immediately instead of surviving until TTL.
+        std::vector<std::string> hashes;
+        {
+            std::lock_guard<std::mutex> lock(state->mu);
+            hashes = std::move(state->activeAccessTokenHashes);
+        }
+        if (!hashes.empty())
+        {
+            ::drogon::nosql::RedisClientPtr redis;
+            try
+            {
+                redis = ::drogon::app().getRedisClient();
+            }
+            catch (...)
+            {
+                redis = nullptr;
+            }
+            if (redis)
+            {
+                for (const auto &h : hashes)
+                {
+                    const std::string revokedKey = "fulla:cache:token:revoked:" + h;
+                    const std::string accessKey = "fulla:cache:token:access:" + h;
+                    const std::string introKey = "fulla:cache:token:introspect:" + h;
+                    redis->execCommandAsync(
+                      [](const ::drogon::nosql::RedisResult &) {},
+                      [](const ::drogon::nosql::RedisException &e) {
+                          LOG_WARN << "deleteClient: token revocation marker failed: " << e.what();
+                      },
+                      "SET %s 1 EX 60",
+                      revokedKey.c_str()
+                    );
+                    redis->execCommandAsync(
+                      [](const ::drogon::nosql::RedisResult &) {},
+                      [](const ::drogon::nosql::RedisException &e) {
+                          LOG_WARN << "deleteClient: token cache DEL failed: " << e.what();
+                      },
+                      "DEL %s %s",
+                      accessKey.c_str(),
+                      introKey.c_str()
+                    );
+                }
+            }
+        }
+
+        Json::Value json;
+        json["status"] = "success";
+        json["message"] = "Client deleted successfully";
+        json["client_id"] = clientId;
+        (*cb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+    });
+
+    auto failTx = [req, cb, state, transaction](std::string code, std::string msg) {
+        if (!state->responded.exchange(true))
+        {
+            transaction->rollback();
+            respondError(req, cb, std::move(code), std::move(msg));
+        }
+    };
+
+    try
+    {
+        Mapper<Oauth2Clients> findMapper(transaction);
         findMapper.findBy(
           Criteria(Oauth2Clients::Cols::_client_id, CompareOperator::EQ, clientId),
-          [db, cb, req, clientId](const std::vector<Oauth2Clients> &rows) {
+          [transaction, state, clientId, failTx](const std::vector<Oauth2Clients> &rows) {
               if (rows.empty())
               {
-                  respondError(req, cb, "VALIDATION_RESOURCE_NOT_FOUND", "Client not found");
+                  failTx("VALIDATION_RESOURCE_NOT_FOUND", "Client not found");
                   return;
               }
-              auto onDbErr = [req, cb](const ::drogon::orm::DrogonDbException &e) {
-                  respondError(
-                    req, cb, "DB_QUERY_ERROR", std::string("Failed to delete client: ") + e.base().what()
-                  );
+              auto onDbErr = [failTx](const ::drogon::orm::DrogonDbException &e) {
+                  failTx("DB_QUERY_ERROR", std::string("Failed to delete client: ") + e.base().what());
               };
               try
               {
-                  Mapper<Oauth2RefreshTokens> rtMapper(db);
-                  rtMapper.deleteBy(
-                    Criteria(Oauth2RefreshTokens::Cols::_client_id, CompareOperator::EQ, clientId),
-                    [db, cb, req, clientId, onDbErr](const size_t) {
+                  const auto nowSec = std::chrono::duration_cast<std::chrono::seconds>(
+                                        std::chrono::system_clock::now().time_since_epoch()
+                  )
+                                        .count();
+                  Mapper<Oauth2AccessTokens> listAtMapper(transaction);
+                  listAtMapper.findBy(
+                    Criteria(Oauth2AccessTokens::Cols::_client_id, CompareOperator::EQ, clientId) &&
+                      Criteria(Oauth2AccessTokens::Cols::_expires_at, CompareOperator::GT, nowSec),
+                    [transaction, state, clientId, failTx, onDbErr](
+                      const std::vector<Oauth2AccessTokens> &activeTokens
+                    ) {
+                        if (!activeTokens.empty())
+                        {
+                            std::lock_guard<std::mutex> lock(state->mu);
+                            state->activeAccessTokenHashes.reserve(activeTokens.size());
+                            for (const auto &t : activeTokens)
+                            {
+                                state->activeAccessTokenHashes.push_back(t.getValueOfToken());
+                            }
+                        }
                         try
                         {
-                            Mapper<Oauth2AccessTokens> atMapper(db);
-                            atMapper.deleteBy(
-                              Criteria(Oauth2AccessTokens::Cols::_client_id, CompareOperator::EQ, clientId),
-                              [db, cb, req, clientId, onDbErr](const size_t) {
+                            Mapper<Oauth2RefreshTokens> rtMapper(transaction);
+                            rtMapper.deleteBy(
+                              Criteria(
+                                Oauth2RefreshTokens::Cols::_client_id, CompareOperator::EQ, clientId
+                              ),
+                              [transaction, clientId, failTx, onDbErr](const size_t) {
                                   try
                                   {
-                                      Mapper<Oauth2Codes> codeMapper(db);
-                                      codeMapper.deleteBy(
-                                        Criteria(Oauth2Codes::Cols::_client_id, CompareOperator::EQ, clientId),
-                                        [db, cb, req, clientId, onDbErr](const size_t) {
+                                      Mapper<Oauth2AccessTokens> atMapper(transaction);
+                                      atMapper.deleteBy(
+                                        Criteria(
+                                          Oauth2AccessTokens::Cols::_client_id,
+                                          CompareOperator::EQ,
+                                          clientId
+                                        ),
+                                        [transaction, clientId, failTx, onDbErr](const size_t) {
                                             try
                                             {
-                                                Mapper<Oauth2DeviceCodes> dcMapper(db);
-                                                dcMapper.deleteBy(
+                                                Mapper<Oauth2Codes> codeMapper(transaction);
+                                                codeMapper.deleteBy(
                                                   Criteria(
-                                                    Oauth2DeviceCodes::Cols::_client_id,
+                                                    Oauth2Codes::Cols::_client_id,
                                                     CompareOperator::EQ,
                                                     clientId
                                                   ),
-                                                  [db, cb, req, clientId, onDbErr](const size_t) {
+                                                  [transaction, clientId, failTx, onDbErr](
+                                                    const size_t
+                                                  ) {
                                                       try
                                                       {
-                                                          Mapper<Oauth2Clients> clientMapper(db);
-                                                          clientMapper.deleteBy(
+                                                          Mapper<Oauth2DeviceCodes> dcMapper(
+                                                            transaction
+                                                          );
+                                                          dcMapper.deleteBy(
                                                             Criteria(
-                                                              Oauth2Clients::Cols::_client_id,
+                                                              Oauth2DeviceCodes::Cols::_client_id,
                                                               CompareOperator::EQ,
                                                               clientId
                                                             ),
-                                                            [cb, req, clientId](const size_t affected) {
-                                                                if (affected == 0)
+                                                            [transaction, clientId, failTx, onDbErr](
+                                                              const size_t
+                                                            ) {
+                                                                try
                                                                 {
-                                                                    respondError(
-                                                                      req,
-                                                                      cb,
-                                                                      "VALIDATION_RESOURCE_NOT_FOUND",
-                                                                      "Client not found"
+                                                                    Mapper<Oauth2Clients>
+                                                                      clientMapper(transaction);
+                                                                    clientMapper.deleteBy(
+                                                                      Criteria(
+                                                                        Oauth2Clients::Cols::_client_id,
+                                                                        CompareOperator::EQ,
+                                                                        clientId
+                                                                      ),
+                                                                      [failTx](const size_t affected) {
+                                                                          if (affected == 0)
+                                                                          {
+                                                                              failTx(
+                                                                                "VALIDATION_RESOURCE_NOT_FOUND",
+                                                                                "Client not found"
+                                                                              );
+                                                                          }
+                                                                          // Success response fires in
+                                                                          // setCommitCallback once
+                                                                          // transaction drops.
+                                                                      },
+                                                                      onDbErr
                                                                     );
-                                                                    return;
                                                                 }
-                                                                fulla::drogon::ClientCacheInvalidator::instance()
-                                                                  .invalidate(clientId);
-                                                                Json::Value json;
-                                                                json["status"] = "success";
-                                                                json["message"] = "Client deleted successfully";
-                                                                json["client_id"] = clientId;
-                                                                (*cb)(::drogon::HttpResponse::newHttpJsonResponse(
-                                                                  json
-                                                                ));
+                                                                catch (const std::exception &e)
+                                                                {
+                                                                    failTx("DB_QUERY_ERROR", e.what());
+                                                                }
+                                                                catch (...)
+                                                                {
+                                                                    failTx(
+                                                                      "DB_QUERY_ERROR",
+                                                                      "Failed to delete client"
+                                                                    );
+                                                                }
                                                             },
                                                             onDbErr
                                                           );
                                                       }
                                                       catch (const std::exception &e)
                                                       {
-                                                          respondError(req, cb, "DB_QUERY_ERROR", e.what());
+                                                          failTx("DB_QUERY_ERROR", e.what());
                                                       }
                                                       catch (...)
                                                       {
-                                                          respondError(req, cb, "DB_QUERY_ERROR", "Failed to delete client");
+                                                          failTx(
+                                                            "DB_QUERY_ERROR",
+                                                            "Failed to delete device codes"
+                                                          );
                                                       }
                                                   },
                                                   onDbErr
@@ -1123,11 +1270,11 @@ void ClientManagementService::deleteClient(
                                             }
                                             catch (const std::exception &e)
                                             {
-                                                respondError(req, cb, "DB_QUERY_ERROR", e.what());
+                                                failTx("DB_QUERY_ERROR", e.what());
                                             }
                                             catch (...)
                                             {
-                                                respondError(req, cb, "DB_QUERY_ERROR", "Failed to delete device codes");
+                                                failTx("DB_QUERY_ERROR", "Failed to delete auth codes");
                                             }
                                         },
                                         onDbErr
@@ -1135,11 +1282,11 @@ void ClientManagementService::deleteClient(
                                   }
                                   catch (const std::exception &e)
                                   {
-                                      respondError(req, cb, "DB_QUERY_ERROR", e.what());
+                                      failTx("DB_QUERY_ERROR", e.what());
                                   }
                                   catch (...)
                                   {
-                                      respondError(req, cb, "DB_QUERY_ERROR", "Failed to delete auth codes");
+                                      failTx("DB_QUERY_ERROR", "Failed to delete access tokens");
                                   }
                               },
                               onDbErr
@@ -1147,11 +1294,11 @@ void ClientManagementService::deleteClient(
                         }
                         catch (const std::exception &e)
                         {
-                            respondError(req, cb, "DB_QUERY_ERROR", e.what());
+                            failTx("DB_QUERY_ERROR", e.what());
                         }
                         catch (...)
                         {
-                            respondError(req, cb, "DB_QUERY_ERROR", "Failed to delete access tokens");
+                            failTx("DB_QUERY_ERROR", "Failed to delete refresh tokens");
                         }
                     },
                     onDbErr
@@ -1159,27 +1306,25 @@ void ClientManagementService::deleteClient(
               }
               catch (const std::exception &e)
               {
-                  respondError(req, cb, "DB_QUERY_ERROR", e.what());
+                  failTx("DB_QUERY_ERROR", e.what());
               }
               catch (...)
               {
-                  respondError(req, cb, "DB_QUERY_ERROR", "Failed to delete refresh tokens");
+                  failTx("DB_QUERY_ERROR", "Failed to list active access tokens");
               }
           },
-          [req, cb](const ::drogon::orm::DrogonDbException &e) {
-              respondError(
-                req, cb, "DB_QUERY_ERROR", std::string("Failed to lookup client: ") + e.base().what()
-              );
+          [failTx](const ::drogon::orm::DrogonDbException &e) {
+              failTx("DB_QUERY_ERROR", std::string("Failed to lookup client: ") + e.base().what());
           }
         );
     }
     catch (const std::exception &e)
     {
-        respondError(req, cb, "DB_QUERY_ERROR", e.what());
+        failTx("DB_QUERY_ERROR", e.what());
     }
     catch (...)
     {
-        respondError(req, cb, "DB_QUERY_ERROR", "Failed to delete client");
+        failTx("DB_QUERY_ERROR", "Failed to delete client");
     }
 }
 
