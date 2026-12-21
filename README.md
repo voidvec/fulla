@@ -247,12 +247,14 @@ docker compose -f deploy/docker/docker-compose.yml up -d --build
 443 must be free on the host, and a domain must point at it:
 
 ```bash
-./scripts/generate-jwt-keys.sh && ./scripts/generate-certs.sh   # signing key + bootstrap TLS certificate
+bash scripts/generate-jwt-keys.sh                                 # signing key
+bash scripts/generate-certs.sh                                    # bootstrap TLS certificate
 cp deploy/env/docker.env.example .env.docker                     # edit: passwords, domain, FULLA_VERSION
-DC="docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker"
-$DC pull && $DC up -d fulla-postgres fulla-redis
-$DC --profile migrate run --rm migrate                           # schema, before the backend first starts
-$DC up -d
+chmod 600 .env.docker
+dcp() { docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker "$@"; }
+dcp pull && dcp up -d fulla-postgres fulla-redis
+dcp --profile migrate run --rm migrate                           # schema, before the backend first starts
+dcp up -d
 ```
 
 Keys, real certificates, SMTP and upgrades: [Production Deployment Guide](docs/operate/deployment.md).

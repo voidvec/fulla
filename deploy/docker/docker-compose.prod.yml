@@ -2,11 +2,11 @@
 # Usage, from the repository root (walkthrough in docs/operate/deployment.md,
 # "Quick deployment"):
 #   cp deploy/env/docker.env.example .env.docker   # then edit it
-#   DC="docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker"
-#   $DC pull
-#   $DC up -d fulla-postgres fulla-redis
-#   $DC --profile migrate run --rm migrate
-#   $DC up -d
+#   dcp() { docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker "$@"; }
+#   dcp pull
+#   dcp up -d fulla-postgres fulla-redis
+#   dcp --profile migrate run --rm migrate
+#   dcp up -d
 #
 # Task 37: services reference the versioned ghcr images published by
 # release.yml (set FULLA_VERSION to pin; `--build` still works and tags
@@ -205,6 +205,13 @@ services:
     depends_on:
       fulla-postgres:
         condition: service_healthy
+    # Exactly what `--migrate-only` needs to load and validate its
+    # configuration and reach the database. FULLA_JWT_KEY_PATH stays here
+    # with its default on purpose: production validation
+    # (ConfigManager::validate) requires a declared signing-key source even
+    # for the migration run, and `:-` keeps the default when the env file
+    # leaves the variable empty. Nothing beyond that -- no SMTP, social,
+    # bootstrap or compliance keys.
     environment:
       - FULLA_ENV=${FULLA_ENV:-production}
       - FULLA_ISSUER=${FULLA_ISSUER}

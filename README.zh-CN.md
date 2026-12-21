@@ -231,12 +231,14 @@ docker compose -f deploy/docker/docker-compose.yml up -d --build
 **生产环境（单节点）** 运行的是带 TLS 的发布镜像。主机的 80、443 端口必须空闲，并有一个域名指向它：
 
 ```bash
-./scripts/generate-jwt-keys.sh && ./scripts/generate-certs.sh   # 签名密钥 + 启动用的自签 TLS 证书
+bash scripts/generate-jwt-keys.sh                                 # 签名密钥
+bash scripts/generate-certs.sh                                    # 启动用的自签 TLS 证书
 cp deploy/env/docker.env.example .env.docker                     # 编辑：口令、域名、FULLA_VERSION
-DC="docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker"
-$DC pull && $DC up -d fulla-postgres fulla-redis
-$DC --profile migrate run --rm migrate                           # 建表，必须先于 backend 首次启动
-$DC up -d
+chmod 600 .env.docker
+dcp() { docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker "$@"; }
+dcp pull && dcp up -d fulla-postgres fulla-redis
+dcp --profile migrate run --rm migrate                           # 建表，必须先于 backend 首次启动
+dcp up -d
 ```
 
 密钥、正式证书、SMTP 与升级流程：[生产部署指南](https://fulla.dev/zh-CN/docs/operate/deployment)。
