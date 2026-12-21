@@ -87,6 +87,15 @@ Json::Value logRowToJson(const AuditLogs &row)
     log["target_id"] = row.getValueOfTargetId();
     log["outcome"] = row.getValueOfOutcome();
     log["ip"] = row.getValueOfIp();
+    log["request_id"] = row.getValueOfRequestId();
+    if (row.getOrgId() != nullptr)
+    {
+        log["org_id"] = *row.getOrgId();
+    }
+    else
+    {
+        log["org_id"] = Json::Value();
+    }
     return log;
 }
 }  // namespace
@@ -98,6 +107,69 @@ void AuditService::listLogs(const ::drogon::HttpRequestPtr &req, ResponseCallbac
     std::string action = req->getParameter("action");
     std::string outcome = req->getParameter("outcome");
     std::string actorId = req->getParameter("actor_id");
+    std::string targetType = req->getParameter("target_type");
+    std::string targetId = req->getParameter("target_id");
+    std::string orgIdStr = req->getParameter("org_id");
+    std::string fromStr = req->getParameter("from");
+    std::string toStr = req->getParameter("to");
+
+    auto parseStrictInt64 = [](const std::string &s, int64_t &out) {
+        try
+        {
+            size_t idx = 0;
+            long long v = std::stoll(s, &idx);
+            if (idx != s.size())
+                return false;
+            out = static_cast<int64_t>(v);
+            return true;
+        }
+        catch (...)
+        {
+            return false;
+        }
+    };
+
+    std::optional<int32_t> orgId;
+    if (!orgIdStr.empty())
+    {
+        int64_t v = 0;
+        if (!parseStrictInt64(orgIdStr, v) || v <= 0)
+        {
+            respondError(req, cb, "VALIDATION_FORMAT_ERROR", "org_id must be a positive integer");
+            return;
+        }
+        orgId = static_cast<int32_t>(v);
+    }
+
+    std::optional<int64_t> fromEpoch;
+    if (!fromStr.empty())
+    {
+        int64_t v = 0;
+        if (!parseStrictInt64(fromStr, v) || v < 0)
+        {
+            respondError(req, cb, "VALIDATION_FORMAT_ERROR", "from must be a non-negative epoch timestamp");
+            return;
+        }
+        fromEpoch = v;
+    }
+
+    std::optional<int64_t> toEpoch;
+    if (!toStr.empty())
+    {
+        int64_t v = 0;
+        if (!parseStrictInt64(toStr, v) || v < 0)
+        {
+            respondError(req, cb, "VALIDATION_FORMAT_ERROR", "to must be a non-negative epoch timestamp");
+            return;
+        }
+        toEpoch = v;
+    }
+
+    if (fromEpoch.has_value() && toEpoch.has_value() && *fromEpoch > *toEpoch)
+    {
+        respondError(req, cb, "VALIDATION_INVALID_INPUT", "from must be less than or equal to to");
+        return;
+    }
 
     try
     {
@@ -141,6 +213,34 @@ void AuditService::listLogs(const ::drogon::HttpRequestPtr &req, ResponseCallbac
     if (!actorId.empty())
     {
         filter = filter && Criteria(AuditLogs::Cols::_actor_id, CompareOperator::EQ, actorId);
+    }
+    if (!targetType.empty())
+    {
+        filter = filter && Criteria(AuditLogs::Cols::_target_type, CompareOperator::EQ, targetType);
+    }
+    if (!targetId.empty())
+    {
+        filter = filter && Criteria(AuditLogs::Cols::_target_id, CompareOperator::EQ, targetId);
+    }
+    if (orgId.has_value())
+    {
+        filter = filter && Criteria(AuditLogs::Cols::_org_id, CompareOperator::EQ, *orgId);
+    }
+    if (fromEpoch.has_value())
+    {
+        filter = filter && Criteria(
+                             AuditLogs::Cols::_timestamp,
+                             CompareOperator::GE,
+                             ::trantor::Date((*fromEpoch) * 1000000)
+                           );
+    }
+    if (toEpoch.has_value())
+    {
+        filter = filter && Criteria(
+                             AuditLogs::Cols::_timestamp,
+                             CompareOperator::LE,
+                             ::trantor::Date((*toEpoch) * 1000000)
+                           );
     }
 
     // #146: count-then-page two-step (same shape as
