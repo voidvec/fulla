@@ -559,6 +559,65 @@ void TokenEndpointController::recordRateLimitFailure(
     fulla::common::utils::RateLimiter::instance().recordFailure(rateLimitKey(req, clientId));
 }
 
+namespace
+{
+enum class RateLimitOutcome
+{
+    Success,
+    Failure,
+    Ignore
+};
+
+// #539 (B4 + B5): classify an endpoint response for rate-limit accounting.
+// - Introspection (B4): RFC 7662 invalid-token probes return HTTP 200 with
+//   {"active": false}. Treating that as Success would clear the failure bucket
+//   and allow unbounded token probing, so active=false is counted as Failure.
+// - Device-code polling (B5): RFC 8628 authorization_pending and slow_down
+//   return HTTP 400 during normal polling; counting them as failures triggers
+//   false 429s with ~3 concurrent device flows. They are ignored (neither
+//   incrementing nor clearing the bucket).
+RateLimitOutcome classifyRateLimitOutcome(
+  const ::drogon::HttpRequestPtr &req,
+  const ::drogon::HttpResponsePtr &resp,
+  bool isIntrospect
+)
+{
+    if (!resp)
+    {
+        return RateLimitOutcome::Ignore;
+    }
+    const auto code = resp->getStatusCode();
+    if (code >= ::drogon::k200OK && code < ::drogon::k300MultipleChoices)
+    {
+        if (isIntrospect)
+        {
+            auto jsonPtr = resp->getJsonObject();
+            if (!jsonPtr || !jsonPtr->isMember("active") || !(*jsonPtr)["active"].asBool())
+            {
+                return RateLimitOutcome::Failure;
+            }
+        }
+        return RateLimitOutcome::Success;
+    }
+    if (
+      !isIntrospect && code == ::drogon::k400BadRequest && req &&
+      req->getParameter("grant_type") == "urn:ietf:params:oauth:grant-type:device_code"
+    )
+    {
+        auto jsonPtr = resp->getJsonObject();
+        if (jsonPtr && jsonPtr->isMember("error") && (*jsonPtr)["error"].isString())
+        {
+            const std::string err = (*jsonPtr)["error"].asString();
+            if (err == "authorization_pending" || err == "slow_down")
+            {
+                return RateLimitOutcome::Ignore;
+            }
+        }
+    }
+    return RateLimitOutcome::Failure;
+}
+}  // namespace
+
 void TokenEndpointController::withRateLimitGate(
   const ::drogon::HttpRequestPtr &req,
   const std::string &clientId,
@@ -566,33 +625,41 @@ void TokenEndpointController::withRateLimitGate(
   std::function<void(std::function<void(const ::drogon::HttpResponsePtr &)>)> proceed
 )
 {
+    const bool isIntrospect = req && (req->path() == "/oauth2/introspect");
+    const std::string rlKey =
+      isIntrospect ? ("introspect:" + rateLimitKey(req, clientId)) : rateLimitKey(req, clientId);
+
     auto limiter = failureRateLimiter_;
     if (!limiter)
     {
-        if (auto rlResp = checkRateLimited(req, clientId))
+        auto retry = fulla::common::utils::RateLimiter::instance().checkThrottled(rlKey);
+        if (retry.count() > 0)
         {
-            callback(rlResp);
+            Json::Value body;
+            body["error"] = "invalid_request";
+            body["error_description"] = "Too many failed attempts; please retry later";
+            auto resp = ::drogon::HttpResponse::newHttpJsonResponse(body);
+            resp->setStatusCode(::drogon::k429TooManyRequests);
+            resp->addHeader("Retry-After", std::to_string(retry.count()));
+            applyNoStoreHeaders(resp);
+            callback(resp);
             return;
         }
         std::function<void(const ::drogon::HttpResponsePtr &)> rateAwareCallback =
-          [req, clientId, originalCallback = std::move(callback)](
+          [req, rlKey, isIntrospect, originalCallback = std::move(callback)](
             const ::drogon::HttpResponsePtr &resp
           ) mutable {
-              if (resp)
-              {
-                  auto code = resp->getStatusCode();
-                  if (code >= ::drogon::k200OK && code < ::drogon::k300MultipleChoices)
-                      recordRateLimitSuccess(req, clientId);
-                  else
-                      recordRateLimitFailure(req, clientId);
-              }
+              const auto outcome = classifyRateLimitOutcome(req, resp, isIntrospect);
+              if (outcome == RateLimitOutcome::Success)
+                  fulla::common::utils::RateLimiter::instance().recordSuccess(rlKey);
+              else if (outcome == RateLimitOutcome::Failure)
+                  fulla::common::utils::RateLimiter::instance().recordFailure(rlKey);
               originalCallback(resp);
           };
         proceed(std::move(rateAwareCallback));
         return;
     }
 
-    const std::string rlKey = rateLimitKey(req, clientId);
     auto sharedOriginal =
       std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
     auto sharedProceed = std::make_shared<
@@ -602,7 +669,7 @@ void TokenEndpointController::withRateLimitGate(
 
     limiter->checkThrottled(
       rlKey,
-      [rlKey, limiter, sharedOriginal, sharedProceed](std::chrono::seconds retry) {
+      [req, rlKey, isIntrospect, limiter, sharedOriginal, sharedProceed](std::chrono::seconds retry) {
           if (retry.count() > 0)
           {
               Json::Value body;
@@ -617,24 +684,25 @@ void TokenEndpointController::withRateLimitGate(
           }
 
           std::function<void(const ::drogon::HttpResponsePtr &)> rateAwareCallback =
-            [rlKey, limiter, sharedOriginal](const ::drogon::HttpResponsePtr &resp) {
-                if (!resp)
-                {
-                    (*sharedOriginal)(resp);
-                    return;
-                }
-                const auto code = resp->getStatusCode();
-                if (code >= ::drogon::k200OK && code < ::drogon::k300MultipleChoices)
+            [req, rlKey, isIntrospect, limiter, sharedOriginal](
+              const ::drogon::HttpResponsePtr &resp
+            ) {
+                const auto outcome = classifyRateLimitOutcome(req, resp, isIntrospect);
+                if (outcome == RateLimitOutcome::Success)
                 {
                     limiter->recordSuccess(rlKey, [sharedOriginal, resp]() {
                         (*sharedOriginal)(resp);
                     });
                 }
-                else
+                else if (outcome == RateLimitOutcome::Failure)
                 {
                     limiter->recordFailure(rlKey, [sharedOriginal, resp]() {
                         (*sharedOriginal)(resp);
                     });
+                }
+                else
+                {
+                    (*sharedOriginal)(resp);
                 }
             };
           (*sharedProceed)(std::move(rateAwareCallback));
