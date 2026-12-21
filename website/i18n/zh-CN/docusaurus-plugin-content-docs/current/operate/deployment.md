@@ -284,16 +284,19 @@ sudo firewall-cmd --reload
 
 ---
 
-## 快速部署（5 步）
+## 快速部署
 
-### 1. 克隆项目
+以下步骤从已发布镜像拉起单机生产栈：nginx（TLS）、两个 SPA、后端、PostgreSQL、Redis 和 Prometheus。以上文的前置条件为前提，并在仓库根目录下执行。所有命令都通过同一个别名执行，请把它保留在 shell 中：
 
 ```bash
 git clone <repo-url>
 cd fulla
+DC="docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker"
 ```
 
-### 2. 生成密钥
+顺序很重要：先密钥和环境，然后是 schema（`migrate`），最后才是后端。栈保持 `FULLA_AUTO_MIGRATE=false`，后端从不自行建表——面对空数据库时它会正常启动、打出日志 `Schema self-check: N migration(s) on disk are not applied to the database`，并在 `migrate` 服务跑过之前不提供任何有用的服务。
+
+### 1. 生成密钥
 
 ```bash
 # 生成 JWT 签名密钥
@@ -305,38 +308,20 @@ chmod +x scripts/generate-certs.sh
 ./scripts/generate-certs.sh
 ```
 
-> 自签名证书是启动引导用的临时占位——nginx 要求证书文件存在才能启动。后续第 6 步会替换为 Let's Encrypt 正式证书。
+> 自签名证书是启动引导用的临时占位——nginx 要求证书文件存在才能启动。后续第 7 步会替换为 Let's Encrypt 正式证书。
 
-**生产环境使用 Let's Encrypt**（在第 4 步启动服务之后）：
-```bash
-# 1. 停止 nginx 容器以释放 80 端口
-docker compose -f deploy/docker/docker-compose.prod.yml stop nginx
-
-# 2. 获取证书（standalone 模式需要 80 端口空闲）
-sudo certbot certonly --standalone -d your-domain.com
-
-# 3. 复制证书
-cp /etc/letsencrypt/live/your-domain.com/fullchain.pem deploy/nginx/ssl/
-cp /etc/letsencrypt/live/your-domain.com/privkey.pem deploy/nginx/ssl/
-
-# 4. 重启 nginx 加载正式证书
-docker compose -f deploy/docker/docker-compose.prod.yml start nginx
-```
-
-### 3. 配置环境变量
+### 2. 配置环境变量
 
 ```bash
-# 检查模板文件是否存在
-[ -f deploy/env/docker.env.example ] && echo "模板文件存在" || echo "错误：模板文件不存在"
-
 cp deploy/env/docker.env.example .env.docker
 ```
 
 编辑 `.env.docker`，设置强密码与 HTTPS 域名相关配置：
 
 ```env
-# 镜像版本 tag（ghcr.io/voidvec/fulla-*，默认 latest）
-FULLA_VERSION=latest
+# 栈拉取镜像所用的 release（ghcr.io/voidvec/fulla-*）。请固定版本：
+# `latest` 会随每次发布而移动。
+FULLA_VERSION=1.8.0
 
 # 运行模式（生产强制校验 HTTPS issuer / 强密码；须配合 FULLA_ISSUER=https://）
 FULLA_ENV=production
@@ -369,10 +354,13 @@ FULLA_FRONTEND_URL=https://your-domain.com
 # FULLA_OAUTH2_LOGIN_URL=https://your-domain.com/login
 # FULLA_OAUTH2_CONSENT_URL=https://your-domain.com/consent
 FULLA_CORS_ALLOW_ORIGINS=https://your-domain.com
-# ⚠ FULLA_VUE_REDIRECT_URI 与 VITE_REDIRECT_URI 必须保持一致
-FULLA_VUE_REDIRECT_URI=https://your-domain.com/callback
-FULLA_VUE_CLIENT_SECRET=<生成强密码>
-FULLA_GOOGLE_REDIRECT_URI=https://your-domain.com/callback
+# ⚠ FULLA_PORTAL_REDIRECT_URI 与 VITE_REDIRECT_URI 必须保持一致
+FULLA_PORTAL_REDIRECT_URI=https://your-domain.com/callback
+FULLA_PORTAL_CLIENT_SECRET=<生成强密钥>
+# Admin 控制台回调（为 fulla-admin-console 客户端注册）
+FULLA_ADMIN_CONSOLE_REDIRECT_URI=https://your-domain.com/admin/callback
+# Google OAuth 回调：必须与 Google Cloud Console 的配置一致
+FULLA_GOOGLE_REDIRECT_URI=https://your-domain.com/callback/google
 
 # 错误详细度（生产建议 false，不暴露字段级校验错误）
 DETAILED_VALIDATION_ERRORS=false
@@ -398,12 +386,14 @@ FULLA_SMTP_FROM_NAME=Fulla
 # 直接置为已验证（避免死锁）。
 FULLA_SMTP_SSL=true
 
-# 前端构建变量（Vite 构建期注入）
+# 前端构建变量（Vite 构建期注入；仅 `up -d --build` 读取）
 # VITE_API_BASE_URL 生产必须留空 → SPA 走相对路径（nginx 同源反代）
 VITE_API_BASE_URL=
 VITE_CLIENT_ID=fulla-portal
 VITE_REDIRECT_URI=https://your-domain.com/callback
 ```
+
+> `--env-file` 只负责填充 compose 文件中的 `${VAR}` 引用。变量能到达后端，是因为 compose 文件在 `environment:` 下列出了它——模板列出的恰好就是这些变量，两者出现漂移时 `tools/deploy/check_env_wiring.py` 会让 CI 失败。
 
 #### 启用 GitHub 登录（可选）
 
@@ -414,7 +404,7 @@ VITE_REDIRECT_URI=https://your-domain.com/callback
    `FULLA_GITHUB_CLIENT_ID` 与 `FULLA_GITHUB_CLIENT_SECRET`。无需任何前端
    变量——自 v1.4.0 起，登录页在运行时发现外部登录提供方
    （`GET /api/auth/providers`），后端报告 GitHub 已启用时即渲染按钮。
-3. 重启后端：`docker compose up -d`（按钮随后端配置出现/消失，无需重建前端）。
+3. 重启后端：`$DC up -d fulla-backend`（按钮随后端配置出现/消失，无需重建前端）。
 4. 提供方分级：`custom_config.external_auth.tiers.domestic` 控制微信，
    `external_auth.tiers.international` 控制 GitHub/Google（可写在配置中，也可用
    `FULLA_EXTERNAL_TIER_DOMESTIC` / `FULLA_EXTERNAL_TIER_INTERNATIONAL` 环境变量
@@ -429,7 +419,7 @@ VITE_REDIRECT_URI=https://your-domain.com/callback
    可注册域名，父域名也可以）、`FULLA_WEBAUTHN_RP_ORIGINS=https://your-domain.com`
    （门户的完整 origin，多个用逗号分隔），可选 `FULLA_WEBAUTHN_RP_NAME`
    （通行密钥对话框显示名，默认 `Fulla`）。
-2. 重启后端：`docker compose up -d backend`。
+2. 重启后端：`$DC up -d fulla-backend`。
 3. 用户在门户 → 安全设置里把通行密钥添加为第二因子。
 
 > **重要耦合**：`FULLA_ENV=production` 与 `FULLA_ISSUER=https://...` 必须同时设置。仅设 production 而不配 HTTPS issuer 会导致后端启动校验失败（`ConfigManager` 的 prod-mode 校验拒绝非 https issuer）。同理 DB/Redis 密码不能是默认的 `123456` / `password`，否则 prod 校验也会拒绝启动。
@@ -470,26 +460,76 @@ openssl rand -base64 32
 配置完成后重启后端生效：
 
 ```bash
-docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker up -d fulla-backend
+$DC up -d fulla-backend
 
 # 验证已切换到 SMTP 模式（应输出 "Email service: SMTP (...)"）
-docker compose -f deploy/docker/docker-compose.prod.yml logs fulla-backend | grep "Email service"
+$DC logs fulla-backend | grep "Email service"
 ```
 
-### 4. 启动服务
+#### 合规特性（可选）
+
+三个可选特性由进程环境中的密钥开启。各自在其密钥被设置之前保持关闭；无效的密钥会在启动时以 ERROR 级别记录且特性保持关闭，因此启用某个特性后请检查日志。
+
+| 变量 | 启用的功能 | 取值 |
+|------|-----|-------|
+| `FULLA_DATA_ENCRYPTION_KEYS` | 对存储在 `users.mfa_secret` 中的 TOTP 密钥做 AES-256-GCM 加密 | 密钥环 `kid:<64 hex chars>[,kid:<64 hex chars>...]` |
+| `FULLA_DATA_ENCRYPTION_ACTIVE_KID` | 密钥环中加密新值的条目 | 密钥环中的某个 `kid`；空 = 第一个条目 |
+| `FULLA_EMAIL_BLIND_INDEX_KEY` | 按邮箱查找用户所用的盲索引（`users.email_blind_index`） | 64 位十六进制字符 |
+| `FULLA_AUDIT_CHAIN_STREAM_ID` | 审计链 stream id 的固定前缀（默认值 `node-<id>` 每次启动都会变化） | 任意字符串 |
 
 ```bash
-# --build 从源码编译镜像（从克隆仓库首次部署时必填）
-docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker up -d --build
+openssl rand -hex 32   # 每次调用生成一个密钥；每个变量使用不同的密钥
 ```
 
-> 后续仅修改配置（无代码变更）的重启可省略 `--build`。`git pull` 更新代码后务必加上 `--build` 以拉取变更。
+```env
+FULLA_DATA_ENCRYPTION_KEYS=k1:<64 hex chars>,k2:<64 hex chars>
+FULLA_DATA_ENCRYPTION_ACTIVE_KID=k2
+FULLA_EMAIL_BLIND_INDEX_KEY=<64 hex chars>
+FULLA_AUDIT_CHAIN_STREAM_ID=prod
+```
 
-### 5. 验证部署
+- **显式设置 `FULLA_DATA_ENCRYPTION_ACTIVE_KID`。** 为空时后端按密钥环的第一个条目加密，因此追加新密钥并不会使它成为活动条目。
+- **保留密钥环中的每一个旧密钥。** 解密需要值当初加密时所用的密钥；密钥已不在环中的值不可读，用户的 MFA 会 fail-closed。
+- **开启特性只影响此后写入的值。** 已有的明文 TOTP 密钥会在用户重新注册 MFA 时被加密，已有用户会在下一次写入其邮箱时获得盲索引。没有回填。
+- **审计链本身始终开启。** 该变量只是固定 stream id，离线校验器因此能在重启之间看到同一条流。
+
+重启后端并确认：
+
+```bash
+$DC up -d fulla-backend
+$DC logs fulla-backend | grep -E "C2 field encryption enabled|C2 email blind index enabled"
+```
+
+预期输出为 `C2 field encryption enabled for users.mfa_secret (active_kid=k2, ring_size=2)`。在 Helm 上，同样的变量来自 `backend.dataEncryptionActiveKid`、`backend.auditChainStreamId`、`secrets.dataEncryptionKeys` 和 `secrets.emailBlindIndexKey`。
+
+### 3. 拉取镜像
+
+```bash
+$DC pull
+```
+
+若要改用从本地检出构建的镜像，则跳过拉取，并在第 4、5 步的命令中加上 `--build`。
+
+### 4. 启动数据服务并创建 schema
+
+```bash
+$DC up -d fulla-postgres fulla-redis
+$DC --profile migrate run --rm migrate
+```
+
+一次性 `migrate` 服务在单个事务中应用所有待执行的迁移然后退出（退出码 0 = schema 已是最新，1 = 失败）。在后端首次启动前运行它，并在每次版本升级后、新后端启动前再次运行。当 release 的迁移是增量式时（见其升级说明），迁移运行期间旧后端可继续提供服务。
+
+### 5. 启动栈
+
+```bash
+$DC up -d
+```
+
+### 6. 验证部署
 
 ```bash
 # 检查所有容器状态
-docker compose -f deploy/docker/docker-compose.prod.yml ps
+$DC ps
 
 # 检查后端健康
 curl -k https://localhost/health
@@ -499,6 +539,23 @@ curl -k https://localhost/
 
 # 检查管理后台
 curl -k https://localhost/admin/
+```
+
+### 7. 安装正式证书
+
+```bash
+# 1. 停止 nginx 容器以释放 80 端口
+$DC stop nginx
+
+# 2. 获取证书（standalone 模式需要 80 端口空闲）
+sudo certbot certonly --standalone -d your-domain.com
+
+# 3. 复制证书
+cp /etc/letsencrypt/live/your-domain.com/fullchain.pem deploy/nginx/ssl/
+cp /etc/letsencrypt/live/your-domain.com/privkey.pem deploy/nginx/ssl/
+
+# 4. 用正式证书启动 nginx
+$DC start nginx
 ```
 
 ---
@@ -592,6 +649,10 @@ curl -k https://localhost/admin/
 | `FULLA_SMTP_PASSWORD` | SMTP 授权码（非邮箱登录密码） | (可选) |
 | `FULLA_SMTP_FROM_NAME` | 发件人显示名称 | Fulla |
 | `FULLA_SMTP_SSL` | 是否启用 SSL | true |
+| `FULLA_EXTERNAL_TIER_DOMESTIC` / `FULLA_EXTERNAL_TIER_INTERNATIONAL` | 外部登录提供方分级，`1`/`0`（domestic 控制微信，international 控制 GitHub/Google） | 1 |
+| `FULLA_DATA_ENCRYPTION_KEYS` / `FULLA_DATA_ENCRYPTION_ACTIVE_KID` | TOTP 密文的字段级加密（密钥环 `kid:<hex64>,...` 与加密新值的条目） | （空 = 关闭） |
+| `FULLA_EMAIL_BLIND_INDEX_KEY` | 按邮箱查找用户所用的盲索引 | （空 = 关闭） |
+| `FULLA_AUDIT_CHAIN_STREAM_ID` | 审计链 stream id 的前缀 | （空 = `node-<id>`） |
 
 > **邮件模式说明**：仅当 `FULLA_SMTP_HOST` + `FULLA_SMTP_USER` + `FULLA_SMTP_PASSWORD` 三项均非空时启用真实 SMTP 发送；否则邮件只输出到后端日志。详见上文"邮件服务（SMTP）配置说明"。
 >
@@ -600,6 +661,8 @@ curl -k https://localhost/admin/
 > **覆盖只作用于配置文件里已有的键**：环境变量替换的是已有键的值，不会创建新键。变量已设置、但所加载的配置文件里没有对应键时，启动会报告（`[ConfigManager] WARNING: <VAR> is set but the config has no '<path>' key; the override was not applied`）——此前这是静默无效的。`FULLA_ISSUER` 是最常见的例子：`config.prod.json` 有 `custom_config.metadata.issuer`，而开发用的 `config.json` 没有，因此该变量只在带这个键的配置下生效。
 >
 > **只从进程环境读取**：`FULLA_SIGNING_KEY`、`FULLA_JWT_KEY_PATH`、`FULLA_AUTO_MIGRATE`、`FULLA_BOOTSTRAP_ADMIN_PASSWORD`、`FULLA_BOOTSTRAP_ADMIN_EMAIL`、`FULLA_SMTP_*` 一族以及 `DETAILED_VALIDATION_ERRORS` 不会从 `.env` 文件读取。请通过容器 / 编排器环境（`env_file:` / `environment:`）传入。只写在挂载的 `.env` 文件里的值会被忽略，启动时会报告——此前是被静默忽略的。见配置指南的"`.env` 文件与进程环境"。
+>
+> **并非所有变量都会传到 compose 后端**：`docker-compose.prod.yml` 传递的是 `deploy/env/docker.env.example` 列出的变量。后端还会读取一批目前没有任何随附部署面传入的变量（连接池大小、开放平台开关、Vault、OpenTelemetry）；它们在 `tools/deploy/check_env_wiring.py` 的 `NOT_PASSED_BY_COMPOSE` 中逐一列出，并在 #537 跟踪。
 
 ### Nginx 配置
 
@@ -633,7 +696,7 @@ curl -k https://localhost/admin/
 
 > **管理后台（OAuth2Admin）无需配置**：源码不读取任何 `import.meta.env`，所有 API 调用走相对路径 `/api/admin/*`，由 nginx 反代到后端。改域名时只需保证 nginx `/admin/` 路由正确，无需重建 admin 镜像。
 >
-> **改域名需重建前端镜像**：由于 VITE 变量在构建期固化，更换域名后必须 `docker compose ... up -d --build fulla-frontend`（管理后台不受影响）。
+> **改域名需重建前端镜像**：由于 VITE 变量在构建期固化，更换域名后必须 `$DC up -d --build fulla-frontend`（管理后台不受影响）。
 >
 > **SPA 镜像的后端地址（运行时变量）**：`fulla-frontend` 与 `fulla-admin` 镜像把 `/api`、`/oauth2`、`/scim`、`/.well-known` 和 `/health` 反代到后端。它们的 nginx 站点配置是模板（`frontends/user/nginx.conf.template`、`frontends/admin/nginx.conf.template`），由 nginx 镜像的入口脚本在容器启动时渲染，因此这个地址与上面的 VITE 变量不同，是在**运行时**读取的：`FULLA_BACKEND_UPSTREAM`，默认 `http://fulla-backend:5555`（compose 服务名）。仅当后端不在 compose 栈内时，才在 `.env.docker` 中设置它；两份 compose 文件都会把它传给这两个服务。模板中只替换 `FULLA_*` 变量；使用默认值时，渲染出的配置与此前完全一致。栈自带的网关（`deploy/nginx/nginx.conf`）是挂载进去的，并不打包在镜像里：要改它的上游地址，直接改这个文件。
 
@@ -641,7 +704,7 @@ curl -k https://localhost/admin/
 
 ## 数据库初始化
 
-首次部署时，由一次性 `migrate` 服务创建所有必要的表（compose 栈保持 `FULLA_AUTO_MIGRATE=false`；在启动 postgres/redis 服务后执行 `docker compose -f docker-compose.prod.yml --env-file <your-env> --profile migrate run --rm --build migrate`——干净环境**必须带 `--build`**，否则 compose 会拉取已发布镜像，其中可能缺少你本地的新迁移）。**管理员账号在首次启动时自动 bootstrap**（见下一步）；OAuth2 客户端则不会——需手动创建。
+schema 由一次性 `migrate` 服务创建（快速部署的第 4 步）：compose 栈保持 `FULLA_AUTO_MIGRATE=false`，后端只在启动时报告待执行的迁移。每次版本升级后、新后端启动前，重新运行 `$DC --profile migrate run --rm migrate`。只有当你从修改过的检出部署时才给该命令加 `--build`——那样它会基于本地源码而非已发布镜像执行迁移。**管理员账号在首次启动时自动 bootstrap**（见下一步）；OAuth2 客户端则不会——需手动创建。
 
 > `apps/server/seed/` 下的 `dev_*.sql` 文件使用硬编码密码和 localhost 回调地址，**不要在生产环境使用**。请按以下步骤操作。
 
@@ -840,34 +903,50 @@ VM 的 netns 而非发行版的 netns，host 模式监听端口对发行版完�
 
 ## 运维操作
 
+以下命令使用快速部署中的 `DC` 别名：
+
+```bash
+DC="docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker"
+```
+
 ### 查看日志
 
 ```bash
 # 所有服务
-docker compose -f deploy/docker/docker-compose.prod.yml logs -f
+$DC logs -f
 
 # 单个服务
-docker compose -f deploy/docker/docker-compose.prod.yml logs -f fulla-backend
-docker compose -f deploy/docker/docker-compose.prod.yml logs -f nginx
+$DC logs -f fulla-backend
+$DC logs -f nginx
 ```
 
 ### 重启服务
 
 ```bash
 # 重启单个服务
-docker compose -f deploy/docker/docker-compose.prod.yml restart fulla-backend
+$DC restart fulla-backend
 
-# 重建并重启（代码更新后）
-docker compose -f deploy/docker/docker-compose.prod.yml up -d --build fulla-backend
-docker compose -f deploy/docker/docker-compose.prod.yml up -d --build fulla-frontend
-docker compose -f deploy/docker/docker-compose.prod.yml up -d --build fulla-admin
+# 重建并重启（源码部署，代码更新后）
+$DC up -d --build fulla-backend
+$DC up -d --build fulla-frontend
+$DC up -d --build fulla-admin
 ```
 
 ### 更新部署
 
+先迁移 schema，再上新镜像。当 release 的迁移是增量式时（见其升级说明），迁移运行期间旧后端可继续提供服务。
+
 ```bash
+# 已发布镜像：更新版本固定值，拉取，迁移，切换
+# （编辑 .env.docker：FULLA_VERSION=<新 release>）
+$DC pull
+$DC --profile migrate run --rm migrate
+$DC up -d
+
+# 源码部署
 git pull
-docker compose -f deploy/docker/docker-compose.prod.yml up -d --build
+$DC --profile migrate run --rm --build migrate
+$DC up -d --build
 ```
 
 ### 数据库备份
@@ -946,10 +1025,10 @@ SELECT ensure_audit_partitions(36, 12);    -- 扩大预建窗口
 
 ```bash
 # 查看容器状态
-docker compose -f deploy/docker/docker-compose.prod.yml ps
+$DC ps
 
 # 查看失败容器日志
-docker compose -f deploy/docker/docker-compose.prod.yml logs fulla-backend
+$DC logs fulla-backend
 ```
 
 ### 数据库连接失败
@@ -988,7 +1067,7 @@ openssl x509 -in deploy/nginx/ssl/fullchain.pem -noout -dates
 ```bash
 # 升级一个仍在运行旧版（尚无 resolver）nginx.conf 的栈后，
 # 重启一次 nginx 以丢弃缓存的 IP：
-docker compose -f deploy/docker/docker-compose.prod.yml restart nginx
+$DC restart nginx
 ```
 
 > 注意：开发 compose 文件（`docker-compose.yml`）没有边缘 nginx——SPA 镜像

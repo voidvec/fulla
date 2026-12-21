@@ -6172,16 +6172,19 @@ sudo firewall-cmd --reload
 
 ---
 
-## Quick deployment (5 steps)
+## Quick deployment
 
-### 1. Clone the project
+These steps bring up the single-node production stack from the released images: nginx (TLS), the two SPAs, the backend, PostgreSQL, Redis and Prometheus. They assume the prerequisites above and run from the repository root. Every command goes through one alias, so keep it in the shell:
 
 ```bash
 git clone <repo-url>
 cd fulla
+DC="docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker"
 ```
 
-### 2. Generate keys
+The order matters: keys and environment first, then the schema (`migrate`), and only then the backend. The stack keeps `FULLA_AUTO_MIGRATE=false`, so the backend never creates tables itself — against an empty database it starts, logs `Schema self-check: N migration(s) on disk are not applied to the database`, and serves nothing useful until the `migrate` service has run.
+
+### 1. Generate keys
 
 ```bash
 # Generate the JWT signing key
@@ -6193,38 +6196,20 @@ chmod +x scripts/generate-certs.sh
 ./scripts/generate-certs.sh
 ```
 
-> The self-signed certificate is a bootstrap placeholder — nginx requires cert files to exist before it can start. You will replace it with a Let's Encrypt certificate in step 6 below.
+> The self-signed certificate is a bootstrap placeholder — nginx requires cert files to exist before it can start. You will replace it with a Let's Encrypt certificate in step 7.
 
-**Using Let's Encrypt in production** (after step 4 starts the services):
-```bash
-# 1. Stop the nginx container to free port 80
-docker compose -f deploy/docker/docker-compose.prod.yml stop nginx
-
-# 2. Obtain the certificate (port 80 must be free for standalone challenge)
-sudo certbot certonly --standalone -d your-domain.com
-
-# 3. Copy the certificates
-cp /etc/letsencrypt/live/your-domain.com/fullchain.pem deploy/nginx/ssl/
-cp /etc/letsencrypt/live/your-domain.com/privkey.pem deploy/nginx/ssl/
-
-# 4. Restart nginx with the real certificate
-docker compose -f deploy/docker/docker-compose.prod.yml start nginx
-```
-
-### 3. Configure environment variables
+### 2. Configure the environment
 
 ```bash
-# Check that the template file exists
-[ -f deploy/env/docker.env.example ] && echo "Template file exists" || echo "Error: template file missing"
-
 cp deploy/env/docker.env.example .env.docker
 ```
 
 Edit `.env.docker` to set strong passwords and the HTTPS-domain-related configuration:
 
 ```env
-# Image version tag for ghcr.io/voidvec/fulla-* images (default: latest)
-FULLA_VERSION=latest
+# Release whose images the stack pulls (ghcr.io/voidvec/fulla-*). Pin it:
+# `latest` moves with every release.
+FULLA_VERSION=1.8.0
 
 # Run mode (production enforces HTTPS issuer / strong passwords; must be paired with FULLA_ISSUER=https://)
 FULLA_ENV=production
@@ -6257,10 +6242,13 @@ FULLA_FRONTEND_URL=https://your-domain.com
 # FULLA_OAUTH2_LOGIN_URL=https://your-domain.com/login
 # FULLA_OAUTH2_CONSENT_URL=https://your-domain.com/consent
 FULLA_CORS_ALLOW_ORIGINS=https://your-domain.com
-# ⚠ FULLA_VUE_REDIRECT_URI and VITE_REDIRECT_URI must be identical
-FULLA_VUE_REDIRECT_URI=https://your-domain.com/callback
-FULLA_VUE_CLIENT_SECRET=<generate a strong password>
-FULLA_GOOGLE_REDIRECT_URI=https://your-domain.com/callback
+# ⚠ FULLA_PORTAL_REDIRECT_URI and VITE_REDIRECT_URI must be identical
+FULLA_PORTAL_REDIRECT_URI=https://your-domain.com/callback
+FULLA_PORTAL_CLIENT_SECRET=<generate a strong secret>
+# Admin console callback (registered for the fulla-admin-console client)
+FULLA_ADMIN_CONSOLE_REDIRECT_URI=https://your-domain.com/admin/callback
+# Google OAuth callback: must match the Google Cloud Console configuration
+FULLA_GOOGLE_REDIRECT_URI=https://your-domain.com/callback/google
 
 # Error verbosity (false recommended in production; do not expose field-level validation errors)
 DETAILED_VALIDATION_ERRORS=false
@@ -6281,12 +6269,14 @@ FULLA_SMTP_PASSWORD=<SMTP authorization code, not the mailbox login password>
 FULLA_SMTP_FROM_NAME=Fulla
 FULLA_SMTP_SSL=true
 
-# Frontend build variables (injected at Vite build time)
+# Frontend build variables (injected at Vite build time; only read by `up -d --build`)
 # VITE_API_BASE_URL must be left empty in production → the SPA uses relative paths (same-origin reverse proxying via nginx)
 VITE_API_BASE_URL=
 VITE_CLIENT_ID=fulla-portal
 VITE_REDIRECT_URI=https://your-domain.com/callback
 ```
+
+> `--env-file` only fills in the `${VAR}` references of the compose file. A variable reaches the backend because the compose file lists it under `environment:` — the template lists exactly those variables, and `tools/deploy/check_env_wiring.py` fails CI when the two drift.
 
 #### Enabling GitHub login (optional)
 
@@ -6298,7 +6288,7 @@ VITE_REDIRECT_URI=https://your-domain.com/callback
    variable is needed — since v1.4.0 the login page discovers external
    login providers at runtime (`GET /api/auth/providers`) and renders the
    button when the backend reports GitHub enabled.
-3. Restart the backend: `docker compose up -d` (the button appears/disappears
+3. Restart the backend: `$DC up -d fulla-backend` (the button appears/disappears
    with the backend config; no frontend rebuild required).
 4. Provider tiers: `custom_config.external_auth.tiers.domestic` gates WeChat,
    `external_auth.tiers.international` gates GitHub/Google (config or the
@@ -6317,7 +6307,7 @@ is empty. To enable:
    works), `FULLA_WEBAUTHN_RP_ORIGINS=https://your-domain.com` (the exact
    portal origin; comma-separate several), and optionally
    `FULLA_WEBAUTHN_RP_NAME` (passkey dialog display name, default `Fulla`).
-2. Restart the backend: `docker compose up -d backend`.
+2. Restart the backend: `$DC up -d fulla-backend`.
 3. Users add a passkey from Portal → Security as a second factor.
 
 > **Critical coupling**: `FULLA_ENV=production` and `FULLA_ISSUER=https://...` must be set together. Setting production without an HTTPS issuer makes backend startup validation fail (the prod-mode check in `ConfigManager` rejects non-https issuers). Likewise, the DB/Redis passwords must not be the defaults `123456` / `password`, or the prod validation will also refuse to start.
@@ -6358,26 +6348,76 @@ The backend email service has two modes (chosen automatically by `getEmailServic
 Restart the backend after configuring for the change to take effect:
 
 ```bash
-docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker up -d fulla-backend
+$DC up -d fulla-backend
 
 # Verify the switch to SMTP mode (should print "Email service: SMTP (...)")
-docker compose -f deploy/docker/docker-compose.prod.yml logs fulla-backend | grep "Email service"
+$DC logs fulla-backend | grep "Email service"
 ```
 
-### 4. Start the services
+#### Compliance features (optional)
+
+Three opt-in features are switched on by keys in the process environment. Each stays off until its key is set; an invalid key is logged at ERROR at startup and the feature stays off, so check the log after enabling one.
+
+| Variable | Enables | Value |
+|------|-----|-------|
+| `FULLA_DATA_ENCRYPTION_KEYS` | AES-256-GCM encryption of the TOTP secrets stored in `users.mfa_secret` | Key ring `kid:<64 hex chars>[,kid:<64 hex chars>...]` |
+| `FULLA_DATA_ENCRYPTION_ACTIVE_KID` | The ring entry that encrypts new values | A `kid` of the ring; empty = the first entry |
+| `FULLA_EMAIL_BLIND_INDEX_KEY` | The blind index used to look users up by email (`users.email_blind_index`) | 64 hex chars |
+| `FULLA_AUDIT_CHAIN_STREAM_ID` | A fixed prefix for the audit chain stream id (the default `node-<id>` changes on every boot) | Any string |
 
 ```bash
-# --build compiles images from source (required for first deployment from a cloned repo)
-docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker up -d --build
+openssl rand -hex 32   # one key per call; use a different key for each variable
 ```
 
-> Subsequent restarts (after config changes only, no code changes) can omit `--build`. After code updates via `git pull`, always include `--build` to pick up the changes.
+```env
+FULLA_DATA_ENCRYPTION_KEYS=k1:<64 hex chars>,k2:<64 hex chars>
+FULLA_DATA_ENCRYPTION_ACTIVE_KID=k2
+FULLA_EMAIL_BLIND_INDEX_KEY=<64 hex chars>
+FULLA_AUDIT_CHAIN_STREAM_ID=prod
+```
 
-### 5. Verify the deployment
+- **Set `FULLA_DATA_ENCRYPTION_ACTIVE_KID` explicitly.** When it is empty the backend encrypts under the first entry of the ring, so appending a new key does not make it active.
+- **Keep every old key in the ring.** Decryption needs the key a value was encrypted with; a value whose key is gone is not readable and the user's MFA fails closed.
+- **Turning a feature on only affects values written from then on.** An existing plaintext TOTP secret is encrypted when the user enrolls again, and an existing user gets a blind index the next time their email is written. There is no backfill.
+- **The audit chain itself is always on.** The variable only fixes the stream id, so an offline verifier sees one stream across restarts.
+
+Restart the backend and confirm:
+
+```bash
+$DC up -d fulla-backend
+$DC logs fulla-backend | grep -E "C2 field encryption enabled|C2 email blind index enabled"
+```
+
+With the expected output `C2 field encryption enabled for users.mfa_secret (active_kid=k2, ring_size=2)`. On Helm the same variables come from `backend.dataEncryptionActiveKid`, `backend.auditChainStreamId`, `secrets.dataEncryptionKeys` and `secrets.emailBlindIndexKey`.
+
+### 3. Pull the images
+
+```bash
+$DC pull
+```
+
+To run images built from the local checkout instead, skip the pull and add `--build` to the commands of steps 4 and 5.
+
+### 4. Start the data services and create the schema
+
+```bash
+$DC up -d fulla-postgres fulla-redis
+$DC --profile migrate run --rm migrate
+```
+
+The one-shot `migrate` service applies all pending migrations in a single transaction and exits (code 0 = schema up to date, 1 = failure). Run it before the first start of the backend and again after every version upgrade, before the new backend starts. When the release's migrations are additive (see its upgrade notes) the previous backend keeps serving while it runs.
+
+### 5. Start the stack
+
+```bash
+$DC up -d
+```
+
+### 6. Verify the deployment
 
 ```bash
 # Check the status of all containers
-docker compose -f deploy/docker/docker-compose.prod.yml ps
+$DC ps
 
 # Check backend health
 curl -k https://localhost/health
@@ -6387,6 +6427,23 @@ curl -k https://localhost/
 
 # Check the admin console
 curl -k https://localhost/admin/
+```
+
+### 7. Install a real certificate
+
+```bash
+# 1. Stop the nginx container to free port 80
+$DC stop nginx
+
+# 2. Obtain the certificate (port 80 must be free for standalone challenge)
+sudo certbot certonly --standalone -d your-domain.com
+
+# 3. Copy the certificates
+cp /etc/letsencrypt/live/your-domain.com/fullchain.pem deploy/nginx/ssl/
+cp /etc/letsencrypt/live/your-domain.com/privkey.pem deploy/nginx/ssl/
+
+# 4. Start nginx with the real certificate
+$DC start nginx
 ```
 
 ---
@@ -6480,6 +6537,10 @@ The backend overrides configuration-file values with environment variables (prec
 | `FULLA_SMTP_PASSWORD` | SMTP authorization code (not the mailbox login password) | (optional) |
 | `FULLA_SMTP_FROM_NAME` | Sender display name | Fulla |
 | `FULLA_SMTP_SSL` | Whether to enable SSL | true |
+| `FULLA_EXTERNAL_TIER_DOMESTIC` / `FULLA_EXTERNAL_TIER_INTERNATIONAL` | External-login provider tiers, `1`/`0` (domestic gates WeChat, international gates GitHub/Google) | 1 |
+| `FULLA_DATA_ENCRYPTION_KEYS` / `FULLA_DATA_ENCRYPTION_ACTIVE_KID` | Field encryption of TOTP secrets (key ring `kid:<hex64>,...` and the entry that encrypts new values) | (empty = off) |
+| `FULLA_EMAIL_BLIND_INDEX_KEY` | Blind index for email lookup | (empty = off) |
+| `FULLA_AUDIT_CHAIN_STREAM_ID` | Prefix of the audit chain stream id | (empty = `node-<id>`) |
 
 > **Email mode note**: real SMTP sending is enabled only when all three of `FULLA_SMTP_HOST` + `FULLA_SMTP_USER` + `FULLA_SMTP_PASSWORD` are non-empty; otherwise email is only written to the backend log. See "Email service (SMTP) configuration notes" above.
 >
@@ -6488,6 +6549,8 @@ The backend overrides configuration-file values with environment variables (prec
 > **Overrides only land on keys the config file carries**: an environment variable replaces the value of an existing key; it never creates one. A variable that is set but has no matching key in the loaded config file is reported at startup (`[ConfigManager] WARNING: <VAR> is set but the config has no '<path>' key; the override was not applied`) — it used to be a silent no-op. `FULLA_ISSUER` is the common case: `config.prod.json` carries `custom_config.metadata.issuer` and the development `config.json` does not, so the variable only takes effect with a config that has the key.
 >
 > **Read from the process environment only**: `FULLA_SIGNING_KEY`, `FULLA_JWT_KEY_PATH`, `FULLA_AUTO_MIGRATE`, `FULLA_BOOTSTRAP_ADMIN_PASSWORD`, `FULLA_BOOTSTRAP_ADMIN_EMAIL`, the `FULLA_SMTP_*` variables and `DETAILED_VALIDATION_ERRORS` are not read from a `.env` file. Pass them through the container / orchestrator environment (`env_file:` / `environment:`). A value that only sits in a mounted `.env` file is reported at startup and ignored — it used to be ignored silently. See the configuration guide, "`.env` file vs. process environment".
+>
+> **Not every variable reaches the compose backend**: `docker-compose.prod.yml` passes the variables listed in `deploy/env/docker.env.example`. The backend also reads a number of variables that no shipped deployment surface passes yet (pool sizes, the open-platform switches, Vault, OpenTelemetry); they are enumerated in `NOT_PASSED_BY_COMPOSE` in `tools/deploy/check_env_wiring.py` and tracked in #537.
 
 ### Nginx configuration
 
@@ -6523,7 +6586,7 @@ The frontend (the user-facing OAuth2Frontend) is configured through Vite environ
 
 > **The admin console (OAuth2Admin) needs no configuration**: its source code reads no `import.meta.env` at all; every API call uses the relative path `/api/admin/*`, which nginx reverse-proxies to the backend. When changing domains you only need to keep the nginx `/admin/` route correct — no admin image rebuild required.
 >
-> **Changing the domain requires rebuilding the frontend image**: because VITE variables are baked in at build time, after switching domains you must run `docker compose ... up -d --build fulla-frontend` (the admin console is unaffected).
+> **Changing the domain requires rebuilding the frontend image**: because VITE variables are baked in at build time, after switching domains you must run `$DC up -d --build fulla-frontend` (the admin console is unaffected).
 >
 > **Backend address of the SPA images (a runtime variable)**: the `fulla-frontend` and `fulla-admin` images proxy `/api`, `/oauth2`, `/scim`, `/.well-known` and `/health` to the backend. Their nginx server blocks are templates (`frontends/user/nginx.conf.template`, `frontends/admin/nginx.conf.template`) that the nginx image entrypoint renders at container start, so this address — unlike the Vite variables above — is read at runtime: `FULLA_BACKEND_UPSTREAM`, default `http://fulla-backend:5555` (the compose service name). Set it in `.env.docker` only when the backend lives outside the compose stack; both compose files pass it to the two services. Only `FULLA_*` variables are substituted in the templates, and with the default the rendered configuration is identical to the previous one. The stack's own gateway (`deploy/nginx/nginx.conf`) is bind-mounted rather than baked into an image: change its upstreams in that file.
 
@@ -6531,7 +6594,7 @@ The frontend (the user-facing OAuth2Frontend) is configured through Vite environ
 
 ## Database initialization
 
-On first deployment the one-shot `migrate` service creates all required tables (the compose stack keeps `FULLA_AUTO_MIGRATE=false`; run `docker compose -f docker-compose.prod.yml --env-file <your-env> --profile migrate run --rm --build migrate` after `up` of the postgres/redis services — `--build` is REQUIRED on a clean checkout, otherwise compose pulls the released image, which may predate your local migrations). The **administrator account is bootstrapped automatically** on first start (see next step); OAuth2 clients are not — create them manually.
+The schema is created by the one-shot `migrate` service (step 4 of the quick deployment): the compose stack keeps `FULLA_AUTO_MIGRATE=false`, and the backend only reports pending migrations at startup. Run `$DC --profile migrate run --rm migrate` again after every version upgrade, before the new backend starts. Add `--build` to that command only when you deploy from a modified checkout — it migrates from the local sources instead of the released image. The **administrator account is bootstrapped automatically** on first start (see next step); OAuth2 clients are not — create them manually.
 
 > The `dev_*.sql` files in `apps/server/seed/` use hard-coded passwords and localhost redirect URIs. **Do not use them in production.** Follow the steps below instead.
 
@@ -6702,34 +6765,50 @@ Cross-machine deployments (nginx fronting, standalone DB) are unaffected by this
 
 ## Operational tasks
 
+The commands below use the `DC` alias from the quick deployment:
+
+```bash
+DC="docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker"
+```
+
 ### View logs
 
 ```bash
 # All services
-docker compose -f deploy/docker/docker-compose.prod.yml logs -f
+$DC logs -f
 
 # A single service
-docker compose -f deploy/docker/docker-compose.prod.yml logs -f fulla-backend
-docker compose -f deploy/docker/docker-compose.prod.yml logs -f nginx
+$DC logs -f fulla-backend
+$DC logs -f nginx
 ```
 
 ### Restart services
 
 ```bash
 # Restart a single service
-docker compose -f deploy/docker/docker-compose.prod.yml restart fulla-backend
+$DC restart fulla-backend
 
-# Rebuild and restart (after code updates)
-docker compose -f deploy/docker/docker-compose.prod.yml up -d --build fulla-backend
-docker compose -f deploy/docker/docker-compose.prod.yml up -d --build fulla-frontend
-docker compose -f deploy/docker/docker-compose.prod.yml up -d --build fulla-admin
+# Rebuild and restart (source deployments, after code updates)
+$DC up -d --build fulla-backend
+$DC up -d --build fulla-frontend
+$DC up -d --build fulla-admin
 ```
 
 ### Update the deployment
 
+Schema first, then the new images. When the release's migrations are additive (see its upgrade notes), the previous backend keeps serving while the migration runs.
+
 ```bash
+# Released images: move the pin, pull, migrate, switch
+# (edit .env.docker: FULLA_VERSION=<new release>)
+$DC pull
+$DC --profile migrate run --rm migrate
+$DC up -d
+
+# Source deployments
 git pull
-docker compose -f deploy/docker/docker-compose.prod.yml up -d --build
+$DC --profile migrate run --rm --build migrate
+$DC up -d --build
 ```
 
 ### Database backup
@@ -6808,10 +6887,10 @@ For production deployments, simply make sure the `fulla-redis` container is runn
 
 ```bash
 # View container status
-docker compose -f deploy/docker/docker-compose.prod.yml ps
+$DC ps
 
 # View the failed container's logs
-docker compose -f deploy/docker/docker-compose.prod.yml logs fulla-backend
+$DC logs fulla-backend
 ```
 
 ### Database connection failure
@@ -6851,7 +6930,7 @@ within 10s of a recreation and no nginx restart is needed.
 ```bash
 # After upgrading a stack that still runs a pre-resolver nginx.conf, restart
 # nginx once to drop the cached IPs:
-docker compose -f deploy/docker/docker-compose.prod.yml restart nginx
+$DC restart nginx
 ```
 
 > Note: the dev compose file (`docker-compose.yml`) has no edge nginx — the SPA
