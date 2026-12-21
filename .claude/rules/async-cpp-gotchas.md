@@ -29,7 +29,7 @@ sharedCb 模式、`[this]` 分层约定）在 `.claude/rules/db-operations.md` �
 
 ## Drogon 细节
 
-- `authforge::drogon` 命名空间会遮蔽全局 `::drogon`：在 `authforge::*` 内写裸 `drogon::Foo`
+- `fulla::drogon` 命名空间会遮蔽全局 `::drogon`：在 `fulla::*` 内写裸 `drogon::Foo`
   先解析到 SDK 适配层。**一律显式 `::drogon::` 前缀**。
 - drogon `CHECK`/`REQUIRE` 测试宏不能写裸 `||`（宏展开重结合，静默错判）——拆开或套括号。
 - `HttpResponse` 的 cookie 在 `getCookies()`，不在 headers。

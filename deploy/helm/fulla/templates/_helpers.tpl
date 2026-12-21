@@ -191,7 +191,7 @@ FULLA_REDIS_PORT: {{ (.Values.redis.enabled | ternary 6379 .Values.externalRedis
 FULLA_LISTEN_PORT: {{ .Values.backend.listenPort | toString | quote }}
 FULLA_FRONTEND_URL: {{ .Values.backend.frontendUrl | quote }}
 FULLA_CORS_ALLOW_ORIGINS: {{ .Values.backend.corsAllowOrigins | quote }}
-FULLA_VUE_REDIRECT_URI: {{ .Values.backend.vueRedirectUri | quote }}
+FULLA_PORTAL_REDIRECT_URI: {{ coalesce .Values.backend.portalRedirectUri .Values.backend.vueRedirectUri | quote }}
 FULLA_GOOGLE_REDIRECT_URI: {{ .Values.backend.googleRedirectUri | quote }}
 FULLA_DATA_ENCRYPTION_ACTIVE_KID: {{ .Values.backend.dataEncryptionActiveKid | quote }}
 FULLA_AUDIT_CHAIN_STREAM_ID: {{ .Values.backend.auditChainStreamId | quote }}
@@ -218,7 +218,7 @@ Only rendered when secrets.existingSecret is unset.
 {{- define "fulla.migrationSecretData" -}}
 FULLA_DB_PASSWORD: {{ required "secrets.dbPassword is required (or set secrets.existingSecret)" .Values.secrets.dbPassword | quote }}
 FULLA_REDIS_PASSWORD: {{ required "secrets.redisPassword is required (or set secrets.existingSecret)" .Values.secrets.redisPassword | quote }}
-FULLA_VUE_CLIENT_SECRET: {{ required "secrets.vueClientSecret is required (or set secrets.existingSecret)" .Values.secrets.vueClientSecret | quote }}
+FULLA_PORTAL_CLIENT_SECRET: {{ required "secrets.portalClientSecret is required (or set secrets.existingSecret; secrets.vueClientSecret is the deprecated spelling)" (coalesce .Values.secrets.portalClientSecret .Values.secrets.vueClientSecret) | quote }}
 {{- end }}
 
 {{/*

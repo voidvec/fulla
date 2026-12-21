@@ -43,7 +43,7 @@ sidebar_label: Documentation Governance
 | security-architecture.md | **REWRITE** | L36 secret-transport claim violated F-017 (Basic header default); threat table predated PR#85 fixes (#78 forged logout / #79 cache race / #54 soft-delete bypass) |
 | testing-guide.md | **REWRITE** | L274 counts 364+450 (actual 501); L86-119 April snapshots; L195-263 four dangling "[DOC] (archived)" references |
 | data-consistency.md | **MERGE → data-persistence** | Narrow but correct; missing #79 delayed double-delete |
-| docker-guide.md | **MERGE → docker-deployment** | 60% overlap; L19 container names `oauth2-{service}` missed the rename; keep its uniques: naming table / debug containers / full_test_docker |
+| docker-guide.md | **MERGE → docker-deployment** | 60% overlap; L19 container names `oauth2-{service}` missed the rename (the last one, the gateway container, was renamed in v1.8.1); keep its uniques: naming table / debug containers / full_test_docker |
 | google-guide.md + wechat-guide.md | **MERGE → social-login.md** | Isomorphic twins; google L45 no-button vs L53 click-button self-contradiction; lead with the wired-up GitHub flow |
 | plugin-integration.md | **MERGE → sdk-integration-guide** | A quickstart subset of the latter's §3 |
 | security-hardening.md | **MERGE → security-architecture** | Rate-limit numbers mismatched config.prod.json across the board (3/2/5 vs documented 5/5/10); drop April snapshots and dangling refs; note Hodor is prod-only |

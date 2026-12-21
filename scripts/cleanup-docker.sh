@@ -36,29 +36,32 @@ for arg in "$@"; do
 done
 
 echo "================================"
-echo "OAuth2 Plugin Docker 清理脚本"
+echo "Fulla Docker 清理脚本"
 echo "================================"
 echo ""
 
 # Step 1: 停止并删除所有容器
 echo "📦 停止并删除所有容器..."
-docker-compose -f ../deploy/docker/docker-compose.yml down --remove-orphans
-docker-compose -f ../deploy/docker/docker-compose.debug.yml down --remove-orphans
+docker compose -f ../deploy/docker/docker-compose.yml down --remove-orphans
+docker compose -f ../deploy/docker/docker-compose.debug.yml down --remove-orphans
 
 # Step 2: 删除所有相关的 volumes
 echo "🗑️  删除所有相关 volumes..."
-docker volume rm oauth2-plugin_postgres_prod 2>/dev/null || echo "  - oauth2-plugin_postgres_prod (不存在或已删除)"
-docker volume rm oauth2-plugin_redis_prod 2>/dev/null || echo "  - oauth2-plugin_redis_prod (不存在或已删除)"
-docker volume rm oauth2-plugin_prometheus_prod 2>/dev/null || echo "  - oauth2-plugin_prometheus_prod (不存在或已删除)"
-docker volume rm oauth2-plugin_build_cache 2>/dev/null || echo "  - oauth2-plugin_build_cache (不存在或已删除)"
-docker volume rm oauth2-plugin_postgres_debug 2>/dev/null || echo "  - oauth2-plugin_postgres_debug (不存在或已删除)"
-docker volume rm oauth2-plugin_redis_debug 2>/dev/null || echo "  - oauth2-plugin_redis_debug (不存在或已删除)"
+# 前 6 个是现行卷名；oauth2-plugin_* 是 v1.8.1 改名前的旧卷，一并清掉。
+for vol in fulla_postgres_dev fulla_redis_dev fulla_prometheus_dev \
+    fulla_build_cache fulla_postgres_debug fulla_redis_debug \
+    oauth2-plugin_postgres_prod oauth2-plugin_redis_prod \
+    oauth2-plugin_prometheus_prod oauth2-plugin_build_cache; do
+    docker volume rm "$vol" 2>/dev/null || echo "  - $vol (不存在或已删除)"
+done
 
 # Step 3: 清理镜像（仅在指定参数时执行）
 if [ "$CLEAN_IMAGES" = true ]; then
     echo "🖼️  删除项目相关镜像..."
-    docker image rm fulla-backend-debug:v1.9.13 2>/dev/null || echo "  - fulla-backend-debug:v1.9.13 (不存在或已删除)"
-    docker image rm fulla-backend-frontend 2>/dev/null || echo "  - fulla-backend-frontend (不存在或已删除)"
+    # 镜像名以 compose 文件为准：debug 镜像的 tag 随版本变化，不在这里写死。
+    for img in $(docker compose -f ../deploy/docker/docker-compose.debug.yml config --images 2>/dev/null | grep '^fulla-backend-debug:'); do
+        docker image rm "$img" 2>/dev/null || echo "  - $img (不存在或已删除)"
+    done
 
     echo "🧹 清理悬空镜像和构建缓存..."
     docker image prune -f

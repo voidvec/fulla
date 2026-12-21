@@ -192,7 +192,7 @@ docker inspect fulla-backend
 **诊断**:
 ```bash
 docker exec fulla-postgres psql -U fulla_user -d fulla_db -c "SELECT 1;"
-docker network inspect oauth2-net
+docker network inspect fulla-net
 ```
 **解决方案**:
 1. 验证数据库容器状态

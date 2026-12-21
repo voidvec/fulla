@@ -170,7 +170,7 @@ FULLA_SMTP_HOST=smtp.163.com
 FULLA_SMTP_PORT=465
 FULLA_SMTP_USER=your-email@163.com
 FULLA_SMTP_PASSWORD=your-authorization-code   # 163 authorization code, not the login password
-FULLA_SMTP_FROM_NAME=OAuth2 Platform
+FULLA_SMTP_FROM_NAME=Fulla
 FULLA_SMTP_SSL=true                            # Port 465 requires SSL
 ```
 
@@ -235,8 +235,8 @@ docker compose -f deploy/docker/docker-compose.yml logs -f
 Expected output (services started successfully):
 ```
 [+] Running 8/8
- [+] Network oauth2-net          Created                 0.1s
- [+] Volume "oauth2_plugin_postgres_prod" Created
+ [+] Network fulla-net           Created                 0.1s
+ [+] Volume "fulla_postgres_dev" Created
  [+] Container fulla-postgres    Started                 2.3s
  [+] Container fulla-redis      Started                 1.8s
  [+] Container fulla-backend    Started                 5.2s
@@ -805,7 +805,7 @@ docker system df
          │
          ▼
 ┌─────────────────────────────────────────────────────────────┐
-│             Docker internal network (oauth2-net)             │
+│             Docker internal network (fulla-net)              │
 │                                                              │
 │  All containers reach each other via internal DNS:          │
 │  - fulla-backend → fulla-postgres:5432                       │

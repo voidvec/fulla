@@ -82,7 +82,7 @@ environment:
   - FULLA_DB_PASSWORD=123456
   - FULLA_REDIS_HOST=fulla-redis
   - FULLA_REDIS_PASSWORD=redis_secret_pass
-  - FULLA_VUE_CLIENT_SECRET=123456
+  - FULLA_PORTAL_CLIENT_SECRET=123456
   - FULLA_AUTO_MIGRATE=true               # 启动时自动执行 apps/server/migrations
   - FULLA_FRONTEND_URL=http://localhost:8080
   # SMTP 配置经 ${FULLA_SMTP_*:-} 占位从 .env.docker 注入；留空则回退到控制台模式
@@ -102,7 +102,7 @@ environment:
 ```env
 FULLA_DB_PASSWORD=your_strong_password
 FULLA_REDIS_PASSWORD=your_redis_password
-FULLA_VUE_CLIENT_SECRET=your_client_secret
+FULLA_PORTAL_CLIENT_SECRET=your_client_secret
 # SMTP（留空则后端回退到控制台模式）
 FULLA_SMTP_HOST=
 FULLA_SMTP_PORT=465
@@ -146,7 +146,7 @@ scrape_configs:
       - targets: ["fulla-backend:5555"]
 ```
 
-Prometheus 与 fulla-backend 位于同一 Docker 网络 `oauth2-net`，使用服务名直接访问（无需暴露宿主机端口）。
+Prometheus 与 fulla-backend 位于同一 Docker 网络 `fulla-net`，使用服务名直接访问（无需暴露宿主机端口）。
 
 访问 `http://localhost:9090` 即可查看 Prometheus UI。
 
@@ -227,7 +227,7 @@ docker-compose up -d --build
 | 调试后端 | `fulla-backend-debug` | `backend-dev` | 含完整编译工具链 |
 | 生产前端 | `fulla-frontend` | `frontend-runtime` | Nginx + 静态资源 |
 
-容器命名：`fulla-{service}[-debug]`（backend/frontend/postgres/redis）；网络：Release 为 `oauth2-net`，Debug 为 `fulla-debug-net`（历史保留名见 compose 文件）。三份 compose 矩阵：`docker-compose.yml`（开发，6 服务）、`docker-compose.debug.yml`（调试，3 服务）、`docker-compose.prod.yml`（生产，8 服务含 Nginx 与 migrate 作业）。**所有 compose 命令在仓库根目录执行并带 `-f deploy/docker/...`**。
+容器命名：`fulla-{service}[-debug]`（backend/frontend/postgres/redis）；网络：Release 为 `fulla-net`，Debug 为 `fulla-debug-net`。三份 compose 矩阵：`docker-compose.yml`（开发，6 服务）、`docker-compose.debug.yml`（调试，3 服务）、`docker-compose.prod.yml`（生产，8 服务含 Nginx 与 migrate 作业）。**所有 compose 命令在仓库根目录执行并带 `-f deploy/docker/...`**。
 
 ## 调试环境（挂载源码 / GDB）
 

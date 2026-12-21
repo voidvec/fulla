@@ -4778,7 +4778,7 @@ public key stored at registration time. Configuration:
 ```json
 "webauthn": {
     "rp_id": "localhost",
-    "rp_name": "OAuth2 Server",
+    "rp_name": "Fulla",
     "rp_origins": ["http://localhost:5173"]
 }
 ```
@@ -5213,7 +5213,7 @@ FULLA_SMTP_HOST=smtp.163.com
 FULLA_SMTP_PORT=465
 FULLA_SMTP_USER=your-email@163.com
 FULLA_SMTP_PASSWORD=your-authorization-code   # 163 authorization code, not the login password
-FULLA_SMTP_FROM_NAME=OAuth2 Platform
+FULLA_SMTP_FROM_NAME=Fulla
 FULLA_SMTP_SSL=true                            # Port 465 requires SSL
 ```
 
@@ -5278,8 +5278,8 @@ docker compose -f deploy/docker/docker-compose.yml logs -f
 Expected output (services started successfully):
 ```
 [+] Running 8/8
- [+] Network oauth2-net          Created                 0.1s
- [+] Volume "oauth2_plugin_postgres_prod" Created
+ [+] Network fulla-net           Created                 0.1s
+ [+] Volume "fulla_postgres_dev" Created
  [+] Container fulla-postgres    Started                 2.3s
  [+] Container fulla-redis      Started                 1.8s
  [+] Container fulla-backend    Started                 5.2s
@@ -5848,7 +5848,7 @@ docker system df
          │
          ▼
 ┌─────────────────────────────────────────────────────────────┐
-│             Docker internal network (oauth2-net)             │
+│             Docker internal network (fulla-net)              │
 │                                                              │
 │  All containers reach each other via internal DNS:          │
 │  - fulla-backend → fulla-postgres:5432                       │
@@ -6455,7 +6455,7 @@ dcp start nginx
 
 ## Service details
 
-### User frontend (OAuth2Frontend)
+### User frontend (fulla-frontend)
 
 | Item | Value |
 |------|-----|
@@ -6466,7 +6466,7 @@ dcp start nginx
 | Access path | `https://your-domain.com/` |
 | Features | Login, registration, profile, security settings, OAuth2 authorization |
 
-### Admin console (OAuth2Admin)
+### Admin console (fulla-admin)
 
 | Item | Value |
 |------|-----|
@@ -6494,7 +6494,7 @@ dcp start nginx
 |------|------|------|
 | fulla-postgres | postgres:17-alpine | Primary database |
 | fulla-redis | redis:7-alpine | Token cache |
-| oauth2-nginx | nginx:stable-alpine | TLS termination + reverse proxy |
+| fulla-nginx | nginx:stable-alpine | TLS termination + reverse proxy |
 | fulla-prometheus | prom/prometheus | Monitoring metrics collection |
 
 ---
@@ -6568,7 +6568,7 @@ The backend overrides configuration-file values with environment variables (prec
 - Runtime DNS resolution (`resolver 127.0.0.11 valid=10s ipv6=off` + variable
   `proxy_pass` targets): upstream hostnames (`fulla-backend`, `fulla-frontend`,
   `fulla-admin`) are re-resolved with at most 10s of staleness, so recreating any
-  upstream container no longer requires an `oauth2-nginx` restart. Without this,
+  upstream container no longer requires an `fulla-nginx` restart. Without this,
   nginx resolves each name once at config load and keeps proxying to the old IP
   after the container behind it is recreated — and Docker may hand that freed IP
   to a different container (observed as `/` 302-redirecting to `/admin/` and a
@@ -6576,7 +6576,7 @@ The backend overrides configuration-file values with environment variables (prec
 
 ### Frontend configuration
 
-The frontend (the user-facing OAuth2Frontend) is configured through Vite environment variables that are **injected at image build time** into the SPA bundle (they are not read at runtime). `fulla-frontend.build.args` in `docker-compose.prod.yml` passes these variables through from `.env.docker`, and the `frontend-builder` stage of the `Dockerfile` exposes them to Vite via `ARG`/`ENV`.
+The frontend (the user-facing fulla-frontend) is configured through Vite environment variables that are **injected at image build time** into the SPA bundle (they are not read at runtime). `fulla-frontend.build.args` in `docker-compose.prod.yml` passes these variables through from `.env.docker`, and the `frontend-builder` stage of the `Dockerfile` exposes them to Vite via `ARG`/`ENV`.
 
 | Variable | Purpose | Production value |
 |------|------|--------|
@@ -6589,7 +6589,7 @@ The frontend (the user-facing OAuth2Frontend) is configured through Vite environ
 > (`custom_config.external_auth.*` + the tier switches) and the login page
 > discovers them at runtime from `GET /api/auth/providers`.
 
-> **The admin console (OAuth2Admin) needs no configuration**: its source code reads no `import.meta.env` at all; every API call uses the relative path `/api/admin/*`, which nginx reverse-proxies to the backend. When changing domains you only need to keep the nginx `/admin/` route correct — no admin image rebuild required.
+> **The admin console (fulla-admin) needs no configuration**: its source code reads no `import.meta.env` at all; every API call uses the relative path `/api/admin/*`, which nginx reverse-proxies to the backend. When changing domains you only need to keep the nginx `/admin/` route correct — no admin image rebuild required.
 >
 > **Changing the domain requires rebuilding the frontend image**: because VITE variables are baked in at build time, after switching domains you must run `dcp up -d --build fulla-frontend` (the admin console is unaffected).
 >
@@ -6945,8 +6945,8 @@ dcp restart nginx
 ### Frontend 404
 
 If frontend pages return 404 after a refresh, check the SPA fallback configuration in nginx.conf:
-- OAuth2Frontend: `try_files $uri $uri/ /index.html`
-- OAuth2Admin: `try_files $uri $uri/ /admin/index.html`
+- fulla-frontend: `try_files $uri $uri/ /index.html`
+- fulla-admin: `try_files $uri $uri/ /admin/index.html`
 
 ---
 
@@ -7054,7 +7054,7 @@ environment:
   - FULLA_DB_PASSWORD=123456
   - FULLA_REDIS_HOST=fulla-redis
   - FULLA_REDIS_PASSWORD=redis_secret_pass
-  - FULLA_VUE_CLIENT_SECRET=123456
+  - FULLA_PORTAL_CLIENT_SECRET=123456
   - FULLA_AUTO_MIGRATE=true               # 启动时自动执行 apps/server/migrations
   - FULLA_FRONTEND_URL=http://localhost:8080
   # SMTP 配置经 ${FULLA_SMTP_*:-} 占位从 .env.docker 注入；留空则回退到控制台模式
@@ -7074,7 +7074,7 @@ The repository ships the example files `deploy/env/docker.env.example` (and `dep
 ```env
 FULLA_DB_PASSWORD=your_strong_password
 FULLA_REDIS_PASSWORD=your_redis_password
-FULLA_VUE_CLIENT_SECRET=your_client_secret
+FULLA_PORTAL_CLIENT_SECRET=your_client_secret
 # SMTP（留空则后端回退到控制台模式）
 FULLA_SMTP_HOST=
 FULLA_SMTP_PORT=465
@@ -7123,7 +7123,7 @@ scrape_configs:
       - targets: ["fulla-backend:5555"]
 ```
 
-Prometheus sits on the same Docker network as fulla-backend, `oauth2-net`, and reaches it directly by service name (no host port needs to be exposed).
+Prometheus sits on the same Docker network as fulla-backend, `fulla-net`, and reaches it directly by service name (no host port needs to be exposed).
 
 Visit `http://localhost:9090` for the Prometheus UI.
 
@@ -7204,7 +7204,7 @@ docker-compose up -d --build
 | Debug backend | `fulla-backend-debug` | `backend-dev` | Includes the full compilation toolchain |
 | Production frontend | `fulla-frontend` | `frontend-runtime` | Nginx + static assets |
 
-Container naming: `fulla-{service}[-debug]` (backend/frontend/postgres/redis); networks: `oauth2-net` for Release, `fulla-debug-net` for Debug (see the compose files for legacy retained names). Three compose matrices: `docker-compose.yml` (development, 6 services), `docker-compose.debug.yml` (debug, 3 services), and `docker-compose.prod.yml` (production, 8 services including Nginx and a migrate job). **All compose commands are run from the repository root with `-f deploy/docker/...`**.
+Container naming: `fulla-{service}[-debug]` (backend/frontend/postgres/redis); networks: `fulla-net` for Release, `fulla-debug-net` for Debug. Three compose matrices: `docker-compose.yml` (development, 6 services), `docker-compose.debug.yml` (debug, 3 services), and `docker-compose.prod.yml` (production, 8 services including Nginx and a migrate job). **All compose commands are run from the repository root with `-f deploy/docker/...`**.
 
 ## Debug Environment (source mounts / GDB)
 
@@ -8384,7 +8384,7 @@ docker logs fulla-backend --tail 50
 # Expected: no ERROR-level logs, normal INFO/DEBUG logs
 
 # View nginx logs (Linux production environment)
-docker logs oauth2-nginx --tail 50
+docker logs fulla-nginx --tail 50
 
 # Expected: normal access logs, no 5xx errors
 
@@ -8464,7 +8464,7 @@ docker logs fulla-postgres
 docker exec fulla-frontend curl -s http://fulla-backend:5555/health
 
 # Check the nginx configuration (production environment)
-docker exec oauth2-nginx nginx -t
+docker exec fulla-nginx nginx -t
 
 # View the backend CORS configuration
 docker logs fulla-backend | grep -i cors
@@ -11892,7 +11892,7 @@ Source: https://fulla.dev/docs/documentation-governance
 | security-architecture.md | **REWRITE** | L36 secret-transport claim violated F-017 (Basic header default); threat table predated PR#85 fixes (#78 forged logout / #79 cache race / #54 soft-delete bypass) |
 | testing-guide.md | **REWRITE** | L274 counts 364+450 (actual 501); L86-119 April snapshots; L195-263 four dangling "[DOC] (archived)" references |
 | data-consistency.md | **MERGE → data-persistence** | Narrow but correct; missing #79 delayed double-delete |
-| docker-guide.md | **MERGE → docker-deployment** | 60% overlap; L19 container names `oauth2-{service}` missed the rename; keep its uniques: naming table / debug containers / full_test_docker |
+| docker-guide.md | **MERGE → docker-deployment** | 60% overlap; L19 container names `oauth2-{service}` missed the rename (the last one, the gateway container, was renamed in v1.8.1); keep its uniques: naming table / debug containers / full_test_docker |
 | google-guide.md + wechat-guide.md | **MERGE → social-login.md** | Isomorphic twins; google L45 no-button vs L53 click-button self-contradiction; lead with the wired-up GitHub flow |
 | plugin-integration.md | **MERGE → sdk-integration-guide** | A quickstart subset of the latter's §3 |
 | security-hardening.md | **MERGE → security-architecture** | Rate-limit numbers mismatched config.prod.json across the board (3/2/5 vs documented 5/5/10); drop April snapshots and dangling refs; note Hodor is prod-only |

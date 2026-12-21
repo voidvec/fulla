@@ -84,7 +84,7 @@ environment:
   - FULLA_DB_PASSWORD=123456
   - FULLA_REDIS_HOST=fulla-redis
   - FULLA_REDIS_PASSWORD=redis_secret_pass
-  - FULLA_VUE_CLIENT_SECRET=123456
+  - FULLA_PORTAL_CLIENT_SECRET=123456
   - FULLA_AUTO_MIGRATE=true               # 启动时自动执行 apps/server/migrations
   - FULLA_FRONTEND_URL=http://localhost:8080
   # SMTP 配置经 ${FULLA_SMTP_*:-} 占位从 .env.docker 注入；留空则回退到控制台模式
@@ -104,7 +104,7 @@ The repository ships the example files `deploy/env/docker.env.example` (and `dep
 ```env
 FULLA_DB_PASSWORD=your_strong_password
 FULLA_REDIS_PASSWORD=your_redis_password
-FULLA_VUE_CLIENT_SECRET=your_client_secret
+FULLA_PORTAL_CLIENT_SECRET=your_client_secret
 # SMTP（留空则后端回退到控制台模式）
 FULLA_SMTP_HOST=
 FULLA_SMTP_PORT=465
@@ -153,7 +153,7 @@ scrape_configs:
       - targets: ["fulla-backend:5555"]
 ```
 
-Prometheus sits on the same Docker network as fulla-backend, `oauth2-net`, and reaches it directly by service name (no host port needs to be exposed).
+Prometheus sits on the same Docker network as fulla-backend, `fulla-net`, and reaches it directly by service name (no host port needs to be exposed).
 
 Visit `http://localhost:9090` for the Prometheus UI.
 
@@ -234,7 +234,7 @@ docker-compose up -d --build
 | Debug backend | `fulla-backend-debug` | `backend-dev` | Includes the full compilation toolchain |
 | Production frontend | `fulla-frontend` | `frontend-runtime` | Nginx + static assets |
 
-Container naming: `fulla-{service}[-debug]` (backend/frontend/postgres/redis); networks: `oauth2-net` for Release, `fulla-debug-net` for Debug (see the compose files for legacy retained names). Three compose matrices: `docker-compose.yml` (development, 6 services), `docker-compose.debug.yml` (debug, 3 services), and `docker-compose.prod.yml` (production, 8 services including Nginx and a migrate job). **All compose commands are run from the repository root with `-f deploy/docker/...`**.
+Container naming: `fulla-{service}[-debug]` (backend/frontend/postgres/redis); networks: `fulla-net` for Release, `fulla-debug-net` for Debug. Three compose matrices: `docker-compose.yml` (development, 6 services), `docker-compose.debug.yml` (debug, 3 services), and `docker-compose.prod.yml` (production, 8 services including Nginx and a migrate job). **All compose commands are run from the repository root with `-f deploy/docker/...`**.
 
 ## Debug Environment (source mounts / GDB)
 

@@ -665,7 +665,7 @@ docker logs fulla-backend --tail 50
 # Expected: no ERROR-level logs, normal INFO/DEBUG logs
 
 # View nginx logs (Linux production environment)
-docker logs oauth2-nginx --tail 50
+docker logs fulla-nginx --tail 50
 
 # Expected: normal access logs, no 5xx errors
 
@@ -745,7 +745,7 @@ docker logs fulla-postgres
 docker exec fulla-frontend curl -s http://fulla-backend:5555/health
 
 # Check the nginx configuration (production environment)
-docker exec oauth2-nginx nginx -t
+docker exec fulla-nginx nginx -t
 
 # View the backend CORS configuration
 docker logs fulla-backend | grep -i cors

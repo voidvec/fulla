@@ -149,7 +149,7 @@ class WebAuthnService
      * @param rpId WebAuthn Relying Party id (defaults to "localhost",
      * matching the controller's own default).
      * @param rpName WebAuthn Relying Party display name (defaults to
-     * "OAuth2 Server", matching the controller's own default).
+     * "Fulla", matching the controller's own default).
      */
     WebAuthnService(
       std::shared_ptr<IWebAuthnRepository> repo,

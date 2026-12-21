@@ -1062,8 +1062,8 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
 
     // Task 24 slice 5: WebAuthnService. rp_id/rp_name mirror
     // WebAuthnController.cc's own getRpId()/getRpName() config reads
-    // (custom_config "webauthn" block, defaulting to "localhost"/"OAuth2
-    // Server") -- read once here at startup instead of per-request, same
+    // (custom_config "webauthn" block, defaulting to "localhost"/"Fulla")
+    // -- read once here at startup instead of per-request, same
     // pattern as OAuth2Plugin.cc's own issuer/TTL config reads.
 #ifdef WITH_WEBAUTHN
     auto webAuthnRepo =

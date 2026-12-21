@@ -56,7 +56,7 @@ description: fulla 测试体系与方法论——两层测试（ctest in-process
   每次 `injectXxxFake()` 重建服务，累积进进程级 `static std::vector<shared_ptr<...>> keepAlive`。
   函数内 `static auto svc = ...`（首次调用构建后绑定旧 http）是经典陷阱。
 - **本项目不用 gmock**——手写 fake 是惯例（`libs/common/testing/` 与
-  `libs/identity/include/authforge/identity/testing/`；common 的 testing 库禁依赖 identity）。
+  `libs/identity/include/fulla/identity/testing/`；common 的 testing 库禁依赖 identity）。
 - GitHub happy-path 无法 memory 测（`getDbClient()` assert 崩进程）——这类只能错误路径。
 
 ## 前端 e2e（Playwright）坑（本仓库实测）
