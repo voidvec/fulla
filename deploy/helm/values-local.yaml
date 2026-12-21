@@ -11,7 +11,7 @@ backend:
   issuer: http://localhost:5555
   frontendUrl: http://localhost:8080
   corsAllowOrigins: http://localhost:8080
-  vueRedirectUri: http://localhost:8080/callback
+  portalRedirectUri: http://localhost:8080/callback
 
 image:
   # Docker Desktop's kind-based cluster serves local images through its
@@ -22,4 +22,4 @@ image:
 secrets:
   dbPassword: local-demo-db-pass
   redisPassword: local-demo-redis-pass
-  vueClientSecret: local-demo-client-secret
+  portalClientSecret: local-demo-client-secret

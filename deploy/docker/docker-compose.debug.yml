@@ -44,7 +44,7 @@ services:
       # Mount the entire project directory
       - ../..:/app:cached
       # Build cache to speed up rebuilds
-      - oauth2-build-cache:/build-cache
+      - fulla-build-cache:/build-cache
     working_dir: /app
     # Keep container running for interactive debugging
     stdin_open: true
@@ -72,7 +72,7 @@ services:
       - fulla-debug-net
 
 volumes:
-  oauth2-build-cache:
+  fulla-build-cache:
     name: fulla_build_cache
   pgdata:
     name: fulla_postgres_debug

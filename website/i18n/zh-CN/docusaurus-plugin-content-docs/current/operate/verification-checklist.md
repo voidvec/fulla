@@ -654,7 +654,7 @@ docker logs fulla-backend --tail 50
 # 预期：无 ERROR 级别日志，正常的 INFO/DEBUG 日志
 
 # 查看 nginx 日志（Linux 生产环境）
-docker logs oauth2-nginx --tail 50
+docker logs fulla-nginx --tail 50
 
 # 预期：正常的访问日志，无 5xx 错误
 
@@ -734,7 +734,7 @@ docker logs fulla-postgres
 docker exec fulla-frontend curl -s http://fulla-backend:5555/health
 
 # 检查 nginx 配置（生产环境）
-docker exec oauth2-nginx nginx -t
+docker exec fulla-nginx nginx -t
 
 # 查看后端 CORS 配置
 docker logs fulla-backend | grep -i cors

@@ -83,7 +83,7 @@ std::string getRpName()
     auto config = ::drogon::app().getCustomConfig();
     if (config.isMember("webauthn") && config["webauthn"].isMember("rp_name"))
         return config["webauthn"]["rp_name"].asString();
-    return "OAuth2 Server";
+    return "Fulla";
 }
 
 std::string b64UrlEncode(const std::string &raw)

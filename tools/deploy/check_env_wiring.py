@@ -162,8 +162,6 @@ NOT_PASSED_BY_COMPOSE: Dict[str, Tuple[Kind, str]] = {
 # Variables compose passes to the backend that the Helm chart does not
 # render under that name (each with a reason).
 NOT_RENDERED_BY_HELM: Dict[str, Tuple[Kind, str]] = {
-    "FULLA_PORTAL_CLIENT_SECRET": (Kind.DEPRECATED_ALIAS, "rendered as FULLA_VUE_CLIENT_SECRET"),
-    "FULLA_PORTAL_REDIRECT_URI": (Kind.DEPRECATED_ALIAS, "rendered as FULLA_VUE_REDIRECT_URI"),
     "FULLA_SIGNING_KEY": (Kind.REPLACED, "the key is mounted from backend.jwtKey.existingSecret"),
     "FULLA_OAUTH2_LOGIN_URL": (Kind.PENDING, "no values key yet"),
     "FULLA_OAUTH2_CONSENT_URL": (Kind.PENDING, "no values key yet"),

@@ -568,7 +568,7 @@ dcp start nginx
 
 ## Service details
 
-### User frontend (OAuth2Frontend)
+### User frontend (fulla-frontend)
 
 | Item | Value |
 |------|-----|
@@ -579,7 +579,7 @@ dcp start nginx
 | Access path | `https://your-domain.com/` |
 | Features | Login, registration, profile, security settings, OAuth2 authorization |
 
-### Admin console (OAuth2Admin)
+### Admin console (fulla-admin)
 
 | Item | Value |
 |------|-----|
@@ -607,7 +607,7 @@ dcp start nginx
 |------|------|------|
 | fulla-postgres | postgres:17-alpine | Primary database |
 | fulla-redis | redis:7-alpine | Token cache |
-| oauth2-nginx | nginx:stable-alpine | TLS termination + reverse proxy |
+| fulla-nginx | nginx:stable-alpine | TLS termination + reverse proxy |
 | fulla-prometheus | prom/prometheus | Monitoring metrics collection |
 
 ---
@@ -681,7 +681,7 @@ The backend overrides configuration-file values with environment variables (prec
 - Runtime DNS resolution (`resolver 127.0.0.11 valid=10s ipv6=off` + variable
   `proxy_pass` targets): upstream hostnames (`fulla-backend`, `fulla-frontend`,
   `fulla-admin`) are re-resolved with at most 10s of staleness, so recreating any
-  upstream container no longer requires an `oauth2-nginx` restart. Without this,
+  upstream container no longer requires an `fulla-nginx` restart. Without this,
   nginx resolves each name once at config load and keeps proxying to the old IP
   after the container behind it is recreated — and Docker may hand that freed IP
   to a different container (observed as `/` 302-redirecting to `/admin/` and a
@@ -689,7 +689,7 @@ The backend overrides configuration-file values with environment variables (prec
 
 ### Frontend configuration
 
-The frontend (the user-facing OAuth2Frontend) is configured through Vite environment variables that are **injected at image build time** into the SPA bundle (they are not read at runtime). `fulla-frontend.build.args` in `docker-compose.prod.yml` passes these variables through from `.env.docker`, and the `frontend-builder` stage of the `Dockerfile` exposes them to Vite via `ARG`/`ENV`.
+The frontend (the user-facing fulla-frontend) is configured through Vite environment variables that are **injected at image build time** into the SPA bundle (they are not read at runtime). `fulla-frontend.build.args` in `docker-compose.prod.yml` passes these variables through from `.env.docker`, and the `frontend-builder` stage of the `Dockerfile` exposes them to Vite via `ARG`/`ENV`.
 
 | Variable | Purpose | Production value |
 |------|------|--------|
@@ -702,7 +702,7 @@ The frontend (the user-facing OAuth2Frontend) is configured through Vite environ
 > (`custom_config.external_auth.*` + the tier switches) and the login page
 > discovers them at runtime from `GET /api/auth/providers`.
 
-> **The admin console (OAuth2Admin) needs no configuration**: its source code reads no `import.meta.env` at all; every API call uses the relative path `/api/admin/*`, which nginx reverse-proxies to the backend. When changing domains you only need to keep the nginx `/admin/` route correct — no admin image rebuild required.
+> **The admin console (fulla-admin) needs no configuration**: its source code reads no `import.meta.env` at all; every API call uses the relative path `/api/admin/*`, which nginx reverse-proxies to the backend. When changing domains you only need to keep the nginx `/admin/` route correct — no admin image rebuild required.
 >
 > **Changing the domain requires rebuilding the frontend image**: because VITE variables are baked in at build time, after switching domains you must run `dcp up -d --build fulla-frontend` (the admin console is unaffected).
 >
@@ -1058,8 +1058,8 @@ dcp restart nginx
 ### Frontend 404
 
 If frontend pages return 404 after a refresh, check the SPA fallback configuration in nginx.conf:
-- OAuth2Frontend: `try_files $uri $uri/ /index.html`
-- OAuth2Admin: `try_files $uri $uri/ /admin/index.html`
+- fulla-frontend: `try_files $uri $uri/ /index.html`
+- fulla-admin: `try_files $uri $uri/ /admin/index.html`
 
 ---
 

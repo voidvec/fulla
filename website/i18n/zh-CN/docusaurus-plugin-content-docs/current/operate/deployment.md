@@ -567,7 +567,7 @@ dcp start nginx
 
 ## 服务详情
 
-### 用户前端 (OAuth2Frontend)
+### 用户前端 (fulla-frontend)
 
 | 项目 | 值 |
 |------|-----|
@@ -578,7 +578,7 @@ dcp start nginx
 | 访问路径 | `https://your-domain.com/` |
 | 功能 | 登录、注册、个人资料、安全设置、OAuth2 授权 |
 
-### 管理后台 (OAuth2Admin)
+### 管理后台 (fulla-admin)
 
 | 项目 | 值 |
 |------|-----|
@@ -606,7 +606,7 @@ dcp start nginx
 |------|------|------|
 | fulla-postgres | postgres:17-alpine | 主数据库 |
 | fulla-redis | redis:7-alpine | Token 缓存 |
-| oauth2-nginx | nginx:stable-alpine | TLS 终止 + 反向代理 |
+| fulla-nginx | nginx:stable-alpine | TLS 终止 + 反向代理 |
 | fulla-prometheus | prom/prometheus | 监控指标采集 |
 
 ---
@@ -680,14 +680,14 @@ dcp start nginx
 - 运行时 DNS 解析（`resolver 127.0.0.11 valid=10s ipv6=off` + 变量形式的
   `proxy_pass` 目标）：上游主机名（`fulla-backend`、`fulla-frontend`、
   `fulla-admin`）最多滞后 10s 即会重新解析，因此重建任一上游容器后不再需要重启
-  `oauth2-nginx`。若没有这项配置，nginx 在加载配置时对每个主机名只解析一次，
+  `fulla-nginx`。若没有这项配置，nginx 在加载配置时对每个主机名只解析一次，
   背后的容器重建后仍持续代理到旧 IP——而 Docker 可能把这个释放出的 IP 分配给
   另一个容器（实际观察到的现象：SPA 镜像升级后 `/` 被 302 重定向到 `/admin/`，
   管理后台白屏）。
 
 ### 前端配置
 
-前端（用户端 OAuth2Frontend）通过 Vite 环境变量配置，**在镜像构建时注入**到 SPA bundle（不是运行时读取）。`docker-compose.prod.yml` 的 `fulla-frontend.build.args` 从 `.env.docker` 透传这些变量，`Dockerfile` 的 `frontend-builder` 阶段用 `ARG`/`ENV` 暴露给 Vite。
+前端（用户端 fulla-frontend）通过 Vite 环境变量配置，**在镜像构建时注入**到 SPA bundle（不是运行时读取）。`docker-compose.prod.yml` 的 `fulla-frontend.build.args` 从 `.env.docker` 透传这些变量，`Dockerfile` 的 `frontend-builder` 阶段用 `ARG`/`ENV` 暴露给 Vite。
 
 | 变量 | 用途 | 生产值 |
 |------|------|--------|
@@ -699,7 +699,7 @@ dcp start nginx
 > 变量——它们在服务端配置（`custom_config.external_auth.*` + 分级开关），
 > 登录页在运行时通过 `GET /api/auth/providers` 发现它们。
 
-> **管理后台（OAuth2Admin）无需配置**：源码不读取任何 `import.meta.env`，所有 API 调用走相对路径 `/api/admin/*`，由 nginx 反代到后端。改域名时只需保证 nginx `/admin/` 路由正确，无需重建 admin 镜像。
+> **管理后台（fulla-admin）无需配置**：源码不读取任何 `import.meta.env`，所有 API 调用走相对路径 `/api/admin/*`，由 nginx 反代到后端。改域名时只需保证 nginx `/admin/` 路由正确，无需重建 admin 镜像。
 >
 > **改域名需重建前端镜像**：由于 VITE 变量在构建期固化，更换域名后必须 `dcp up -d --build fulla-frontend`（管理后台不受影响）。
 >
@@ -1082,8 +1082,8 @@ dcp restart nginx
 ### 前端 404
 
 如果前端页面刷新后 404，检查 nginx.conf 中的 SPA fallback 配置：
-- OAuth2Frontend: `try_files $uri $uri/ /index.html`
-- OAuth2Admin: `try_files $uri $uri/ /admin/index.html`
+- fulla-frontend: `try_files $uri $uri/ /index.html`
+- fulla-admin: `try_files $uri $uri/ /admin/index.html`
 
 ---
 

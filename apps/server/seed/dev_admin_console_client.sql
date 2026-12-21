@@ -1,5 +1,5 @@
 -- DEV ONLY: Admin Console OAuth2 client (PUBLIC, uses PKCE)
--- Used by the OAuth2Admin management console for login
+-- Used by the fulla-admin console for login
 -- DO NOT use in production without changing redirect_uris!
 
 INSERT INTO oauth2_clients (client_id, client_type, client_secret, salt, name, redirect_uris, allowed_grant_types, token_endpoint_auth_method)

@@ -364,7 +364,7 @@ v1.1 移除。
 ```json
 "webauthn": {
     "rp_id": "localhost",
-    "rp_name": "OAuth2 Server",
+    "rp_name": "Fulla",
     "rp_origins": ["http://localhost:5173"]
 }
 ```

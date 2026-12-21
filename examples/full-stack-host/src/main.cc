@@ -258,7 +258,7 @@ int main()
             check(resp->statusCode() == k200OK, "GET /login -> 200");
             const std::string body(resp->getBody());
             check(
-              body.find("Sign In - OAuth2 Platform") != std::string::npos,
+              body.find("Sign In - Fulla") != std::string::npos,
               "/login rendered the login.csp view"
             );
         }
