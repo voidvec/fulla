@@ -336,3 +336,139 @@ DROGON_TEST(Integration_P1_AdminClient_ResetSecret_ReturnsNewSecret)
     // Cleanup.
     sendDelete("/api/admin/clients/" + clientId, *token);
 }
+
+// ---------------------------------------------------------------------------
+// #327 (part 1): DELETE /api/admin/clients/{id} must succeed even when the
+// client has issued tokens, authorization codes, and device codes (tables
+// without ON DELETE CASCADE in V002/V014).
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P1_AdminClient_DeleteWithIssuedTokens_Succeeds)
+{
+    ADMIN_CLIENT_SKIP_GUARD;
+
+    auto token = loginAsAdmin();
+    REQUIRE(token.has_value());
+
+    Json::Value createBody;
+    createBody["name"] = "delete-with-tokens-327";
+    createBody["redirect_uris"] = "http://localhost:9996/callback";
+    createBody["client_type"] = "CONFIDENTIAL";
+    auto createResp = sendPostJson("/api/admin/clients", createBody, *token);
+    REQUIRE(createResp != nullptr);
+    REQUIRE(statusIs(createResp, drogon::k201Created));
+    Json::Value created;
+    REQUIRE(parseJsonBody(createResp, created));
+    const std::string clientId = created["client_id"].asString();
+    REQUIRE(!clientId.empty());
+
+    auto db = drogon::app().getDbClient();
+    const int64_t futureExp =
+      std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()
+      )
+        .count() +
+      3600;
+    const std::string suffix = clientId.substr(0, 8);
+    db->execSqlSync(
+      "INSERT INTO oauth2_access_tokens (token, client_id, user_id, scope, expires_at) "
+      "VALUES ($1, $2, '1', 'openid', $3)",
+      "at_327_" + suffix,
+      clientId,
+      futureExp
+    );
+    db->execSqlSync(
+      "INSERT INTO oauth2_refresh_tokens (token, access_token, client_id, user_id, scope, expires_at) "
+      "VALUES ($1, $2, $3, '1', 'openid', $4)",
+      "rt_327_" + suffix,
+      "at_327_" + suffix,
+      clientId,
+      futureExp
+    );
+    db->execSqlSync(
+      "INSERT INTO oauth2_codes (code, client_id, user_id, scope, redirect_uri, expires_at) "
+      "VALUES ($1, $2, '1', 'openid', 'http://localhost:9996/callback', $3)",
+      "code_327_" + suffix,
+      clientId,
+      futureExp
+    );
+    db->execSqlSync(
+      "INSERT INTO oauth2_device_codes (device_code_hash, user_code, client_id, scope, status, expires_at) "
+      "VALUES ($1, $2, $3, 'openid', 'pending', $4)",
+      "dc_hash_327_" + suffix,
+      "D327" + suffix.substr(0, 4),
+      clientId,
+      futureExp
+    );
+
+    auto delResp = sendDelete("/api/admin/clients/" + clientId, *token);
+    REQUIRE(delResp != nullptr);
+    CHECK(statusIs(delResp, drogon::k200OK));
+
+    auto getResp = sendGet("/api/admin/clients/" + clientId, *token);
+    REQUIRE(getResp != nullptr);
+    CHECK(statusIs(getResp, drogon::k404NotFound));
+}
+
+// ---------------------------------------------------------------------------
+// #327 (part 2): POST /oauth2/register (RFC 7591 DCR) seeds default "openid"
+// scope when omitted, honors allowed self-service non-admin scopes when
+// provided, and rejects privileged/unknown scopes.
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P1_Dcr_Register_GrantsDefaultAndExplicitScopes)
+{
+    ADMIN_CLIENT_SKIP_GUARD;
+
+    auto token = loginAsAdmin();
+    REQUIRE(token.has_value());
+
+    // 1. Omitted scope -> defaults to "openid" and persists into oauth2_client_scopes.
+    Json::Value regDefault;
+    regDefault["client_name"] = "dcr-default-scope-327";
+    regDefault["redirect_uris"] = Json::Value(Json::arrayValue);
+    regDefault["redirect_uris"].append("http://localhost:9995/cb");
+    auto r1 = sendPostJson("/oauth2/register", regDefault, *token);
+    REQUIRE(r1 != nullptr);
+    REQUIRE(statusIs(r1, drogon::k201Created));
+    Json::Value b1;
+    REQUIRE(parseJsonBody(r1, b1));
+    const std::string cid1 = b1["client_id"].asString();
+    REQUIRE(!cid1.empty());
+    CHECK(b1["scope"].asString() == "openid");
+
+    auto db = drogon::app().getDbClient();
+    auto rows1 = db->execSqlSync(
+      "SELECT scope_name FROM oauth2_client_scopes WHERE client_id = $1 ORDER BY scope_name", cid1
+    );
+    REQUIRE(rows1.size() == 1);
+    CHECK(rows1[0]["scope_name"].as<std::string>() == "openid");
+    sendDelete("/api/admin/clients/" + cid1, *token);
+
+    // 2. Explicit self-service scopes -> granted and persisted.
+    Json::Value regExplicit = regDefault;
+    regExplicit["client_name"] = "dcr-explicit-scope-327";
+    regExplicit["scope"] = "openid profile";
+    auto r2 = sendPostJson("/oauth2/register", regExplicit, *token);
+    REQUIRE(r2 != nullptr);
+    REQUIRE(statusIs(r2, drogon::k201Created));
+    Json::Value b2;
+    REQUIRE(parseJsonBody(r2, b2));
+    const std::string cid2 = b2["client_id"].asString();
+    REQUIRE(!cid2.empty());
+    CHECK(b2["scope"].asString() == "openid profile");
+
+    auto rows2 = db->execSqlSync(
+      "SELECT scope_name FROM oauth2_client_scopes WHERE client_id = $1 ORDER BY scope_name", cid2
+    );
+    REQUIRE(rows2.size() == 2);
+    CHECK(rows2[0]["scope_name"].as<std::string>() == "openid");
+    CHECK(rows2[1]["scope_name"].as<std::string>() == "profile");
+    sendDelete("/api/admin/clients/" + cid2, *token);
+
+    // 3. Privileged scope ("admin") -> rejected with 400.
+    Json::Value regPriv = regDefault;
+    regPriv["client_name"] = "dcr-priv-scope-327";
+    regPriv["scope"] = "openid admin";
+    auto r3 = sendPostJson("/oauth2/register", regPriv, *token);
+    REQUIRE(r3 != nullptr);
+    CHECK(statusIs(r3, drogon::k400BadRequest));
+}
