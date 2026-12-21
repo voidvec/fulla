@@ -57,6 +57,14 @@ const orgPrimaryColor = ref('')
 // P1-1 (#279): server-side localized scope descriptions (fallback to the
 // frontend dictionary per missing key).
 const serverScopeDescriptions = ref<Record<string, string>>({})
+// #542 (B12): scopes flagged requires_admin_role=true by GET /oauth2/consent/context.
+// When non-empty, the consent page renders a prominent warning banner and
+// requires an explicit secondary confirmation before enabling Approve.
+const adminPrivilegeScopes = ref<Set<string>>(new Set())
+const adminScopeConfirmed = ref(false)
+const hasAdminScope = computed(() =>
+  scopes.value.some((s) => adminPrivilegeScopes.value.has(s)),
+)
 // RFC 8707 (v1.8.0 R2): target resource indicators and authoritative scope
 // hydrated from server-side par_tx when present.
 const resources = ref<string[]>([])
@@ -87,11 +95,17 @@ onMounted(async () => {
     }
     if (Array.isArray(resp.data?.scope_descriptions)) {
       const map: Record<string, string> = {}
+      const privileged = new Set<string>()
       for (const d of resp.data.scope_descriptions) {
-        if (d && typeof d.scope === 'string' && typeof d.description_i18n === 'string')
-          map[d.scope] = d.description_i18n
+        if (d && typeof d.scope === 'string') {
+          if (typeof d.description_i18n === 'string')
+            map[d.scope] = d.description_i18n
+          if (d.requires_admin_role === true)
+            privileged.add(d.scope)
+        }
       }
       serverScopeDescriptions.value = map
+      adminPrivilegeScopes.value = privileged
     }
     if (Array.isArray(resp.data?.resources)) {
       resources.value = resp.data.resources.filter(
@@ -338,9 +352,42 @@ async function handleConsent(action: 'approve' | 'deny') {
             />
           </svg>
         </span>
-        <span class="flex-1 text-sm text-neutral-600">{{ describeScope(s) }}</span>
+        <span class="flex-1 text-sm text-neutral-600">
+          {{ describeScope(s) }}
+          <span
+            v-if="adminPrivilegeScopes.has(s)"
+            class="ml-1.5 inline-block px-1.5 py-0.5 text-[11px] font-semibold rounded bg-error-50 text-error-700 border border-error-200"
+            data-testid="consent-admin-scope-badge"
+          >
+            {{ $t('oauth.consent.adminScopeBadge') }}
+          </span>
+        </span>
         <DData :value="s" />
       </div>
+    </div>
+
+    <!-- #542 (B12): prominent warning + explicit confirmation when any requested
+         scope carries requires_admin_role=true -->
+    <div
+      v-if="hasAdminScope"
+      class="mt-5 p-4 rounded-card bg-error-50 border border-error-200 text-error-700 text-sm"
+      data-testid="consent-admin-scope-warning"
+    >
+      <p class="font-semibold">
+        {{ $t('oauth.consent.adminScopeWarningTitle') }}
+      </p>
+      <p class="mt-1 text-xs leading-relaxed">
+        {{ $t('oauth.consent.adminScopeWarningBody') }}
+      </p>
+      <label class="mt-3 flex items-start gap-2 text-xs font-medium cursor-pointer">
+        <input
+          v-model="adminScopeConfirmed"
+          type="checkbox"
+          class="mt-0.5"
+          data-testid="consent-admin-scope-confirm"
+        >
+        <span>{{ $t('oauth.consent.adminScopeConfirmLabel') }}</span>
+      </label>
     </div>
 
     <!-- RFC 8707 (v1.8.0 R2): target resource servers bound to this grant -->
@@ -392,7 +439,7 @@ async function handleConsent(action: 'approve' | 'deny') {
         {{ $t('oauth.consent.deny') }}
       </button>
       <button
-        :disabled="loading || missingUserId"
+        :disabled="loading || missingUserId || (hasAdminScope && !adminScopeConfirmed)"
         class="consent-authorize flex-1 py-3 bg-brand-600 text-white text-sm font-medium rounded-ctl hover:bg-brand-700 shadow-sm
                focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring
                disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-150 active:scale-[0.98]"

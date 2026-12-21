@@ -388,6 +388,12 @@ void ConsentContextController::context(
                                         {
                                             Json::Value d;
                                             d["scope"] = row.getValueOfName();
+                                            // #542 (B12): surface requires_admin_role so the
+                                            // consent screen can show a prominent warning and
+                                            // require explicit confirmation for high-privilege
+                                            // scopes.
+                                            d["requires_admin_role"] =
+                                              row.getValueOfRequiresAdminRole();
                                             // Locale dimension (V041 description_zh);
                                             // a NULL zh column falls back to the en
                                             // description server-side.
