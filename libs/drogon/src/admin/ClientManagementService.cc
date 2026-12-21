@@ -173,84 +173,144 @@ void ClientManagementService::listClients(const ::drogon::HttpRequestPtr &req, R
         return;
     }
 
-    // Mapper::findBy with an empty Criteria returns all rows (matches the
-    // original `SELECT ... ORDER BY client_id`). ORDER BY client_id is applied
-    // post-fetch since Mapper doesn't carry an order API here; the original
-    // ORDER BY client_id was only a stable-display ordering, not a behavioral
-    // contract (Admin API tests don't depend on order).
-    Mapper<Oauth2Clients> mapper(db);
+    int page = 1;
+    int perPage = 50;
+    try
+    {
+        if (!req->getParameter("page").empty())
+            page = std::stoi(req->getParameter("page"));
+    }
+    catch (...)
+    {
+    }
+    try
+    {
+        if (!req->getParameter("per_page").empty())
+            perPage = std::stoi(req->getParameter("per_page"));
+    }
+    catch (...)
+    {
+    }
+    if (perPage > 100)
+        perPage = 100;
+    if (perPage < 1)
+        perPage = 50;
+    if (page < 1)
+        page = 1;
+
     // Review M10: soft-deleted self-registered apps are gone from every
     // flow — the admin listing hides them too (delete is the terminal state).
-    mapper.findBy(
-      Criteria(::drogon_model::fulla_db::Oauth2Clients::Cols::_deleted_at,
-               ::drogon::orm::CompareOperator::IsNull),
-      [req, cb, db](const std::vector<Oauth2Clients> &rows) {
-          // v1.4.0 open platform governance: fan out to the owners table so
-          // the admin list can show who each client belongs to. Split queries
-          // (no JOIN, per db-operations.md); a missing/failed owners lookup
-          // degrades to owner=null rather than failing the whole listing.
-          auto emitListing = [cb, rows](
-            const std::map<std::string, ::drogon_model::fulla_db::Oauth2ClientOwners>
-              &ownerByClient,
-            const std::map<int32_t, std::string> &creatorNames,
-            const std::map<int32_t, std::string> &orgNames) {
-              Json::Value json;
-              json["status"] = "success";
-              Json::Value clients(Json::arrayValue);
-              for (const auto &row : rows)
-              {
-                  Json::Value client;
-                  client["client_id"] = row.getValueOfClientId();
-                  client["client_type"] = row.getValueOfClientType();
-                  client["name"] = row.getValueOfName();
-                  client["redirect_uris"] = row.getValueOfRedirectUris();
-                  client["allowed_grant_types"] = row.getValueOfAllowedGrantTypes();
-                  // F-017: surface the declared token-endpoint auth method.
-                  client["token_endpoint_auth_method"] = row.getValueOfTokenEndpointAuthMethod();
-                  // B1: surface the backchannel-logout URI.
-                  client["backchannel_logout_uri"] = row.getValueOfBackchannelLogoutUri();
-                  // RFC 8707 (v1.8.0 R2c): allowed target resource indicators.
-                  client["allowed_resources"] = allowedResourcesJsonArray(row.getAllowedResources());
-                  // OIDC Core §11 (v1.8.0 R3): offline_access issuance policy.
-                  client["offline_access_policy"] = row.getValueOfOfflineAccessPolicy().empty()
-                                                      ? "legacy"
-                                                      : row.getValueOfOfflineAccessPolicy();
-                  auto it = ownerByClient.find(row.getValueOfClientId());
-                  client["self_registered"] = (it != ownerByClient.end());
-                  if (it != ownerByClient.end())
-                  {
-                      Json::Value owner;
-                      owner["creator_user_id"] = it->second.getValueOfCreatorUserId();
-                      auto nameIt = creatorNames.find(it->second.getValueOfCreatorUserId());
-                      owner["creator_name"] =
-                        nameIt != creatorNames.end() ? nameIt->second : "";
-                      if (it->second.getOrgId() != nullptr)
-                      {
-                          owner["org_id"] = *it->second.getOrgId();
-                          auto orgIt = orgNames.find(*it->second.getOrgId());
-                          owner["org_name"] = orgIt != orgNames.end() ? orgIt->second : "";
-                      }
-                      owner["status"] = it->second.getValueOfStatus();
-                      client["owner"] = owner;
-                  }
-                  else
-                  {
-                      client["owner"] = Json::Value();
-                  }
-                  clients.append(client);
-              }
-              json["clients"] = clients;
-              json["total"] = static_cast<int>(rows.size());
-              (*cb)(::drogon::HttpResponse::newHttpJsonResponse(json));
-          };
+    const Criteria activeFilter(
+      ::drogon_model::fulla_db::Oauth2Clients::Cols::_deleted_at,
+      ::drogon::orm::CompareOperator::IsNull
+    );
 
-          try
-          {
-              Mapper<::drogon_model::fulla_db::Oauth2ClientOwners> ownersMapper(db);
-              ownersMapper.findBy(
-                Criteria(),
-                [db, emitListing](
-                  const std::vector<::drogon_model::fulla_db::Oauth2ClientOwners> &owners) {
+    // #541 (B10): count-then-page two-step (same pattern as AuditService and
+    // UserAdminService) so client listing scales cleanly and owners fan-out is
+    // bounded to the current page's client_ids.
+    try
+    {
+        Mapper<Oauth2Clients> countMapper(db);
+        countMapper.count(
+          activeFilter,
+          [req, cb, db, page, perPage, activeFilter](const size_t total) {
+              try
+              {
+                  Mapper<Oauth2Clients> dataMapper(db);
+                  dataMapper.paginate(page, perPage)
+                    .orderBy(Oauth2Clients::Cols::_client_id, SortOrder::ASC)
+                    .findBy(
+                      activeFilter,
+                      [req, cb, db, page, perPage, total](const std::vector<Oauth2Clients> &rows) {
+                          auto emitListing = [cb, rows, page, perPage, total](
+                            const std::map<std::string, ::drogon_model::fulla_db::Oauth2ClientOwners>
+                              &ownerByClient,
+                            const std::map<int32_t, std::string> &creatorNames,
+                            const std::map<int32_t, std::string> &orgNames) {
+                              Json::Value json;
+                              json["status"] = "success";
+                              json["page"] = page;
+                              json["per_page"] = perPage;
+                              Json::Value clients(Json::arrayValue);
+                              for (const auto &row : rows)
+                              {
+                                  Json::Value client;
+                                  client["client_id"] = row.getValueOfClientId();
+                                  client["client_type"] = row.getValueOfClientType();
+                                  client["name"] = row.getValueOfName();
+                                  client["redirect_uris"] = row.getValueOfRedirectUris();
+                                  client["allowed_grant_types"] = row.getValueOfAllowedGrantTypes();
+                                  // F-017: surface the declared token-endpoint auth method.
+                                  client["token_endpoint_auth_method"] =
+                                    row.getValueOfTokenEndpointAuthMethod();
+                                  // B1: surface the backchannel-logout URI.
+                                  client["backchannel_logout_uri"] =
+                                    row.getValueOfBackchannelLogoutUri();
+                                  // RFC 8707 (v1.8.0 R2c): allowed target resource indicators.
+                                  client["allowed_resources"] =
+                                    allowedResourcesJsonArray(row.getAllowedResources());
+                                  // OIDC Core §11 (v1.8.0 R3): offline_access issuance policy.
+                                  client["offline_access_policy"] =
+                                    row.getValueOfOfflineAccessPolicy().empty()
+                                      ? "legacy"
+                                      : row.getValueOfOfflineAccessPolicy();
+                                  auto it = ownerByClient.find(row.getValueOfClientId());
+                                  client["self_registered"] = (it != ownerByClient.end());
+                                  if (it != ownerByClient.end())
+                                  {
+                                      Json::Value owner;
+                                      owner["creator_user_id"] =
+                                        it->second.getValueOfCreatorUserId();
+                                      auto nameIt =
+                                        creatorNames.find(it->second.getValueOfCreatorUserId());
+                                      owner["creator_name"] =
+                                        nameIt != creatorNames.end() ? nameIt->second : "";
+                                      if (it->second.getOrgId() != nullptr)
+                                      {
+                                          owner["org_id"] = *it->second.getOrgId();
+                                          auto orgIt = orgNames.find(*it->second.getOrgId());
+                                          owner["org_name"] =
+                                            orgIt != orgNames.end() ? orgIt->second : "";
+                                      }
+                                      owner["status"] = it->second.getValueOfStatus();
+                                      client["owner"] = owner;
+                                  }
+                                  else
+                                  {
+                                      client["owner"] = Json::Value();
+                                  }
+                                  clients.append(client);
+                              }
+                              json["clients"] = clients;
+                              json["total"] = static_cast<Json::UInt64>(total);
+                              (*cb)(::drogon::HttpResponse::newHttpJsonResponse(json));
+                          };
+
+                          if (rows.empty())
+                          {
+                              emitListing({}, {}, {});
+                              return;
+                          }
+
+                          std::vector<std::string> pageClientIds;
+                          pageClientIds.reserve(rows.size());
+                          for (const auto &row : rows)
+                          {
+                              pageClientIds.push_back(row.getValueOfClientId());
+                          }
+
+                          try
+                          {
+                              Mapper<::drogon_model::fulla_db::Oauth2ClientOwners> ownersMapper(db);
+                              ownersMapper.findBy(
+                                Criteria(
+                                  ::drogon_model::fulla_db::Oauth2ClientOwners::Cols::_client_id,
+                                  ::drogon::orm::CompareOperator::In,
+                                  pageClientIds
+                                ),
+                                [db, emitListing](
+                                  const std::vector<::drogon_model::fulla_db::Oauth2ClientOwners>
+                                    &owners) {
                     std::map<std::string, ::drogon_model::fulla_db::Oauth2ClientOwners>
                       ownerByClient;
                     std::set<int32_t> creatorIds;
@@ -365,13 +425,48 @@ void ClientManagementService::listClients(const ::drogon::HttpRequestPtr &req, R
               std::map<int32_t, std::string> noNames;
               emitListing(empty, noNames, noNames);
           }
-      },
-      [req, cb](const ::drogon::orm::DrogonDbException &e) {
-          respondError(
-            req, cb, "DB_QUERY_ERROR", std::string("Failed to fetch clients: ") + e.base().what()
-          );
-      }
-    );
+                      },
+                      [req, cb](const ::drogon::orm::DrogonDbException &e) {
+                          respondError(
+                            req,
+                            cb,
+                            "DB_QUERY_ERROR",
+                            std::string("Failed to fetch clients: ") + e.base().what()
+                          );
+                      }
+                    );
+              }
+              catch (const std::exception &e)
+              {
+                  respondError(
+                    req, cb, "DB_QUERY_ERROR", std::string("Failed to fetch clients: ") + e.what()
+                  );
+              }
+              catch (...)
+              {
+                  respondError(req, cb, "DB_QUERY_ERROR", "Failed to fetch clients");
+              }
+          },
+          [req, cb](const ::drogon::orm::DrogonDbException &e) {
+              respondError(
+                req,
+                cb,
+                "DB_QUERY_ERROR",
+                std::string("Failed to count clients: ") + e.base().what()
+              );
+          }
+        );
+    }
+    catch (const std::exception &e)
+    {
+        respondError(
+          req, cb, "DB_QUERY_ERROR", std::string("Failed to count clients: ") + e.what()
+        );
+    }
+    catch (...)
+    {
+        respondError(req, cb, "DB_QUERY_ERROR", "Failed to count clients");
+    }
 }
 
 // Validate comma-separated allowed_grant_types against known OAuth2 grants.

@@ -256,3 +256,61 @@ DROGON_TEST(Integration_P0_AdminAudit_DashboardStats_FailuresToday_ExcludesOlder
     // Only the failure within 24h should increment failures_today (+1, not +2).
     CHECK(afterFailures == beforeFailures + 1);
 }
+
+// ---------------------------------------------------------------------------
+// #541 (B10): GET /api/admin/logs supports target_type/target_id/org_id/from/to
+// filters and includes org_id + request_id in JSON rows.
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P1_AdminAudit_ListLogs_FiltersAndJsonFields)
+{
+    ADMIN_AUDIT_SKIP_GUARD;
+
+    auto token = loginAsAdmin();
+    REQUIRE(token.has_value());
+
+    auto db = drogon::app().getDbClient();
+    const std::string tag = "audit_filter_541";
+    const std::string reqId = "req-541-trace-001";
+    db->execSqlSync("DELETE FROM audit_logs WHERE actor_id = $1", tag);
+    db->execSqlSync(
+      "INSERT INTO audit_logs (timestamp, actor_type, actor_id, action, target_type, target_id, outcome, request_id) "
+      "VALUES (NOW(), 'user', $1, 'client.updated', 'client', 'cid-541', 'success', $2)",
+      tag,
+      reqId
+    );
+
+    const int64_t nowSec =
+      std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()
+      )
+        .count();
+
+    auto resp = sendGet(
+      "/api/admin/logs?target_type=client&target_id=cid-541&from=" + std::to_string(nowSec - 300) +
+        "&to=" + std::to_string(nowSec + 300),
+      *token
+    );
+    REQUIRE(resp != nullptr);
+    REQUIRE(statusIs(resp, drogon::k200OK));
+    Json::Value body;
+    REQUIRE(parseJsonBody(resp, body));
+    REQUIRE(body["logs"].isArray());
+    REQUIRE(body["logs"].size() >= 1);
+    const auto &first = body["logs"][0];
+    CHECK(first["target_type"].asString() == "client");
+    CHECK(first["target_id"].asString() == "cid-541");
+    CHECK(first["request_id"].asString() == reqId);
+    CHECK(first.isMember("org_id"));
+
+    // Invalid org_id -> 400.
+    auto badOrg = sendGet("/api/admin/logs?org_id=notanumber", *token);
+    REQUIRE(badOrg != nullptr);
+    CHECK(statusIs(badOrg, drogon::k400BadRequest));
+
+    // Inverted window from > to -> 400.
+    auto badWindow = sendGet("/api/admin/logs?from=2000&to=1000", *token);
+    REQUIRE(badWindow != nullptr);
+    CHECK(statusIs(badWindow, drogon::k400BadRequest));
+
+    db->execSqlSync("DELETE FROM audit_logs WHERE actor_id = $1", tag);
+}

@@ -472,3 +472,40 @@ DROGON_TEST(Integration_P1_Dcr_Register_GrantsDefaultAndExplicitScopes)
     REQUIRE(r3 != nullptr);
     CHECK(statusIs(r3, drogon::k400BadRequest));
 }
+
+// ---------------------------------------------------------------------------
+// #541 (B10): GET /api/admin/clients supports page & per_page pagination and
+// returns total matching count alongside page/per_page metadata.
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P1_AdminClient_ListClients_Pagination)
+{
+    ADMIN_CLIENT_SKIP_GUARD;
+
+    auto token = loginAsAdmin();
+    REQUIRE(token.has_value());
+
+    auto page1 = sendGet("/api/admin/clients?page=1&per_page=1", *token);
+    REQUIRE(page1 != nullptr);
+    REQUIRE(statusIs(page1, drogon::k200OK));
+    Json::Value b1;
+    REQUIRE(parseJsonBody(page1, b1));
+    CHECK(b1["page"].asInt() == 1);
+    CHECK(b1["per_page"].asInt() == 1);
+    CHECK(b1["clients"].isArray());
+    CHECK(b1["clients"].size() <= 1u);
+    CHECK(b1["total"].asUInt64() >= b1["clients"].size());
+
+    if (b1["total"].asUInt64() >= 2)
+    {
+        auto page2 = sendGet("/api/admin/clients?page=2&per_page=1", *token);
+        REQUIRE(page2 != nullptr);
+        REQUIRE(statusIs(page2, drogon::k200OK));
+        Json::Value b2;
+        REQUIRE(parseJsonBody(page2, b2));
+        CHECK(b2["page"].asInt() == 2);
+        CHECK(b2["clients"].size() == 1u);
+        CHECK(
+          b2["clients"][0]["client_id"].asString() != b1["clients"][0]["client_id"].asString()
+        );
+    }
+}
