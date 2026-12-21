@@ -85,7 +85,7 @@ Location: http://localhost:5173/callback?code=SplxlOBeZQQYbYS6WxSbIA&state=xyz12
 | `code` | 是 | 上一步获取的 code | `SplxlOBeZQQYbYS6WxSbIA` |
 | `redirect_uri` | 是 | 必须与获取 code 时一致 | `http://localhost:5173/callback` |
 | `client_id` | 是 | 客户端 ID | `fulla-portal` |
-| `client_secret` | 是 | 客户端密钥 (用于验证) | `vue-secret` |
+| `client_secret` | 是 | 客户端密钥 (用于验证) | `portal-secret` |
 
 ### 响应
 

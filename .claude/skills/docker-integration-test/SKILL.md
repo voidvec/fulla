@@ -131,11 +131,11 @@ docker exec fulla-frontend npm run test
 ```bash
 # 测试OAuth2授权流程
 # 1. 获取授权码
-curl -X GET "http://localhost:5555/oauth2/authorize?response_type=code&client_id=vue-client&redirect_uri=http://localhost:8080/callback"
+curl -X GET "http://localhost:5555/oauth2/authorize?response_type=code&client_id=fulla-portal&redirect_uri=http://localhost:8080/callback"
 
 # 2. 交换token
 curl -X POST "http://localhost:5555/oauth2/token" \
-  -d "grant_type=authorization_code&code=xxx&client_id=vue-client"
+  -d "grant_type=authorization_code&code=xxx&client_id=fulla-portal"
 
 # 3. 验证token（实际端点为 /oauth2/userinfo，不存在 /oauth2/verify）
 curl -X GET "http://localhost:5555/oauth2/userinfo" \
@@ -215,7 +215,7 @@ docker exec fulla-redis redis-cli -a redis_secret_pass ping
 **症状**: 授权或token获取失败
 **诊断**:
 ```bash
-curl -v http://localhost:5555/oauth2/authorize?response_type=code&client_id=vue-client
+curl -v http://localhost:5555/oauth2/authorize?response_type=code&client_id=fulla-portal
 docker-compose logs fulla-backend | grep -i error
 ```
 **解决方案**:

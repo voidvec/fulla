@@ -101,12 +101,11 @@ apps/server/
 │   ├── V022__mfa_pending_client_binding.sql
 │   ├── V023__resource_scopes.sql
 │   └── V024__users_soft_delete.sql
-└── seed/                # 开发/测试环境初始数据（5 个文件）
-    ├── bench_users.sql
-    ├── dev_admin_user.sql
+└── seed/                # 开发/测试环境初始数据（4 个文件）
     ├── dev_admin_console_client.sql
+    ├── dev_admin_user.sql
     ├── dev_backend_client.sql
-    └── dev_vue_client.sql
+    └── dev_portal_client.sql
 ```
 
 > **注意**: 旧的 `sql/001_*.sql` ~ `sql/004_*.sql` 已废弃删除，所有 schema 统一在 `migrations/` 管理。物理表共 21 张：其中 19 张被 ORM 建模（`model.json`），另含迁移追踪表 `schema_migrations` 与归档表 `oauth2_access_tokens_archive`。

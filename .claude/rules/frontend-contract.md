@@ -22,7 +22,7 @@ globs:
   e2e 断言 `localStorage.access_token` 永远是 null。
 - **同一 access token 永不同时发撤销端点和需要它认证的端点**（logout 并发 revoke 会 401 掉
   session 清理与 backchannel 通知；user 登出走 POST `/oauth2/logout` Bearer 单点）。
-- **vue-client 种子 redirect_uri 是 `http://127.0.0.1:8080/callback`**——精确匹配，localhost
+- **fulla-portal 种子（`dev_portal_client.sql`，1.3.0 前叫 vue-client）redirect_uri 是 `http://127.0.0.1:8080/callback`**——精确匹配，localhost
   被拒。
 - GitHub 社交登录：**v1.4.0 起**前端不再用 `VITE_GITHUB_CLIENT_ID`（已废除）。登录页从公开端点
   `GET /api/auth/providers` 拉取已启用 provider（兼容 `authorize_url` 始终为空）；POST `/api/auth/providers/{provider}/authorize` 先 204 初始化绑定 Cookie，再重试一次获取 200 的 URL/state。交换 POST 必须 credentials + Origin + 正文 code/state，不自动重试。按 state 保存用途 login/link，回调在路由创建前清理 URL，并校验本地上下文（redirect 解析 =

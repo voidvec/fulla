@@ -301,7 +301,7 @@ Open in a browser:
 # Run the seed scripts
 docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_admin_user.sql
 docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_admin_console_client.sql
-docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_vue_client.sql
+docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_portal_client.sql
 docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_backend_client.sql
 ```
 
@@ -313,7 +313,7 @@ Get-Content apps\server\seed\dev_admin_user.sql | docker exec -i fulla-postgres 
 Get-Content apps\server\seed\dev_admin_console_client.sql | docker exec -i fulla-postgres psql -U fulla_user -d fulla_db
 
 # Run the Vue client seed
-Get-Content apps\server\seed\dev_vue_client.sql | docker exec -i fulla-postgres psql -U fulla_user -d fulla_db
+Get-Content apps\server\seed\dev_portal_client.sql | docker exec -i fulla-postgres psql -U fulla_user -d fulla_db
 
 # Run the backend-svc client seed
 Get-Content apps\server\seed\dev_backend_client.sql | docker exec -i fulla-postgres psql -U fulla_user -d fulla_db
@@ -476,7 +476,7 @@ Test Results: 59/59 passed, 0 failed
 # Run the required seed scripts
 docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_admin_user.sql
 docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_admin_console_client.sql
-docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_vue_client.sql
+docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_portal_client.sql
 
 # Optional: create the test client (improves the pass rate)
 docker exec -i fulla-postgres psql -U fulla_user -d fulla_db < apps/server/seed/dev_backend_client.sql

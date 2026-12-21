@@ -165,7 +165,7 @@ docker exec fulla-backend /bin/bash -c "ctest --output-on-failure"
 ```bash
 curl -s -X POST "http://localhost:5555/oauth2/login" \
   -H "Content-Type: application/x-www-form-urlencoded" \
-  -d "username=admin&password=admin&client_id=vue-client&redirect_uri=http://localhost:5173/callback&scope=openid&state=e2e_test"
+  -d "username=admin&password=admin&client_id=fulla-portal&redirect_uri=http://localhost:5173/callback&scope=openid&state=e2e_test"
 ```
 
 **预期结果**: HTTP 302重定向，包含授权码
@@ -177,7 +177,7 @@ CODE="<从上一步响应中提取的授权码>"
 
 curl -s -X POST "http://localhost:5555/oauth2/token" \
   -H "Content-Type: application/x-www-form-urlencoded" \
-  -d "grant_type=authorization_code&code=${CODE}&client_id=vue-client&redirect_uri=http://localhost:5173/callback"
+  -d "grant_type=authorization_code&code=${CODE}&client_id=fulla-portal&redirect_uri=http://localhost:5173/callback"
 ```
 
 **预期结果**: 返回access_token, refresh_token, roles数组
@@ -244,7 +244,7 @@ psql -U fulla_user -d fulla_db -c "SELECT * FROM oauth2_clients;"
 psql -U fulla_user -d fulla_db -c "SELECT * FROM users WHERE username='admin';"
 
 # 验证客户端配置
-psql -U fulla_user -d fulla_db -c "SELECT * FROM oauth2_clients WHERE client_id='vue-client';"
+psql -U fulla_user -d fulla_db -c "SELECT * FROM oauth2_clients WHERE client_id='fulla-portal';"
 ```
 
 ## 性能指标
@@ -273,7 +273,7 @@ Start-Sleep -Seconds 3
 Write-Host "Testing Login..."
 $LoginResp = curl -s -X POST "http://localhost:5555/oauth2/login" `
   -H "Content-Type: application/x-www-form-urlencoded" `
-  -d "username=admin&password=admin&client_id=vue-client&redirect_uri=http://localhost:5173/callback&scope=openid&state=e2e_test"
+  -d "username=admin&password=admin&client_id=fulla-portal&redirect_uri=http://localhost:5173/callback&scope=openid&state=e2e_test"
 
 if ($LoginResp -match "code=([a-f0-9\-]+)") {
     $Code = $matches[1]
@@ -283,7 +283,7 @@ if ($LoginResp -match "code=([a-f0-9\-]+)") {
     Write-Host "Exchanging token..."
     $TokenResp = curl -s -X POST "http://localhost:5555/oauth2/token" `
       -H "Content-Type: application/x-www-form-urlencoded" `
-      -d "grant_type=authorization_code&code=$Code&client_id=vue-client&redirect_uri=http://localhost:5173/callback" | ConvertFrom-Json
+      -d "grant_type=authorization_code&code=$Code&client_id=fulla-portal&redirect_uri=http://localhost:5173/callback" | ConvertFrom-Json
     
     if ($TokenResp.access_token) {
         Write-Host "✅ Token obtained: $($TokenResp.access_token)"
