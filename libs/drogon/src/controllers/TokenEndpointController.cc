@@ -570,12 +570,16 @@ enum class RateLimitOutcome
 
 // #539 (B4 + B5): classify an endpoint response for rate-limit accounting.
 // - Introspection (B4): RFC 7662 invalid-token probes return HTTP 200 with
-//   {"active": false}. Treating that as Success would clear the failure bucket
-//   and allow unbounded token probing, so active=false is counted as Failure.
-// - Device-code polling (B5): RFC 8628 authorization_pending and slow_down
-//   return HTTP 400 during normal polling; counting them as failures triggers
-//   false 429s with ~3 concurrent device flows. They are ignored (neither
-//   incrementing nor clearing the bucket).
+//   {"active": false}. We read the active flag stamped on req->getAttributes()
+//   by introspect() (zero JSON re-parsing on the hot path):
+//     * active == true  -> Ignore (never clears prior failure counts, preventing
+//       a probe-N-minus-1 + 1-valid-token reset bypass while leaving high-QPS
+//       valid introspection traffic unthrottled).
+//     * active == false -> Failure (increments the isolated introspect bucket).
+// - Device-code polling (B5): RFC 8628 authorization_pending returns HTTP 400
+//   during normal polling and is exempted (Ignore). slow_down indicates a
+//   client violating the polling interval (and triggers a DB UPDATE), so it
+//   remains Failure to prevent DB write-amplification DoS.
 RateLimitOutcome classifyRateLimitOutcome(
   const ::drogon::HttpRequestPtr &req,
   const ::drogon::HttpResponsePtr &resp,
@@ -591,11 +595,13 @@ RateLimitOutcome classifyRateLimitOutcome(
     {
         if (isIntrospect)
         {
-            auto jsonPtr = resp->getJsonObject();
-            if (!jsonPtr || !jsonPtr->isMember("active") || !(*jsonPtr)["active"].asBool())
+            bool isActive = false;
+            if (req && req->getAttributes() &&
+                req->getAttributes()->find("_fulla_rl_introspect_active"))
             {
-                return RateLimitOutcome::Failure;
+                isActive = req->getAttributes()->get<bool>("_fulla_rl_introspect_active");
             }
+            return isActive ? RateLimitOutcome::Ignore : RateLimitOutcome::Failure;
         }
         return RateLimitOutcome::Success;
     }
@@ -608,7 +614,7 @@ RateLimitOutcome classifyRateLimitOutcome(
         if (jsonPtr && jsonPtr->isMember("error") && (*jsonPtr)["error"].isString())
         {
             const std::string err = (*jsonPtr)["error"].asString();
-            if (err == "authorization_pending" || err == "slow_down")
+            if (err == "authorization_pending")
             {
                 return RateLimitOutcome::Ignore;
             }
@@ -913,7 +919,7 @@ void TokenEndpointController::introspect(
             std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
               std::move(callback));
           auto onIntrospectAuth =
-            [plugin, token, clientId, authScheme, sharedIntrospectCb](bool valid) mutable {
+            [req, plugin, token, clientId, authScheme, sharedIntrospectCb](bool valid) mutable {
                 if (!valid)
                 {
                     if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
@@ -941,7 +947,7 @@ void TokenEndpointController::introspect(
           // Introspect token
           plugin->introspectToken(
             token,
-            [plugin, clientId, callback = std::move(callback)](
+            [req, plugin, clientId, callback = std::move(callback)](
               std::optional<fulla::oauth2::model::TokenIntrospection> introspection
             ) mutable {
                 if (!introspection)
@@ -967,7 +973,11 @@ void TokenEndpointController::introspect(
                 // Token metadata response builder — takes the FINAL active
                 // verdict (P1-4 overlay below may force it to false).
                 auto respondWith =
-                  [clientId, callback, introspection](bool active) mutable {
+                  [req, clientId, callback, introspection](bool active) mutable {
+                    if (req && req->getAttributes())
+                    {
+                        req->getAttributes()->insert("_fulla_rl_introspect_active", active);
+                    }
                     if (auto m = ::drogon::app().getPlugin<::OAuth2Plugin>()->getMetrics())
                         m->incrementCounter(
                           "oauth2_introspect_requests_total",
@@ -2238,7 +2248,7 @@ void TokenEndpointController::token(
 
                       if (tooFast)
                       {
-                          int newInterval = intervalSeconds + 5;
+                          int newInterval = (std::min)(intervalSeconds + 5, 60);
                           auto respondSlowDown = [sharedCb, newInterval]() {
                               Json::Value error;
                               error["error"] = "slow_down";

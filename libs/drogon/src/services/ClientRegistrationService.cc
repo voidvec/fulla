@@ -384,10 +384,11 @@ void ClientRegistrationService::registerClient(
     }
 
     // #327 (RFC 7591 §2): parse optional space-delimited `scope` metadata.
-    // If omitted, seed the minimal OIDC default ("openid") so dynamically
-    // registered clients can authenticate immediately without an out-of-band
-    // admin PUT /scopes call. Explicit scopes are validated against
-    // oauth2_scopes (self_service = true AND requires_admin_role = false).
+    // - Omitted or null -> seed the minimal OIDC default ("openid").
+    // - Explicit empty/whitespace-only string -> reject (400), never silently
+    //   upgrade an explicit empty string to "openid".
+    // - Explicit non-empty string -> validate against oauth2_scopes
+    //   (self_service = true AND requires_admin_role = false).
     std::vector<std::string> requestedScopes;
     bool explicitScopesRequested = false;
     if (jsonBody->isMember("scope") && !(*jsonBody)["scope"].isNull())
@@ -409,7 +410,17 @@ void ClientRegistrationService::registerClient(
                 requestedScopes.push_back(tok);
             }
         }
-        explicitScopesRequested = !requestedScopes.empty();
+        if (requestedScopes.empty())
+        {
+            respondError(
+              req,
+              sharedCb,
+              "VALIDATION_INVALID_INPUT",
+              "registerClient: scope must not be empty when provided"
+            );
+            return;
+        }
+        explicitScopesRequested = true;
     }
     if (!explicitScopesRequested)
     {
@@ -551,21 +562,84 @@ void ClientRegistrationService::registerClient(
                     (*sharedCb)(resp);
                 };
 
+              std::shared_ptr<Transaction> transaction;
               try
               {
-                  Mapper<Oauth2Clients> mapper(db);
+                  transaction = db->newTransaction();
+              }
+              catch (const std::exception &e)
+              {
+                  respondError(req, sharedCb, "DB_QUERY_ERROR", e.what());
+                  return;
+              }
+              catch (...)
+              {
+                  respondError(
+                    req, sharedCb, "DB_QUERY_ERROR", "registerClient: failed to start transaction"
+                  );
+                  return;
+              }
+
+              auto responded = std::make_shared<std::atomic<bool>>(false);
+              auto failTx = [req, sharedCb, responded, transaction](const std::string &errMsg) {
+                  if (!responded->exchange(true))
+                  {
+                      transaction->rollback();
+                      ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                        ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
+                        ::fulla::common::observability::audit_events::kClientRegistered,
+                        "failure",
+                        req,
+                        "",
+                        "client",
+                        "",
+                        Json::Value(errMsg)
+                      );
+                      respondError(
+                        req,
+                        sharedCb,
+                        "DB_QUERY_ERROR",
+                        "registerClient: " + errMsg
+                      );
+                  }
+              };
+
+              transaction->setCommitCallback([responded, emitCreated, req, sharedCb](bool committed) {
+                  if (responded->exchange(true))
+                  {
+                      return;
+                  }
+                  if (!committed)
+                  {
+                      ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                        ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
+                        ::fulla::common::observability::audit_events::kClientRegistered,
+                        "failure",
+                        req,
+                        "",
+                        "client",
+                        "",
+                        Json::Value("transaction commit failed")
+                      );
+                      respondError(
+                        req,
+                        sharedCb,
+                        "DB_QUERY_ERROR",
+                        "registerClient: transaction commit failed"
+                      );
+                      return;
+                  }
+                  emitCreated();
+              });
+
+              try
+              {
+                  Mapper<Oauth2Clients> mapper(transaction);
                   mapper.insert(
                     client,
-                    [db, clientId, grantedScopes = std::move(grantedScopes), emitCreated, sharedCb, req](
+                    [transaction, clientId, grantedScopes = std::move(grantedScopes), failTx](
                       const Oauth2Clients &
                     ) {
-                        if (grantedScopes.empty())
-                        {
-                            emitCreated();
-                            return;
-                        }
-                        auto remaining = std::make_shared<std::atomic<size_t>>(grantedScopes.size());
-                        auto failed = std::make_shared<std::atomic<bool>>(false);
                         for (const auto &scopeName : grantedScopes)
                         {
                             try
@@ -573,74 +647,39 @@ void ClientRegistrationService::registerClient(
                                 Oauth2ClientScopes cs;
                                 cs.setClientId(clientId);
                                 cs.setScopeName(scopeName);
-                                Mapper<Oauth2ClientScopes> csMapper(db);
+                                Mapper<Oauth2ClientScopes> csMapper(transaction);
                                 csMapper.insert(
                                   cs,
-                                  [remaining, failed, emitCreated](const Oauth2ClientScopes &) {
-                                      if (remaining->fetch_sub(1) == 1 && !failed->load())
-                                      {
-                                          emitCreated();
-                                      }
-                                  },
-                                  [remaining, failed, sharedCb, req](const DrogonDbException &e) {
-                                      if (!failed->exchange(true))
-                                      {
-                                          respondError(
-                                            req,
-                                            sharedCb,
-                                            "DB_QUERY_ERROR",
-                                            std::string("registerClient: failed to grant scope: ") +
-                                              e.base().what()
-                                          );
-                                      }
+                                  [](const Oauth2ClientScopes &) {},
+                                  [failTx](const DrogonDbException &e) {
+                                      failTx(std::string("failed to grant scope: ") + e.base().what());
                                   }
                                 );
                             }
                             catch (const std::exception &e)
                             {
-                                if (!failed->exchange(true))
-                                {
-                                    respondError(req, sharedCb, "DB_QUERY_ERROR", e.what());
-                                }
+                                failTx(e.what());
                                 return;
                             }
                             catch (...)
                             {
-                                if (!failed->exchange(true))
-                                {
-                                    respondError(req, sharedCb, "DB_QUERY_ERROR", "Failed to grant scope");
-                                }
+                                failTx("failed to grant scope");
                                 return;
                             }
                         }
                     },
-                    [sharedCb, req](const DrogonDbException &e) {
-                        ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
-                          ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
-                          ::fulla::common::observability::audit_events::kClientRegistered,
-                          "failure",
-                          req,
-                          "",
-                          "client",
-                          "",
-                          Json::Value(e.base().what())
-                        );
-                        respondError(
-                          req,
-                          sharedCb,
-                          "DB_QUERY_ERROR",
-                          std::string("registerClient: failed to register client: ") + e.base().what()
-                        );
+                    [failTx](const DrogonDbException &e) {
+                        failTx(std::string("failed to register client: ") + e.base().what());
                     }
                   );
               }
               catch (const std::exception &e)
               {
-                  respondError(req, sharedCb, "DB_QUERY_ERROR", e.what());
+                  failTx(e.what());
               }
               catch (...)
               {
-                  respondError(req, sharedCb, "DB_QUERY_ERROR", "registerClient: database error");
+                  failTx("database error");
               }
           };
 

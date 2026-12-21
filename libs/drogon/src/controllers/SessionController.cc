@@ -2005,6 +2005,25 @@ void SessionController::consent(
         }
     }
 
+    // #542 (B12): server-side fail-closed enforcement for admin-privileged scopes.
+    // Approving any scope flagged requires_admin_role requires explicit
+    // admin_scope_confirmed=true so direct POST /oauth2/consent cannot bypass
+    // the consent UI's high-privilege warning.
+    if (action == "approve" && ::OAuth2Plugin::scopeRequiresAdminRole(scope))
+    {
+        if (req->getParameter("admin_scope_confirmed") != "true")
+        {
+            respondError(
+              req,
+              *cb,
+              "VALIDATION_INVALID_INPUT",
+              "consent: explicit confirmation (admin_scope_confirmed=true) is required for "
+              "admin-privileged scopes"
+            );
+            return;
+        }
+    }
+
     // P0-4: consent approve mints an authorization code and previously
     // skipped the redirect_uri registration check the deny branch already
     // had (comment acknowledged it as follow-up), plus the client scope

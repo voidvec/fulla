@@ -194,6 +194,7 @@ export default {
       adminScopeWarningTitle: '该应用正在申请高权限管理员作用域',
       adminScopeWarningBody: '授予管理员权限可能允许该应用读取或修改系统敏感数据。请仅在完全信任该应用及其归属方时确认授权。',
       adminScopeConfirmLabel: '我已了解风险，确认向该应用授予管理员权限。',
+      contextLoadFailed: '无法安全加载授权详情，请刷新页面后重试。',
     },
     scopes: {
       openid: '验证您的身份',

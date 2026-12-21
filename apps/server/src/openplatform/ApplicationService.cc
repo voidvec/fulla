@@ -1916,6 +1916,15 @@ void ApplicationService::setStatus(
 
 void ApplicationService::listScopes(const ::drogon::HttpRequestPtr &req, ResponseCallback cb)
 {
+    const auto cfg = OpenPlatformConfig::load();
+    if (!cfg.enabled)
+    {
+        respondError(
+          req, cb, "AUTHZ_ACCESS_DENIED", "Open platform self-service registration is disabled"
+        );
+        return;
+    }
+
     auto db = getDbOrRespond(req, cb);
     if (!db)
     {

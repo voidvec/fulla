@@ -62,6 +62,8 @@ const serverScopeDescriptions = ref<Record<string, string>>({})
 // requires an explicit secondary confirmation before enabling Approve.
 const adminPrivilegeScopes = ref<Set<string>>(new Set())
 const adminScopeConfirmed = ref(false)
+const contextReady = ref(!consentCsrf)
+const contextFailed = ref(false)
 const hasAdminScope = computed(() =>
   scopes.value.some((s) => adminPrivilegeScopes.value.has(s)),
 )
@@ -117,8 +119,13 @@ onMounted(async () => {
     }
     if (typeof resp.data?.client_name === 'string' && resp.data.client_name)
       clientName.value = resp.data.client_name
+    contextReady.value = true
   } catch {
-    // Degrade silently: the consent screen stays usable without attribution.
+    // #542 fail-closed: if /oauth2/consent/context fails, we cannot verify
+    // whether any requested scope requires_admin_role; block approval rather
+    // than silently hiding the high-privilege warning.
+    contextFailed.value = true
+    contextReady.value = true
   }
   try {
     const resp = await axios.get('/oauth2/authorize-context', { params: { client_id: clientId } })
@@ -199,14 +206,18 @@ async function handleConsent(action: 'approve' | 'deny') {
   loading.value = true
   consentError.value = ''
 
+  const effectiveScope = serverScope.value || scope
   const fields: Record<string, string> = {
     client_id: clientId,
     user_id: userId,
-    scope,
+    scope: effectiveScope,
     redirect_uri: redirectUri,
     state,
     action,
     json: 'true',
+  }
+  if (action === 'approve' && hasAdminScope.value && adminScopeConfirmed.value) {
+    fields.admin_scope_confirmed = 'true'
   }
   if (consentCsrf) {
     fields.consent_csrf = consentCsrf
@@ -408,6 +419,14 @@ async function handleConsent(action: 'approve' | 'deny') {
       </div>
     </div>
 
+    <p
+      v-if="contextFailed"
+      class="mt-4 text-center text-sm text-error-600"
+      data-testid="consent-context-error"
+    >
+      {{ $t('oauth.consent.contextLoadFailed') }}
+    </p>
+
     <!-- Blocking state: no usable user id (gap-fix E7 companion) -->
     <p
       v-if="missingUserId"
@@ -439,7 +458,7 @@ async function handleConsent(action: 'approve' | 'deny') {
         {{ $t('oauth.consent.deny') }}
       </button>
       <button
-        :disabled="loading || missingUserId || (hasAdminScope && !adminScopeConfirmed)"
+        :disabled="loading || missingUserId || !contextReady || contextFailed || (hasAdminScope && !adminScopeConfirmed)"
         class="consent-authorize flex-1 py-3 bg-brand-600 text-white text-sm font-medium rounded-ctl hover:bg-brand-700 shadow-sm
                focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring
                disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-150 active:scale-[0.98]"

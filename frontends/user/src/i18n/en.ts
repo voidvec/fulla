@@ -200,6 +200,7 @@ export default {
       adminScopeWarningTitle: 'High-privilege administrative access requested',
       adminScopeWarningBody: 'This application is requesting administrative scopes. Only approve if you fully trust this application and its owner.',
       adminScopeConfirmLabel: 'I understand this grants administrative access and trust this application.',
+      contextLoadFailed: 'Unable to load authorization details safely. Please refresh and try again.',
     },
     scopes: {
       openid: 'Verify your identity',
