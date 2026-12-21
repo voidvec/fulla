@@ -225,9 +225,21 @@ docker compose -f deploy/docker/docker-compose.yml up -d --build
 > **仅限开发的凭证（#112）：** 该 compose 文件内置弱口令（数据库
 > `123456`、Redis `redis_secret_pass`、fulla-portal `123456`，以及种子账号
 > `admin`/`admin`，自 #103 起以 PBKDF2 哈希存储），种子管理员只用于评估。PostgreSQL（127.0.0.1:5433）与
-> Redis（127.0.0.1:6380）特意只绑定回环地址。任何超出本地评估的用途请使用
-> [`docker-compose.prod.yml`](deploy/docker/docker-compose.prod.yml) +
-> `.env.docker` —— 生产校验器（`FULLA_ENV=production`）启动时会拒绝这些默认值。
+> Redis（127.0.0.1:6380）特意只绑定回环地址。任何超出本地评估的用途请使用下方的
+> 生产栈 —— 生产校验器（`FULLA_ENV=production`）启动时会拒绝这些默认值。
+
+**生产环境（单节点）** 运行的是带 TLS 的发布镜像。主机的 80、443 端口必须空闲，并有一个域名指向它：
+
+```bash
+./scripts/generate-jwt-keys.sh && ./scripts/generate-certs.sh   # 签名密钥 + 启动用的自签 TLS 证书
+cp deploy/env/docker.env.example .env.docker                     # 编辑：口令、域名、FULLA_VERSION
+DC="docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker"
+$DC pull && $DC up -d fulla-postgres fulla-redis
+$DC --profile migrate run --rm migrate                           # 建表，必须先于 backend 首次启动
+$DC up -d
+```
+
+密钥、正式证书、SMTP 与升级流程：[生产部署指南](https://fulla.dev/zh-CN/docs/operate/deployment)。
 
 ### 路径 B — 源码构建
 
@@ -322,7 +334,7 @@ coding agent 部署 fulla 的最短路径是上面的路径 A（`docker compose 
 | 目标 | 入口 | 说明 |
 |------|------|------|
 | Docker Compose（开发） | `deploy/docker/docker-compose.yml` | 全栈 + PostgreSQL + Redis，一条命令拉起 |
-| Docker Compose（生产） | `deploy/docker/docker-compose.prod.yml` | TLS/nginx，env 文件驱动的密钥配置 |
+| Docker Compose（生产） | `deploy/docker/docker-compose.prod.yml` | TLS/nginx、发布镜像、`--env-file` 驱动；见上文"生产环境（单节点）" |
 | Kubernetes（Helm） | `deploy/helm/fulla` | values 驱动配置；数据库 Schema 迁移以 Helm hook Job 执行 |
 
 ```bash

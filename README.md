@@ -239,10 +239,23 @@ docker compose -f deploy/docker/docker-compose.yml up -d --build
 > `admin`/`admin`, stored as a PBKDF2 hash since #103) and the seed admin
 > account exists for evaluation only.
 > PostgreSQL (127.0.0.1:5433) and Redis (127.0.0.1:6380) are loopback-bound on
-> purpose. For anything beyond local evaluation use
-> [`docker-compose.prod.yml`](deploy/docker/docker-compose.prod.yml) with
-> `.env.docker` — the production validator (`FULLA_ENV=production`) rejects
-> these defaults at startup.
+> purpose. For anything beyond local evaluation use the production stack
+> below — the production validator (`FULLA_ENV=production`) rejects these
+> defaults at startup.
+
+**Production (single node)** runs the released images behind TLS. Ports 80 and
+443 must be free on the host, and a domain must point at it:
+
+```bash
+./scripts/generate-jwt-keys.sh && ./scripts/generate-certs.sh   # signing key + bootstrap TLS certificate
+cp deploy/env/docker.env.example .env.docker                     # edit: passwords, domain, FULLA_VERSION
+DC="docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker"
+$DC pull && $DC up -d fulla-postgres fulla-redis
+$DC --profile migrate run --rm migrate                           # schema, before the backend first starts
+$DC up -d
+```
+
+Keys, real certificates, SMTP and upgrades: [Production Deployment Guide](docs/operate/deployment.md).
 
 ### Path B — Build from source
 
@@ -349,7 +362,7 @@ For a coding agent setting fulla up, the shortest path is Path A above (`docker 
 | Target | Entry point | Notes |
 |--------|-------------|-------|
 | Docker Compose (dev) | `deploy/docker/docker-compose.yml` | Full stack + PostgreSQL + Redis, single command |
-| Docker Compose (prod) | `deploy/docker/docker-compose.prod.yml` | TLS/nginx, env-file driven secrets |
+| Docker Compose (prod) | `deploy/docker/docker-compose.prod.yml` | TLS/nginx, released images, `--env-file` driven; see "Production (single node)" above |
 | Kubernetes (Helm) | `deploy/helm/fulla` | Chart with values-driven config; schema migration runs as a Helm hook Job |
 
 ```bash

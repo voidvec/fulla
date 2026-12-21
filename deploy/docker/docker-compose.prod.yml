@@ -1,12 +1,18 @@
 # Production Docker Compose
-# Usage: create an env file (variable table in docs/operate/deployment.md),
-# then: docker compose -f docker-compose.prod.yml --env-file <your-env> up -d --build
+# Usage, from the repository root (walkthrough in docs/operate/deployment.md,
+# "Quick deployment"):
+#   cp deploy/env/docker.env.example .env.docker   # then edit it
+#   DC="docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker"
+#   $DC pull
+#   $DC up -d fulla-postgres fulla-redis
+#   $DC --profile migrate run --rm migrate
+#   $DC up -d
 #
 # Task 37: services reference the versioned ghcr images published by
 # release.yml (set FULLA_VERSION to pin; `--build` still works and tags
 # the local build with the same name). Schema migrations run through the
 # one-shot `migrate` service (profile "migrate"), not at app startup:
-#   docker compose -f docker-compose.prod.yml --env-file <your-env> \
+#   docker compose -f deploy/docker/docker-compose.prod.yml --env-file <your-env> \
 #     --profile migrate run --rm --build migrate
 # The app itself keeps FULLA_AUTO_MIGRATE=false and only self-checks.
 # NOTE: the migrate service also carries a build: section so a fresh
@@ -182,7 +188,7 @@ services:
       - oauth2-net
 
   # One-shot schema migration executor (Task 37). Not started by default:
-  #   docker compose -f docker-compose.prod.yml --env-file .env.docker \
+  #   docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker \
   #     --profile migrate run --rm --build migrate
   # (--build migrates from LOCAL sources; without it compose pulls the
   # released image, which may predate unreleased migrations.)
