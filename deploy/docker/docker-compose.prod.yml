@@ -148,6 +148,26 @@ services:
       - FULLA_SMTP_PASSWORD=${FULLA_SMTP_PASSWORD:-}
       - FULLA_SMTP_FROM_NAME=${FULLA_SMTP_FROM_NAME:-OAuth2 Platform}
       - FULLA_SMTP_SSL=${FULLA_SMTP_SSL:-true}
+      # Compliance (v1.8.0, opt-in); empty = feature off. Set the ring and the
+      # active kid together: without FULLA_DATA_ENCRYPTION_ACTIVE_KID new
+      # values are encrypted under the FIRST kid in the ring.
+      - FULLA_DATA_ENCRYPTION_KEYS=${FULLA_DATA_ENCRYPTION_KEYS:-}
+      - FULLA_DATA_ENCRYPTION_ACTIVE_KID=${FULLA_DATA_ENCRYPTION_ACTIVE_KID:-}
+      - FULLA_EMAIL_BLIND_INDEX_KEY=${FULLA_EMAIL_BLIND_INDEX_KEY:-}
+      - FULLA_AUDIT_CHAIN_STREAM_ID=${FULLA_AUDIT_CHAIN_STREAM_ID:-}
+      # Inline PEM alternative to FULLA_JWT_KEY_PATH. Env files are
+      # line-based, so this one is for shell exports / secret injection;
+      # empty = the key file is used.
+      - FULLA_SIGNING_KEY=${FULLA_SIGNING_KEY:-}
+      # Where /oauth2/authorize sends a user who has to sign in or approve a
+      # client; empty = backend-relative defaults (PortalUrl.h).
+      - FULLA_OAUTH2_LOGIN_URL=${FULLA_OAUTH2_LOGIN_URL:-}
+      - FULLA_OAUTH2_CONSENT_URL=${FULLA_OAUTH2_CONSENT_URL:-}
+      # External-login provider tiers (1/0): domestic gates WeChat,
+      # international gates GitHub/Google. Numeric overrides -- an empty value
+      # would parse as 0 (tier off), so the default is spelled out.
+      - FULLA_EXTERNAL_TIER_DOMESTIC=${FULLA_EXTERNAL_TIER_DOMESTIC:-1}
+      - FULLA_EXTERNAL_TIER_INTERNATIONAL=${FULLA_EXTERNAL_TIER_INTERNATIONAL:-1}
     volumes:
       - ../../deploy/keys:/app/keys:ro
       # migrations/seed are baked into the image (/app/sql/*) -- no volume

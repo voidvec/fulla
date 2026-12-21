@@ -151,6 +151,8 @@ FULLA_FRONTEND_URL: {{ .Values.backend.frontendUrl | quote }}
 FULLA_CORS_ALLOW_ORIGINS: {{ .Values.backend.corsAllowOrigins | quote }}
 FULLA_VUE_REDIRECT_URI: {{ .Values.backend.vueRedirectUri | quote }}
 FULLA_GOOGLE_REDIRECT_URI: {{ .Values.backend.googleRedirectUri | quote }}
+FULLA_DATA_ENCRYPTION_ACTIVE_KID: {{ .Values.backend.dataEncryptionActiveKid | quote }}
+FULLA_AUDIT_CHAIN_STREAM_ID: {{ .Values.backend.auditChainStreamId | quote }}
 FULLA_AUTO_MIGRATE: {{ .Values.backend.autoMigrate | toString | quote }}
 DETAILED_VALIDATION_ERRORS: {{ .Values.backend.detailedValidationErrors | quote }}
 FULLA_GITHUB_CLIENT_ID: {{ .Values.backend.githubClientId | quote }}
@@ -176,4 +178,6 @@ FULLA_GOOGLE_CLIENT_SECRET: {{ .Values.secrets.googleClientSecret | quote }}
 FULLA_WECHAT_SECRET: {{ .Values.secrets.wechatSecret | quote }}
 FULLA_SMTP_PASSWORD: {{ .Values.secrets.smtpPassword | quote }}
 FULLA_BOOTSTRAP_ADMIN_PASSWORD: {{ .Values.secrets.bootstrapAdminPassword | quote }}
+FULLA_DATA_ENCRYPTION_KEYS: {{ .Values.secrets.dataEncryptionKeys | quote }}
+FULLA_EMAIL_BLIND_INDEX_KEY: {{ .Values.secrets.emailBlindIndexKey | quote }}
 {{- end }}

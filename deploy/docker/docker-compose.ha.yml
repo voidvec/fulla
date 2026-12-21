@@ -86,6 +86,13 @@ services:
       FULLA_REDIS_PASSWORD: ${FULLA_REDIS_PASSWORD:-ha-drill-redis-password-change-me}
       FULLA_DB_POOL_SIZE: "4"
       FULLA_REDIS_POOL_SIZE: "4"
+      # Compliance (v1.8.0, opt-in); empty = off. Both replicas must share the
+      # same ring: each replica decrypts what the others encrypted.
+      FULLA_DATA_ENCRYPTION_KEYS: ${FULLA_DATA_ENCRYPTION_KEYS:-}
+      FULLA_DATA_ENCRYPTION_ACTIVE_KID: ${FULLA_DATA_ENCRYPTION_ACTIVE_KID:-}
+      FULLA_EMAIL_BLIND_INDEX_KEY: ${FULLA_EMAIL_BLIND_INDEX_KEY:-}
+      # Optional stream prefix; empty = node-<id> per replica.
+      FULLA_AUDIT_CHAIN_STREAM_ID: ${FULLA_AUDIT_CHAIN_STREAM_ID:-}
     volumes:
       - ${FULLA_HA_KEY_FILE:?Set FULLA_HA_KEY_FILE to a shared RSA PEM path}:/app/keys/signing.pem:ro
     depends_on:

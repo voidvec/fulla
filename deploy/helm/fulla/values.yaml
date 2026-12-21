@@ -52,6 +52,12 @@ backend:
   corsAllowOrigins: https://auth.example.com
   vueRedirectUri: https://auth.example.com/callback
   googleRedirectUri: ""
+  # Compliance (v1.8.0, opt-in). dataEncryptionActiveKid picks the
+  # secrets.dataEncryptionKeys entry that encrypts new values; empty = the
+  # first kid in the ring. auditChainStreamId is an optional stream prefix;
+  # empty = node-<id>.
+  dataEncryptionActiveKid: ""
+  auditChainStreamId: ""
   detailedValidationErrors: "false"
   # Kept false: schema migrations run in the hook Job, the app only
   # self-checks (MigrationRunner::setupSchemaSelfCheck).
@@ -111,7 +117,8 @@ migration:
 # or point existingSecret at a Secret carrying the same env-var-named keys:
 # FULLA_DB_PASSWORD, FULLA_REDIS_PASSWORD, FULLA_VUE_CLIENT_SECRET,
 # FULLA_GITHUB_CLIENT_SECRET, FULLA_GOOGLE_CLIENT_SECRET,
-# FULLA_WECHAT_SECRET, FULLA_SMTP_PASSWORD.
+# FULLA_WECHAT_SECRET, FULLA_SMTP_PASSWORD, plus the optional compliance keys
+# FULLA_DATA_ENCRYPTION_KEYS and FULLA_EMAIL_BLIND_INDEX_KEY.
 secrets:
   existingSecret: ""
   dbPassword: ""
@@ -121,6 +128,12 @@ secrets:
   googleClientSecret: ""
   wechatSecret: ""
   smtpPassword: ""
+  # Compliance (v1.8.0, opt-in). dataEncryptionKeys: key ring
+  # "kid:<hex64>,..."; empty = field encryption off. emailBlindIndexKey: 64
+  # hex chars; empty = email blind index off. Both land in the same Secret as
+  # the other backend credentials; every replica must share them.
+  dataEncryptionKeys: ""
+  emailBlindIndexKey: ""
   # #103 first-boot admin bootstrap: when the deployment's database has no
   # 'admin' user yet, the backend creates it with this password (PBKDF2).
   # Empty = a strong random password is generated and printed to the log
