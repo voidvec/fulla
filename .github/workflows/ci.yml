@@ -117,6 +117,15 @@ jobs:
           python3 tools/deploy/check_proxy_route_parity.py --selftest
           python3 tools/deploy/check_proxy_route_parity.py
 
+      - name: Check backend environment variable wiring
+        # Every FULLA_* variable the backend reads is passed by the compose
+        # backend service (or waived with a reason), the env template never
+        # promises what compose does not consume, Helm renders what compose
+        # passes, and numeric overrides carry an integer default (#492).
+        run: |
+          python3 tools/deploy/check_env_wiring.py --selftest
+          python3 tools/deploy/check_env_wiring.py
+
       - name: Check doc links (tracked markdown, GitHub semantics)
         # Relative-link lint over EVERY tracked .md file — the exact blind
         # spot of the Docusaurus onBrokenLinks gate (resolves bare relative
