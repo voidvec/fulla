@@ -120,12 +120,54 @@ and total PostgreSQL connection budget at `helm template` / `helm install` time.
 {{- end }}
 
 {{/*
+Compliance keys: fail closed at render time. The server treats a malformed
+FULLA_DATA_ENCRYPTION_KEYS / FULLA_EMAIL_BLIND_INDEX_KEY as "feature off"
+and only logs an error (IdentityAssembly.cc), so a typo would run the
+deployment unencrypted without anyone noticing. The checks mirror the
+server's parser -- kid: 1-64 characters from A-Za-z0-9._-, key: 64 hex
+chars, the active kid must be in the ring -- but reject ring entries the
+server would silently skip. Only checked when this chart renders the
+Secret: keys supplied through secrets.existingSecret are not visible here.
+*/}}
+{{- define "fulla.validateComplianceConfig" -}}
+{{- if not .Values.secrets.existingSecret -}}
+{{- $ring := .Values.secrets.dataEncryptionKeys | default "" -}}
+{{- $active := .Values.backend.dataEncryptionActiveKid | default "" -}}
+{{- $blind := .Values.secrets.emailBlindIndexKey | default "" -}}
+{{- if and $active (not $ring) -}}
+{{- fail "backend.dataEncryptionActiveKid is set but secrets.dataEncryptionKeys is empty: set both or neither (an active kid without a key ring leaves field encryption off)" -}}
+{{- end -}}
+{{- if $ring -}}
+{{- $kids := list -}}
+{{- range $item := splitList "," $ring -}}
+{{- $parts := splitList ":" $item -}}
+{{- if and (eq (len $parts) 2) (regexMatch "^[A-Za-z0-9._-]{1,64}$" (index $parts 0)) (regexMatch "^[0-9a-fA-F]{64}$" (index $parts 1)) -}}
+{{- $kids = append $kids (index $parts 0) -}}
+{{- else -}}
+{{- fail (printf "secrets.dataEncryptionKeys: entry %q is not <kid>:<64 hex chars> (kid: 1-64 characters from A-Za-z0-9._-); the server would skip it" $item) -}}
+{{- end -}}
+{{- end -}}
+{{- if eq (len $kids) 0 -}}
+{{- fail "secrets.dataEncryptionKeys has no <kid>:<64 hex chars> entry" -}}
+{{- end -}}
+{{- if and $active (not (has $active $kids)) -}}
+{{- fail (printf "backend.dataEncryptionActiveKid %q is not a kid of secrets.dataEncryptionKeys (%s); field encryption would stay off" $active (join ", " $kids)) -}}
+{{- end -}}
+{{- end -}}
+{{- if and $blind (not (regexMatch "^[0-9a-fA-F]{64}$" $blind)) -}}
+{{- fail "secrets.emailBlindIndexKey must be 64 hex characters (32 bytes); the server would leave the email blind index off" -}}
+{{- end -}}
+{{- end -}}
+{{- end }}
+
+{{/*
 Backend environment (non-secret), shared verbatim between the regular
 ConfigMap and the migration hook's copy. Mirrors the fulla-backend env
 block of deploy/docker/docker-compose.prod.yml.
 */}}
 {{- define "fulla.backendConfigData" -}}
 {{- include "fulla.validateHaConfig" . -}}
+{{- include "fulla.validateComplianceConfig" . -}}
 FULLA_ENV: {{ .Values.backend.env | quote }}
 FULLA_HA_MODE: {{ .Values.ha.enabled | toString | quote }}
 {{- if .Values.ha.enabled }}
@@ -166,13 +208,26 @@ FULLA_SMTP_SSL: {{ .Values.backend.smtp.ssl | quote }}
 {{- end }}
 
 {{/*
-Backend secret env (stringData), shared between the regular Secret and the
-migration hook's copy. Only rendered when secrets.existingSecret is unset.
+Secret env (stringData) for the migration hook only: what --migrate-only
+needs to load and validate its configuration and reach the database -- the
+same three entries the compose `migrate` service gets. The hook Secret is
+retained in etcd until the next install/upgrade (hook-delete-policy
+before-hook-creation), so the backend's other credentials stay out of it.
+Only rendered when secrets.existingSecret is unset.
 */}}
-{{- define "fulla.backendSecretData" -}}
+{{- define "fulla.migrationSecretData" -}}
 FULLA_DB_PASSWORD: {{ required "secrets.dbPassword is required (or set secrets.existingSecret)" .Values.secrets.dbPassword | quote }}
 FULLA_REDIS_PASSWORD: {{ required "secrets.redisPassword is required (or set secrets.existingSecret)" .Values.secrets.redisPassword | quote }}
 FULLA_VUE_CLIENT_SECRET: {{ required "secrets.vueClientSecret is required (or set secrets.existingSecret)" .Values.secrets.vueClientSecret | quote }}
+{{- end }}
+
+{{/*
+Backend secret env (stringData) of the backend's own Secret: the migration
+minimum plus what only the running server uses. Only rendered when
+secrets.existingSecret is unset.
+*/}}
+{{- define "fulla.backendSecretData" -}}
+{{- include "fulla.migrationSecretData" . }}
 FULLA_GITHUB_CLIENT_SECRET: {{ .Values.secrets.githubClientSecret | quote }}
 FULLA_GOOGLE_CLIENT_SECRET: {{ .Values.secrets.googleClientSecret | quote }}
 FULLA_WECHAT_SECRET: {{ .Values.secrets.wechatSecret | quote }}
