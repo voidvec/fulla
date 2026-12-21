@@ -1889,4 +1889,61 @@ void ApplicationService::setStatus(
       });
 }
 
+void ApplicationService::listScopes(const ::drogon::HttpRequestPtr &req, ResponseCallback cb)
+{
+    auto db = getDbOrRespond(req, cb);
+    if (!db)
+    {
+        return;
+    }
+
+    try
+    {
+        using ::drogon::orm::CompareOperator;
+        using ::drogon::orm::Criteria;
+        using ::drogon::orm::DrogonDbException;
+        using ::drogon::orm::Mapper;
+        using ::drogon::orm::SortOrder;
+        using ::drogon_model::fulla_db::Oauth2Scopes;
+
+        Mapper<Oauth2Scopes> mapper(db);
+        mapper.orderBy(Oauth2Scopes::Cols::_name, SortOrder::ASC);
+        mapper.findBy(
+          Criteria(Oauth2Scopes::Cols::_self_service, CompareOperator::EQ, true),
+          [cb](const std::vector<Oauth2Scopes> &rows) {
+              Json::Value list(Json::arrayValue);
+              for (const auto &row : rows)
+              {
+                  Json::Value item;
+                  item["name"] = row.getValueOfName();
+                  item["description"] = row.getValueOfDescription();
+                  item["description_zh"] = row.getValueOfDescriptionZh();
+                  item["requires_admin_role"] = row.getValueOfRequiresAdminRole();
+                  item["is_default"] = row.getValueOfIsDefault();
+                  list.append(item);
+              }
+              Json::Value out;
+              out["scopes"] = list;
+              (*cb)(::drogon::HttpResponse::newHttpJsonResponse(out));
+          },
+          [req, cb](const DrogonDbException &e) {
+              respondError(
+                req,
+                cb,
+                "DB_QUERY_ERROR",
+                std::string("listScopes failed: ") + e.base().what()
+              );
+          }
+        );
+    }
+    catch (const std::exception &e)
+    {
+        respondError(req, cb, "DB_QUERY_ERROR", std::string("listScopes failed: ") + e.what());
+    }
+    catch (...)
+    {
+        respondError(req, cb, "DB_QUERY_ERROR", "listScopes: Mapper construction failed");
+    }
+}
+
 }  // namespace openplatform

@@ -13,7 +13,7 @@ import DData from '../../components/ui/DData.vue'
 import AppConfirmDialog from '../../components/ui/AppConfirmDialog.vue'
 import RequestOrgAuthModal from '../../components/account/RequestOrgAuthModal.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const apps = ref<any[]>([])
 const loading = ref(true)
 const error = ref<NormalizedError | string | null>(null)
@@ -89,9 +89,54 @@ function toggleNewGrant(gt: string) {
     : [...newGrants.value, gt]
 }
 
-// The create form opens: make sure the owner list is there.
+// #540 (B6): discover self_service=true scopes from GET /api/me/applications/scopes
+// so users can tick scopes instead of typing from memory. Falls back to the
+// plain text input when the list cannot be loaded or is empty.
+interface SelfServiceScope {
+  name: string
+  description: string
+  description_zh: string
+  requires_admin_role: boolean
+  is_default: boolean
+}
+const availableScopes = ref<SelfServiceScope[]>([])
+let scopesRequest: Promise<void> | null = null
+
+function loadAvailableScopes(): Promise<void> {
+  if (!scopesRequest) {
+    scopesRequest = http.get('/api/me/applications/scopes')
+      .then((resp) => {
+        availableScopes.value = resp.data?.scopes || []
+      })
+      .catch(() => {
+        scopesRequest = null
+      })
+  }
+  return scopesRequest
+}
+
+function selectedNewScopes(): string[] {
+  return newScopes.value.split(/[\s,]+/).filter(Boolean)
+}
+
+function toggleNewScope(scopeName: string) {
+  const current = selectedNewScopes()
+  const next = current.includes(scopeName)
+    ? current.filter((s) => s !== scopeName)
+    : [...current, scopeName]
+  newScopes.value = next.join(' ')
+}
+
+function scopeDescription(s: SelfServiceScope): string {
+  return locale.value === 'zh-CN' && s.description_zh ? s.description_zh : s.description
+}
+
+// The create form opens: make sure the owner list and self-service scopes are loaded.
 watch(showCreate, (open) => {
-  if (open) void loadManageableOrgs()
+  if (open) {
+    void loadManageableOrgs()
+    void loadAvailableScopes()
+  }
 })
 
 // client_credentials needs a client secret, which a PUBLIC client cannot
@@ -618,7 +663,43 @@ onMounted(() => {
         </div>
         <div>
           <label class="block text-sm font-medium text-neutral-500">{{ $t('account.applications.scopes') }}</label>
+          <div
+            v-if="availableScopes.length > 0"
+            data-testid="app-create-scopes-list"
+            class="mt-1 space-y-2 rounded-ctl border border-neutral-200 p-3 bg-surface"
+          >
+            <label
+              v-for="s in availableScopes"
+              :key="s.name"
+              class="flex items-start gap-2 text-sm text-neutral-700 cursor-pointer"
+            >
+              <input
+                type="checkbox"
+                class="mt-0.5"
+                :checked="selectedNewScopes().includes(s.name)"
+                :data-testid="`app-create-scope-${s.name}`"
+                @change="toggleNewScope(s.name)"
+              >
+              <span class="flex-1">
+                <span class="font-mono text-xs font-medium text-neutral-900">{{ s.name }}</span>
+                <AppBadge
+                  v-if="s.requires_admin_role"
+                  variant="warning"
+                  class="ml-1.5"
+                >
+                  {{ $t('account.applications.scopeAdminOnly') }}
+                </AppBadge>
+                <span
+                  v-if="scopeDescription(s)"
+                  class="block text-xs text-neutral-500"
+                >
+                  {{ scopeDescription(s) }}
+                </span>
+              </span>
+            </label>
+          </div>
           <input
+            v-else
             v-model="newScopes"
             class="mt-1 w-full rounded-ctl border border-neutral-300 px-3 py-2 text-neutral-900 bg-surface
                    focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
