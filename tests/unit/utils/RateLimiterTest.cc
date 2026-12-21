@@ -3,8 +3,14 @@
 #include <drogon/HttpClient.h>
 #include <json/json.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
+#include <fulla/drogon/controllers/TokenEndpointController.h>
+#include <fulla/drogon/utils/CryptoUtils.h>
+#include <fulla/common/ports/IFailureRateLimiter.h>
 #include <fulla/common/utils/RateLimiter.h>
+#include <future>
 #include <iostream>
+#include <mutex>
+#include <unordered_map>
 #include <thread>
 #include <chrono>
 
@@ -390,4 +396,262 @@ DROGON_TEST(Unit_P1_Utils_RateLimiter_Works)
     }
 
     CHECK(true);  // Test passed
+}
+
+namespace
+{
+class RecordingFailureRateLimiter : public fulla::common::ports::IFailureRateLimiter
+{
+  public:
+    explicit RecordingFailureRateLimiter(int maxFailures = 2) : maxFailures_(maxFailures)
+    {
+    }
+
+    void checkThrottled(const std::string &key, CheckCallback &&cb) override
+    {
+        std::chrono::seconds retry{0};
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            if (failures_[key] >= maxFailures_)
+            {
+                retry = std::chrono::seconds(60);
+            }
+        }
+        cb(retry);
+    }
+
+    void recordFailure(const std::string &key, DoneCallback &&cb) override
+    {
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            failures_[key]++;
+            totalFailures_++;
+            lastFailureKey_ = key;
+        }
+        cb();
+    }
+
+    void recordSuccess(const std::string &key, DoneCallback &&cb) override
+    {
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            failures_[key] = 0;
+            totalSuccesses_++;
+        }
+        cb();
+    }
+
+    int totalFailures() const
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        return totalFailures_;
+    }
+
+    int totalSuccesses() const
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        return totalSuccesses_;
+    }
+
+    std::string lastFailureKey() const
+    {
+        std::lock_guard<std::mutex> lock(mu_);
+        return lastFailureKey_;
+    }
+
+  private:
+    int maxFailures_;
+    mutable std::mutex mu_;
+    std::unordered_map<std::string, int> failures_;
+    int totalFailures_ = 0;
+    int totalSuccesses_ = 0;
+    std::string lastFailureKey_;
+};
+
+HttpResponsePtr callControllerSync(
+  std::function<void(std::function<void(const HttpResponsePtr &)> &&)> invoker
+)
+{
+    auto prom = std::make_shared<std::promise<HttpResponsePtr>>();
+    auto fut = prom->get_future();
+    invoker([prom](const HttpResponsePtr &resp) { prom->set_value(resp); });
+    if (fut.wait_for(std::chrono::seconds(10)) != std::future_status::ready)
+    {
+        return nullptr;
+    }
+    return fut.get();
+}
+}  // namespace
+
+// #539 (B4): RFC 7662 invalid-token introspection returns 200 {"active": false}.
+// It MUST increment the dedicated introspect rate-limit bucket rather than
+// clearing it via recordSuccess, eventually returning HTTP 429.
+DROGON_TEST(Unit_P1_Utils_RateLimiter_IntrospectActiveFalseCountsAsFailure)
+{
+    auto *plugin = drogon::app().getPlugin<OAuth2Plugin>();
+    REQUIRE(plugin != nullptr);
+
+    auto limiter = std::make_shared<RecordingFailureRateLimiter>(/*maxFailures=*/2);
+    fulla::drogon::controllers::TokenEndpointController ctrl;
+    ctrl.setPlugin(plugin);
+    ctrl.setFailureRateLimiter(limiter);
+
+    auto makeIntrospectReq = [](const std::string &token) {
+        auto req = HttpRequest::newHttpRequest();
+        req->setMethod(Post);
+        req->setPath("/oauth2/introspect");
+        req->addHeader(
+          "Authorization",
+          "Basic " + ::drogon::utils::base64Encode("backend-svc:test-secret")
+        );
+        req->setParameter("token", token);
+        return req;
+    };
+
+    auto r1 = callControllerSync([&](auto &&cb) {
+        ctrl.introspect(makeIntrospectReq("probe_invalid_token_000000000001"), std::move(cb));
+    });
+    REQUIRE(r1 != nullptr);
+    CHECK(r1->getStatusCode() == k200OK);
+    auto j1 = r1->getJsonObject();
+    REQUIRE(j1 != nullptr);
+    CHECK((*j1)["active"].asBool() == false);
+    CHECK(limiter->totalFailures() == 1);
+    CHECK(limiter->totalSuccesses() == 0);
+    CHECK(limiter->lastFailureKey().rfind("introspect:", 0) == 0);
+
+    auto r2 = callControllerSync([&](auto &&cb) {
+        ctrl.introspect(makeIntrospectReq("probe_invalid_token_000000000002"), std::move(cb));
+    });
+    REQUIRE(r2 != nullptr);
+    CHECK(r2->getStatusCode() == k200OK);
+    CHECK(limiter->totalFailures() == 2);
+    CHECK(limiter->totalSuccesses() == 0);
+
+    // 3rd attempt must be throttled with HTTP 429 + Retry-After.
+    auto r3 = callControllerSync([&](auto &&cb) {
+        ctrl.introspect(makeIntrospectReq("probe_invalid_token_000000000003"), std::move(cb));
+    });
+    REQUIRE(r3 != nullptr);
+    CHECK(r3->getStatusCode() == k429TooManyRequests);
+    CHECK(!r3->getHeader("Retry-After").empty());
+}
+
+// #539 (B5): RFC 8628 device-code polling responses (authorization_pending and
+// slow_down) return HTTP 400 during normal operation and MUST NOT increment
+// the token-endpoint failure bucket. Real errors (e.g. invalid_grant) still do.
+DROGON_TEST(Unit_P1_Utils_RateLimiter_DevicePollingPendingExemptFromFailureBucket)
+{
+    auto *plugin = drogon::app().getPlugin<OAuth2Plugin>();
+    REQUIRE(plugin != nullptr);
+
+    ::drogon::orm::DbClientPtr dbClient;
+    try
+    {
+        dbClient = ::drogon::app().getDbClient();
+    }
+    catch (...)
+    {
+        dbClient = nullptr;
+    }
+    if (!dbClient)
+    {
+        LOG_WARN << "Skipping device polling rate-limit test: Postgres unavailable";
+        CHECK(true);
+        return;
+    }
+
+    const std::string testClientId = "test-device-rl-539";
+    const std::string deviceCode = "test_device_code_539_rate_limit_00001";
+    const std::string deviceCodeHash = ::fulla::drogon::utils::hashToken(deviceCode);
+    const std::string userCode = "RL539TST";
+    const int64_t expiresAt =
+      std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::system_clock::now().time_since_epoch()
+      )
+        .count() +
+      600;
+
+    try
+    {
+        dbClient->execSqlSync(
+          "DELETE FROM oauth2_device_codes WHERE device_code_hash = $1 OR user_code = $2",
+          deviceCodeHash,
+          userCode
+        );
+        dbClient->execSqlSync(
+          "INSERT INTO oauth2_clients (client_id, client_secret, salt, name, client_type, "
+          "redirect_uris, allowed_grant_types, token_endpoint_auth_method) "
+          "VALUES ($1, 'not-used-public-client', 'unused', 'Device RL Test', 'PUBLIC', "
+          "'http://127.0.0.1/cb', 'urn:ietf:params:oauth:grant-type:device_code', 'none') "
+          "ON CONFLICT (client_id) DO UPDATE SET allowed_grant_types = EXCLUDED.allowed_grant_types",
+          testClientId
+        );
+        dbClient->execSqlSync(
+          "INSERT INTO oauth2_device_codes "
+          "(device_code_hash, user_code, client_id, scope, status, expires_at, interval_seconds, last_polled_at) "
+          "VALUES ($1, $2, $3, 'openid', 'pending', $4, 5, 0)",
+          deviceCodeHash,
+          userCode,
+          testClientId,
+          expiresAt
+        );
+    }
+    catch (const std::exception &e)
+    {
+        LOG_WARN << "Skipping device polling rate-limit test (DB seed failed): " << e.what();
+        CHECK(true);
+        return;
+    }
+
+    auto limiter = std::make_shared<RecordingFailureRateLimiter>(/*maxFailures=*/2);
+    fulla::drogon::controllers::TokenEndpointController tokenCtrl;
+    tokenCtrl.setPlugin(plugin);
+    tokenCtrl.setFailureRateLimiter(limiter);
+
+    auto makePollReq = [&testClientId](const std::string &code) {
+        auto req = HttpRequest::newHttpRequest();
+        req->setMethod(Post);
+        req->setPath("/oauth2/token");
+        req->setParameter("grant_type", "urn:ietf:params:oauth:grant-type:device_code");
+        req->setParameter("client_id", testClientId);
+        req->setParameter("device_code", code);
+        return req;
+    };
+
+    // Poll 4 times rapidly: triggers authorization_pending / slow_down (HTTP 400),
+    // yet failure count MUST stay 0 and never hit 429.
+    for (int i = 0; i < 4; ++i)
+    {
+        auto pollResp = callControllerSync([&](auto &&cb) {
+            tokenCtrl.token(makePollReq(deviceCode), std::move(cb));
+        });
+        REQUIRE(pollResp != nullptr);
+        CHECK(pollResp->getStatusCode() == k400BadRequest);
+        auto pj = pollResp->getJsonObject();
+        REQUIRE(pj != nullptr);
+        const std::string err = (*pj)["error"].asString();
+        CHECK((err == "authorization_pending" || err == "slow_down"));
+    }
+    CHECK(limiter->totalFailures() == 0);
+    CHECK(limiter->totalSuccesses() == 0);
+
+    // An invalid device_code (invalid_grant) MUST still count as a failure.
+    auto badResp = callControllerSync([&](auto &&cb) {
+        tokenCtrl.token(makePollReq("nonexistent_device_code_539_000000"), std::move(cb));
+    });
+    REQUIRE(badResp != nullptr);
+    CHECK(badResp->getStatusCode() == k400BadRequest);
+    CHECK(limiter->totalFailures() == 1);
+
+    try
+    {
+        dbClient->execSqlSync(
+          "DELETE FROM oauth2_device_codes WHERE device_code_hash = $1", deviceCodeHash
+        );
+        dbClient->execSqlSync("DELETE FROM oauth2_clients WHERE client_id = $1", testClientId);
+    }
+    catch (...)
+    {
+    }
 }
