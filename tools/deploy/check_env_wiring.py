@@ -134,42 +134,12 @@ NOT_PASSED_BY_COMPOSE: Dict[str, Tuple[Kind, str]] = {
     "FULLA_HA_MODE": (Kind.TOPOLOGY, "single-node stack: HA off"),
     "FULLA_SESSION_STORE": (Kind.TOPOLOGY, "single-node stack: in-memory sessions"),
     "FULLA_SHARED_STATE_BACKEND": (Kind.TOPOLOGY, "single-node stack: in-memory state"),
-    "FULLA_DB_POOL_SIZE": (Kind.PENDING, "config default 4"),
-    "FULLA_REDIS_POOL_SIZE": (Kind.PENDING, "config default 4"),
-    "FULLA_MFA_TOTP_ISSUER": (Kind.PENDING, 'config default "Fulla"'),
-    "FULLA_BOOTSTRAP_ADMIN_EMAIL": (Kind.PENDING, "config default"),
-    "FULLA_RATE_LIMIT_BACKEND": (Kind.PENDING, "HA sub-selector; inherits FULLA_SHARED_STATE_BACKEND"),
-    "FULLA_CONSENT_CHALLENGE_BACKEND": (Kind.PENDING, "HA sub-selector; inherits FULLA_SHARED_STATE_BACKEND"),
-    "FULLA_SESSION_STATE_BACKEND": (Kind.PENDING, "HA sub-selector; inherits FULLA_SHARED_STATE_BACKEND"),
-    "FULLA_WEBAUTHN_CHALLENGE_BACKEND": (Kind.PENDING, "HA sub-selector; inherits FULLA_SHARED_STATE_BACKEND"),
-    "FULLA_OPEN_PLATFORM_ENABLED": (Kind.PENDING, "numeric 1/0"),
-    "FULLA_OPEN_PLATFORM_REQUIRE_ORG": (Kind.PENDING, "numeric 1/0"),
-    "FULLA_OPEN_PLATFORM_MAX_APPS_PER_USER": (Kind.PENDING, "numeric"),
-    "FULLA_OPEN_PLATFORM_MAX_ORG_APPS": (Kind.PENDING, "numeric"),
-    "FULLA_OPEN_PLATFORM_MAX_ORGS_PER_USER": (Kind.PENDING, "numeric"),
-    "FULLA_OPEN_PLATFORM_MAX_REDIRECT_URIS": (Kind.PENDING, "numeric"),
-    "FULLA_OPEN_PLATFORM_CREATION_RATE_PER_DAY": (Kind.PENDING, "numeric"),
-    "FULLA_VAULT_ADDR": (Kind.PENDING, "secrets backend"),
-    "FULLA_VAULT_ROLE_ID": (Kind.PENDING, "secrets backend"),
-    "FULLA_VAULT_SECRET_ID": (Kind.PENDING, "secrets backend"),
-    "FULLA_VAULT_SECRET_ID_FILE": (Kind.PENDING, "secrets backend; needs a mounted file"),
-    "FULLA_LOG_FORMAT": (Kind.PENDING, "observability"),
-    "FULLA_OTEL_ENABLED": (Kind.PENDING, "observability"),
-    "FULLA_OTEL_ENDPOINT": (Kind.PENDING, "observability"),
 }
 
 # Variables compose passes to the backend that the Helm chart does not
 # render under that name (each with a reason).
 NOT_RENDERED_BY_HELM: Dict[str, Tuple[Kind, str]] = {
     "FULLA_SIGNING_KEY": (Kind.REPLACED, "the key is mounted from backend.jwtKey.existingSecret"),
-    "FULLA_OAUTH2_LOGIN_URL": (Kind.PENDING, "no values key yet"),
-    "FULLA_OAUTH2_CONSENT_URL": (Kind.PENDING, "no values key yet"),
-    "FULLA_EXTERNAL_TIER_DOMESTIC": (Kind.PENDING, "no values key yet"),
-    "FULLA_EXTERNAL_TIER_INTERNATIONAL": (Kind.PENDING, "no values key yet"),
-    "FULLA_WEBAUTHN_RP_ID": (Kind.PENDING, "no values key yet"),
-    "FULLA_WEBAUTHN_RP_NAME": (Kind.PENDING, "no values key yet"),
-    "FULLA_WEBAUTHN_RP_ORIGINS": (Kind.PENDING, "no values key yet"),
-    "FULLA_ADMIN_CONSOLE_REDIRECT_URI": (Kind.PENDING, "no values key yet"),
 }
 
 # Extraction sanity floors so a regex or layout regression fails loudly.
