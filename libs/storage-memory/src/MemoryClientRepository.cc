@@ -199,7 +199,7 @@ void MemoryClientRepository::initFromConfig(const Json::Value &clientsConfig)
 
 void MemoryClientRepository::getClient(const std::string &clientId, ClientCallback &&cb)
 {
-    std::optional<OAuth2Client> result;
+    std::optional<::fulla::oauth2::model::OAuth2Client> result;
     {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         auto it = clients_.find(clientId);
