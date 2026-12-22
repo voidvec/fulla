@@ -117,9 +117,11 @@ services:
       - FULLA_DB_NAME=${FULLA_DB_NAME}
       - FULLA_DB_USER=${FULLA_DB_USER}
       - FULLA_DB_PASSWORD=${FULLA_DB_PASSWORD}
+      - FULLA_DB_POOL_SIZE=${FULLA_DB_POOL_SIZE:-4}
       - FULLA_REDIS_HOST=${FULLA_REDIS_HOST}
       - FULLA_REDIS_PORT=${FULLA_REDIS_PORT:-6379}
       - FULLA_REDIS_PASSWORD=${FULLA_REDIS_PASSWORD}
+      - FULLA_REDIS_POOL_SIZE=${FULLA_REDIS_POOL_SIZE:-4}
       - FULLA_LISTEN_PORT=${FULLA_LISTEN_PORT:-5555}
       - FULLA_FRONTEND_URL=${FULLA_FRONTEND_URL}
       - FULLA_CORS_ALLOW_ORIGINS=${FULLA_CORS_ALLOW_ORIGINS}
@@ -135,10 +137,13 @@ services:
       # the app only self-checks the schema at startup.
       - FULLA_AUTO_MIGRATE=${FULLA_AUTO_MIGRATE:-false}
       - DETAILED_VALIDATION_ERRORS=${DETAILED_VALIDATION_ERRORS:-false}
-      # Optional: set the bootstrap admin's initial password explicitly;
-      # when empty AdminBootstrapper generates a random one and prints it
-      # ONCE to the container log (read it via `docker compose logs backend`).
+      # Optional: set the bootstrap admin's initial password / email explicitly;
+      # when password is empty AdminBootstrapper generates a random one and
+      # prints it ONCE to the container log (read it via `docker compose logs backend`).
       - FULLA_BOOTSTRAP_ADMIN_PASSWORD=${FULLA_BOOTSTRAP_ADMIN_PASSWORD:-}
+      - FULLA_BOOTSTRAP_ADMIN_EMAIL=${FULLA_BOOTSTRAP_ADMIN_EMAIL:-}
+      # MFA TOTP issuer label displayed in authenticator apps (config default: Fulla).
+      - FULLA_MFA_TOTP_ISSUER=${FULLA_MFA_TOTP_ISSUER:-Fulla}
       # External auth (optional)
       - FULLA_GITHUB_CLIENT_ID=${FULLA_GITHUB_CLIENT_ID:-}
       - FULLA_GITHUB_CLIENT_SECRET=${FULLA_GITHUB_CLIENT_SECRET:-}
@@ -174,6 +179,28 @@ services:
       # would parse as 0 (tier off), so the default is spelled out.
       - FULLA_EXTERNAL_TIER_DOMESTIC=${FULLA_EXTERNAL_TIER_DOMESTIC:-1}
       - FULLA_EXTERNAL_TIER_INTERNATIONAL=${FULLA_EXTERNAL_TIER_INTERNATIONAL:-1}
+      # Open platform (v1.4.0, fail-closed; numeric overrides matching config.prod.json).
+      - FULLA_OPEN_PLATFORM_ENABLED=${FULLA_OPEN_PLATFORM_ENABLED:-0}
+      - FULLA_OPEN_PLATFORM_REQUIRE_ORG=${FULLA_OPEN_PLATFORM_REQUIRE_ORG:-0}
+      - FULLA_OPEN_PLATFORM_MAX_APPS_PER_USER=${FULLA_OPEN_PLATFORM_MAX_APPS_PER_USER:-5}
+      - FULLA_OPEN_PLATFORM_MAX_ORG_APPS=${FULLA_OPEN_PLATFORM_MAX_ORG_APPS:-10}
+      - FULLA_OPEN_PLATFORM_MAX_ORGS_PER_USER=${FULLA_OPEN_PLATFORM_MAX_ORGS_PER_USER:-3}
+      - FULLA_OPEN_PLATFORM_MAX_REDIRECT_URIS=${FULLA_OPEN_PLATFORM_MAX_REDIRECT_URIS:-20}
+      - FULLA_OPEN_PLATFORM_CREATION_RATE_PER_DAY=${FULLA_OPEN_PLATFORM_CREATION_RATE_PER_DAY:-5}
+      # HA shared-state sub-selectors (optional; empty inherits FULLA_SHARED_STATE_BACKEND).
+      - FULLA_RATE_LIMIT_BACKEND=${FULLA_RATE_LIMIT_BACKEND:-}
+      - FULLA_CONSENT_CHALLENGE_BACKEND=${FULLA_CONSENT_CHALLENGE_BACKEND:-}
+      - FULLA_SESSION_STATE_BACKEND=${FULLA_SESSION_STATE_BACKEND:-}
+      - FULLA_WEBAUTHN_CHALLENGE_BACKEND=${FULLA_WEBAUTHN_CHALLENGE_BACKEND:-}
+      # HashiCorp Vault secrets backend (optional; empty = disabled).
+      - FULLA_VAULT_ADDR=${FULLA_VAULT_ADDR:-}
+      - FULLA_VAULT_ROLE_ID=${FULLA_VAULT_ROLE_ID:-}
+      - FULLA_VAULT_SECRET_ID=${FULLA_VAULT_SECRET_ID:-}
+      - FULLA_VAULT_SECRET_ID_FILE=${FULLA_VAULT_SECRET_ID_FILE:-}
+      # Observability (optional; empty = defaults).
+      - FULLA_LOG_FORMAT=${FULLA_LOG_FORMAT:-}
+      - FULLA_OTEL_ENABLED=${FULLA_OTEL_ENABLED:-}
+      - FULLA_OTEL_ENDPOINT=${FULLA_OTEL_ENDPOINT:-}
     volumes:
       - ../../deploy/keys:/app/keys:ro
       # migrations/seed are baked into the image (/app/sql/*) -- no volume
@@ -221,9 +248,11 @@ services:
       - FULLA_DB_NAME=${FULLA_DB_NAME}
       - FULLA_DB_USER=${FULLA_DB_USER}
       - FULLA_DB_PASSWORD=${FULLA_DB_PASSWORD}
+      - FULLA_DB_POOL_SIZE=${FULLA_DB_POOL_SIZE:-4}
       - FULLA_REDIS_HOST=${FULLA_REDIS_HOST}
       - FULLA_REDIS_PORT=${FULLA_REDIS_PORT:-6379}
       - FULLA_REDIS_PASSWORD=${FULLA_REDIS_PASSWORD}
+      - FULLA_REDIS_POOL_SIZE=${FULLA_REDIS_POOL_SIZE:-4}
       - FULLA_PORTAL_CLIENT_SECRET=${FULLA_PORTAL_CLIENT_SECRET}
     volumes:
       - ../../deploy/keys:/app/keys:ro

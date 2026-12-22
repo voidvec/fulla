@@ -61,7 +61,48 @@ backend:
   # empty; the chart always emits the canonical FULLA_PORTAL_REDIRECT_URI.
   # Its default stays in effect while portalRedirectUri is empty.
   vueRedirectUri: https://auth.example.com/callback
+  adminConsoleRedirectUri: ""
+  oauth2LoginUrl: ""
+  oauth2ConsentUrl: ""
+  # WebAuthn / passkeys (#142): fail-closed while rpOrigins is empty.
+  webauthn:
+    rpId: ""
+    rpName: Fulla
+    rpOrigins: ""
   googleRedirectUri: ""
+  # MFA TOTP issuer label displayed in authenticator apps (config default: Fulla).
+  mfaTotpIssuer: Fulla
+  bootstrapAdminEmail: ""
+  # External-login provider tiers: domestic gates WeChat, international gates GitHub/Google.
+  providerTiers:
+    domestic: true
+    international: true
+  # Open platform (v1.4.0, fail-closed; defaults match config.prod.json).
+  openPlatform:
+    enabled: false
+    requireOrg: false
+    maxAppsPerUser: 5
+    maxOrgApps: 10
+    maxOrgsPerUser: 3
+    maxRedirectUris: 20
+    creationRatePerDay: 5
+  # HA shared-state sub-selectors (empty inherits FULLA_SHARED_STATE_BACKEND).
+  sharedState:
+    rateLimitBackend: ""
+    consentChallengeBackend: ""
+    sessionStateBackend: ""
+    webauthnChallengeBackend: ""
+  # HashiCorp Vault secrets backend (optional; empty = disabled).
+  # Note: FULLA_VAULT_SECRET_ID is a credential and lives under secrets.vaultSecretId.
+  vault:
+    addr: ""
+    roleId: ""
+    secretIdFile: ""
+  # Observability (optional; empty = defaults).
+  observability:
+    logFormat: ""
+    otelEnabled: ""
+    otelEndpoint: ""
   # Compliance (v1.8.0, opt-in). dataEncryptionActiveKid picks the
   # secrets.dataEncryptionKeys entry that encrypts new values; empty = the
   # first kid in the ring. auditChainStreamId is an optional prefix of the
@@ -128,8 +169,9 @@ migration:
 # or point existingSecret at a Secret carrying the same env-var-named keys:
 # FULLA_DB_PASSWORD, FULLA_REDIS_PASSWORD, FULLA_PORTAL_CLIENT_SECRET,
 # FULLA_GITHUB_CLIENT_SECRET, FULLA_GOOGLE_CLIENT_SECRET,
-# FULLA_WECHAT_SECRET, FULLA_SMTP_PASSWORD, plus the optional compliance keys
-# FULLA_DATA_ENCRYPTION_KEYS and FULLA_EMAIL_BLIND_INDEX_KEY. A Secret that
+# FULLA_WECHAT_SECRET, FULLA_SMTP_PASSWORD, plus the optional compliance and
+# Vault keys FULLA_DATA_ENCRYPTION_KEYS, FULLA_EMAIL_BLIND_INDEX_KEY, and
+# FULLA_VAULT_SECRET_ID. A Secret that
 # still carries the pre-1.3.0 alias names (FULLA_VUE_CLIENT_SECRET,
 # FULLA_VUE_REDIRECT_URI) keeps working: the server accepts both spellings.
 secrets:
@@ -160,6 +202,8 @@ secrets:
   # Empty = a strong random password is generated and printed to the log
   # EXACTLY once. Ignored once the admin account exists.
   bootstrapAdminPassword: ""
+  # HashiCorp Vault AppRole secret_id (optional; empty = Vault disabled or using secretIdFile).
+  vaultSecretId: ""
 
 # In-chart PostgreSQL (demo/local). Disable for production and configure
 # externalDatabase instead.

@@ -195,7 +195,34 @@ FULLA_CORS_ALLOW_ORIGINS: {{ .Values.backend.corsAllowOrigins | quote }}
      drops nil -- without it this line renders as a YAML null, which
      Kubernetes rejects in ConfigMap.data. */}}
 FULLA_PORTAL_REDIRECT_URI: {{ coalesce .Values.backend.portalRedirectUri .Values.backend.vueRedirectUri | default "" | quote }}
+FULLA_ADMIN_CONSOLE_REDIRECT_URI: {{ .Values.backend.adminConsoleRedirectUri | quote }}
+FULLA_OAUTH2_LOGIN_URL: {{ .Values.backend.oauth2LoginUrl | quote }}
+FULLA_OAUTH2_CONSENT_URL: {{ .Values.backend.oauth2ConsentUrl | quote }}
+FULLA_WEBAUTHN_RP_ID: {{ .Values.backend.webauthn.rpId | quote }}
+FULLA_WEBAUTHN_RP_NAME: {{ .Values.backend.webauthn.rpName | quote }}
+FULLA_WEBAUTHN_RP_ORIGINS: {{ .Values.backend.webauthn.rpOrigins | quote }}
 FULLA_GOOGLE_REDIRECT_URI: {{ .Values.backend.googleRedirectUri | quote }}
+FULLA_MFA_TOTP_ISSUER: {{ .Values.backend.mfaTotpIssuer | quote }}
+FULLA_BOOTSTRAP_ADMIN_EMAIL: {{ .Values.backend.bootstrapAdminEmail | quote }}
+FULLA_EXTERNAL_TIER_DOMESTIC: {{ .Values.backend.providerTiers.domestic | ternary "1" "0" | quote }}
+FULLA_EXTERNAL_TIER_INTERNATIONAL: {{ .Values.backend.providerTiers.international | ternary "1" "0" | quote }}
+FULLA_OPEN_PLATFORM_ENABLED: {{ .Values.backend.openPlatform.enabled | ternary "1" "0" | quote }}
+FULLA_OPEN_PLATFORM_REQUIRE_ORG: {{ .Values.backend.openPlatform.requireOrg | ternary "1" "0" | quote }}
+FULLA_OPEN_PLATFORM_MAX_APPS_PER_USER: {{ .Values.backend.openPlatform.maxAppsPerUser | toString | quote }}
+FULLA_OPEN_PLATFORM_MAX_ORG_APPS: {{ .Values.backend.openPlatform.maxOrgApps | toString | quote }}
+FULLA_OPEN_PLATFORM_MAX_ORGS_PER_USER: {{ .Values.backend.openPlatform.maxOrgsPerUser | toString | quote }}
+FULLA_OPEN_PLATFORM_MAX_REDIRECT_URIS: {{ .Values.backend.openPlatform.maxRedirectUris | toString | quote }}
+FULLA_OPEN_PLATFORM_CREATION_RATE_PER_DAY: {{ .Values.backend.openPlatform.creationRatePerDay | toString | quote }}
+FULLA_RATE_LIMIT_BACKEND: {{ .Values.backend.sharedState.rateLimitBackend | quote }}
+FULLA_CONSENT_CHALLENGE_BACKEND: {{ .Values.backend.sharedState.consentChallengeBackend | quote }}
+FULLA_SESSION_STATE_BACKEND: {{ .Values.backend.sharedState.sessionStateBackend | quote }}
+FULLA_WEBAUTHN_CHALLENGE_BACKEND: {{ .Values.backend.sharedState.webauthnChallengeBackend | quote }}
+FULLA_VAULT_ADDR: {{ .Values.backend.vault.addr | quote }}
+FULLA_VAULT_ROLE_ID: {{ .Values.backend.vault.roleId | quote }}
+FULLA_VAULT_SECRET_ID_FILE: {{ .Values.backend.vault.secretIdFile | quote }}
+FULLA_LOG_FORMAT: {{ .Values.backend.observability.logFormat | quote }}
+FULLA_OTEL_ENABLED: {{ .Values.backend.observability.otelEnabled | quote }}
+FULLA_OTEL_ENDPOINT: {{ .Values.backend.observability.otelEndpoint | quote }}
 FULLA_DATA_ENCRYPTION_ACTIVE_KID: {{ .Values.backend.dataEncryptionActiveKid | quote }}
 FULLA_AUDIT_CHAIN_STREAM_ID: {{ .Values.backend.auditChainStreamId | quote }}
 FULLA_AUTO_MIGRATE: {{ .Values.backend.autoMigrate | toString | quote }}
@@ -238,4 +265,5 @@ FULLA_SMTP_PASSWORD: {{ .Values.secrets.smtpPassword | quote }}
 FULLA_BOOTSTRAP_ADMIN_PASSWORD: {{ .Values.secrets.bootstrapAdminPassword | quote }}
 FULLA_DATA_ENCRYPTION_KEYS: {{ .Values.secrets.dataEncryptionKeys | quote }}
 FULLA_EMAIL_BLIND_INDEX_KEY: {{ .Values.secrets.emailBlindIndexKey | quote }}
+FULLA_VAULT_SECRET_ID: {{ .Values.secrets.vaultSecretId | quote }}
 {{- end }}
