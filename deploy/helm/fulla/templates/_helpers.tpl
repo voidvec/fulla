@@ -208,7 +208,7 @@ FULLA_SMTP_PORT: {{ .Values.backend.smtp.port | toString | quote }}
 FULLA_SMTP_USER: {{ .Values.backend.smtp.user | quote }}
 FULLA_SMTP_FROM_NAME: {{ .Values.backend.smtp.fromName | quote }}
 FULLA_SMTP_SSL: {{ .Values.backend.smtp.ssl | quote }}
-FULLA_ADMIN_CONSOLE_REDIRECT_URI: {{ .Values.backend.adminConsoleRedirectUri | quote }}
+FULLA_ADMIN_CONSOLE_REDIRECT_URI: {{ .Values.backend.adminConsoleRedirectUri | default (printf "%s/admin/callback" (trimSuffix "/" .Values.backend.frontendUrl)) | quote }}
 FULLA_OAUTH2_LOGIN_URL: {{ .Values.backend.oauth2LoginUrl | quote }}
 FULLA_OAUTH2_CONSENT_URL: {{ .Values.backend.oauth2ConsentUrl | quote }}
 FULLA_WEBAUTHN_RP_ID: {{ .Values.backend.webauthn.rpId | quote }}

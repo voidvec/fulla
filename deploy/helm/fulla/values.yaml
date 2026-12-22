@@ -62,7 +62,8 @@ backend:
   # Its default stays in effect while portalRedirectUri is empty.
   vueRedirectUri: https://auth.example.com/callback
   googleRedirectUri: ""
-  # Redirect URI of the fulla-admin-console client.
+  # Redirect URI of the fulla-admin-console client. When empty, defaults to
+  # <backend.frontendUrl>/admin/callback so fresh installs never seed a blank URI.
   adminConsoleRedirectUri: ""
   # Authorize-endpoint redirect targets; empty = backend-relative /login and /consent.
   oauth2LoginUrl: ""
