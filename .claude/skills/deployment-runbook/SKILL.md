@@ -59,6 +59,30 @@ description: fulla 部署 runbook——正式服务器版本升级流程与回�
 4. **升级后复核**：从外部打端点、查 `schema_migrations`、比对数据行数、看启动日志；稳定后再清旧镜像
    （见排障速查）。
 
+## 特例：改动 Docker 名称的 release 需要停机窗口（v1.8.1 首次）
+
+网络键改名（v1.8.1：`oauth2-net` → `fulla-net`，网关容器 `oauth2-nginx` → `fulla-nginx`）后，
+上面的 **C 段（旧版本仍在服务时跑 migrate）不再成立**——2026-12-21 本机复现：用新 compose 文件对
+运行中的旧栈执行 `run --rm migrate`，compose **先**在新区网上重建 `fulla-postgres`，旧后端随即解析
+不到数据库；其 `/health` 仍报 healthy（探针不走 DB），但所有走库的请求失败——比崩溃更隐蔽。无在线
+变体：`--no-deps` 让 migrate 容器落在新网络解析不到 postgres（无限重试挂死）；override 把网络名钉回
+旧值也只救迁移一步，`up -d` 依旧重建全部容器（含 postgres/redis）。
+
+这类 release 的四段变形（A/B 不变，C+D 合并成停机切换）：
+
+- **A 预检**照旧，只改一处：`up -d --dry-run` 的预期从"只重建 3 个容器"变为**全部容器**——这是
+  特例的判定信号，看到全重建就不要按滚动流程走。
+- **停机切换**（顺序即全部）：`$DC down`（**旧** compose 文件 + override，不加 `-v`）→ 换上新
+  compose 文件与 override（md5 对齐 tag）→ `up -d fulla-postgres fulla-redis` →
+  `--profile migrate run --rm migrate` → `up -d` → 健康检查 + 逐项校验。数据卷不受影响。
+- **回滚** = 换回旧 compose 文件（含 override）+ 旧 tag → `up -d`；schema 不回退（同既有约定）。
+  回滚同样要过一遍 down → up，不是只换镜像。
+- **收尾**：`docker network rm <project>_oauth2-net`（down 会移除它，但中途失败时可能残留）；
+  检查证书续期 hook 与自定义脚本里写死的 `oauth2-nginx`，改成 `fulla-nginx`（重载用
+  `docker exec fulla-nginx nginx -s reload`）。
+
+只改镜像 tag 的 release 仍走四段滚动流程；每个 release 的 CHANGELOG 升级说明写明属于哪种。
+
 ## env 文件体系与消费真相
 
 - **`.env.docker.dev`**（dev compose 用）：只有 `FULLA_SMTP_*`（全空=Console 模式）和

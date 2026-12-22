@@ -681,7 +681,7 @@ The backend overrides configuration-file values with environment variables (prec
 - Runtime DNS resolution (`resolver 127.0.0.11 valid=10s ipv6=off` + variable
   `proxy_pass` targets): upstream hostnames (`fulla-backend`, `fulla-frontend`,
   `fulla-admin`) are re-resolved with at most 10s of staleness, so recreating any
-  upstream container no longer requires an `fulla-nginx` restart. Without this,
+  upstream container no longer requires a `fulla-nginx` restart. Without this,
   nginx resolves each name once at config load and keeps proxying to the old IP
   after the container behind it is recreated — and Docker may hand that freed IP
   to a different container (observed as `/` 302-redirecting to `/admin/` and a
@@ -929,6 +929,20 @@ dcp --profile migrate run --rm --build migrate
 dcp up -d --build
 ```
 
+> **Upgrades that change a Docker name need a maintenance window** (v1.8.1 is the first: the network key `oauth2-net` → `fulla-net`). With the compose file of the new version, `run --rm migrate` re-creates `fulla-postgres` on the new network *before* anything else happens, cutting the still-running old backend off from its database — its `/health` endpoint keeps reporting healthy while every DB-backed request fails. There is no in-place variant of this upgrade: `--no-deps` strands the migrate container on the new network where it cannot resolve `fulla-postgres`, and pinning the old network name only helps the migration step, not the switch. Use the stop-first sequence instead (outage from the `down` until the stack is back, data volumes untouched):
+>
+> ```bash
+> dcp down            # the OLD compose file, without -v
+> # swap in the new compose file, then:
+> dcp up -d fulla-postgres fulla-redis
+> dcp --profile migrate run --rm migrate
+> dcp up -d
+> # afterwards, remove the leftover network by hand:
+> docker network rm <project>_oauth2-net
+> ```
+>
+> Releases that change only the image tag keep the rolling sequence above. The upgrade notes of each release say which case applies.
+
 ### Database backup
 
 ```bash
@@ -952,10 +966,10 @@ sudo systemctl enable certbot.timer
 sudo systemctl start certbot.timer
 
 # Or use a cron job as an alternative
-(crontab -l 2>/dev/null; echo "0 3 1 * * sudo certbot renew --quiet && cp /etc/letsencrypt/live/your-domain.com/fullchain.pem /path/to/repo/deploy/nginx/ssl/ && cp /etc/letsencrypt/live/your-domain.com/privkey.pem /path/to/repo/deploy/nginx/ssl/ && docker compose -f /path/to/repo/deploy/docker/docker-compose.prod.yml restart nginx") | sudo crontab -
+(crontab -l 2>/dev/null; echo "0 3 1 * * sudo certbot renew --quiet && sudo cp /etc/letsencrypt/live/your-domain.com/fullchain.pem /path/to/repo/deploy/nginx/ssl/ && sudo cp /etc/letsencrypt/live/your-domain.com/privkey.pem /path/to/repo/deploy/nginx/ssl/ && docker exec fulla-nginx nginx -s reload") | sudo crontab -
 ```
 
-> The cron job copies the renewed certs to the nginx SSL directory and restarts the nginx container. Adjust paths to match your deployment location.
+> The cron job copies the renewed certs to the nginx SSL directory and reloads the gateway (since v1.8.1 the container is `fulla-nginx`; it was `oauth2-nginx` before). Adjust paths and the container name to match your deployment. `/etc/letsencrypt/live` is root-only, hence the `sudo cp`.
 
 ### Monitoring
 

@@ -191,7 +191,10 @@ FULLA_REDIS_PORT: {{ (.Values.redis.enabled | ternary 6379 .Values.externalRedis
 FULLA_LISTEN_PORT: {{ .Values.backend.listenPort | toString | quote }}
 FULLA_FRONTEND_URL: {{ .Values.backend.frontendUrl | quote }}
 FULLA_CORS_ALLOW_ORIGINS: {{ .Values.backend.corsAllowOrigins | quote }}
-FULLA_PORTAL_REDIRECT_URI: {{ coalesce .Values.backend.portalRedirectUri .Values.backend.vueRedirectUri | quote }}
+{{/* `default ""`: coalesce returns nil when both keys are empty, and quote
+     drops nil -- without it this line renders as a YAML null, which
+     Kubernetes rejects in ConfigMap.data. */}}
+FULLA_PORTAL_REDIRECT_URI: {{ coalesce .Values.backend.portalRedirectUri .Values.backend.vueRedirectUri | default "" | quote }}
 FULLA_GOOGLE_REDIRECT_URI: {{ .Values.backend.googleRedirectUri | quote }}
 FULLA_DATA_ENCRYPTION_ACTIVE_KID: {{ .Values.backend.dataEncryptionActiveKid | quote }}
 FULLA_AUDIT_CHAIN_STREAM_ID: {{ .Values.backend.auditChainStreamId | quote }}

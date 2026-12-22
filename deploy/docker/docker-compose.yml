@@ -145,9 +145,15 @@ networks:
 
 volumes:
   # Explicit names so the dev data survives a project-directory rename.
-  # Renamed from oauth2-plugin_*_prod in v1.8.1; the dev stack re-seeds
-  # itself, so the old volumes are disposable (scripts/cleanup-docker.sh
-  # removes them).
+  # Renamed from oauth2-plugin_*_prod in v1.8.1; the rename does not migrate
+  # data -- a stack started from these names mounts EMPTY volumes (schema and
+  # the config.json-seeded clients come back on their own; the seeded
+  # admin/admin does not, see docs/operate/docker-deployment.md §4). To keep
+  # dev data across the rename, carry the old volumes over:
+  #   docker volume rename oauth2-plugin_postgres_prod fulla_postgres_dev
+  #   docker volume rename oauth2-plugin_redis_prod    fulla_redis_dev
+  #   docker volume rename oauth2-plugin_prometheus_prod fulla_prometheus_dev
+  # scripts/cleanup-docker.sh removes both the current and the old names.
   pgdata:
     name: fulla_postgres_dev
   redisdata:

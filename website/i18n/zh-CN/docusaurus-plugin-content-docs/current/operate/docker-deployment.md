@@ -123,7 +123,7 @@ volumes:
   redisdata: # Redis RDB / AOF 文件
 ```
 
-数据库初始化由后端在启动时自动完成（`FULLA_AUTO_MIGRATE=true`，按文件名顺序执行 `apps/server/migrations/V*.sql`，再执行 `apps/server/seed/*.sql`）。`docker-compose.yml` 同时把迁移与种子脚本挂进 postgres 容器的子目录：
+数据库初始化由后端在启动时完成（`FULLA_AUTO_MIGRATE=true`，按文件名顺序执行 `apps/server/migrations/V*.sql`）。客户端同样在后端启动时播种，来源是挂载的 `config.json` 里的 `plugins.OAuth2Plugin.config.clients` 块；`apps/server/seed/` 下的 seed SQL 仅用于开发环境，由 `scripts/backend/setup-database.sh` 应用，后端不会执行它们。compose 同时把迁移与种子脚本挂进 postgres 容器的子目录：
 
 ```yaml
 volumes:
@@ -132,6 +132,14 @@ volumes:
 ```
 
 > **WARNING** **注意**：postgres entrypoint **不会**递归进入 `/docker-entrypoint-initdb.d` 的子目录，因此这两个挂载对首次初始化是 **no-op**，真正的 schema 初始化由后端的 `FULLA_AUTO_MIGRATE` 完成。
+
+> **卷改名（v1.8.1 起）**：开发数据卷为 `fulla_postgres_dev`、`fulla_redis_dev`、`fulla_prometheus_dev`（旧名 `oauth2-plugin_*_prod`）。改名不迁移数据：用新名启动的开发栈会挂上空卷。schema 和客户端会自行回来（见上），但 seed 的 `admin/admin` 不会——用 `scripts/backend/setup-database.sh` 应用 `apps/server/seed/dev_admin_user.sql`，或从后端日志读随机生成的 bootstrap 密码。要保留现有开发数据，在首次启动前手动搬运：
+>
+> ```bash
+> docker volume rename oauth2-plugin_postgres_prod fulla_postgres_dev
+> docker volume rename oauth2-plugin_redis_prod    fulla_redis_dev
+> docker volume rename oauth2-plugin_prometheus_prod fulla_prometheus_dev
+> ```
 
 ---
 

@@ -125,10 +125,12 @@ volumes:
   redisdata: # Redis RDB / AOF 文件
 ```
 
-Database initialization is performed automatically by the backend at startup (`FULLA_AUTO_MIGRATE=true`
-executes `apps/server/migrations/V*.sql` in filename order, followed by `apps/server/seed/*.sql`).
-`docker-compose.yml` also mounts the migration and seed scripts into subdirectories of the
-postgres container:
+Database initialization is performed by the backend at startup (`FULLA_AUTO_MIGRATE=true`
+executes `apps/server/migrations/V*.sql` in filename order). Clients are seeded the same
+way, from the `plugins.OAuth2Plugin.config.clients` block of the mounted `config.json`;
+the seed SQL under `apps/server/seed/` is DEV-ONLY and applied by
+`scripts/backend/setup-database.sh`, not by the backend. The compose file also mounts the
+migration and seed scripts into subdirectories of the postgres container:
 
 ```yaml
 volumes:
@@ -139,6 +141,20 @@ volumes:
 > **WARNING** **Note**: the postgres entrypoint does **not** recurse into subdirectories of
 > `/docker-entrypoint-initdb.d`, so these two mounts are **no-ops** for first-time
 > initialization; actual schema initialization is performed by the backend's `FULLA_AUTO_MIGRATE`.
+
+> **Volume rename since v1.8.1**: the dev data volumes are `fulla_postgres_dev`,
+> `fulla_redis_dev` and `fulla_prometheus_dev` (previously `oauth2-plugin_*_prod`).
+> The rename does not migrate data: starting the renamed stack mounts empty volumes. The
+> schema and the clients come back on their own (see above), but the seeded `admin/admin`
+> account does not -- apply `apps/server/seed/dev_admin_user.sql` with
+> `scripts/backend/setup-database.sh`, or read the random bootstrap password from the
+> backend log. To keep existing dev data, carry it over before the first start:
+>
+> ```bash
+> docker volume rename oauth2-plugin_postgres_prod fulla_postgres_dev
+> docker volume rename oauth2-plugin_redis_prod    fulla_redis_dev
+> docker volume rename oauth2-plugin_prometheus_prod fulla_prometheus_dev
+> ```
 
 ---
 

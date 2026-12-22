@@ -51,11 +51,15 @@ backend:
   frontendUrl: https://auth.example.com
   corsAllowOrigins: https://auth.example.com
   # Redirect URI of the fulla-portal client. Empty falls back to
-  # vueRedirectUri.
+  # vueRedirectUri, and vueRedirectUri carries the chart default below -- so
+  # an empty portalRedirectUri yields https://auth.example.com/callback until
+  # one of the two keys is overridden. Clearing portalRedirectUri alone
+  # therefore never clears the redirect URI: to run without one, clear both.
   portalRedirectUri: ""
   # DEPRECATED (v1.8.1): pre-rename spelling of portalRedirectUri, kept so an
   # existing values file keeps working. Used only while portalRedirectUri is
   # empty; the chart always emits the canonical FULLA_PORTAL_REDIRECT_URI.
+  # Its default stays in effect while portalRedirectUri is empty.
   vueRedirectUri: https://auth.example.com/callback
   googleRedirectUri: ""
   # Compliance (v1.8.0, opt-in). dataEncryptionActiveKid picks the
