@@ -148,69 +148,75 @@ int64_t MemoryTokenRepository::getCurrentTimestamp() const
 
 void MemoryTokenRepository::saveAccessToken(const OAuth2AccessToken &token, VoidCallback &&cb)
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
 
-    // Ensure P1 fields have default values if not set
-    OAuth2AccessToken tokenWithDefaults = token;
-    if (tokenWithDefaults.issuedAt == 0)
-        tokenWithDefaults.issuedAt = getCurrentTimestamp();
-    // F-016: no hardcoded fallback issuer anymore; callers stamp the
-    // configured issuer at issuance, and the introspect controller backfills
-    // an empty iss.
-    if (tokenWithDefaults.notBefore == 0)
-        tokenWithDefaults.notBefore = getCurrentTimestamp();
+        // Ensure P1 fields have default values if not set
+        OAuth2AccessToken tokenWithDefaults = token;
+        if (tokenWithDefaults.issuedAt == 0)
+            tokenWithDefaults.issuedAt = getCurrentTimestamp();
+        // F-016: no hardcoded fallback issuer anymore; callers stamp the
+        // configured issuer at issuance, and the introspect controller backfills
+        // an empty iss.
+        if (tokenWithDefaults.notBefore == 0)
+            tokenWithDefaults.notBefore = getCurrentTimestamp();
 
-    accessTokens_[tokenWithDefaults.token] = tokenWithDefaults;
+        accessTokens_[tokenWithDefaults.token] = tokenWithDefaults;
+    }
     if (cb)
         cb();
 }
 
 void MemoryTokenRepository::getAccessToken(const std::string &token, AccessTokenCallback &&cb)
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    auto it = accessTokens_.find(token);
-    if (it != accessTokens_.end())
+    std::optional<OAuth2AccessToken> result;
     {
-        if (it->second.expiresAt > getCurrentTimestamp() && !it->second.revoked)
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        auto it = accessTokens_.find(token);
+        if (it != accessTokens_.end())
         {
-            cb(it->second);
-            return;
+            if (it->second.expiresAt > getCurrentTimestamp() && !it->second.revoked)
+                result = it->second;
         }
     }
-    cb(std::nullopt);
+    cb(std::move(result));
 }
 
 void MemoryTokenRepository::saveRefreshToken(const OAuth2RefreshToken &token, VoidCallback &&cb)
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    refreshTokens_[token.token] = token;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        refreshTokens_[token.token] = token;
+    }
     if (cb)
         cb();
 }
 
 void MemoryTokenRepository::getRefreshToken(const std::string &token, RefreshTokenCallback &&cb)
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    auto it = refreshTokens_.find(token);
-    if (it != refreshTokens_.end())
+    std::optional<OAuth2RefreshToken> result;
     {
-        if (it->second.expiresAt > getCurrentTimestamp() && !it->second.revoked)
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        auto it = refreshTokens_.find(token);
+        if (it != refreshTokens_.end())
         {
-            cb(it->second);
-            return;
+            if (it->second.expiresAt > getCurrentTimestamp() && !it->second.revoked)
+                result = it->second;
         }
     }
-    cb(std::nullopt);
+    cb(std::move(result));
 }
 
 void MemoryTokenRepository::revokeRefreshToken(const std::string &token, VoidCallback &&cb)
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    auto it = refreshTokens_.find(token);
-    if (it != refreshTokens_.end())
     {
-        it->second.revoked = true;
-        LOG_DEBUG << "Refresh token revoked: " << token;
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        auto it = refreshTokens_.find(token);
+        if (it != refreshTokens_.end())
+        {
+            it->second.revoked = true;
+            LOG_DEBUG << "Refresh token revoked: " << token;
+        }
     }
     cb();
 }
@@ -220,22 +226,18 @@ void MemoryTokenRepository::atomicRevokeRefreshToken(
   RefreshTokenCallback &&cb
 )
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    auto it = refreshTokens_.find(token);
-    if (it == refreshTokens_.end())
+    std::optional<OAuth2RefreshToken> result;
     {
-        cb(std::nullopt);
-        return;
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        auto it = refreshTokens_.find(token);
+        if (it != refreshTokens_.end() && !it->second.revoked)
+        {
+            // CAS: mark as revoked and return the data
+            it->second.revoked = true;
+            result = it->second;
+        }
     }
-    if (it->second.revoked)
-    {
-        // Already revoked - reuse detected!
-        cb(std::nullopt);
-        return;
-    }
-    // CAS: mark as revoked and return the data
-    it->second.revoked = true;
-    cb(it->second);
+    cb(std::move(result));
 }
 
 void MemoryTokenRepository::revokeTokenFamily(const std::string &familyId, VoidCallback &&cb)
@@ -253,90 +255,77 @@ void MemoryTokenRepository::introspectToken(
   TokenIntrospectionCallback &&cb
 )
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    int64_t now = getCurrentTimestamp();
-
-    // 1. Check Access Tokens
-    auto it = accessTokens_.find(token);
-    if (it != accessTokens_.end())
-    {
-        const OAuth2AccessToken &accessToken = it->second;
-
-        // Check if token is revoked or expired
-        if (accessToken.revoked || accessToken.expiresAt <= now || accessToken.notBefore > now)
-        {
-            TokenIntrospection introspection;
-            introspection.active = false;
-            cb(introspection);
-            return;
-        }
-
-        // Token is active, populate introspection data
-        TokenIntrospection introspection;
-        introspection.active = true;
-        introspection.clientId = accessToken.clientId;
-        introspection.tokenType = "Bearer";
-        introspection.exp = accessToken.expiresAt;
-        introspection.iat = accessToken.issuedAt;
-        introspection.iss = accessToken.issuer;
-        introspection.aud = accessToken.audience;
-        introspection.nbf = accessToken.notBefore;
-        introspection.sub = accessToken.userId;
-        introspection.scope = accessToken.scope;
-        // v1.4.0 M1: org binding exposure (design §2.1 item 4).
-        introspection.orgId = accessToken.orgId;
-        introspection.actorClaim = accessToken.actorClaim;
-
-        cb(introspection);
-        return;
-    }
-
-    // 2. Check Refresh Tokens
-    auto itRt = refreshTokens_.find(token);
-    if (itRt != refreshTokens_.end())
-    {
-        const OAuth2RefreshToken &refreshToken = itRt->second;
-
-        // Check if token is revoked or expired
-        if (refreshToken.revoked || refreshToken.expiresAt <= now)
-        {
-            TokenIntrospection introspection;
-            introspection.active = false;
-            cb(introspection);
-            return;
-        }
-
-        // Token is active
-        TokenIntrospection introspection;
-        introspection.active = true;
-        introspection.clientId = refreshToken.clientId;
-        introspection.tokenType = "Bearer";  // RFC 7662 says refresh tokens don't have a specific
-                                             // type but we use Bearer context
-        introspection.exp = refreshToken.expiresAt;
-        introspection.sub = refreshToken.userId;
-        introspection.scope = refreshToken.scope;
-        // v1.4.0 M1: org binding on the refresh branch too.
-        introspection.orgId = refreshToken.orgId;
-        // Refresh tokens might not have iat/nbf/iss/aud in the current struct, but we return what
-        // we have
-
-        cb(introspection);
-        return;
-    }
-
-    // Token not found
     TokenIntrospection introspection;
     introspection.active = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        int64_t now = getCurrentTimestamp();
+
+        // 1. Check Access Tokens
+        auto it = accessTokens_.find(token);
+        if (it != accessTokens_.end())
+        {
+            const OAuth2AccessToken &accessToken = it->second;
+
+            // Check if token is revoked or expired
+            if (!accessToken.revoked && accessToken.expiresAt > now && accessToken.notBefore <= now)
+            {
+                // Token is active, populate introspection data
+                introspection.active = true;
+                introspection.clientId = accessToken.clientId;
+                introspection.tokenType = "Bearer";
+                introspection.exp = accessToken.expiresAt;
+                introspection.iat = accessToken.issuedAt;
+                introspection.iss = accessToken.issuer;
+                introspection.aud = accessToken.audience;
+                introspection.nbf = accessToken.notBefore;
+                introspection.sub = accessToken.userId;
+                introspection.scope = accessToken.scope;
+                // v1.4.0 M1: org binding exposure (design §2.1 item 4).
+                introspection.orgId = accessToken.orgId;
+                introspection.actorClaim = accessToken.actorClaim;
+            }
+        }
+        else
+        {
+            // 2. Check Refresh Tokens
+            auto itRt = refreshTokens_.find(token);
+            if (itRt != refreshTokens_.end())
+            {
+                const OAuth2RefreshToken &refreshToken = itRt->second;
+
+                // Check if token is revoked or expired
+                if (!refreshToken.revoked && refreshToken.expiresAt > now)
+                {
+                    // Token is active
+                    introspection.active = true;
+                    introspection.clientId = refreshToken.clientId;
+                    introspection.tokenType =
+                      "Bearer";  // RFC 7662 says refresh tokens don't have a specific
+                                 // type but we use Bearer context
+                    introspection.exp = refreshToken.expiresAt;
+                    introspection.sub = refreshToken.userId;
+                    introspection.scope = refreshToken.scope;
+                    // v1.4.0 M1: org binding on the refresh branch too.
+                    introspection.orgId = refreshToken.orgId;
+                    // Refresh tokens might not have iat/nbf/iss/aud in the current struct, but we
+                    // return what we have
+                }
+            }
+        }
+    }
     cb(introspection);
 }
 
 void MemoryTokenRepository::incrementIntrospectCount(const std::string &token, VoidCallback &&cb)
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    auto it = accessTokens_.find(token);
-    if (it != accessTokens_.end())
     {
-        it->second.introspectCount++;
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        auto it = accessTokens_.find(token);
+        if (it != accessTokens_.end())
+        {
+            it->second.introspectCount++;
+        }
     }
     if (cb)
         cb();
@@ -350,26 +339,28 @@ void MemoryTokenRepository::revokeAccessToken(
   VoidCallback &&cb
 )
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-
-    // 1. Try to revoke Access Token
-    auto it = accessTokens_.find(token);
-    if (it != accessTokens_.end())
     {
-        it->second.revoked = true;
-        it->second.revokedAt = getCurrentTimestamp();
-        it->second.revokedBy = revokedBy;
-        LOG_INFO << "Access token revoked successfully in memory storage";
-    }
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
 
-    // 2. Try to revoke Refresh Token
-    auto itRt = refreshTokens_.find(token);
-    if (itRt != refreshTokens_.end())
-    {
-        itRt->second.revoked = true;
-        itRt->second.revokedAt = getCurrentTimestamp();
-        itRt->second.revokedBy = revokedBy;
-        LOG_INFO << "Refresh token revoked successfully in memory storage";
+        // 1. Try to revoke Access Token
+        auto it = accessTokens_.find(token);
+        if (it != accessTokens_.end())
+        {
+            it->second.revoked = true;
+            it->second.revokedAt = getCurrentTimestamp();
+            it->second.revokedBy = revokedBy;
+            LOG_INFO << "Access token revoked successfully in memory storage";
+        }
+
+        // 2. Try to revoke Refresh Token
+        auto itRt = refreshTokens_.find(token);
+        if (itRt != refreshTokens_.end())
+        {
+            itRt->second.revoked = true;
+            itRt->second.revokedAt = getCurrentTimestamp();
+            itRt->second.revokedBy = revokedBy;
+            LOG_INFO << "Refresh token revoked successfully in memory storage";
+        }
     }
 
     // Always return success per RFC 7009 (prevent token probing)

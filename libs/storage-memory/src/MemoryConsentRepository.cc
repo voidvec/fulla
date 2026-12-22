@@ -30,11 +30,13 @@ void MemoryConsentRepository::hasUserConsent(
     // UserRef.h -- this is the one place (storage-layer implementation)
     // permitted to do so.
     int32_t internalUserId = user.internalUserId;
-
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    std::string key = std::to_string(internalUserId) + ":" + clientId + ":" + scope;
-    auto it = userConsents_.find(key);
-    cb(it != userConsents_.end());
+    bool found = false;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        std::string key = std::to_string(internalUserId) + ":" + clientId + ":" + scope;
+        found = userConsents_.find(key) != userConsents_.end();
+    }
+    cb(found);
 }
 
 void MemoryConsentRepository::saveUserConsent(
@@ -45,11 +47,12 @@ void MemoryConsentRepository::saveUserConsent(
 )
 {
     int32_t internalUserId = user.internalUserId;
-
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    std::string key = std::to_string(internalUserId) + ":" + clientId + ":" + scope;
-    userConsents_[key] = getCurrentTimestamp();
-    LOG_DEBUG << "Saved user consent: " << key;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        std::string key = std::to_string(internalUserId) + ":" + clientId + ":" + scope;
+        userConsents_[key] = getCurrentTimestamp();
+        LOG_DEBUG << "Saved user consent: " << key;
+    }
     cb(true);
 }
 
@@ -61,11 +64,12 @@ void MemoryConsentRepository::revokeUserConsent(
 )
 {
     int32_t internalUserId = user.internalUserId;
-
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    std::string key = std::to_string(internalUserId) + ":" + clientId + ":" + scope;
-    size_t erased = userConsents_.erase(key);
-    LOG_DEBUG << "Revoked user consent: " << key << " (erased: " << erased << ")";
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        std::string key = std::to_string(internalUserId) + ":" + clientId + ":" + scope;
+        size_t erased = userConsents_.erase(key);
+        LOG_DEBUG << "Revoked user consent: " << key << " (erased: " << erased << ")";
+    }
     cb();
 }
 

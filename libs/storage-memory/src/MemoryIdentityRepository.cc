@@ -42,18 +42,26 @@ void MemoryIdentityRepository::initAdminRoles(const Json::Value &adminConfig)
 
 void MemoryIdentityRepository::getRoles(int32_t internalUserId, RolesCallback &&cb)
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    // Legacy quirk preserved: the int-id path converts to a string key (the
-    // config admin_users block is keyed by subject string, e.g. "admin").
-    auto it = userRoles_.find(std::to_string(internalUserId));
-    cb(it == userRoles_.end() ? std::vector<std::string>{"user"} : it->second);
+    std::vector<std::string> roles;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        // Legacy quirk preserved: the int-id path converts to a string key (the
+        // config admin_users block is keyed by subject string, e.g. "admin").
+        auto it = userRoles_.find(std::to_string(internalUserId));
+        roles = (it == userRoles_.end()) ? std::vector<std::string>{"user"} : it->second;
+    }
+    cb(std::move(roles));
 }
 
 void MemoryIdentityRepository::getRoles(const std::string &subject, RolesCallback &&cb)
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    auto it = userRoles_.find(subject);
-    cb(it == userRoles_.end() ? std::vector<std::string>{"user"} : it->second);
+    std::vector<std::string> roles;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        auto it = userRoles_.find(subject);
+        roles = (it == userRoles_.end()) ? std::vector<std::string>{"user"} : it->second;
+    }
+    cb(std::move(roles));
 }
 
 void MemoryIdentityRepository::getInternalUserId(
@@ -62,9 +70,14 @@ void MemoryIdentityRepository::getInternalUserId(
   OptionalIntCallback &&cb
 )
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    auto it = subjectMappings_.find(provider + ":" + subject);
-    cb(it == subjectMappings_.end() ? std::nullopt : std::optional<int32_t>(it->second));
+    std::optional<int32_t> result;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        auto it = subjectMappings_.find(provider + ":" + subject);
+        if (it != subjectMappings_.end())
+            result = it->second;
+    }
+    cb(result);
 }
 
 void MemoryIdentityRepository::createSubjectMapping(
@@ -74,8 +87,10 @@ void MemoryIdentityRepository::createSubjectMapping(
   BoolCallback &&cb
 )
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    subjectMappings_[provider + ":" + subject] = internalUserId;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        subjectMappings_[provider + ":" + subject] = internalUserId;
+    }
     cb(true);
 }
 
