@@ -31,7 +31,6 @@ function(oauth2_apply_warnings target)
     if(MSVC)
         target_compile_options(${target} PRIVATE
             /W4
-            /MP
             /external:anglebrackets
             /external:W0
         )

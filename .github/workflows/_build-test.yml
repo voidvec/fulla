@@ -232,7 +232,7 @@ jobs:
         run: cmake --preset "$CMAKE_PRESET" ${{ inputs.configure_extra_args }} $CCACHE_LAUNCHER
 
       - name: Build
-        run: cmake --build --preset "$CMAKE_PRESET" ${{ inputs.platform == 'windows' && '--parallel' || '' }}
+        run: cmake --build --preset "$CMAKE_PRESET"
 
       - name: ccache statistics
         if: inputs.platform != 'windows'
