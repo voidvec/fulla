@@ -954,6 +954,20 @@ dcp --profile migrate run --rm --build migrate
 dcp up -d --build
 ```
 
+> **改动 Docker 名称的升级需要停机窗口**（v1.8.1 是第一次：网络键 `oauth2-net` → `fulla-net`）。用新版本的 compose 文件执行 `run --rm migrate` 会**先**在新区网上重建 `fulla-postgres`，把仍在运行的旧后端直接切断与数据库的连接——它的 `/health` 仍报 healthy，但所有走数据库的请求都失败。这类升级没有在线变体：`--no-deps` 会让 migrate 容器落在新网络上解析不到 `fulla-postgres`，把旧网络名钉住也只救得了迁移这一步、救不了切换。改用先停后起的顺序（从 `down` 到栈恢复之间中断，数据卷不受影响）：
+>
+> ```bash
+> dcp down            # 用【旧】compose 文件执行，不加 -v
+> # 换入新 compose 文件，然后：
+> dcp up -d fulla-postgres fulla-redis
+> dcp --profile migrate run --rm migrate
+> dcp up -d
+> # 之后手动清掉遗留网络：
+> docker network rm <project>_oauth2-net
+> ```
+>
+> 只改镜像 tag 的 release 仍走上面的滚动顺序。每个 release 的升级说明会写明属于哪种情况。
+
 ### 数据库备份
 
 ```bash
@@ -977,10 +991,10 @@ sudo systemctl enable certbot.timer
 sudo systemctl start certbot.timer
 
 # 或使用 cron 定时任务
-(crontab -l 2>/dev/null; echo "0 3 1 * * sudo certbot renew --quiet && cp /etc/letsencrypt/live/your-domain.com/fullchain.pem /path/to/repo/deploy/nginx/ssl/ && cp /etc/letsencrypt/live/your-domain.com/privkey.pem /path/to/repo/deploy/nginx/ssl/ && docker compose -f /path/to/repo/deploy/docker/docker-compose.prod.yml restart nginx") | sudo crontab -
+(crontab -l 2>/dev/null; echo "0 3 1 * * sudo certbot renew --quiet && sudo cp /etc/letsencrypt/live/your-domain.com/fullchain.pem /path/to/repo/deploy/nginx/ssl/ && sudo cp /etc/letsencrypt/live/your-domain.com/privkey.pem /path/to/repo/deploy/nginx/ssl/ && docker exec fulla-nginx nginx -s reload") | sudo crontab -
 ```
 
-> cron 任务将续期后的证书复制到 nginx SSL 目录并重启 nginx 容器。请根据实际部署路径调整上方命令中的路径。
+> cron 任务将续期后的证书复制到 nginx SSL 目录并重载网关（v1.8.1 起容器名为 `fulla-nginx`，此前是 `oauth2-nginx`）。请根据实际部署路径与容器名调整上方命令。`/etc/letsencrypt/live` 仅 root 可读，因此 `cp` 需要 `sudo`。
 
 ### 监控
 

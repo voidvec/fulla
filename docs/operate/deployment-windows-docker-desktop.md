@@ -312,7 +312,7 @@ Get-Content apps\server\seed\dev_admin_user.sql | docker exec -i fulla-postgres 
 # Run the admin console client seed
 Get-Content apps\server\seed\dev_admin_console_client.sql | docker exec -i fulla-postgres psql -U fulla_user -d fulla_db
 
-# Run the Vue client seed
+# Run the fulla-portal client seed
 Get-Content apps\server\seed\dev_portal_client.sql | docker exec -i fulla-postgres psql -U fulla_user -d fulla_db
 
 # Run the backend-svc client seed

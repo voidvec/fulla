@@ -82,12 +82,11 @@ HELM_MIGRATION_DEFINE = "fulla.migrationSecretData"
 HELM_SECRET_DEFINE = "fulla.backendSecretData"
 
 # What the migration hook's Secret may carry: the credentials the compose
-# `migrate` service gets as well. (The chart emits the portal secret under
-# its pre-rename spelling until #544.)
+# `migrate` service gets as well.
 MIGRATION_SECRETS: Set[str] = {
     "FULLA_DB_PASSWORD",
     "FULLA_REDIS_PASSWORD",
-    "FULLA_VUE_CLIENT_SECRET",
+    "FULLA_PORTAL_CLIENT_SECRET",
 }
 
 # Names that look like credentials wherever they are rendered. Suffix-based,
@@ -645,7 +644,7 @@ def _run_selftest() -> int:
             '{{- define "fulla.migrationSecretData" -}}\n'
             "FULLA_DB_PASSWORD: {{ .Values.secrets.dbPassword | quote }}\n"
             "FULLA_REDIS_PASSWORD: {{ .Values.secrets.redisPassword | quote }}\n"
-            "FULLA_VUE_CLIENT_SECRET: {{ .Values.secrets.vueClientSecret | quote }}\n"
+            "FULLA_PORTAL_CLIENT_SECRET: {{ .Values.secrets.portalClientSecret | quote }}\n"
             f"{migration_extra}{{{{- end }}}}\n"
             '{{- define "fulla.backendSecretData" -}}\n'
             '{{- include "fulla.migrationSecretData" . }}\n'
@@ -693,7 +692,7 @@ def _run_selftest() -> int:
         def messages(rule: str, errors: List[Violation]) -> List[str]:
             return [v.message for v in errors if v.rule == rule]
 
-        helm_pending = {"FULLA_DATA_ENCRYPTION_KEYS": (Kind.PENDING, "tracked"), "FULLA_PORTAL_CLIENT_SECRET": (Kind.PENDING, "tracked")}
+        helm_pending = {"FULLA_DATA_ENCRYPTION_KEYS": (Kind.PENDING, "tracked")}
         live_waivers = {k: v for k, v in compose_waivers.items() if k != "FULLA_GONE"}
 
         # Case 1: one violation per rule, plus the stale waiver.
@@ -715,9 +714,9 @@ def _run_selftest() -> int:
         assert numeric == {"FULLA_DB_POOL_SIZE"}, numeric
         errors = check(compose_waivers, helm_waivers)
         rules = sorted(v.rule for v in errors)
-        assert rules == ["compose", "helm", "helm", "numeric", "template"], errors
+        assert rules == ["compose", "helm", "numeric", "template"], errors
         assert any("FULLA_GONE" in m for m in messages("compose", errors)), errors
-        assert {m.split(" is passed")[0] for m in messages("helm", errors)} == {"FULLA_DATA_ENCRYPTION_KEYS", "FULLA_PORTAL_CLIENT_SECRET"}, errors
+        assert {m.split(" is passed")[0] for m in messages("helm", errors)} == {"FULLA_DATA_ENCRYPTION_KEYS"}, errors
         assert any("FULLA_DEAD" in m for m in messages("template", errors)), errors
 
         # Case 2: integer default (behind an inline comment), Helm waivers,
@@ -735,8 +734,9 @@ def _run_selftest() -> int:
         # Case 3: the canonical name of an aliased variable stops being
         # passed -> the alias waiver and the Helm waiver both go stale.
         portal_line = "      - FULLA_PORTAL_CLIENT_SECRET=${FULLA_PORTAL_CLIENT_SECRET:?required}\n"
+        portal_waiver = {**helm_pending, "FULLA_PORTAL_CLIENT_SECRET": (Kind.PENDING, "tracked")}
         write(COMPOSE_PROD.as_posix(), compose_text("FULLA_DB_POOL_SIZE=${FULLA_DB_POOL_SIZE:-4}").replace(portal_line, ""))
-        errors = check(live_waivers, helm_pending)
+        errors = check(live_waivers, portal_waiver)
         assert any(v.rule == "compose" and "deprecated alias" in v.message for v in errors), errors
         assert any(v.rule == "helm" and "stale" in v.message and "FULLA_PORTAL_CLIENT_SECRET" in v.message for v in errors), errors
 
@@ -744,7 +744,7 @@ def _run_selftest() -> int:
         # waiver holds only while that alias is really rendered.
         write(COMPOSE_PROD.as_posix(), compose_text("FULLA_DB_POOL_SIZE=${FULLA_DB_POOL_SIZE:-4}"))
         redirect_line = "FULLA_PORTAL_REDIRECT_URI: {{ .Values.backend.portalRedirectUri | quote }}\n"
-        helm_alias = {"FULLA_DATA_ENCRYPTION_KEYS": (Kind.PENDING, "tracked"), "FULLA_PORTAL_CLIENT_SECRET": (Kind.PENDING, "tracked"), "FULLA_PORTAL_REDIRECT_URI": (Kind.DEPRECATED_ALIAS, "rendered as FULLA_VUE_REDIRECT_URI")}
+        helm_alias = {**helm_pending, "FULLA_PORTAL_REDIRECT_URI": (Kind.DEPRECATED_ALIAS, "rendered as FULLA_VUE_REDIRECT_URI")}
         write(HELM_HELPERS.as_posix(), helm_text().replace(redirect_line, "FULLA_VUE_REDIRECT_URI: {{ .Values.backend.vueRedirectUri | quote }}\n"))
         errors = check(live_waivers, helm_alias)
         assert not errors, errors
@@ -760,7 +760,7 @@ def _run_selftest() -> int:
         assert messages("helm-secret", errors) == ["FULLA_SMTP_PASSWORD looks like a credential but fulla.backendConfigData renders it into the ConfigMap; it belongs in fulla.backendSecretData"], errors
         write(HELM_HELPERS.as_posix(), helm_text(migration_extra="FULLA_SMTP_PASSWORD: {{ .Values.secrets.smtpPassword | quote }}\n"))
         errors = check(live_waivers, helm_pending)
-        assert len(messages("helm-secret", errors)) == 1 and "FULLA_SMTP_PASSWORD" in messages("helm-secret", errors)[0] and "FULLA_VUE_CLIENT_SECRET" in messages("helm-secret", errors)[0], errors
+        assert len(messages("helm-secret", errors)) == 1 and "FULLA_SMTP_PASSWORD" in messages("helm-secret", errors)[0] and "FULLA_PORTAL_CLIENT_SECRET" in messages("helm-secret", errors)[0], errors
         write(HELM_HELPERS.as_posix(), helm_text())
         write(MIGRATION_JOB.as_posix(), job_text(HELM_SECRET_DEFINE))
         errors = check(live_waivers, helm_pending)

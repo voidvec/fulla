@@ -47,11 +47,13 @@ docker compose -f ../deploy/docker/docker-compose.debug.yml down --remove-orphan
 
 # Step 2: 删除所有相关的 volumes
 echo "🗑️  删除所有相关 volumes..."
-# 前 6 个是现行卷名；oauth2-plugin_* 是 v1.8.1 改名前的旧卷，一并清掉。
+# 前 6 个是现行卷名；oauth2-plugin_* 是 v1.8.1 改名前的旧卷，一并清掉
+# （含 debug 栈的两个旧卷）。
 for vol in fulla_postgres_dev fulla_redis_dev fulla_prometheus_dev \
     fulla_build_cache fulla_postgres_debug fulla_redis_debug \
     oauth2-plugin_postgres_prod oauth2-plugin_redis_prod \
-    oauth2-plugin_prometheus_prod oauth2-plugin_build_cache; do
+    oauth2-plugin_prometheus_prod oauth2-plugin_build_cache \
+    oauth2-plugin_postgres_debug oauth2-plugin_redis_debug; do
     docker volume rm "$vol" 2>/dev/null || echo "  - $vol (不存在或已删除)"
 done
 
