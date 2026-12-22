@@ -420,6 +420,8 @@ void findScopesByCriteria(
   std::function<void(const std::string &)> &&onErr
 )
 {
+    auto sharedErr =
+      std::make_shared<std::function<void(const std::string &)>>(std::move(onErr));
     try
     {
         Mapper<ScopeModel> mapper(db);
@@ -428,16 +430,16 @@ void findScopesByCriteria(
         mapper.findBy(
           criteria,
           std::move(onRows),
-          [onErr = std::move(onErr)](const DrogonDbException &e) { onErr(e.base().what()); }
+          [sharedErr](const DrogonDbException &e) { (*sharedErr)(e.base().what()); }
         );
     }
     catch (const std::exception &e)
     {
-        onErr(e.what());
+        (*sharedErr)(e.what());
     }
     catch (...)
     {
-        onErr("ScopeModel Mapper construction failed");
+        (*sharedErr)("ScopeModel Mapper construction failed");
     }
 }
 
