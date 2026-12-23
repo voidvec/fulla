@@ -143,6 +143,13 @@ cat > "${WORK}/backup-manifest.json" <<EOF
 }
 EOF
 
+# Include backup-manifest.json in SHA256SUMS so manifest tampering is also detected (#560).
+if command -v sha256sum >/dev/null 2>&1; then
+  (cd "${WORK}" && sha256sum backup-manifest.json >> SHA256SUMS)
+else
+  (cd "${WORK}" && shasum -a 256 backup-manifest.json >> SHA256SUMS)
+fi
+
 echo "[backup] Bundle created at ${WORK} (schema=${SCHEMA_VER}, size=${SIZE_BYTES}B, sha256=${SHA256_VAL:0:16}..., elapsed=${DURATION_SEC}s)"
 
 if [[ -n "${S3_BUCKET}" ]]; then

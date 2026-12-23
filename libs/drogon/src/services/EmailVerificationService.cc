@@ -143,7 +143,7 @@ void EmailVerificationService::sendVerificationEmail(
           // P1-2 (#278): localized template send. The link domain comes ONLY
           // from global config (config.frontend.url) -- org-controlled input
           // is never interpolated into a verification link (D8 red line).
-          auto customConfig = ::drogon::app().getCustomConfig();
+          const auto &customConfig = ::drogon::app().getCustomConfig();
           std::string frontendUrl = "http://localhost:5173";
           if (customConfig.isMember("frontend") && customConfig["frontend"].isMember("url"))
           {
@@ -209,8 +209,10 @@ void EmailVerificationService::verifyToken(
 
           int userId = r[0]["user_id"].as<int>();
 
-          // Mark email as verified via Mapper
-          Criteria crit(Users::Cols::_id, CompareOperator::EQ, userId);
+          // Mark email as verified via Mapper (#560: exclude soft-deleted)
+          Criteria crit =
+            Criteria(Users::Cols::_id, CompareOperator::EQ, userId) &&
+            Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull);
           Mapper<Users>(db).findOne(
             crit,
             [sharedCb, db, req](const Users &user) {
@@ -277,7 +279,9 @@ void EmailVerificationService::resendVerification(
         return;
 
     // userId attribute holds the OAuth2 subject (public_sub), not internal id.
-    Criteria crit(Users::Cols::_public_sub, CompareOperator::EQ, userId);
+    Criteria crit =
+      Criteria(Users::Cols::_public_sub, CompareOperator::EQ, userId) &&
+      Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull);
     Mapper<Users> mapper(db);
     mapper.findOne(
       crit,
@@ -338,7 +342,8 @@ void EmailVerificationService::notifyNewRegistration(const std::string &email)
     {
         Mapper<Users> mapper(db);
         mapper.findOne(
-          Criteria(Users::Cols::_email, CompareOperator::EQ, normalized),
+          Criteria(Users::Cols::_email, CompareOperator::EQ, normalized) &&
+            Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull),
           [normalized](const Users &user) {
               // A freshly registered account is unverified by definition.
               sendVerificationEmail(user.getValueOfId(), user.getValueOfEmail());

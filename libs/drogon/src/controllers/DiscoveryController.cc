@@ -88,8 +88,12 @@ void scopesSupportedAsync(
     }
     if (!db)
     {
-        std::lock_guard<std::mutex> lock(g_scopesMutex);
-        (*sharedCb)(g_scopesCache.empty() ? coreScopesFallback() : g_scopesCache);
+        std::vector<std::string> out;
+        {
+            std::lock_guard<std::mutex> lock(g_scopesMutex);
+            out = g_scopesCache.empty() ? coreScopesFallback() : g_scopesCache;
+        }
+        (*sharedCb)(out);
         return;
     }
     try

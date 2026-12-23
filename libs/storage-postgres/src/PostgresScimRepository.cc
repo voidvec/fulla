@@ -15,6 +15,7 @@
 #include <fulla/storage/postgres/models/UserRoles.h>
 #include <fulla/storage/postgres/models/Users.h>
 
+#include <drogon/drogon.h>
 #include <drogon/orm/Criteria.h>
 #include <drogon/orm/Mapper.h>
 #include <trantor/utils/Date.h>
@@ -38,6 +39,7 @@ using ::drogon::orm::CompareOperator;
 using ::drogon::orm::Criteria;
 using ::drogon::orm::DrogonDbException;
 using ::drogon::orm::Mapper;
+using ::drogon::orm::Result;
 using drogon_model::fulla_db::Roles;
 using drogon_model::fulla_db::ScimGroupMembers;
 using drogon_model::fulla_db::ScimGroups;
@@ -1477,38 +1479,69 @@ void PostgresScimRepository::revokeTokensForUser(const std::string &publicSub)
     {
         return;
     }
-    try
-    {
-        Mapper<drogon_model::fulla_db::Oauth2AccessTokens> atMapper(db_);
-        atMapper.deleteBy(
-          Criteria(drogon_model::fulla_db::Oauth2AccessTokens::Cols::_user_id,
-                   CompareOperator::EQ, publicSub),
-          [](const size_t) {},
-          [publicSub](const DrogonDbException &e) {
-              LOG_WARN << "SCIM deprovision: access token revocation failed for " << publicSub
-                       << ": " << e.base().what();
-          });
-    }
-    catch (...)
-    {
-        LOG_WARN << "SCIM deprovision: access token Mapper failed for " << publicSub;
-    }
-    try
-    {
-        Mapper<drogon_model::fulla_db::Oauth2RefreshTokens> rtMapper(db_);
-        rtMapper.deleteBy(
-          Criteria(drogon_model::fulla_db::Oauth2RefreshTokens::Cols::_user_id,
-                   CompareOperator::EQ, publicSub),
-          [](const size_t) {},
-          [publicSub](const DrogonDbException &e) {
-              LOG_WARN << "SCIM deprovision: refresh token revocation failed for " << publicSub
-                       << ": " << e.base().what();
-          });
-    }
-    catch (...)
-    {
-        LOG_WARN << "SCIM deprovision: refresh token Mapper failed for " << publicSub;
-    }
+    const int64_t nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
+                              std::chrono::system_clock::now().time_since_epoch())
+                              .count();
+    // #560: soft-revoke (preserve audit trail) matching BOTH public_sub and
+    // legacy numeric internal id, and propagate revoked AT hashes to Redis
+    // negative cache so cached introspection fails closed immediately.
+    // Documented raw-SQL exemption (db-operations.md): UPDATE ... RETURNING.
+    db_->execSqlAsync(
+      "UPDATE oauth2_access_tokens SET revoked = true, revoked_at = $1 "
+      "WHERE (revoked = false OR revoked IS NULL) "
+      "AND (user_id = $2 OR user_id = (SELECT id::text FROM users WHERE public_sub = $2 LIMIT 1)) "
+      "RETURNING token",
+      [publicSub](const Result &r) {
+          if (r.empty())
+              return;
+          try
+          {
+              auto redis = ::drogon::app().getRedisClient("default");
+              if (!redis)
+                  return;
+              for (const auto &row : r)
+              {
+                  const std::string tokHash = row["token"].as<std::string>();
+                  if (tokHash.empty())
+                      continue;
+                  const std::string negKey = "fulla:cache:token:revoked:" + tokHash;
+                  const std::string accessKey = "fulla:cache:token:access:" + tokHash;
+                  const std::string introspectKey = "fulla:cache:token:introspect:" + tokHash;
+                  redis->execCommandAsync(
+                    [](const ::drogon::nosql::RedisResult &) {},
+                    [](const ::drogon::nosql::RedisException &) {},
+                    "SET %s 1 EX 120",
+                    negKey.c_str());
+                  redis->execCommandAsync(
+                    [](const ::drogon::nosql::RedisResult &) {},
+                    [](const ::drogon::nosql::RedisException &) {},
+                    "DEL %s %s",
+                    accessKey.c_str(),
+                    introspectKey.c_str());
+              }
+          }
+          catch (...)
+          {
+              // Redis not configured in DB-only deployments; DB revocation already committed.
+          }
+      },
+      [publicSub](const DrogonDbException &e) {
+          LOG_WARN << "SCIM deprovision: access token revocation failed for " << publicSub
+                   << ": " << e.base().what();
+      },
+      nowSecs,
+      publicSub);
+    db_->execSqlAsync(
+      "UPDATE oauth2_refresh_tokens SET revoked = true, revoked_at = $1 "
+      "WHERE (revoked = false OR revoked IS NULL) "
+      "AND (user_id = $2 OR user_id = (SELECT id::text FROM users WHERE public_sub = $2 LIMIT 1))",
+      [](const Result &) {},
+      [publicSub](const DrogonDbException &e) {
+          LOG_WARN << "SCIM deprovision: refresh token revocation failed for " << publicSub
+                   << ": " << e.base().what();
+      },
+      nowSecs,
+      publicSub);
 }
 
 }  // namespace fulla::storage::postgres

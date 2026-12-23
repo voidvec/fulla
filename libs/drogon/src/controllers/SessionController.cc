@@ -11,6 +11,7 @@
 #include <mutex>
 #include <fulla/common/observability/AuditActions.h>
 #include <fulla/common/ports/IConsentChallengeStore.h>
+#include "../utils/TokenCacheInvalidation.h"
 #include <fulla/drogon/controllers/SessionController.h>
 #include <fulla/drogon/authz/OrgContextGate.h>
 #include <fulla/drogon/utils/ConsentCsrfSlots.h>
@@ -659,7 +660,7 @@ void SessionController::showLoginPage(
 
     // Build frontend register URL from config
     std::string frontendRegisterUrl;
-    auto customConfig = ::drogon::app().getCustomConfig();
+    const auto &customConfig = ::drogon::app().getCustomConfig();
     if (customConfig.isMember("frontend"))
     {
         const auto &frontend = customConfig["frontend"];
@@ -831,7 +832,7 @@ void SessionController::login(
                        ) mutable {
         if (success)
         {
-            auto customCfg = ::drogon::app().getCustomConfig();
+            const auto &customCfg = ::drogon::app().getCustomConfig();
             bool requireEmailVerification = false;
             if (
               customCfg.isMember("auth") && customCfg["auth"].isMember("require_email_verification")
@@ -3109,10 +3110,12 @@ void SessionController::changePasswordForced(
                         // numeric id — revoke both key shapes.
                         const std::string internalIdKey = std::to_string(internalId);
                         db->execSqlAsync(
-                          "UPDATE oauth2_access_tokens SET revoked = true WHERE user_id = $1 OR "
-                          "user_id = $2",
+                          "UPDATE oauth2_access_tokens SET revoked = true "
+                          "WHERE (revoked = false OR revoked IS NULL) "
+                          "AND (user_id = $1 OR user_id = $2) RETURNING token",
                           [sharedCb, req, db, sessSub, internalIdKey,
-                            needsVerificationEmail, verificationEmail](const ::drogon::orm::Result &) {
+                            needsVerificationEmail, verificationEmail](const ::drogon::orm::Result &r) {
+                              ::fulla::drogon::utils::invalidateRevokedAccessTokensInRedis(r);
                               db->execSqlAsync(
                                 "UPDATE oauth2_refresh_tokens SET revoked = true WHERE user_id = "
                                 "$1 OR user_id = $2",

@@ -1,3 +1,4 @@
+#include "../utils/TokenCacheInvalidation.h"
 #include <fulla/drogon/controllers/UserSelfServiceController.h>
 #include <fulla/common/observability/AuditActions.h>
 #include <fulla/drogon/validation/RuleSet.h>
@@ -555,8 +556,10 @@ void UserSelfServiceController::changePassword(
                     // token would be O(n) round-trips with no benefit.
                     // Revoke all access tokens for this user
                     db2->execSqlAsync(
-                      "UPDATE oauth2_access_tokens SET revoked = true WHERE user_id = $1",
-                      [sharedCb, userId, req, db2](const ::drogon::orm::Result &) {
+                      "UPDATE oauth2_access_tokens SET revoked = true "
+                      "WHERE (revoked = false OR revoked IS NULL) AND user_id = $1 RETURNING token",
+                      [sharedCb, userId, req, db2](const ::drogon::orm::Result &r) {
+                          ::fulla::drogon::utils::invalidateRevokedAccessTokensInRedis(r);
                           // Revoke all refresh tokens for this user
                           db2->execSqlAsync(
                             "UPDATE oauth2_refresh_tokens SET revoked = true WHERE user_id = $1",
@@ -872,8 +875,10 @@ void UserSelfServiceController::revokeAuthorizedApp(
                     // Mapper::update would be O(n) round-trips with no benefit.
                     db->execSqlAsync(
                       "UPDATE oauth2_access_tokens SET revoked = true "
-                      "WHERE user_id = $1 AND client_id = $2",
-                      [sharedCb, userId, clientId, req](const ::drogon::orm::Result &) {
+                      "WHERE (revoked = false OR revoked IS NULL) "
+                      "AND user_id = $1 AND client_id = $2 RETURNING token",
+                      [sharedCb, userId, clientId, req](const ::drogon::orm::Result &r) {
+                          ::fulla::drogon::utils::invalidateRevokedAccessTokensInRedis(r);
                           ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
                             ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
                             ae::kAppAuthorizationRevoked,
@@ -1107,10 +1112,12 @@ void UserSelfServiceController::deleteAccount(
                       // silently swallowed.
                       db->execSqlAsync(
                         "UPDATE oauth2_access_tokens SET revoked = true "
-                        "WHERE user_id = $1 OR user_id = $2",
+                        "WHERE (revoked = false OR revoked IS NULL) "
+                        "AND (user_id = $1 OR user_id = $2) RETURNING token",
                         [db, userId, internalId, anonymizeAndSoftDelete, makeAnonUsername](
-                          const ::drogon::orm::Result &
+                          const ::drogon::orm::Result &r
                         ) {
+                            ::fulla::drogon::utils::invalidateRevokedAccessTokensInRedis(r);
                             db->execSqlAsync(
                               "UPDATE oauth2_refresh_tokens SET revoked = true "
                               "WHERE user_id = $1 OR user_id = $2",

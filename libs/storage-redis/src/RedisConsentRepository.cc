@@ -78,10 +78,10 @@ void RedisConsentRepository::saveUserConsent(
           LOG_ERROR << "Failed to save user consent: " << e.what();
           cb(false);
       },
-      "SETEX %s %d %d",
+      "SETEX %s %lld %lld",
       key.c_str(),
-      ttl,
-      nowSec
+      static_cast<long long>(ttl),
+      static_cast<long long>(nowSec)
     );
 }
 
