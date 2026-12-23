@@ -244,7 +244,11 @@ std::shared_ptr<AesGcmDataEncryptor> AesGcmDataEncryptor::fromHexKeys(
     {
         auto decoded = decodeHexKey32(hex);
         if (!decoded.has_value())
+        {
+            for (auto &entry : ring)
+                OPENSSL_cleanse(entry.key.data(), entry.key.size());
             return nullptr;
+        }
         ring.push_back(KeyRingEntry{kid, *decoded});
     }
     return create(std::move(activeKid), std::move(ring));

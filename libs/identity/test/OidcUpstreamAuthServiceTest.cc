@@ -47,6 +47,7 @@ class ImmediateAccountRepository : public ISocialAccountRepository
     };
     std::vector<Link> links;
     std::atomic<int> creates{0};
+    bool lastEmailVerified = true;
 
     void findLinkedUser(
       const std::string &provider,
@@ -81,6 +82,18 @@ class ImmediateAccountRepository : public ISocialAccountRepository
         result.username = "u_" + username;
         result.publicSub = "pub_" + username;
         cb(result);
+    }
+
+    void createLinkedUserWithEmailStatus(
+      const std::string &provider,
+      const std::string &subject,
+      const std::string &username,
+      const std::string &email,
+      bool emailVerified,
+      CreateCallback &&cb) override
+    {
+        lastEmailVerified = emailVerified;
+        createLinkedUser(provider, subject, username, email, std::move(cb));
     }
 
     // Unused by the login flow.
@@ -456,6 +469,92 @@ TEST(OidcUpstreamAuthService, DiscoveryRejectsNonHttpsOrMalformedEndpoints)
     });
     EXPECT_TRUE(done);
     EXPECT_FALSE(ok);
+}
+
+TEST(OidcUpstreamAuthService, SecurityParamsAndIdTokenValidationAndEmailVerified)
+{
+    auto record = makeRecord();
+    auto eps = pinnedEndpoints();
+
+    // 1. Authorize URL includes nonce + PKCE S256 when provided
+    const std::string url = OidcUpstreamAuthService::buildAuthorizeUrlWithSecurity(
+      record, eps, "https://app.example.com/cb", "st-1", "nonce-123", "chal-456");
+    EXPECT_NE(url.find("nonce=nonce-123"), std::string::npos);
+    EXPECT_NE(url.find("code_challenge=chal-456"), std::string::npos);
+    EXPECT_NE(url.find("code_challenge_method=S256"), std::string::npos);
+
+    // 2. Helper to build an unsigned fake RS256 JWS (no jwksUri -> tests claim validation)
+    auto b64u = [](const std::string &in) {
+        static const char *kA =
+          "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+        std::string out;
+        for (size_t i = 0; i < in.size(); i += 3)
+        {
+            uint32_t v = static_cast<unsigned char>(in[i]) << 16;
+            if (i + 1 < in.size())
+                v |= static_cast<unsigned char>(in[i + 1]) << 8;
+            if (i + 2 < in.size())
+                v |= static_cast<unsigned char>(in[i + 2]);
+            out.push_back(kA[(v >> 18) & 63]);
+            out.push_back(kA[(v >> 12) & 63]);
+            if (i + 1 < in.size())
+                out.push_back(kA[(v >> 6) & 63]);
+            if (i + 2 < in.size())
+                out.push_back(kA[v & 63]);
+        }
+        return out;
+    };
+    const std::string hdr = b64u(R"({"alg":"RS256","typ":"JWT"})");
+    const std::string badNoncePayload =
+      b64u(R"({"iss":"https://login.example.com","aud":"cid","sub":"u-1","nonce":"wrong","exp":4102444800})");
+    const std::string badNonceToken = hdr + "." + badNoncePayload + "." + b64u("sig");
+
+    FakeTransport transport;
+    transport.replies["/token"] = {
+      true, 200,
+      std::string(R"({"access_token":"at-1","id_token":")") + badNonceToken + R"("})"};
+    transport.replies["/userinfo"] = {
+      true, 200, R"({"sub":"u-1","email":"a@b.com","email_verified":false})"};
+
+    auto repo = std::make_shared<ImmediateAccountRepository>();
+    auto service =
+      std::make_shared<OidcUpstreamAuthService>(repo, true, transport.get(), transport.post());
+
+    OidcUpstreamAuthService::LoginResult res;
+    bool done = false;
+    service->loginWithSecurity(
+      record, eps, "https://app.example.com/cb", "code-1", "expected-nonce", "verifier-1",
+      captureResult(res, done));
+    EXPECT_TRUE(done);
+    EXPECT_EQ(res.errorCode, "AUTH_TOKEN_INVALID");
+    ASSERT_FALSE(transport.posts.empty());
+    EXPECT_NE(transport.posts.back().second.find("code_verifier=verifier-1"), std::string::npos);
+
+    // 3. Matching nonce + sub passes and propagates email_verified=false
+    const std::string goodPayload =
+      b64u(R"({"iss":"https://login.example.com","aud":"cid","sub":"u-1","nonce":"expected-nonce","exp":4102444800})");
+    const std::string goodToken = hdr + "." + goodPayload + "." + b64u("sig");
+    transport.replies["/token"] = {
+      true, 200, std::string(R"({"access_token":"at-1","id_token":")") + goodToken + R"("})"};
+    done = false;
+    res = {};
+    service->loginWithSecurity(
+      record, eps, "https://app.example.com/cb", "code-1", "expected-nonce", "verifier-1",
+      captureResult(res, done));
+    EXPECT_TRUE(done);
+    EXPECT_TRUE(res.errorCode.empty());
+    EXPECT_FALSE(repo->lastEmailVerified);
+
+    // 4. Mismatched userinfo.sub vs id_token.sub is rejected
+    transport.replies["/userinfo"] = {
+      true, 200, R"({"sub":"u-other","email":"a@b.com","email_verified":true})"};
+    done = false;
+    res = {};
+    service->loginWithSecurity(
+      record, eps, "https://app.example.com/cb", "code-1", "expected-nonce", "verifier-1",
+      captureResult(res, done));
+    EXPECT_TRUE(done);
+    EXPECT_EQ(res.errorCode, "AUTH_TOKEN_INVALID");
 }
 
 #endif  // WITH_SOCIAL

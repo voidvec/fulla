@@ -267,6 +267,7 @@ const std::string &expectedFingerprint()
       "POST /oauth2/register\n"
       "POST /oauth2/revoke\n"
       "POST /oauth2/token\n"
+      "POST /oauth2/userinfo\n"
       "POST /oauth2/webauthn/authenticate/begin\n"
       "POST /oauth2/webauthn/authenticate/finish\n"
       "POST /scim/v2/Groups\n"

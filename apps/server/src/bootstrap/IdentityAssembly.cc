@@ -879,6 +879,11 @@ void wireSharedStateStores(
     {
         ctrl->setFailureRateLimiter(state.failureRateLimiter);
     }
+    if (auto ctrl = ::drogon::DrClassMap::getSingleInstance<
+          fulla::drogon::controllers::AuthorizationEndpointController>())
+    {
+        ctrl->setFailureRateLimiter(state.failureRateLimiter);
+    }
 
     if (consentBackend == "redis" && sharedRedis)
     {
@@ -1309,6 +1314,48 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
     }
     state.mfaService =
       std::make_shared<fulla::identity::MfaService>(mfaRepo, crypto, clock, totpIssuer);
+    // #561: HA multi-replica TOTP replay protection (RFC 6238 §5.2).
+    // When Redis is configured, atomically claim (userId, timeStep) via SET NX EX 120
+    // so a code consumed on Replica A cannot be replayed on Replica B.
+    ::drogon::nosql::RedisClientPtr totpRedis;
+    try
+    {
+        totpRedis = ::drogon::app().getRedisClient("default");
+    }
+    catch (...)
+    {
+        totpRedis.reset();
+    }
+    if (totpRedis)
+    {
+        state.mfaService->setSharedReplayClaim(
+          [totpRedis](int32_t userId, uint64_t step, std::function<void(bool)> &&cb) {
+              auto sharedCb = std::make_shared<std::function<void(bool)>>(std::move(cb));
+              const std::string key =
+                "fulla:mfa:totp_step:" + std::to_string(userId) + ":" + std::to_string(step);
+              try
+              {
+                  totpRedis->execCommandAsync(
+                    [sharedCb](const ::drogon::nosql::RedisResult &res) {
+                        // SET ... NX returns "OK" (kString) when newly claimed, kNil on replay.
+                        (*sharedCb)(res.type() != ::drogon::nosql::RedisResultType::kNil);
+                    },
+                    [sharedCb](const ::drogon::nosql::RedisException &e) {
+                        LOG_WARN << "HA TOTP replay Redis claim failed (falling back to local): "
+                                 << e.what();
+                        (*sharedCb)(true);
+                    },
+                    "SET %s 1 EX 120 NX",
+                    key.c_str()
+                  );
+              }
+              catch (...)
+              {
+                  (*sharedCb)(true);
+              }
+          }
+        );
+    }
 #ifdef WITH_WEBAUTHN
     state.webAuthnService =
       std::make_shared<fulla::identity::WebAuthnService>(webAuthnRepo, crypto, rpId, rpName);
@@ -2054,6 +2101,7 @@ void shutdownIdentityServices()
           fulla::drogon::controllers::AuthorizationEndpointController>())
     {
         ctrl->setConsentChallengeStore(nullptr);
+        ctrl->setFailureRateLimiter(nullptr);
     }
     if (auto ctrl = drogon::DrClassMap::getSingleInstance<
           fulla::drogon::controllers::ConsentContextController>())

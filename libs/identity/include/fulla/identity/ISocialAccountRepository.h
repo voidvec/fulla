@@ -201,6 +201,20 @@ class ISocialAccountRepository
       CreateCallback &&cb
     ) = 0;
 
+    /// #561: Additive overload that preserves upstream email_verified status
+    /// instead of unconditionally marking federated emails verified.
+    virtual void createLinkedUserWithEmailStatus(
+      const std::string &provider,
+      const std::string &subject,
+      const std::string &username,
+      const std::string &email,
+      bool /*emailVerified*/,
+      CreateCallback &&cb
+    )
+    {
+        createLinkedUser(provider, subject, username, email, std::move(cb));
+    }
+
     // ------------------------------------------------------------------
     // B2 social link/unlink (self-service). The four methods below extend
     // this repository's bounded concern ("the local account behind a social

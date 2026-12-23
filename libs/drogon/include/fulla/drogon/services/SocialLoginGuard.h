@@ -18,6 +18,13 @@ class SocialLoginGuard : public std::enable_shared_from_this<SocialLoginGuard>
   public:
     using ResponseCallback = std::function<void(const ::drogon::HttpResponsePtr &)>;
     using ValidationCallback = std::function<void(const std::string &, const std::string &)>;
+    /// #561: Extended callback returning (code, expectedNonce, codeVerifier, errorCode).
+    using OidcValidationCallback = std::function<void(
+      const std::string &code,
+      const std::string &nonce,
+      const std::string &codeVerifier,
+      const std::string &error
+    )>;
 
     // P2-1: a registry-configured OIDC upstream (one upstream_providers row).
     // authorizeEndpoint is the FULLY-RESOLVED authorization endpoint base
@@ -40,6 +47,9 @@ class SocialLoginGuard : public std::enable_shared_from_this<SocialLoginGuard>
                    ResponseCallback &&callback);
     void validate(const ::drogon::HttpRequestPtr &req, const std::string &provider,
                   ValidationCallback &&callback);
+    /// #561: Validate callback transaction and return derived OIDC nonce + PKCE verifier.
+    void validateWithOidcParams(const ::drogon::HttpRequestPtr &req, const std::string &provider,
+                                OidcValidationCallback &&callback);
     // Replace the dynamic (registry) provider set; called by the runtime
     // glue after each registry refresh. Thread-safe.
     void setDynamicProviders(std::vector<DynamicProvider> providers);

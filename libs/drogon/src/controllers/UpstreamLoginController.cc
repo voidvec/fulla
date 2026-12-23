@@ -100,17 +100,19 @@ void UpstreamLoginController::login(
         respondError(req, sharedCb, "INTERNAL_ERROR", "upstream login: runtime not wired");
         return;
     }
-    loginGuard_->validate(
+    loginGuard_->validateWithOidcParams(
       req, provider,
-      [this, req, sharedCb, provider](const std::string &code, const std::string &error) {
+      [this, req, sharedCb, provider](
+        const std::string &code, const std::string &nonce, const std::string &codeVerifier,
+        const std::string &error) {
           if (!error.empty())
           {
               respondError(req, sharedCb, error, "upstream login: " + error);
               return;
           }
-          loginValidated(
+          loginValidatedWithSecurity(
             req, [sharedCb](const ::drogon::HttpResponsePtr &resp) { (*sharedCb)(resp); }, provider,
-            code);
+            code, nonce, codeVerifier);
       });
 }
 
@@ -120,11 +122,23 @@ void UpstreamLoginController::loginValidated(
   const std::string &provider,
   const std::string &code)
 {
+    loginValidatedWithSecurity(req, std::move(callback), provider, code, "", "");
+}
+
+void UpstreamLoginController::loginValidatedWithSecurity(
+  const ::drogon::HttpRequestPtr &req,
+  std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+  const std::string &provider,
+  const std::string &code,
+  const std::string &expectedNonce,
+  const std::string &codeVerifier)
+{
     auto sharedCb =
       std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
     runtime_->findForLogin(
       provider,
-      [this, req, sharedCb, provider, code](bool ok, fulla::identity::UpstreamProviderRecord record) {
+      [this, req, sharedCb, provider, code, expectedNonce, codeVerifier](
+        bool ok, fulla::identity::UpstreamProviderRecord record) {
           if (!ok)
           {
               respondError(req, sharedCb, "VALIDATION_RESOURCE_NOT_FOUND",
@@ -158,8 +172,8 @@ void UpstreamLoginController::loginValidated(
                            "upstream login: endpoints unresolved for '" + provider + "'");
               return;
           }
-          service->login(
-            record, endpoints, redirectUri, code,
+          service->loginWithSecurity(
+            record, endpoints, redirectUri, code, expectedNonce, codeVerifier,
             [this, req, sharedCb, provider](
               fulla::identity::OidcUpstreamAuthService::LoginResult result) {
                 if (!result.errorCode.empty())

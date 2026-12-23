@@ -706,3 +706,89 @@ TEST(ClientAssertionVerifierTest, RejectsMalformedJwtsAndJwksAndEdgeClaims)
     EXPECT_FALSE(cache->consume("c1", "jti-expire", now + 10, now + 5));
     EXPECT_TRUE(cache->consume("c1", "jti-expire", now + 30, now + 15));
 }
+
+TEST(ClientAssertionVerifierTest, RejectsCritHeaderAndJwkAlgKeyOpsAndShortRsa)
+{
+    RsaTestKey rsaKey("rsa-kid-hard");
+    ClientAssertionVerifier verifier;
+    const int64_t now = 1700000000;
+    const std::vector<std::string> auds = {"https://auth.example.com/oauth2/token"};
+
+    // 1. RFC 7515 §4.1.11: reject unsupported crit header
+    Json::Value critHdr;
+    critHdr["alg"] = "RS256";
+    critHdr["kid"] = "rsa-kid-hard";
+    critHdr["crit"] = Json::Value(Json::arrayValue);
+    critHdr["crit"].append("exp");
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        rsaKey.signJwt(critHdr, makeValidPayload("client-h", now, "jti-crit")),
+        "client-h",
+        rsaKey.jwksJson,
+        auds,
+        now
+      ),
+      ClientAssertionResult::MalformedJwt
+    );
+
+    // 2. Reject JWK with mismatched alg
+    Json::Value jwksDoc;
+    Json::CharReaderBuilder rb;
+    std::string errs;
+    std::istringstream iss(rsaKey.jwksJson);
+    ASSERT_TRUE(Json::parseFromStream(rb, iss, &jwksDoc, &errs));
+    jwksDoc["keys"][0]["alg"] = "PS256";
+    Json::StreamWriterBuilder wb;
+    wb["indentation"] = "";
+    const std::string badAlgJwks = Json::writeString(wb, jwksDoc);
+
+    Json::Value okHdr;
+    okHdr["alg"] = "RS256";
+    okHdr["kid"] = "rsa-kid-hard";
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        rsaKey.signJwt(okHdr, makeValidPayload("client-h", now, "jti-jwk-alg")),
+        "client-h",
+        badAlgJwks,
+        auds,
+        now
+      ),
+      ClientAssertionResult::InvalidSignature
+    );
+
+    // 3. Reject JWK whose key_ops excludes "verify"
+    jwksDoc["keys"][0]["alg"] = "RS256";
+    jwksDoc["keys"][0]["key_ops"] = Json::Value(Json::arrayValue);
+    jwksDoc["keys"][0]["key_ops"].append("encrypt");
+    const std::string badOpsJwks = Json::writeString(wb, jwksDoc);
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        rsaKey.signJwt(okHdr, makeValidPayload("client-h", now, "jti-jwk-ops")),
+        "client-h",
+        badOpsJwks,
+        auds,
+        now
+      ),
+      ClientAssertionResult::InvalidSignature
+    );
+
+    // 4. Reject RSA modulus smaller than 2048 bits (e.g. 1024-bit)
+    jwksDoc["keys"][0].removeMember("key_ops");
+    // 128-byte (1024-bit) dummy modulus encoded as base64url
+    jwksDoc["keys"][0]["n"] = std::string(171, 'A');
+    const std::string shortRsaJwks = Json::writeString(wb, jwksDoc);
+    EXPECT_EQ(
+      verifier.verify(
+        kJwtBearerClientAssertionType,
+        rsaKey.signJwt(okHdr, makeValidPayload("client-h", now, "jti-short-rsa")),
+        "client-h",
+        shortRsaJwks,
+        auds,
+        now
+      ),
+      ClientAssertionResult::InvalidSignature
+    );
+}

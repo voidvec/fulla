@@ -78,19 +78,20 @@ inline bool isTokenAudienceAccepted(
     if (tokenAudience.empty() || tokenAudience == tokenClientId)
         return true;
 
+    if (!issuer.empty() && tokenAudience == issuer)
+        return true;
+
     auto normTok = fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(
       tokenAudience, true /* accept http/https URIs so external http:// RS URIs are caught too */
     );
     if (!normTok.ok)
-        return true;
+        return false;
 
     if (!issuer.empty())
     {
         auto normIss =
           fulla::oauth2::protocol::validateAndNormalizeResourceIndicator(issuer, true);
         if (normIss.ok && normTok.normalized == normIss.normalized)
-            return true;
-        if (tokenAudience == issuer)
             return true;
     }
     return false;

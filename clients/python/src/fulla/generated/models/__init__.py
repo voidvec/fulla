@@ -246,6 +246,7 @@ from .post_oauth_2_register_body import PostOauth2RegisterBody
 from .post_oauth_2_register_body_client_type import PostOauth2RegisterBodyClientType
 from .post_oauth_2_register_body_offline_access_policy import PostOauth2RegisterBodyOfflineAccessPolicy
 from .post_oauth_2_revoke_body import PostOauth2RevokeBody
+from .post_oauth_2_userinfo_body import PostOauth2UserinfoBody
 from .pushed_authorization_request import PushedAuthorizationRequest
 from .pushed_authorization_response import PushedAuthorizationResponse
 from .put_api_admin_claim_mappings_mapping_id_body import PutApiAdminClaimMappingsMappingIdBody
@@ -491,6 +492,7 @@ __all__ = (
     "PostOauth2RegisterBodyClientType",
     "PostOauth2RegisterBodyOfflineAccessPolicy",
     "PostOauth2RevokeBody",
+    "PostOauth2UserinfoBody",
     "PushedAuthorizationRequest",
     "PushedAuthorizationResponse",
     "PutApiAdminClaimMappingsMappingIdBody",

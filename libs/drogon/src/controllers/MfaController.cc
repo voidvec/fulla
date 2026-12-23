@@ -801,9 +801,33 @@ void MfaController::verifyLogin(
     }
 
     // Brute-force defense on 6-digit TOTP / backup code verification:
-    // throttle per (peer_ip, mfa_token) via P2-4a IFailureRateLimiter (Redis
+    // throttle per (client_ip, mfa_token) via P2-4a IFailureRateLimiter (Redis
     // in multi-replica deployments) or fallback process-local RateLimiter.
-    const std::string peerIp = req->peerAddr().toIp();
+    // Respect auth.rate_limit_trust_forwarded_for behind reverse proxies.
+    const auto &customCfg = ::drogon::app().getCustomConfig();
+    const bool trustForwarded =
+      customCfg.isMember("auth") &&
+      customCfg["auth"].isMember("rate_limit_trust_forwarded_for") &&
+      customCfg["auth"]["rate_limit_trust_forwarded_for"].asBool();
+    std::string peerIp;
+    if (trustForwarded)
+    {
+        peerIp = req->getHeader("X-Forwarded-For");
+        if (!peerIp.empty())
+        {
+            const auto comma = peerIp.find(',');
+            if (comma != std::string::npos)
+                peerIp = peerIp.substr(0, comma);
+            while (!peerIp.empty() && (peerIp.back() == ' ' || peerIp.back() == '\t'))
+                peerIp.pop_back();
+            while (!peerIp.empty() && (peerIp.front() == ' ' || peerIp.front() == '\t'))
+                peerIp.erase(peerIp.begin());
+        }
+        if (peerIp.empty())
+            peerIp = req->getHeader("X-Real-IP");
+    }
+    if (peerIp.empty())
+        peerIp = req->peerAddr().toIp();
     const std::string mfaRateKey = "mfa_verify:" + peerIp + ":" + mfaToken;
     auto makeThrottledResp = [](int64_t retrySecs) {
         Json::Value err;

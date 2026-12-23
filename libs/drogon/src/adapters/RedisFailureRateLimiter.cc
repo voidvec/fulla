@@ -58,6 +58,7 @@ RedisFailureRateLimiter::RedisFailureRateLimiter(
       timeoutSeconds_(timeoutSeconds),
       instanceToken_(::drogon::utils::getUuid())
 {
+    fulla::common::utils::RateLimiter::instance().configure(config_);
 }
 
 int64_t RedisFailureRateLimiter::nowMs() const
@@ -79,10 +80,21 @@ void RedisFailureRateLimiter::checkThrottled(const std::string &key, CheckCallba
         return;
     }
 
+    auto self = shared_from_this();
+    auto warnAndLocalCheck = [self, key](const char *reason) {
+        const int64_t t = self->nowMs();
+        int64_t prev = self->lastWarnMs_.load(std::memory_order_relaxed);
+        if (t - prev >= 30000 && self->lastWarnMs_.compare_exchange_strong(prev, t))
+        {
+            LOG_WARN << "RedisFailureRateLimiter degraded to local fallback (" << reason << ")";
+        }
+        return fulla::common::utils::RateLimiter::instance().checkThrottled(key);
+    };
+
     auto bounded = makeBoundedCallback<CheckCallback>(
       std::move(cb),
       timeoutSeconds_,
-      [](const auto &finish) { finish(std::chrono::seconds(0)); }
+      [warnAndLocalCheck](const auto &finish) { finish(warnAndLocalCheck("timeout")); }
     );
 
     static constexpr const char *kScript =
@@ -112,7 +124,7 @@ void RedisFailureRateLimiter::checkThrottled(const std::string &key, CheckCallba
     try
     {
         redis_->execCommandAsync(
-          [bounded](const ::drogon::nosql::RedisResult &result) {
+          [bounded, warnAndLocalCheck](const ::drogon::nosql::RedisResult &result) {
               if (result.type() == ::drogon::nosql::RedisResultType::kInteger)
               {
                   const int64_t sec = result.asInteger();
@@ -120,11 +132,11 @@ void RedisFailureRateLimiter::checkThrottled(const std::string &key, CheckCallba
               }
               else
               {
-                  bounded(std::chrono::seconds(0));
+                  bounded(warnAndLocalCheck("unexpected reply type"));
               }
           },
-          [bounded](const ::drogon::nosql::RedisException &) {
-              bounded(std::chrono::seconds(0));
+          [bounded, warnAndLocalCheck](const ::drogon::nosql::RedisException &) {
+              bounded(warnAndLocalCheck("redis error"));
           },
           "EVAL %s 1 %s %s %s %s",
           kScript,
@@ -136,7 +148,7 @@ void RedisFailureRateLimiter::checkThrottled(const std::string &key, CheckCallba
     }
     catch (const std::exception &)
     {
-        bounded(std::chrono::seconds(0));
+        bounded(warnAndLocalCheck("exception"));
     }
 }
 
@@ -151,10 +163,24 @@ void RedisFailureRateLimiter::recordFailure(const std::string &key, DoneCallback
         return;
     }
 
+    auto self = shared_from_this();
+    auto warnAndLocalRecord = [self, key](const char *reason) {
+        const int64_t t = self->nowMs();
+        int64_t prev = self->lastWarnMs_.load(std::memory_order_relaxed);
+        if (t - prev >= 30000 && self->lastWarnMs_.compare_exchange_strong(prev, t))
+        {
+            LOG_WARN << "RedisFailureRateLimiter degraded to local fallback (" << reason << ")";
+        }
+        fulla::common::utils::RateLimiter::instance().recordFailure(key);
+    };
+
     auto bounded = makeBoundedCallback<DoneCallback>(
       std::move(cb),
       timeoutSeconds_,
-      [](const auto &finish) { finish(); }
+      [warnAndLocalRecord](const auto &finish) {
+          warnAndLocalRecord("recordFailure timeout");
+          finish();
+      }
     );
 
     static constexpr const char *kScript =
@@ -177,7 +203,10 @@ void RedisFailureRateLimiter::recordFailure(const std::string &key, DoneCallback
     {
         redis_->execCommandAsync(
           [bounded](const ::drogon::nosql::RedisResult &) { bounded(); },
-          [bounded](const ::drogon::nosql::RedisException &) { bounded(); },
+          [bounded, warnAndLocalRecord](const ::drogon::nosql::RedisException &) {
+              warnAndLocalRecord("recordFailure redis error");
+              bounded();
+          },
           "EVAL %s 1 %s %s %s %s",
           kScript,
           redisKey.c_str(),
@@ -188,6 +217,7 @@ void RedisFailureRateLimiter::recordFailure(const std::string &key, DoneCallback
     }
     catch (const std::exception &)
     {
+        warnAndLocalRecord("recordFailure exception");
         bounded();
     }
 }
@@ -202,6 +232,8 @@ void RedisFailureRateLimiter::recordSuccess(const std::string &key, DoneCallback
         }
         return;
     }
+
+    fulla::common::utils::RateLimiter::instance().recordSuccess(key);
 
     auto bounded = makeBoundedCallback<DoneCallback>(
       std::move(cb),

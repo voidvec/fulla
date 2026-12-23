@@ -59,7 +59,10 @@ std::string PasswordHasher::hash(const std::string &password)
     unsigned char salt[PBKDF2_SALT_LENGTH];
     if (!cryptoProvider.secureRandomBytes(salt, PBKDF2_SALT_LENGTH))
     {
-        RAND_bytes(salt, PBKDF2_SALT_LENGTH);  // fallback
+        if (RAND_bytes(salt, PBKDF2_SALT_LENGTH) != 1)
+        {
+            throw std::runtime_error("CSPRNG salt generation failed");
+        }
     }
 
     // Derive key using PBKDF2-SHA256

@@ -73,6 +73,14 @@ class UpstreamLoginController : public ::drogon::HttpController<UpstreamLoginCon
       const std::string &provider,
       const std::string &code
     );
+    void loginValidatedWithSecurity(
+      const ::drogon::HttpRequestPtr &req,
+      std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+      const std::string &provider,
+      const std::string &code,
+      const std::string &expectedNonce,
+      const std::string &codeVerifier
+    );
 
     std::shared_ptr<services::UpstreamProviderRuntime> runtime_;
     std::shared_ptr<services::SocialLoginGuard> loginGuard_;

@@ -49,6 +49,12 @@ class TokenEndpointController : public ::drogon::HttpController<TokenEndpointCon
       ::drogon::Get,
       "fulla::drogon::filters::OAuth2AuthFilter"
     );
+    ADD_METHOD_TO(
+      TokenEndpointController::userInfo,
+      "/oauth2/userinfo",
+      ::drogon::Post,
+      "fulla::drogon::filters::OAuth2AuthFilter"
+    );
     // RFC 7662 (introspection) and RFC 7009 (revocation) authenticate the
     // CALLING CLIENT (via HTTP Basic or form client_id/client_secret), NOT a
     // resource-owner access token. These routes therefore intentionally do NOT

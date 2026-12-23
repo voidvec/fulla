@@ -85,7 +85,7 @@ ParCreateResult ParService::validateAndBuildRecord(
 
     fulla::oauth2::model::Client aggregate(client);
     if (request.redirectUri.empty() || !aggregate.isRegisteredRedirectUri(request.redirectUri))
-        return {false, "", 0, "invalid_redirect_uri", "redirect_uri is not registered for client"};
+        return {false, "", 0, "invalid_request", "redirect_uri is not registered for client"};
 
     if (request.state.size() < 8 || request.state.size() > 512)
         return {false, "", 0, "invalid_request", "state must be between 8 and 512 characters"};

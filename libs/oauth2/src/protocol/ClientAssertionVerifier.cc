@@ -144,7 +144,7 @@ EVP_PKEY *buildRsaPublicKeyFromJwk(const Json::Value &jwk)
       BN_bin2bn(reinterpret_cast<const unsigned char *>(nBytes.data()), static_cast<int>(nBytes.size()), nullptr);
     BIGNUM *bnE =
       BN_bin2bn(reinterpret_cast<const unsigned char *>(eBytes.data()), static_cast<int>(eBytes.size()), nullptr);
-    if (!bnN || !bnE)
+    if (!bnN || !bnE || BN_num_bits(bnN) < 2048)
     {
         BN_free(bnN);
         BN_free(bnE);
@@ -301,8 +301,26 @@ bool verifyWithJwk(
     if (!jwk.isObject() || !jwk.isMember("kty") || !jwk["kty"].isString())
         return false;
     const std::string kty = jwk["kty"].asString();
-    if (jwk.isMember("use") && jwk["use"].isString() && jwk["use"].asString() != "sig")
+    if (jwk.isMember("use") && (!jwk["use"].isString() || jwk["use"].asString() != "sig"))
         return false;
+    if (jwk.isMember("alg") && (!jwk["alg"].isString() || jwk["alg"].asString() != alg))
+        return false;
+    if (jwk.isMember("key_ops"))
+    {
+        if (!jwk["key_ops"].isArray())
+            return false;
+        bool allowsVerify = false;
+        for (const auto &op : jwk["key_ops"])
+        {
+            if (op.isString() && op.asString() == "verify")
+            {
+                allowsVerify = true;
+                break;
+            }
+        }
+        if (!allowsVerify)
+            return false;
+    }
 
     if (alg == "RS256" && kty == "RSA")
     {
@@ -369,6 +387,9 @@ ClientAssertionResult ClientAssertionVerifier::verifyWithoutReplay(
         return ClientAssertionResult::MalformedJwt;
     Json::Value header;
     if (!parseJsonObject(headerStr, header))
+        return ClientAssertionResult::MalformedJwt;
+
+    if (header.isMember("crit"))
         return ClientAssertionResult::MalformedJwt;
 
     if (!header.isMember("alg") || !header["alg"].isString())

@@ -164,6 +164,7 @@ POST /oauth2/password/change
 POST /oauth2/register
 POST /oauth2/revoke
 POST /oauth2/token
+POST /oauth2/userinfo
 POST /oauth2/webauthn/authenticate/begin
 POST /oauth2/webauthn/authenticate/finish
 POST /scim/v2/Groups

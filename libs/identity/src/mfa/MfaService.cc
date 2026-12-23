@@ -18,6 +18,15 @@ MfaService::MfaService(
 {
 }
 
+void MfaService::setSharedReplayClaim(SharedReplayClaimFn fn)
+{
+    if (replayState_)
+    {
+        std::lock_guard<std::mutex> lock(replayState_->mutex);
+        replayState_->sharedClaim = std::move(fn);
+    }
+}
+
 void MfaService::setupSecret(
   int32_t userId,
   const std::string &accountLabel,
@@ -91,8 +100,16 @@ void MfaService::verifyAndEnable(
           // cannot be replayed immediately at login within the 90s skew window.
           if (replayState)
           {
-              std::lock_guard<std::mutex> lock(replayState->mutex);
-              replayState->lastUsedStep[userId] = {data->secret, *matchedStep};
+              SharedReplayClaimFn sharedClaim;
+              {
+                  std::lock_guard<std::mutex> lock(replayState->mutex);
+                  replayState->lastUsedStep[userId] = {data->secret, *matchedStep};
+                  sharedClaim = replayState->sharedClaim;
+              }
+              if (sharedClaim)
+              {
+                  sharedClaim(userId, *matchedStep, [](bool) {});
+              }
           }
 
           auto backupCodes = totp::generateBackupCodes(*crypto, 10);
@@ -175,6 +192,7 @@ void MfaService::verifyLoginCode(
           // atomically under mutex to prevent concurrent replay races.
           // Scoped to the active secret so out-of-band MFA secret rotation does
           // not falsely reject the first login code of a brand-new secret.
+          SharedReplayClaimFn sharedClaim;
           if (replayState)
           {
               std::lock_guard<std::mutex> lock(replayState->mutex);
@@ -186,6 +204,12 @@ void MfaService::verifyLoginCode(
                   return;
               }
               replayState->lastUsedStep[userId] = {data->secret, *matchedStep};
+              sharedClaim = replayState->sharedClaim;
+          }
+          if (sharedClaim)
+          {
+              sharedClaim(userId, *matchedStep, std::function<void(bool)>(callback));
+              return;
           }
           callback(true);
       }

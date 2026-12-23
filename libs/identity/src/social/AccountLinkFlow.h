@@ -50,6 +50,8 @@ struct AttemptContext
     std::string provider;
     std::string subject;
     std::string email;
+    bool emailVerified = true;
+    bool useExplicitEmailVerified = false;
     std::function<void(int32_t, const std::string &, bool, const std::string &)> onLinked;
     std::function<void(std::string)> onError;
 };
@@ -72,29 +74,86 @@ inline void runAttempt(
   bool isRetry
 )
 {
-    ctx->repo->createLinkedUser(
-      ctx->provider,
-      ctx->subject,
-      candidate,
-      ctx->email,
-      [ctx, candidate, isRetry](std::optional<LinkNewSocialAccountResult> created) {
-          if (created)
-          {
-              ctx->onLinked(created->userId, created->username, true, created->publicSub);
-              return;
-          }
-          if (!isRetry)
-          {
-              runAttempt(ctx, candidate + "_" + randomUsernameSuffix(), true);
-              return;
-          }
-          ctx->onError("VALIDATION_USERNAME_TAKEN");
-      }
-    );
+    auto onCreated = [ctx, candidate, isRetry](std::optional<LinkNewSocialAccountResult> created) {
+        if (created)
+        {
+            ctx->onLinked(created->userId, created->username, true, created->publicSub);
+            return;
+        }
+        if (!isRetry)
+        {
+            runAttempt(ctx, candidate + "_" + randomUsernameSuffix(), true);
+            return;
+        }
+        ctx->onError("VALIDATION_USERNAME_TAKEN");
+    };
+    if (ctx->useExplicitEmailVerified)
+    {
+        ctx->repo->createLinkedUserWithEmailStatus(
+          ctx->provider, ctx->subject, candidate, ctx->email, ctx->emailVerified,
+          std::move(onCreated)
+        );
+    }
+    else
+    {
+        ctx->repo->createLinkedUser(
+          ctx->provider, ctx->subject, candidate, ctx->email, std::move(onCreated)
+        );
+    }
 }
 
 using LinkedAccountCallback = std::function<void(int32_t userId, const std::string &username, bool isNewUser, const std::string &publicSub)>;
 using LinkErrorCallback = std::function<void(std::string errorCode)>;
+
+inline void resolveOrCreateAccountWithEmailStatus(
+  const std::shared_ptr<ISocialAccountRepository> &repo,
+  bool autoCreate,
+  const std::string &provider,
+  const std::string &subject,
+  const std::string &username,
+  const std::string &email,
+  bool emailVerified,
+  LinkedAccountCallback &&onLinked,
+  LinkErrorCallback &&onError
+)
+{
+    auto ctx = std::make_shared<AttemptContext>();
+    ctx->repo = repo;
+    ctx->provider = provider;
+    ctx->subject = subject;
+    ctx->email = email;
+    ctx->emailVerified = emailVerified;
+    ctx->useExplicitEmailVerified = true;
+    ctx->onLinked = std::move(onLinked);
+    ctx->onError = std::move(onError);
+
+    repo->findLinkedUser(
+      provider,
+      subject,
+      [ctx, autoCreate, username](SocialLinkStatus status, const SocialAccountLookup &existing) {
+          switch (status)
+          {
+          case SocialLinkStatus::Linked:
+              ctx->onLinked(existing.userId, existing.username, false, existing.publicSub);
+              return;
+          case SocialLinkStatus::AccountUnavailable:
+              ctx->onError("AUTH_INVALID_CREDENTIALS");
+              return;
+          case SocialLinkStatus::RepositoryError:
+              ctx->onError("DB_QUERY_ERROR");
+              return;
+          case SocialLinkStatus::NoMapping:
+              break;
+          }
+          if (!autoCreate)
+          {
+              ctx->onError("AUTH_SOCIAL_ACCOUNT_NOT_LINKED");
+              return;
+          }
+          runAttempt(ctx, username, false);
+      }
+    );
+}
 
 inline void resolveOrCreateAccount(
   const std::shared_ptr<ISocialAccountRepository> &repo,
