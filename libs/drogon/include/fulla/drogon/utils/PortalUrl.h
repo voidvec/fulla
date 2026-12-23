@@ -20,7 +20,7 @@ namespace fulla::drogon::utils
 
 inline std::string mustChangePasswordRedirectUrl(const std::string &clientId)
 {
-    auto customConfig = ::drogon::app().getCustomConfig();
+    const auto &customConfig = ::drogon::app().getCustomConfig();
 
     bool isAdminConsole = (clientId == "fulla-admin-console");
     if (
@@ -79,7 +79,7 @@ inline std::string mustChangePasswordRedirectUrl(const std::string &clientId)
 // reads).
 inline bool isFirstPartyClient(const std::string &clientId)
 {
-    auto customConfig = ::drogon::app().getCustomConfig();
+    const auto &customConfig = ::drogon::app().getCustomConfig();
 
     if (clientId == "fulla-portal" || clientId == "fulla-admin-console")
         return true;
@@ -130,7 +130,7 @@ inline bool isFirstPartyClient(const std::string &clientId)
 // environment overrides land (an override only lands on an existing key).
 inline std::string authorizeLoginUrl()
 {
-    auto customConfig = ::drogon::app().getCustomConfig();
+    const auto &customConfig = ::drogon::app().getCustomConfig();
     if (
       customConfig.isMember("oauth2") && customConfig["oauth2"].isMember("login_url") &&
       customConfig["oauth2"]["login_url"].isString() &&
@@ -144,7 +144,7 @@ inline std::string authorizeLoginUrl()
 
 inline std::string authorizeConsentUrl()
 {
-    auto customConfig = ::drogon::app().getCustomConfig();
+    const auto &customConfig = ::drogon::app().getCustomConfig();
     if (
       customConfig.isMember("oauth2") && customConfig["oauth2"].isMember("consent_url") &&
       customConfig["oauth2"]["consent_url"].isString() &&

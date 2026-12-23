@@ -29,7 +29,7 @@ services:
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "redis_secret_pass", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5

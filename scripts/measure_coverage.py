@@ -45,8 +45,8 @@ tot = defaultdict(int)
 perfile = {}
 seen = set()
 
-SRC_RE = re.compile(r".*/(libs/[^/]+/src/.+\.cc)$")
-LIB_RE = re.compile(r"libs/([^/]+)/")
+SRC_RE = re.compile(r".*/((?:libs/[^/]+|apps/server)/src/.+\.cc)$")
+LIB_RE = re.compile(r"(?:libs/([^/]+)|apps/(server))/")
 
 # Anti-flake constants (see module docstring).
 RATCHET_TOLERANCE_PP = 0.5
@@ -70,7 +70,7 @@ for line in sys.stdin:
         libm = LIB_RE.match(rel)
         if not libm:
             continue
-        lib = libm.group(1)
+        lib = libm.group(1) or libm.group(2)
         lines = f.get("lines", [])
         covered = sum(1 for l in lines if l["count"] > 0)
         total = len(lines)

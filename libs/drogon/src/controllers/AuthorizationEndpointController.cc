@@ -38,7 +38,7 @@ namespace
 {
 bool allowInsecureResourceUriFromConfig()
 {
-    auto customConfig = ::drogon::app().getCustomConfig();
+    const auto &customConfig = ::drogon::app().getCustomConfig();
     if (
       customConfig.isMember("auth") &&
       customConfig["auth"].isMember("allow_insecure_resource_uri") &&
@@ -1134,7 +1134,7 @@ void AuthorizationEndpointController::authorize(
                       // without a code_challenge either (previously only the
                       // login path enforced this, so a returning user's
                       // /oauth2/authorize replay bypassed the policy).
-                      auto customConfig = ::drogon::app().getCustomConfig();
+                      const auto &customConfig = ::drogon::app().getCustomConfig();
                       // F-011 (RFC 9700 §2.1.1): PKCE mandatory by default
                       // for all authorization_code clients.
                       bool requirePkce = true;

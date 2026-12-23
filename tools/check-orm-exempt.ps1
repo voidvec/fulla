@@ -1,4 +1,4 @@
-# tools/check-orm-exempt.ps1
+﻿# tools/check-orm-exempt.ps1
 #
 # PowerShell mirror of tools/check-orm-exempt.sh. Mechanically identical
 # assertion set so the manage parity check (P8) sees no behavioural drift
@@ -15,8 +15,8 @@ $ErrorActionPreference = 'Stop'
 
 $ScriptDir   = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot    = (Resolve-Path (Join-Path $ScriptDir '..')).Path
-$IncludeDir  = Join-Path $RepoRoot 'OAuth2Plugin\include\oauth2\models'
-$SrcDir      = Join-Path $RepoRoot 'OAuth2Plugin\src\models'
+$IncludeDir  = Join-Path $RepoRoot 'libs\storage-postgres\include\fulla\storage\postgres\models'
+$SrcDir      = Join-Path $RepoRoot 'libs\storage-postgres\src\models'
 
 $ExemptClasses = @(
     'Oauth2AccessTokens'
@@ -36,9 +36,7 @@ $ExemptClasses = @(
 )
 
 $ExemptConfigs = @(
-    'OAuth2Plugin\src\models\model.json'
-    'OAuth2Plugin\src\models\model-postgresql.json'
-    'OAuth2Plugin\src\models\.clang-format'
+    'libs\storage-postgres\src\models\model.json'
 )
 
 $ExpectedNamespaceOuter = 'drogon_model'

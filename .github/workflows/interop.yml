@@ -27,7 +27,7 @@ jobs:
     env:
       CMAKE_PRESET: linux-release
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install toolchains
         run: |
@@ -35,10 +35,10 @@ jobs:
           sudo apt-get install -y -qq postgresql-client redis-tools
           python -m pip install --upgrade pip conan
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 20
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: tests/interop/go/go.mod
 
@@ -183,7 +183,7 @@ jobs:
     env:
       CMAKE_PRESET: linux-release
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install toolchains
         run: |
@@ -252,7 +252,7 @@ jobs:
       REDIS_DB: "1"
       MULTI_REPLICA_E2E_CONFIRM_DESTRUCTIVE: 'DROP DATABASE fulla_multi_replica_e2e ON fulla-multi-replica-e2e-pg; FLUSHDB 1 ON fulla-multi-replica-e2e-redis'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install toolchains
         run: |

@@ -97,7 +97,7 @@ Json::Value policyToJson(const DelegationPolicy &p)
 
 bool allowInsecureResourceUriFromConfig()
 {
-    auto cfg = ::drogon::app().getCustomConfig();
+    const auto &cfg = ::drogon::app().getCustomConfig();
     if (
       cfg.isMember("auth") && cfg["auth"].isMember("allow_insecure_resource_uri") &&
       cfg["auth"]["allow_insecure_resource_uri"].isBool()

@@ -86,7 +86,7 @@ constexpr int USER_CODE_LENGTH = 8;
 //      dev default http://localhost:5174 matches frontends/admin vite server)
 std::string getVerificationUri()
 {
-    auto customConfig = ::drogon::app().getCustomConfig();
+    const auto &customConfig = ::drogon::app().getCustomConfig();
     if (
       customConfig.isMember("device_authorization") &&
       customConfig["device_authorization"].isMember("verification_uri")
@@ -162,7 +162,7 @@ DeviceClientCredentials extractDeviceClientCredentials(const ::drogon::HttpReque
 }
 bool allowInsecureResourceUriFromConfig()
 {
-    auto customConfig = ::drogon::app().getCustomConfig();
+    const auto &customConfig = ::drogon::app().getCustomConfig();
     if (
       customConfig.isMember("auth") &&
       customConfig["auth"].isMember("allow_insecure_resource_uri") &&

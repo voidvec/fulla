@@ -323,7 +323,7 @@ std::string EmailTemplateService::renderTemplateString(
 std::vector<std::string> EmailTemplateService::allowedLinkDomains()
 {
     std::vector<std::string> domains;
-    auto config = ::drogon::app().getCustomConfig();
+    const auto &config = ::drogon::app().getCustomConfig();
     if (config.isMember("email") && config["email"].isMember("allowed_link_domains") &&
         config["email"]["allowed_link_domains"].isArray())
     {

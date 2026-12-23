@@ -604,7 +604,7 @@ std::optional<std::string> RuleSet::validateResourceIndicator(const std::string 
     bool allowInsecureHttp = false;
     try
     {
-        auto customConfig = ::drogon::app().getCustomConfig();
+        const auto &customConfig = ::drogon::app().getCustomConfig();
         if (customConfig.isMember("auth") &&
             customConfig["auth"].isMember("allow_insecure_resource_uri"))
         {

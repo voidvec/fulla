@@ -87,7 +87,7 @@ bool memoryMode()
 std::vector<std::string> configuredTestRecipients()
 {
     std::vector<std::string> out;
-    auto config = ::drogon::app().getCustomConfig();
+    const auto &config = ::drogon::app().getCustomConfig();
     if (config.isMember("email") && config["email"].isMember("test_recipients") &&
         config["email"]["test_recipients"].isArray())
     {
@@ -100,7 +100,7 @@ std::vector<std::string> configuredTestRecipients()
 
 int testQuotaPerDay()
 {
-    auto config = ::drogon::app().getCustomConfig();
+    const auto &config = ::drogon::app().getCustomConfig();
     if (config.isMember("email") && config["email"].isMember("test_send_quota_per_day") &&
         config["email"]["test_send_quota_per_day"].isInt())
         return config["email"]["test_send_quota_per_day"].asInt();

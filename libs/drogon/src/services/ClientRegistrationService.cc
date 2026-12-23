@@ -205,7 +205,7 @@ void ClientRegistrationService::registerClient(
             rawRes.push_back(resNode[i].asString());
         }
         bool allowInsecure = false;
-        auto cfg = ::drogon::app().getCustomConfig();
+        const auto &cfg = ::drogon::app().getCustomConfig();
         if (
           cfg.isMember("auth") &&
           cfg["auth"].isMember("allow_insecure_resource_uri") &&

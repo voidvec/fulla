@@ -124,20 +124,11 @@ docker exec fulla-redis redis-cli -a redis_secret_pass INFO memory
 ### 1.3 Network Connectivity Verification
 
 ```powershell
-# Test database connectivity from the backend container
-docker exec fulla-backend ping -c 3 fulla-postgres
+# The minimal backend runtime image ships curl (not ping/nslookup).
+# Verify fulla-backend can reach both PostgreSQL and Redis via /health/ready:
+docker exec fulla-backend curl -sf http://localhost:5555/health/ready
 
-# Expected: 3 packets transmitted, 3 received, 0% packet loss
-
-# Test Redis connectivity from the backend container
-docker exec fulla-backend ping -c 3 fulla-redis
-
-# Expected: 3 packets transmitted, 3 received, 0% packet loss
-
-# Check DNS resolution
-docker exec fulla-backend nslookup fulla-postgres
-
-# Expected: returns the container IP address of fulla-postgres (e.g., 172.x.x.x)
+# Expected: HTTP 200 JSON with postgres and redis checks healthy
 ```
 
 ---

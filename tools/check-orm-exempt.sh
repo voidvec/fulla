@@ -26,8 +26,8 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
-INCLUDE_DIR="${REPO_ROOT}/OAuth2Plugin/include/oauth2/models"
-SRC_DIR="${REPO_ROOT}/OAuth2Plugin/src/models"
+INCLUDE_DIR="${REPO_ROOT}/libs/storage-postgres/include/fulla/storage/postgres/models"
+SRC_DIR="${REPO_ROOT}/libs/storage-postgres/src/models"
 
 # Canonical, frozen list from design §0.1 (Source table -> Class name).
 EXEMPT_CLASSES=(
@@ -49,9 +49,7 @@ EXEMPT_CLASSES=(
 
 # Configuration files protected by §0.2.
 EXEMPT_CONFIGS=(
-    "OAuth2Plugin/src/models/model.json"
-    "OAuth2Plugin/src/models/model-postgresql.json"
-    "OAuth2Plugin/src/models/.clang-format"
+    "libs/storage-postgres/src/models/model.json"
 )
 
 EXPECTED_NAMESPACE_OUTER="drogon_model"
