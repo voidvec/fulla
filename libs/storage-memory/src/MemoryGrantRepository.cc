@@ -25,39 +25,45 @@ int64_t MemoryGrantRepository::getCurrentTimestamp() const
 
 void MemoryGrantRepository::saveAuthCode(const OAuth2AuthCode &code, VoidCallback &&cb)
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    authCodes_[code.code] = code;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        authCodes_[code.code] = code;
+    }
     if (cb)
         cb();
 }
 
 void MemoryGrantRepository::getAuthCode(const std::string &code, AuthCodeCallback &&cb)
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    // Clean up expired codes lazily or just check expiry
-    auto it = authCodes_.find(code);
-    if (it != authCodes_.end())
+    std::optional<OAuth2AuthCode> result;
     {
-        if (it->second.expiresAt > getCurrentTimestamp())
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        // Clean up expired codes lazily or just check expiry
+        auto it = authCodes_.find(code);
+        if (it != authCodes_.end())
         {
-            cb(it->second);
-            return;
-        }
-        else
-        {
-            authCodes_.erase(it);
+            if (it->second.expiresAt > getCurrentTimestamp())
+            {
+                result = it->second;
+            }
+            else
+            {
+                authCodes_.erase(it);
+            }
         }
     }
-    cb(std::nullopt);
+    cb(std::move(result));
 }
 
 void MemoryGrantRepository::markAuthCodeUsed(const std::string &code, VoidCallback &&cb)
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    auto it = authCodes_.find(code);
-    if (it != authCodes_.end())
     {
-        it->second.used = true;
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        auto it = authCodes_.find(code);
+        if (it != authCodes_.end())
+        {
+            it->second.used = true;
+        }
     }
     if (cb)
         cb();
@@ -69,11 +75,11 @@ void MemoryGrantRepository::consumeAuthCode(
   AuthCodeCallback &&cb
 )
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    auto it = authCodes_.find(code);
-    if (it != authCodes_.end())
+    std::optional<OAuth2AuthCode> result;
     {
-        if (!it->second.used)
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        auto it = authCodes_.find(code);
+        if (it != authCodes_.end() && !it->second.used)
         {
             // CRITICAL: Validate redirect_uri matches authorization
             // Per OAuth2 RFC 6749 Section 4.1.3.
@@ -84,16 +90,15 @@ void MemoryGrantRepository::consumeAuthCode(
                 LOG_WARN << "[SECURITY] redirect_uri mismatch in token exchange. "
                          << "Expected: " << it->second.redirectUri << ", Got: " << redirectUri
                          << ", Code: " << code;
-                cb(std::nullopt);
-                return;
             }
-
-            it->second.used = true;
-            cb(it->second);
-            return;
+            else
+            {
+                it->second.used = true;
+                result = it->second;
+            }
         }
     }
-    cb(std::nullopt);
+    cb(std::move(result));
 }
 
 // ========== Authorization Transaction Operations ==========
@@ -103,9 +108,11 @@ void MemoryGrantRepository::saveAuthorizationTransaction(
   BoolCallback &&cb
 )
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    transactions_[transaction.transactionId] = transaction;
-    LOG_DEBUG << "Saved authorization transaction: " << transaction.transactionId;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        transactions_[transaction.transactionId] = transaction;
+        LOG_DEBUG << "Saved authorization transaction: " << transaction.transactionId;
+    }
     cb(true);
 }
 
@@ -114,25 +121,26 @@ void MemoryGrantRepository::getAuthorizationTransaction(
   TransactionCallback &&cb
 )
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    auto it = transactions_.find(transactionId);
-    if (it != transactions_.end())
+    std::optional<AuthorizationTransaction> result;
     {
-        // Check if expired
-        int64_t now = getCurrentTimestamp();
-        if (it->second.expiresAt < now)
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        auto it = transactions_.find(transactionId);
+        if (it != transactions_.end())
         {
-            LOG_DEBUG << "Transaction expired: " << transactionId;
-            transactions_.erase(it);
-            cb(std::nullopt);
-            return;
+            // Check if expired
+            int64_t now = getCurrentTimestamp();
+            if (it->second.expiresAt < now)
+            {
+                LOG_DEBUG << "Transaction expired: " << transactionId;
+                transactions_.erase(it);
+            }
+            else
+            {
+                result = it->second;
+            }
         }
-        cb(it->second);
     }
-    else
-    {
-        cb(std::nullopt);
-    }
+    cb(std::move(result));
 }
 
 void MemoryGrantRepository::deleteAuthorizationTransaction(
@@ -140,9 +148,11 @@ void MemoryGrantRepository::deleteAuthorizationTransaction(
   VoidCallback &&cb
 )
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    transactions_.erase(transactionId);
-    LOG_DEBUG << "Deleted authorization transaction: " << transactionId;
+    {
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        transactions_.erase(transactionId);
+        LOG_DEBUG << "Deleted authorization transaction: " << transactionId;
+    }
     cb();
 }
 
@@ -151,19 +161,22 @@ void MemoryGrantRepository::markTransactionConsumed(
   BoolCallback &&cb
 )
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    auto it = transactions_.find(transactionId);
-    if (it != transactions_.end() && !it->second.consumed)
+    bool consumed = false;
     {
-        it->second.consumed = true;
-        LOG_DEBUG << "Marked transaction as consumed: " << transactionId;
-        cb(true);
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        auto it = transactions_.find(transactionId);
+        if (it != transactions_.end() && !it->second.consumed)
+        {
+            it->second.consumed = true;
+            LOG_DEBUG << "Marked transaction as consumed: " << transactionId;
+            consumed = true;
+        }
+        else
+        {
+            LOG_DEBUG << "Transaction already consumed or not found: " << transactionId;
+        }
     }
-    else
-    {
-        LOG_DEBUG << "Transaction already consumed or not found: " << transactionId;
-        cb(false);
-    }
+    cb(consumed);
 }
 
 // ========== Cleanup ==========

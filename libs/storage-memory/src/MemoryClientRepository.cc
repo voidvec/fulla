@@ -199,16 +199,14 @@ void MemoryClientRepository::initFromConfig(const Json::Value &clientsConfig)
 
 void MemoryClientRepository::getClient(const std::string &clientId, ClientCallback &&cb)
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    auto it = clients_.find(clientId);
-    if (it != clients_.end())
+    std::optional<::fulla::oauth2::model::OAuth2Client> result;
     {
-        cb(it->second);
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        auto it = clients_.find(clientId);
+        if (it != clients_.end())
+            result = it->second;
     }
-    else
-    {
-        cb(std::nullopt);
-    }
+    cb(std::move(result));
 }
 
 void MemoryClientRepository::validateClient(
@@ -217,41 +215,45 @@ void MemoryClientRepository::validateClient(
   BoolCallback &&cb
 )
 {
-    std::lock_guard<std::recursive_mutex> lock(mutex_);
-    auto it = clients_.find(clientId);
-    if (it == clients_.end())
+    bool valid = false;
     {
-        LOG_DEBUG << "MemoryClientRepository validateClient: Client not found - " << clientId;
-        cb(false);
-        return;
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        auto it = clients_.find(clientId);
+        if (it == clients_.end())
+        {
+            LOG_DEBUG << "MemoryClientRepository validateClient: Client not found - " << clientId;
+        }
+        else
+        {
+            const auto &client = it->second;
+
+            // PUBLIC clients skip secret validation
+            if (client.clientType == ::fulla::oauth2::model::ClientType::PUBLIC)
+            {
+                LOG_DEBUG << "MemoryClientRepository validateClient: PUBLIC client " << clientId
+                          << " accepted without secret";
+                valid = true;
+            }
+            // CONFIDENTIAL clients MUST validate secret
+            else if (clientSecret.empty())
+            {
+                LOG_WARN << "MemoryClientRepository validateClient: CONFIDENTIAL client "
+                         << clientId << " missing secret";
+                valid = false;
+            }
+            else
+            {
+                // Constant-time comparison to prevent timing attacks
+                const std::string &storedHash = client.clientSecretHash;
+                size_t cmpLen = (clientSecret.length() < storedHash.length())
+                                  ? clientSecret.length()
+                                  : storedHash.length();
+                valid =
+                  (constantTimeMemcmp(clientSecret.c_str(), storedHash.c_str(), cmpLen) == 0) &&
+                  clientSecret.length() == storedHash.length();
+            }
+        }
     }
-
-    const auto &client = it->second;
-
-    // PUBLIC clients skip secret validation
-    if (client.clientType == ::fulla::oauth2::model::ClientType::PUBLIC)
-    {
-        LOG_DEBUG << "MemoryClientRepository validateClient: PUBLIC client " << clientId
-                  << " accepted without secret";
-        cb(true);
-        return;
-    }
-
-    // CONFIDENTIAL clients MUST validate secret
-    if (clientSecret.empty())
-    {
-        LOG_WARN << "MemoryClientRepository validateClient: CONFIDENTIAL client " << clientId
-                 << " missing secret";
-        cb(false);
-        return;
-    }
-
-    // Constant-time comparison to prevent timing attacks
-    const std::string &storedHash = client.clientSecretHash;
-    size_t cmpLen =
-      (clientSecret.length() < storedHash.length()) ? clientSecret.length() : storedHash.length();
-    bool valid = (constantTimeMemcmp(clientSecret.c_str(), storedHash.c_str(), cmpLen) == 0) &&
-                 clientSecret.length() == storedHash.length();
 
     // Review MINOR #3 (round 2): no match-result LOG_DEBUG -- the Postgres
     // and Redis paths removed theirs for parity (the result is already
