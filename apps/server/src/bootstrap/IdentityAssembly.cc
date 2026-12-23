@@ -1332,20 +1332,35 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
     {
         state.mfaService->setSharedReplayClaim(
           [totpRedis](int32_t userId, uint64_t step, std::function<void(bool)> &&cb) {
+              auto done = std::make_shared<std::atomic<bool>>(false);
               auto sharedCb = std::make_shared<std::function<void(bool)>>(std::move(cb));
+              auto finish = [done, sharedCb](bool claimed) {
+                  if (!done->exchange(true) && *sharedCb)
+                  {
+                      auto fn = std::move(*sharedCb);
+                      fn(claimed);
+                  }
+              };
+              if (auto *loop = ::drogon::app().getLoop())
+              {
+                  loop->runAfter(2.0, [finish]() {
+                      LOG_WARN << "HA TOTP replay Redis claim timed out (falling back to local)";
+                      finish(true);
+                  });
+              }
               const std::string key =
                 "fulla:mfa:totp_step:" + std::to_string(userId) + ":" + std::to_string(step);
               try
               {
                   totpRedis->execCommandAsync(
-                    [sharedCb](const ::drogon::nosql::RedisResult &res) {
+                    [finish](const ::drogon::nosql::RedisResult &res) {
                         // SET ... NX returns "OK" (kString) when newly claimed, kNil on replay.
-                        (*sharedCb)(res.type() != ::drogon::nosql::RedisResultType::kNil);
+                        finish(res.type() != ::drogon::nosql::RedisResultType::kNil);
                     },
-                    [sharedCb](const ::drogon::nosql::RedisException &e) {
+                    [finish](const ::drogon::nosql::RedisException &e) {
                         LOG_WARN << "HA TOTP replay Redis claim failed (falling back to local): "
                                  << e.what();
-                        (*sharedCb)(true);
+                        finish(true);
                     },
                     "SET %s 1 EX 120 NX",
                     key.c_str()
@@ -1353,7 +1368,7 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
               }
               catch (...)
               {
-                  (*sharedCb)(true);
+                  finish(true);
               }
           }
         );

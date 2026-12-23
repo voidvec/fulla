@@ -595,6 +595,7 @@ void AuditService::exportLogs(const ::drogon::HttpRequestPtr &req, ResponseCallb
     std::string toStr = req->getParameter("to");
     std::string allStr = req->getParameter("all");
     std::string limitStr = req->getParameter("limit");
+    std::string streamId = req->getParameter("stream_id");
     std::string format = req->getParameter("format");
     if (format.empty())
         format = "csv";
@@ -670,6 +671,10 @@ void AuditService::exportLogs(const ::drogon::HttpRequestPtr &req, ResponseCallb
         filter = filter && Criteria(AuditLogs::Cols::_outcome, CompareOperator::EQ, outcome);
     if (!actorId.empty())
         filter = filter && Criteria(AuditLogs::Cols::_actor_id, CompareOperator::EQ, actorId);
+    if (format == "jsonl")
+        filter = filter && Criteria(AuditLogs::Cols::_chain_stream_id, CompareOperator::IsNotNull);
+    if (!streamId.empty())
+        filter = filter && Criteria(AuditLogs::Cols::_chain_stream_id, CompareOperator::EQ, streamId);
     if (hasFrom)
         filter = filter && Criteria(
                              AuditLogs::Cols::_timestamp,

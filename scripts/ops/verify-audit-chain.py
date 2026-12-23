@@ -158,8 +158,11 @@ def verify_stream(
     entries: List[Dict[str, Any]],
     checkpoint: Optional[Dict[str, Any]] = None,
     public_key_pem: Optional[bytes] = None,
+    allow_window: bool = False,
 ) -> None:
     if checkpoint is not None:
+        if allow_window:
+            raise ValueError("--checkpoint cannot be combined with --allow-window")
         if not public_key_pem:
             raise ValueError("checkpoint provided without --public-key (fail-closed)")
         if not verify_checkpoint_rs256(checkpoint, public_key_pem):
@@ -174,8 +177,15 @@ def verify_stream(
     if not stream_id:
         raise ValueError("entry 0 has empty stream_id")
 
-    expected_prev = GENESIS_HASH
-    expected_seq = 1
+    first_seq = int(entries[0].get("chain_sequence", entries[0].get("sequence", 0)))
+    if allow_window:
+        if first_seq < 1:
+            raise ValueError(f"invalid starting sequence in window: {first_seq}")
+        expected_prev = str(entries[0].get("chain_prev_hash", entries[0].get("prev_hash", "")))
+        expected_seq = first_seq
+    else:
+        expected_prev = GENESIS_HASH
+        expected_seq = 1
 
     for idx, entry in enumerate(entries):
         cur_stream = str(entry.get("chain_stream_id", entry.get("stream_id", "")))
@@ -209,18 +219,53 @@ def verify_stream(
             raise ValueError(f"checkpoint head_hash mismatch at sequence {up_to}")
 
 
+def verify_grouped_streams(
+    entries: List[Dict[str, Any]],
+    allow_window: bool = False,
+) -> int:
+    grouped: Dict[str, List[Dict[str, Any]]] = {}
+    for idx, entry in enumerate(entries):
+        stream_id = str(entry.get("chain_stream_id", entry.get("stream_id", "")))
+        if not stream_id:
+            raise ValueError(f"entry {idx} has empty stream_id")
+        grouped.setdefault(stream_id, []).append(entry)
+    for stream_id, stream_entries in grouped.items():
+        stream_entries.sort(key=lambda e: int(e.get("chain_sequence", e.get("sequence", 0))))
+        try:
+            verify_stream(stream_entries, allow_window=allow_window)
+        except ValueError as exc:
+            raise ValueError(f"stream {stream_id!r}: {exc}") from exc
+    return len(grouped)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify Fulla tamper-evident audit hash chain.")
     parser.add_argument("--input", required=True, type=Path, help="JSONL or JSON array of audit rows")
     parser.add_argument("--checkpoint", type=Path, default=None, help="Optional signed checkpoint JSON")
     parser.add_argument("--public-key", type=Path, default=None, help="RSA public key PEM for checkpoint")
+    parser.add_argument(
+        "--group-by-stream",
+        action="store_true",
+        help="Group multi-replica exports by stream_id and verify each stream independently",
+    )
+    parser.add_argument(
+        "--allow-window",
+        action="store_true",
+        help="Allow windowed exports whose starting sequence is > 1",
+    )
     args = parser.parse_args()
 
     try:
         entries = load_entries(args.input)
         cp = json.loads(args.checkpoint.read_text(encoding="utf-8")) if args.checkpoint else None
         pub = args.public_key.read_bytes() if args.public_key else None
-        verify_stream(entries, cp, pub)
+        if args.group_by_stream:
+            if cp is not None:
+                raise ValueError("--checkpoint requires a single-stream export (omit --group-by-stream)")
+            stream_count = verify_grouped_streams(entries, allow_window=args.allow_window)
+            print(f"[PASS] Verified {len(entries)} audit chain entries across {stream_count} stream(s).")
+            return 0
+        verify_stream(entries, cp, pub, allow_window=args.allow_window)
     except Exception as exc:
         print(f"[FAIL] {exc}", file=sys.stderr)
         return 1
