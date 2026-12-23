@@ -104,7 +104,9 @@ jobs:
           cp apps/server/config/config.ci.json apps/server/config/config.json
           ccache -M 2G
           ccache -z
-          cmake --preset "$CMAKE_PRESET" -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          # Match Build & Test (linux)'s -DFULLA_WERROR=ON so ccache Direct hits
+          # reuse the compiled objects instead of cold-building ~486 TUs.
+          cmake --preset "$CMAKE_PRESET" -DFULLA_WERROR=ON -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
       - name: Build (full stack -> build-tree package configs)
         run: cmake --build --preset "$CMAKE_PRESET"
