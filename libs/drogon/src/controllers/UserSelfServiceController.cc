@@ -1018,6 +1018,7 @@ void UserSelfServiceController::deleteAccount(
                                       Users u = users[0];
                                       u.setUsername(anonUsername);
                                       u.setEmailToNull();
+                                      u.setEmailBlindIndexToNull();
                                       u.setPasswordHash("DELETED");
                                       u.setDeletedAt(::trantor::Date::now());
                                       try

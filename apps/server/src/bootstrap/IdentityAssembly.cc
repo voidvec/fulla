@@ -561,6 +561,168 @@ WebhookHttpResult postWebhookJsonBlocking(
     return result;
 }
 
+struct UpstreamBoundedBuffer
+{
+    std::string body;
+    size_t maxBytes = 2 * 1024 * 1024;
+    bool overflow = false;
+};
+
+size_t writeBoundedCurlResponse(char *ptr, size_t size, size_t count, void *userdata)
+{
+    auto *buf = static_cast<UpstreamBoundedBuffer *>(userdata);
+    if (!buf || count == 0 || size == 0)
+        return 0;
+    if (size > (std::numeric_limits<size_t>::max)() / count)
+    {
+        buf->overflow = true;
+        return 0;
+    }
+    const size_t total = size * count;
+    if (buf->body.size() + total > buf->maxBytes)
+    {
+        buf->overflow = true;
+        return 0;
+    }
+    buf->body.append(ptr, total);
+    return total;
+}
+
+struct UpstreamOidcHttpResult
+{
+    bool ok = false;
+    int status = 0;
+    std::string body;
+};
+
+UpstreamOidcHttpResult fetchUpstreamOidcBlocking(
+  const std::string &url,
+  const webhook::Target &target,
+  bool isPost,
+  const std::string &bearer,
+  const std::string &formBody,
+  bool allowPrivateTargets)
+{
+    UpstreamOidcHttpResult result;
+    std::string resolveEntries;
+    if (!allowPrivateTargets)
+    {
+        std::array<uint8_t, 4> ipv4{};
+        std::array<uint8_t, 16> ipv6{};
+        const bool literal = ::inet_pton(AF_INET, target.host.c_str(), ipv4.data()) == 1 ||
+                             ::inet_pton(AF_INET6, target.host.c_str(), ipv6.data()) == 1;
+        if (literal)
+        {
+            if (!webhook::isPublicAddress(target.host))
+            {
+                LOG_WARN << "Upstream OIDC blocked private/reserved literal address";
+                return result;
+            }
+        }
+        else
+        {
+            std::vector<std::string> addresses;
+            if (!resolveHostIps(target.host, addresses) ||
+                !webhook::buildResolveEntries(target, addresses, resolveEntries))
+            {
+                LOG_WARN << "Upstream OIDC blocked private/unresolvable target host";
+                return result;
+            }
+        }
+    }
+
+    using CurlHandle = std::unique_ptr<CURL, decltype(&curl_easy_cleanup)>;
+    CurlHandle curl(curl_easy_init(), &curl_easy_cleanup);
+    CurlSlist curlHeaders(nullptr, &curl_slist_free_all);
+    CurlSlist curlResolve(nullptr, &curl_slist_free_all);
+    if (!curl)
+        return result;
+
+    if (!resolveEntries.empty())
+    {
+        curl_slist *resolveList = curl_slist_append(nullptr, resolveEntries.c_str());
+        if (!resolveList)
+            return result;
+        curlResolve.reset(resolveList);
+    }
+
+    curl_slist *hdrList = nullptr;
+    if (!bearer.empty())
+    {
+        if (!appendCurlHeader(&hdrList, "Authorization", "Bearer " + bearer))
+        {
+            curl_slist_free_all(hdrList);
+            return result;
+        }
+    }
+    if (isPost)
+    {
+        if (!appendCurlHeader(&hdrList, "Content-Type", "application/x-www-form-urlencoded"))
+        {
+            curl_slist_free_all(hdrList);
+            return result;
+        }
+    }
+    if (hdrList)
+        curlHeaders.reset(hdrList);
+
+    const auto setOption = [&curl](auto option, auto value) {
+        return curl_easy_setopt(curl.get(), option, value) == CURLE_OK;
+    };
+    bool protocolConfigured = false;
+#if defined(LIBCURL_VERSION_NUM) && LIBCURL_VERSION_NUM >= 0x075500
+    protocolConfigured =
+      setOption(CURLOPT_PROTOCOLS_STR, allowPrivateTargets ? "http,https" : "https");
+#else
+    protocolConfigured = setOption(
+      CURLOPT_PROTOCOLS,
+      static_cast<long>(allowPrivateTargets ? (CURLPROTO_HTTP | CURLPROTO_HTTPS) : CURLPROTO_HTTPS)
+    );
+#endif
+
+    UpstreamBoundedBuffer buf;
+    bool okCfg = setOption(CURLOPT_URL, url.c_str()) &&
+                 (!curlResolve || setOption(CURLOPT_RESOLVE, curlResolve.get())) &&
+                 protocolConfigured &&
+                 setOption(CURLOPT_PROXY, "") &&
+                 setOption(CURLOPT_FOLLOWLOCATION, 0L) &&
+                 setOption(CURLOPT_SSL_VERIFYPEER, 1L) &&
+                 setOption(CURLOPT_SSL_VERIFYHOST, 2L) &&
+                 setOption(CURLOPT_TIMEOUT, 10L) &&
+                 setOption(CURLOPT_CONNECTTIMEOUT, 10L) &&
+                 setOption(CURLOPT_NOSIGNAL, 1L) &&
+                 setOption(CURLOPT_WRITEFUNCTION, writeBoundedCurlResponse) &&
+                 setOption(CURLOPT_WRITEDATA, &buf);
+    if (okCfg && curlHeaders)
+        okCfg = setOption(CURLOPT_HTTPHEADER, curlHeaders.get());
+    if (okCfg && isPost)
+    {
+        okCfg = setOption(CURLOPT_POST, 1L) &&
+                setOption(CURLOPT_POSTFIELDS, formBody.c_str()) &&
+                setOption(CURLOPT_POSTFIELDSIZE_LARGE, static_cast<curl_off_t>(formBody.size()));
+    }
+    if (!okCfg)
+        return result;
+
+    const CURLcode code = curl_easy_perform(curl.get());
+    if (code != CURLE_OK || buf.overflow)
+    {
+        LOG_WARN << "Upstream OIDC transport failed: "
+                 << (buf.overflow ? "response exceeded 2 MiB limit" : curl_easy_strerror(code));
+        return result;
+    }
+    long status = 0;
+    if (curl_easy_getinfo(curl.get(), CURLINFO_RESPONSE_CODE, &status) != CURLE_OK ||
+        status < 0 || status > INT_MAX)
+    {
+        return result;
+    }
+    result.ok = true;
+    result.status = static_cast<int>(status);
+    result.body = std::move(buf.body);
+    return result;
+}
+
 struct IdentityState
 {
     std::shared_ptr<fulla::identity::AuthService> authService;
@@ -1035,8 +1197,9 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
         }
         else
         {
-            LOG_ERROR << "IdentityAssembly: invalid FULLA_DATA_ENCRYPTION_KEYS / "
-                         "FULLA_DATA_ENCRYPTION_ACTIVE_KID; refusing to enable MFA encryption";
+            LOG_FATAL << "IdentityAssembly: invalid FULLA_DATA_ENCRYPTION_KEYS / "
+                         "FULLA_DATA_ENCRYPTION_ACTIVE_KID; refusing to start with MFA encryption disabled";
+            std::exit(1);
         }
     }
     if (const char *rawBlindKey =
@@ -1051,7 +1214,9 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
         }
         else
         {
-            LOG_ERROR << "IdentityAssembly: invalid FULLA_EMAIL_BLIND_INDEX_KEY (expected 64 hex chars)";
+            LOG_FATAL << "IdentityAssembly: invalid FULLA_EMAIL_BLIND_INDEX_KEY (expected 64 hex chars); "
+                         "refusing to start with blind index disabled";
+            std::exit(1);
         }
     }
 
@@ -1413,38 +1578,91 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
             upstreamAutoCreate =
               customConfig["external_auth"]["auto_create_on_first_login"].asBool();
         }
-        // Transport seams: drogon HttpClient GET / form POST. HttpClient's
-        // factory caches per host internally, so per-call construction is
-        // cheap; hosts come from registry issuer/discovery documents.
-        auto httpGet = [](const std::string &url, const std::string &bearer,
-                          fulla::identity::OidcUpstreamAuthService::FetchCallback &&cb) {
-            const auto sep = url.find('/', url.find("://") + 3);
-            const std::string host = sep == std::string::npos ? url : url.substr(0, sep);
-            const std::string path = sep == std::string::npos ? "/" : url.substr(sep);
-            auto req = ::drogon::HttpRequest::newHttpRequest();
-            req->setMethod(::drogon::Get);
-            req->setPath(path);
-            if (!bearer.empty())
-                req->addHeader("authorization", "Bearer " + bearer);
-            ::drogon::HttpClient::newHttpClient(host, ::drogon::app().getLoop())
-              ->sendRequest(req, [cb = std::make_shared<
-                    fulla::identity::OidcUpstreamAuthService::FetchCallback>(std::move(cb))](
-                    ::drogon::ReqResult result, const ::drogon::HttpResponsePtr &resp) {
-                  if (result != ::drogon::ReqResult::Ok || !resp)
-                  {
-                      (*cb)(false, 0, "");
-                      return;
-                  }
-                  (*cb)(true, resp->getStatusCode(),
-                        std::string(resp->getBody().data(), resp->getBody().size()));
-              });
+        // Hardened libcurl transport for upstream OIDC (F-07 / N7): enforces
+        // URL validation, 10s timeout, no-redirect, 2 MiB response cap, and in
+        // production strict HTTPS + public IP pinning (CURLOPT_RESOLVE) against
+        // SSRF / DNS rebinding. Non-production permits loopback for local IdP E2E.
+        const char *fullaEnvRaw = fulla::common::config::ConfigManager::getEnv("FULLA_ENV");
+        const bool allowPrivateUpstream =
+          !(fullaEnvRaw && std::string_view(fullaEnvRaw) == "production");
+
+        auto dispatchUpstream = [allowPrivateUpstream](
+          const std::string &url,
+          bool isPost,
+          const std::string &bearer,
+          std::string formBody,
+          fulla::identity::OidcUpstreamAuthService::FetchCallback &&cb) {
+            auto sharedCb =
+              std::make_shared<fulla::identity::OidcUpstreamAuthService::FetchCallback>(
+                std::move(cb));
+            auto *loop = ::drogon::app().getLoop();
+            const auto complete = [loop, sharedCb](bool ok, int status, std::string respBody) {
+                auto finish = [sharedCb, ok, status, body = std::move(respBody)]() mutable {
+                    if (*sharedCb)
+                        (*sharedCb)(ok, status, body);
+                };
+                if (loop)
+                    loop->queueInLoop(std::move(finish));
+                else
+                    finish();
+            };
+            try
+            {
+                webhook::Target target;
+                if (!webhook::parseTargetUrl(url, target))
+                {
+                    complete(false, 0, "");
+                    return;
+                }
+                if (!allowPrivateUpstream)
+                {
+                    std::string schemePrefix = url.substr(0, 8);
+                    std::transform(
+                      schemePrefix.begin(), schemePrefix.end(), schemePrefix.begin(),
+                      [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                    if (schemePrefix != "https://")
+                    {
+                        LOG_WARN << "Upstream OIDC blocked non-HTTPS URL in production";
+                        complete(false, 0, "");
+                        return;
+                    }
+                }
+                auto workers = webhookWorkerQueue();
+                if (!workers)
+                {
+                    complete(false, 0, "");
+                    return;
+                }
+                workers->runTaskInQueue(
+                  [url, target, isPost, bearer, body = std::move(formBody),
+                   allowPrivateUpstream, complete]() {
+                      UpstreamOidcHttpResult res;
+                      try
+                      {
+                          res = fetchUpstreamOidcBlocking(
+                            url, target, isPost, bearer, body, allowPrivateUpstream);
+                      }
+                      catch (...)
+                      {
+                          res.ok = false;
+                      }
+                      complete(res.ok, res.status, std::move(res.body));
+                  });
+            }
+            catch (...)
+            {
+                complete(false, 0, "");
+            }
         };
-        auto httpPostForm = [](const std::string &url,
-                               const std::vector<std::pair<std::string, std::string>> &form,
-                               fulla::identity::OidcUpstreamAuthService::FetchCallback &&cb) {
-            const auto sep = url.find('/', url.find("://") + 3);
-            const std::string host = sep == std::string::npos ? url : url.substr(0, sep);
-            const std::string path = sep == std::string::npos ? "/" : url.substr(sep);
+
+        auto httpGet = [dispatchUpstream](const std::string &url, const std::string &bearer,
+                                          fulla::identity::OidcUpstreamAuthService::FetchCallback &&cb) {
+            dispatchUpstream(url, false, bearer, "", std::move(cb));
+        };
+        auto httpPostForm = [dispatchUpstream](
+                              const std::string &url,
+                              const std::vector<std::pair<std::string, std::string>> &form,
+                              fulla::identity::OidcUpstreamAuthService::FetchCallback &&cb) {
             std::string body;
             for (const auto &[key, value] : form)
             {
@@ -1453,26 +1671,7 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
                 body += ::drogon::utils::urlEncodeComponent(key) + "=" +
                         ::drogon::utils::urlEncodeComponent(value);
             }
-            auto req = ::drogon::HttpRequest::newHttpRequest();
-            req->setMethod(::drogon::Post);
-            req->setPath(path);
-            // setContentTypeString (not addHeader): drogon then treats the
-            // body as a form and won't append a second default content-type,
-            // which made upstreams skip form parsing entirely.
-            req->setContentTypeString("application/x-www-form-urlencoded");
-            req->setBody(std::move(body));
-            ::drogon::HttpClient::newHttpClient(host, ::drogon::app().getLoop())
-              ->sendRequest(req, [cb = std::make_shared<
-                    fulla::identity::OidcUpstreamAuthService::FetchCallback>(std::move(cb))](
-                    ::drogon::ReqResult result, const ::drogon::HttpResponsePtr &resp) {
-                  if (result != ::drogon::ReqResult::Ok || !resp)
-                  {
-                      (*cb)(false, 0, "");
-                      return;
-                  }
-                  (*cb)(true, resp->getStatusCode(),
-                        std::string(resp->getBody().data(), resp->getBody().size()));
-              });
+            dispatchUpstream(url, true, "", std::move(body), std::move(cb));
         };
         state.oidcUpstreamService = std::make_shared<fulla::identity::OidcUpstreamAuthService>(
           socialAccountRepo, upstreamAutoCreate, httpGet, httpPostForm);

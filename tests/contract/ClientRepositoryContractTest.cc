@@ -147,13 +147,10 @@ void runClientRepository_ConfidentialClientValidatesSecretContract(
     CHECK(validEmpty == false);
 }
 
-// Redis-specific: fulla::storage::redis::RedisClientRepository::validateClient has no notion of
-// client_type at all (see its .cc: no PUBLIC/CONFIDENTIAL branch exists).
-// Its REAL contract is: empty secret -> EXISTS check (true iff the client
-// hash exists in Redis, regardless of what "type" it conceptually is); non-
-// empty secret -> SHA-256(secret+salt) compared against the stored hash.
-// This test asserts that actual, documented behavior rather than a PUBLIC/
-// CONFIDENTIAL distinction Redis does not implement.
+// Redis-specific: RedisClientRepository now enforces client_type (defaulting
+// fail-closed to CONFIDENTIAL when absent): PUBLIC clients accept empty or
+// arbitrary secrets, whereas CONFIDENTIAL clients (and legacy hashes without
+// client_type) reject empty secrets and validate SHA-256(secret+salt).
 void runClientRepository_Redis_KnownClientHashValidationContract(
   std::shared_ptr<::drogon::test::Case> TEST_CTX,
   std::shared_ptr<IClientRepository> repo,
@@ -167,12 +164,12 @@ void runClientRepository_Redis_KnownClientHashValidationContract(
     });
     REQUIRE(client.has_value());
     CHECK(client->clientId == clientId);
+    CHECK(client->clientType == ClientType::CONFIDENTIAL);
 
-    // Empty secret -> EXISTS-based check: true because the client hash key
-    // exists in Redis (Redis does not gate this on a stored secret at all).
+    // Empty secret MUST fail closed for CONFIDENTIAL / untyped clients.
     auto validEmpty =
       waitForValue<bool>([&](auto cb) { repo->validateClient(clientId, "", std::move(cb)); });
-    CHECK(validEmpty == true);
+    CHECK(validEmpty == false);
 
     auto validCorrect = waitForValue<bool>([&](auto cb) {
         repo->validateClient(clientId, correctSecret, std::move(cb));

@@ -279,7 +279,7 @@ void RedisCachedClientRepository::getClient(const std::string &clientId, ClientC
         return;
     }
 
-    std::string cmd = "GET fulla:cache:client:" + clientId;
+    const std::string key = "fulla:cache:client:" + clientId;
     redisClient_->execCommandAsync(
       [self, sharedCb, fired, delegateAndFill, clientId](const RedisResult &result) {
           // Cache HIT: a string value we can deserialize.
@@ -306,11 +306,12 @@ void RedisCachedClientRepository::getClient(const std::string &clientId, ClientC
           self->emitMetric("error");
           // Delegate WITHOUT fill: the error path signals Redis is unhealthy, so
           // a SET would likely also fail and add noise. The next successful read
-          // path (miss → fill) repopulates once Redis recovers.
+          // path (miss → fill) repulates once Redis recovers.
           if (!fired->exchange(true))
               self->impl_->getClient(clientId, std::move(*sharedCb));
       },
-      cmd.c_str()
+      "GET %s",
+      key.c_str()
     );
 }
 

@@ -1,4 +1,5 @@
 #include <fulla/common/config/ConfigManager.h>
+#include <fulla/common/crypto/DataEncryptor.h>
 #include <fulla/common/utils/SocialAuthConfig.h>
 #include <set>
 #include <fstream>
@@ -8,6 +9,7 @@
 #include <sstream>
 #include <algorithm>
 #include <unordered_map>
+#include <map>
 #include <filesystem>
 #include <mutex>
 
@@ -684,10 +686,11 @@ bool ConfigManager::validate(const Json::Value &config, std::string &errorMessag
                     }
                 }
             }
-            if (storageType == "memory")
+            if (storageType != "postgres")
             {
                 errorMessage =
-                  "HA mode (FULLA_HA_MODE=true) forbids memory storage_type; use PostgreSQL";
+                  "HA mode (FULLA_HA_MODE=true) requires PostgreSQL storage_type, got '" +
+                  storageType + "'";
                 return false;
             }
             if (!config.isMember("db_clients") || config["db_clients"].empty() ||
@@ -830,6 +833,71 @@ bool ConfigManager::validate(const Json::Value &config, std::string &errorMessag
                   "migration Job (fulla-server --migrate-only)";
                 return false;
             }
+        }
+    }
+
+    // Compliance key fail-closed validation (P3-8 / F-06): if an operator
+    // explicitly sets FULLA_DATA_ENCRYPTION_KEYS or FULLA_EMAIL_BLIND_INDEX_KEY,
+    // reject malformed keys or mismatched active kid at startup instead of
+    // silently degrading to plaintext storage / disabled blind indexing.
+    if (const char *rawKeys = getProcessEnv("FULLA_DATA_ENCRYPTION_KEYS");
+        rawKeys && *rawKeys != '\0')
+    {
+        std::map<std::string, std::string> hexKeys;
+        std::string firstKid;
+        std::string remaining(rawKeys);
+        size_t pos = 0;
+        while (pos <= remaining.size())
+        {
+            const size_t comma = remaining.find(',', pos);
+            std::string entry = comma == std::string::npos ? remaining.substr(pos)
+                                                           : remaining.substr(pos, comma - pos);
+            while (!entry.empty() && (entry.front() == ' ' || entry.front() == '\t'))
+                entry.erase(entry.begin());
+            while (!entry.empty() && (entry.back() == ' ' || entry.back() == '\t'))
+                entry.pop_back();
+            if (!entry.empty())
+            {
+                const size_t colon = entry.find(':');
+                if (colon == std::string::npos || colon == 0 || colon + 1 >= entry.size())
+                {
+                    errorMessage =
+                      "Invalid FULLA_DATA_ENCRYPTION_KEYS entry (expected '<kid>:<64-hex>')";
+                    return false;
+                }
+                std::string kid = entry.substr(0, colon);
+                std::string hex = entry.substr(colon + 1);
+                if (firstKid.empty())
+                    firstKid = kid;
+                hexKeys[std::move(kid)] = std::move(hex);
+            }
+            if (comma == std::string::npos)
+                break;
+            pos = comma + 1;
+        }
+        std::string activeKid = firstKid;
+        if (const char *envActive = getProcessEnv("FULLA_DATA_ENCRYPTION_ACTIVE_KID");
+            envActive && *envActive != '\0')
+        {
+            activeKid = envActive;
+        }
+        if (hexKeys.empty() ||
+            !fulla::common::crypto::AesGcmDataEncryptor::fromHexKeys(activeKid, hexKeys))
+        {
+            errorMessage =
+              "Invalid FULLA_DATA_ENCRYPTION_KEYS or FULLA_DATA_ENCRYPTION_ACTIVE_KID "
+              "(each key must be 64 hex chars and active kid must exist in the ring)";
+            return false;
+        }
+    }
+    if (const char *rawBlindKey = getProcessEnv("FULLA_EMAIL_BLIND_INDEX_KEY");
+        rawBlindKey && *rawBlindKey != '\0')
+    {
+        if (!fulla::common::crypto::decodeHexKey32(rawBlindKey).has_value())
+        {
+            errorMessage =
+              "Invalid FULLA_EMAIL_BLIND_INDEX_KEY (expected exactly 64 hex characters)";
+            return false;
         }
     }
 

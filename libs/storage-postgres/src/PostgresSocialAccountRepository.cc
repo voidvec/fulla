@@ -6,6 +6,8 @@
 
 #include <chrono>
 
+#include <fulla/common/config/ConfigManager.h>
+#include <fulla/common/crypto/DataEncryptor.h>
 #include <fulla/storage/postgres/models/Oauth2SubjectMappings.h>
 #include <fulla/storage/postgres/models/Roles.h>
 #include <fulla/storage/postgres/models/UserRoles.h>
@@ -199,9 +201,24 @@ void PostgresSocialAccountRepository::createLinkedUser(
     // silently taken over by a GitHub user named "alice" (the upsert
     // returned the victim's id and created attacker_subject→victim_id). A
     // username conflict now yields an EMPTY result and the login fails.
+    std::string emailBlindIndex;
+    if (!email.empty())
+    {
+        if (const char *rawBlindKey =
+              fulla::common::config::ConfigManager::getProcessEnv("FULLA_EMAIL_BLIND_INDEX_KEY");
+            rawBlindKey && *rawBlindKey != '\0')
+        {
+            if (auto key = fulla::common::crypto::decodeHexKey32(rawBlindKey))
+            {
+                if (auto idx = fulla::common::crypto::computeEmailBlindIndex(*key, email))
+                    emailBlindIndex = *idx;
+            }
+        }
+    }
+
     db->execSqlAsync(
-      "INSERT INTO users (username, password_hash, salt, email, email_verified) "
-      "VALUES ($1, $2, '', $3, true) "
+      "INSERT INTO users (username, password_hash, salt, email, email_blind_index, email_verified) "
+      "VALUES ($1, $2, '', $3, NULLIF($4, ''), true) "
       "ON CONFLICT (username) DO NOTHING "
       "RETURNING id, public_sub",
       [db, sharedCb, provider, subject, username](const Result &userResult) {
@@ -316,7 +333,8 @@ void PostgresSocialAccountRepository::createLinkedUser(
       },
       username,
       passwordHash,
-      email
+      email,
+      emailBlindIndex
     );
 }
 

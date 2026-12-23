@@ -1,6 +1,7 @@
 #include "AdminBootstrapper.h"
 
 #include <fulla/common/config/ConfigManager.h>
+#include <fulla/common/crypto/DataEncryptor.h>
 #include <fulla/storage/postgres/models/Oauth2SubjectMappings.h>
 #include <fulla/storage/postgres/models/Roles.h>
 #include <fulla/storage/postgres/models/UserRoles.h>
@@ -251,6 +252,21 @@ void ensureAdminUser(const RunPtr &run)
                       {
                           admin.setEmail("admin@example.com");
                           admin.setEmailVerified(true);
+                      }
+                      if (const char *rawBlindKey =
+                            fulla::common::config::ConfigManager::getProcessEnv(
+                              "FULLA_EMAIL_BLIND_INDEX_KEY");
+                          rawBlindKey && *rawBlindKey != '\0')
+                      {
+                          if (auto key = fulla::common::crypto::decodeHexKey32(rawBlindKey))
+                          {
+                              if (auto blindIdx = fulla::common::crypto::computeEmailBlindIndex(
+                                    *key, admin.getValueOfEmail());
+                                  blindIdx && !blindIdx->empty())
+                              {
+                                  admin.setEmailBlindIndex(*blindIdx);
+                              }
+                          }
                       }
                       // #145: force a password change at first login. Both the
                       // random password (printed to the log) and an

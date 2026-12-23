@@ -524,6 +524,18 @@ void MfaController::verifySetup(
                   );
                   return;
               }
+              if (secret.rfind("enc:v1:", 0) == 0)
+              {
+                  LOG_ERROR << "MfaController::verifySetup: encrypted MFA secret encountered "
+                               "without wired MfaService; refusing raw verification";
+                  respondError(
+                    req,
+                    sharedCb,
+                    "INTERNAL_ERROR",
+                    "verifySetup: MFA decryption service unavailable"
+                  );
+                  return;
+              }
 
               if (!::fulla::identity::totp::verifyCode(secret, code, mfaNowSeconds()))
               {
