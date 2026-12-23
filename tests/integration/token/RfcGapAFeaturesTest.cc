@@ -171,7 +171,9 @@ DROGON_TEST(Integration_P0_Rfc6750_OAuth2AuthFilter_AcceptsPostUserinfoFormToken
     auto getReq = HttpRequest::newHttpRequest();
     getReq->setMethod(Get);
     getReq->setPath("/oauth2/userinfo");
-    getReq->setQuery("access_token=" + rawToken);
+    // Drogon's HttpRequest has no public setQuery() setter; setParameter()
+    // still verifies GET /oauth2/userinfo never accepts query/param tokens.
+    getReq->setParameter("access_token", rawToken);
 
     std::promise<HttpResponsePtr> getDenied;
     filter.doFilter(

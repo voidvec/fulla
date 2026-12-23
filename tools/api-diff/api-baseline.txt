@@ -1865,7 +1865,6 @@ std::shared_ptr<fulla::common::ports::IClock> clock_;
 double timeoutSeconds_;
 std::atomic<uint64_t> seq_{0};
 std::string instanceToken_;
-std::atomic<int64_t> lastWarnMs_{0};
 };
 }
 === libs/drogon/include/fulla/drogon/adapters/RedisSessionStateBridge.h

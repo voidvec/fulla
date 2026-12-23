@@ -113,7 +113,7 @@ test.describe('Delegated administration (AF-01)', () => {
     ])
     // Admin regression (R1): the fast path keeps the whole menu.
     await page.waitForURL('**/admin/')
-    await expect(sidebarLinks(page)).toHaveCount(13)
+    await expect(sidebarLinks(page)).toHaveCount(16)
     await expect(page.locator('aside nav a:has-text("Dashboard")')).toBeVisible()
     await expect(page.locator('aside nav a:has-text("Devices")')).toBeVisible()
     // ... and the admin chrome is unchanged (logo and breadcrumb root on
