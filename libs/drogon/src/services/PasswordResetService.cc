@@ -1,3 +1,4 @@
+#include "../utils/TokenCacheInvalidation.h"
 #include <fulla/drogon/services/PasswordResetService.h>
 #include <fulla/identity/ISessionStore.h>
 #include <mutex>
@@ -109,8 +110,10 @@ void PasswordResetService::requestReset(
     if (!db)
         return;
 
-    // Look up user by email via Mapper
-    Criteria crit(Users::Cols::_email, CompareOperator::EQ, email);
+    // Look up active user by email via Mapper (#560: exclude soft-deleted)
+    Criteria crit =
+      Criteria(Users::Cols::_email, CompareOperator::EQ, email) &&
+      Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull);
     Mapper<Users> mapper(db);
     mapper.findOne(
       crit,
@@ -143,7 +146,7 @@ void PasswordResetService::requestReset(
                 // come ONLY from global config (config.frontend.url) -- the
                 // D8 red line (org-controlled sources would be a phishing
                 // chain).
-                auto customConfig = ::drogon::app().getCustomConfig();
+                const auto &customConfig = ::drogon::app().getCustomConfig();
                 std::string frontendUrl = "http://localhost:5173";
                 if (customConfig.isMember("frontend") && customConfig["frontend"].isMember("url"))
                     frontendUrl = customConfig["frontend"]["url"].asString();
@@ -261,8 +264,10 @@ void PasswordResetService::confirmReset(
               return;
           }
 
-          // Update password via Mapper
-          Criteria userCrit(Users::Cols::_id, CompareOperator::EQ, userId);
+          // Update password via Mapper (#560: exclude soft-deleted)
+          Criteria userCrit =
+            Criteria(Users::Cols::_id, CompareOperator::EQ, userId) &&
+            Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull);
           Mapper<Users>(db).findOne(
             userCrit,
             [sharedCb, req, db, userId, newHash](const Users &user) {
@@ -357,8 +362,10 @@ void PasswordResetService::confirmReset(
                       };
                       db->execSqlAsync(
                         "UPDATE oauth2_access_tokens SET revoked = true "
-                        "WHERE user_id = $1 OR user_id = $2",
-                        [revokeRefreshTokens](const ::drogon::orm::Result &) {
+                        "WHERE (revoked = false OR revoked IS NULL) "
+                        "AND (user_id = $1 OR user_id = $2) RETURNING token",
+                        [revokeRefreshTokens](const ::drogon::orm::Result &r) {
+                            ::fulla::drogon::utils::invalidateRevokedAccessTokensInRedis(r);
                             revokeRefreshTokens();
                         },
                         [revokeRefreshTokens](const ::drogon::orm::DrogonDbException &) {

@@ -241,7 +241,7 @@ void AuditService::listLogs(const ::drogon::HttpRequestPtr &req, ResponseCallbac
         filter = filter && Criteria(
                              AuditLogs::Cols::_timestamp,
                              CompareOperator::GE,
-                             ::trantor::Date((*fromEpoch) * 1000000)
+                             utcTimestampForDb(*fromEpoch)
                            );
     }
     if (toEpoch.has_value())
@@ -249,7 +249,7 @@ void AuditService::listLogs(const ::drogon::HttpRequestPtr &req, ResponseCallbac
         filter = filter && Criteria(
                              AuditLogs::Cols::_timestamp,
                              CompareOperator::LE,
-                             ::trantor::Date((*toEpoch) * 1000000)
+                             utcTimestampForDb(*toEpoch)
                            );
     }
 
@@ -361,7 +361,7 @@ void AuditService::getDashboardStats(const ::drogon::HttpRequestPtr &req, Respon
     // Chain: totalUsers -> totalClients -> activeTokens -> logsToday ->
     // failuresToday -> respond.
     Mapper<Users>(db).count(
-      Criteria(),
+      Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull),
       [cb, req, db, stats, dayAgo, now](const size_t n) {
           stats->totalUsers = n;
           Mapper<Oauth2Clients>(db).count(
@@ -392,7 +392,7 @@ void AuditService::getDashboardStats(const ::drogon::HttpRequestPtr &req, Respon
                               Criteria(
                                 AuditLogs::Cols::_timestamp,
                                 CompareOperator::GT,
-                                ::trantor::Date(dayAgo * 1000000)
+                                utcTimestampForDb(dayAgo)
                               );
                             try
                             {
@@ -621,7 +621,7 @@ void AuditService::exportLogs(const ::drogon::HttpRequestPtr &req, ResponseCallb
 
     // Row cap: config default, per-request limit may only lower it.
     const int64_t configCap = [] {
-        auto config = ::drogon::app().getCustomConfig();
+        const auto &config = ::drogon::app().getCustomConfig();
         if (config.isMember("audit") && config["audit"].isMember("export_max_rows") &&
             config["audit"]["export_max_rows"].isInt64())
             return config["audit"]["export_max_rows"].asInt64();

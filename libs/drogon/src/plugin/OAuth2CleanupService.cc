@@ -201,6 +201,48 @@ void OAuth2CleanupService::doPurge()
         grantRepo_->purgeExpired();
     if (tokenRepo_)
         tokenRepo_->purgeExpired();
+    // #560: purge short-lived expiring tables inside the same distributed lock
+    // cycle (keeps PAR/JTI/device/reset/verification/invitation tables bounded
+    // and removes per-request DELETE contention from PostgresJtiReplayCache).
+    if (postgresStorage_ && auditDbClient_)
+    {
+        const int64_t nowSecs = std::chrono::duration_cast<std::chrono::seconds>(
+                                  std::chrono::system_clock::now().time_since_epoch()
+                                )
+                                  .count();
+        auto purgeSql = [db = auditDbClient_](const char *label, const char *sql, int64_t cutoff) {
+            db->execSqlAsync(
+              sql,
+              [label](const ::drogon::orm::Result &r) {
+                  if (r.affectedRows() > 0)
+                      LOG_DEBUG << "OAuth2CleanupService: purged " << r.affectedRows()
+                                << " expired rows from " << label;
+              },
+              [label](const ::drogon::orm::DrogonDbException &e) {
+                  LOG_WARN << "OAuth2CleanupService: purge " << label
+                           << " failed: " << e.base().what();
+              },
+              cutoff
+            );
+        };
+        // Documented raw-SQL exemption (db-operations.md): periodic batch cleanup.
+        purgeSql("oauth2_device_codes",
+                 "DELETE FROM oauth2_device_codes WHERE expires_at < $1", nowSecs);
+        purgeSql("password_reset_tokens",
+                 "DELETE FROM password_reset_tokens WHERE expires_at < $1", nowSecs);
+        purgeSql("email_verification_tokens",
+                 "DELETE FROM email_verification_tokens WHERE expires_at < $1", nowSecs);
+        purgeSql("oauth2_pushed_authorization_requests",
+                 "DELETE FROM oauth2_pushed_authorization_requests WHERE expires_at < $1", nowSecs);
+        purgeSql("oauth2_client_assertion_jtis",
+                 "DELETE FROM oauth2_client_assertion_jtis WHERE expires_at < $1", nowSecs);
+        purgeSql("organization_invitations",
+                 "DELETE FROM organization_invitations WHERE status = 'pending' AND expires_at < $1",
+                 nowSecs);
+        purgeSql("registration_invitations",
+                 "DELETE FROM registration_invitations WHERE expires_at IS NOT NULL AND expires_at < $1",
+                 nowSecs);
+    }
     // #83: keep the audit_logs partition horizon advancing on the same cycle
     // (inside the distributed lock when one exists -- ensure_audit_partitions
     // is idempotent but not concurrency-safe between instances).
@@ -334,7 +376,7 @@ void OAuth2CleanupService::maintainAuditRetention()
     // audit.retention_months (custom_config): 0/unset = keep forever.
     int retentionMonths = 0;
     {
-        auto config = ::drogon::app().getCustomConfig();
+        const auto &config = ::drogon::app().getCustomConfig();
         if (config.isMember("audit") && config["audit"].isMember("retention_months") &&
             config["audit"]["retention_months"].isInt())
             retentionMonths = config["audit"]["retention_months"].asInt();

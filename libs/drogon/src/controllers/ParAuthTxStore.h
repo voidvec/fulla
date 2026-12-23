@@ -49,9 +49,11 @@ class ParAuthTxStore
         auto db = resolveDbClient(plugin);
         if (!db)
         {
-            std::lock_guard<std::mutex> lock(memMutex_);
-            pruneMemoryLocked(nowSecs);
-            memTxs_[txId] = MemEntry{req, expiresAt};
+            {
+                std::lock_guard<std::mutex> lock(memMutex_);
+                pruneMemoryLocked(nowSecs);
+                memTxs_[txId] = MemEntry{req, expiresAt};
+            }
             if (*sharedCb)
                 (*sharedCb)(txId);
             return;

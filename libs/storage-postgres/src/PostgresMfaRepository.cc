@@ -25,7 +25,8 @@ void PostgresMfaRepository::getMfaData(int32_t userId, MfaDataCallback &&cb)
     {
         Mapper<Users> mapper(dbClient_);
         mapper.findOne(
-          Criteria(Users::Cols::_id, CompareOperator::EQ, userId),
+          Criteria(Users::Cols::_id, CompareOperator::EQ, userId) &&
+            Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull),
           [sharedCb, dataEncryptor = dataEncryptor_](const Users &user) {
               MfaData data;
               data.secret = user.getValueOfMfaSecret();
@@ -98,7 +99,8 @@ void PostgresMfaRepository::setSecret(int32_t userId, const std::string &secret,
     {
         Mapper<Users> mapper(dbClient_);
         mapper.findOne(
-          Criteria(Users::Cols::_id, CompareOperator::EQ, userId),
+          Criteria(Users::Cols::_id, CompareOperator::EQ, userId) &&
+            Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull),
           [sharedCb, secret, self = shared_from_this()](const Users &user) {
               Users updated = user;
               std::string storedSecret = secret;
@@ -160,22 +162,37 @@ void PostgresMfaRepository::enable(
 
     auto sharedCb = std::make_shared<BoolCallback>(std::move(cb));
 
-    Mapper<Users> mapper(dbClient_);
-    mapper.findOne(
-      Criteria(Users::Cols::_id, CompareOperator::EQ, userId),
-      [sharedCb, hashedCodesStr, self = shared_from_this()](const Users &user) {
-          Users updated = user;
-          updated.setMfaEnabled(true);
-          updated.setMfaBackupCodes(hashedCodesStr);
-          Mapper<Users>(self->dbClient_)
-            .update(
-              updated,
-              [sharedCb](const size_t) { (*sharedCb)(true); },
-              [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
-            );
-      },
-      [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
-    );
+    try
+    {
+        Mapper<Users> mapper(dbClient_);
+        mapper.findOne(
+          Criteria(Users::Cols::_id, CompareOperator::EQ, userId) &&
+            Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull),
+          [sharedCb, hashedCodesStr, self = shared_from_this()](const Users &user) {
+              Users updated = user;
+              updated.setMfaEnabled(true);
+              updated.setMfaBackupCodes(hashedCodesStr);
+              try
+              {
+                  Mapper<Users>(self->dbClient_)
+                    .update(
+                      updated,
+                      [sharedCb](const size_t) { (*sharedCb)(true); },
+                      [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
+                    );
+              }
+              catch (...)
+              {
+                  (*sharedCb)(false);
+              }
+          },
+          [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
+        );
+    }
+    catch (...)
+    {
+        (*sharedCb)(false);
+    }
 }
 
 void PostgresMfaRepository::disable(int32_t userId, BoolCallback &&cb)
@@ -187,23 +204,38 @@ void PostgresMfaRepository::disable(int32_t userId, BoolCallback &&cb)
     }
     auto sharedCb = std::make_shared<BoolCallback>(std::move(cb));
 
-    Mapper<Users> mapper(dbClient_);
-    mapper.findOne(
-      Criteria(Users::Cols::_id, CompareOperator::EQ, userId),
-      [sharedCb, self = shared_from_this()](const Users &user) {
-          Users updated = user;
-          updated.setMfaEnabled(false);
-          updated.setMfaSecretToNull();
-          updated.setMfaBackupCodesToNull();
-          Mapper<Users>(self->dbClient_)
-            .update(
-              updated,
-              [sharedCb](const size_t) { (*sharedCb)(true); },
-              [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
-            );
-      },
-      [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
-    );
+    try
+    {
+        Mapper<Users> mapper(dbClient_);
+        mapper.findOne(
+          Criteria(Users::Cols::_id, CompareOperator::EQ, userId) &&
+            Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull),
+          [sharedCb, self = shared_from_this()](const Users &user) {
+              Users updated = user;
+              updated.setMfaEnabled(false);
+              updated.setMfaSecretToNull();
+              updated.setMfaBackupCodesToNull();
+              try
+              {
+                  Mapper<Users>(self->dbClient_)
+                    .update(
+                      updated,
+                      [sharedCb](const size_t) { (*sharedCb)(true); },
+                      [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
+                    );
+              }
+              catch (...)
+              {
+                  (*sharedCb)(false);
+              }
+          },
+          [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
+        );
+    }
+    catch (...)
+    {
+        (*sharedCb)(false);
+    }
 }
 
 void PostgresMfaRepository::setPendingBinding(
@@ -220,22 +252,37 @@ void PostgresMfaRepository::setPendingBinding(
     }
     auto sharedCb = std::make_shared<BoolCallback>(std::move(cb));
 
-    Mapper<Users> mapper(dbClient_);
-    mapper.findOne(
-      Criteria(Users::Cols::_id, CompareOperator::EQ, userId),
-      [sharedCb, clientId, redirectUri, self = shared_from_this()](const Users &user) {
-          Users updated = user;
-          updated.setMfaPendingClientId(clientId);
-          updated.setMfaPendingRedirectUri(redirectUri);
-          Mapper<Users>(self->dbClient_)
-            .update(
-              updated,
-              [sharedCb](const size_t) { (*sharedCb)(true); },
-              [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
-            );
-      },
-      [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
-    );
+    try
+    {
+        Mapper<Users> mapper(dbClient_);
+        mapper.findOne(
+          Criteria(Users::Cols::_id, CompareOperator::EQ, userId) &&
+            Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull),
+          [sharedCb, clientId, redirectUri, self = shared_from_this()](const Users &user) {
+              Users updated = user;
+              updated.setMfaPendingClientId(clientId);
+              updated.setMfaPendingRedirectUri(redirectUri);
+              try
+              {
+                  Mapper<Users>(self->dbClient_)
+                    .update(
+                      updated,
+                      [sharedCb](const size_t) { (*sharedCb)(true); },
+                      [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
+                    );
+              }
+              catch (...)
+              {
+                  (*sharedCb)(false);
+              }
+          },
+          [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
+        );
+    }
+    catch (...)
+    {
+        (*sharedCb)(false);
+    }
 }
 
 void PostgresMfaRepository::clearPendingBinding(int32_t userId, BoolCallback &&cb)
@@ -247,22 +294,37 @@ void PostgresMfaRepository::clearPendingBinding(int32_t userId, BoolCallback &&c
     }
     auto sharedCb = std::make_shared<BoolCallback>(std::move(cb));
 
-    Mapper<Users> mapper(dbClient_);
-    mapper.findOne(
-      Criteria(Users::Cols::_id, CompareOperator::EQ, userId),
-      [sharedCb, self = shared_from_this()](const Users &user) {
-          Users updated = user;
-          updated.setMfaPendingClientIdToNull();
-          updated.setMfaPendingRedirectUriToNull();
-          Mapper<Users>(self->dbClient_)
-            .update(
-              updated,
-              [sharedCb](const size_t) { (*sharedCb)(true); },
-              [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
-            );
-      },
-      [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
-    );
+    try
+    {
+        Mapper<Users> mapper(dbClient_);
+        mapper.findOne(
+          Criteria(Users::Cols::_id, CompareOperator::EQ, userId) &&
+            Criteria(Users::Cols::_deleted_at, CompareOperator::IsNull),
+          [sharedCb, self = shared_from_this()](const Users &user) {
+              Users updated = user;
+              updated.setMfaPendingClientIdToNull();
+              updated.setMfaPendingRedirectUriToNull();
+              try
+              {
+                  Mapper<Users>(self->dbClient_)
+                    .update(
+                      updated,
+                      [sharedCb](const size_t) { (*sharedCb)(true); },
+                      [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
+                    );
+              }
+              catch (...)
+              {
+                  (*sharedCb)(false);
+              }
+          },
+          [sharedCb](const DrogonDbException &) { (*sharedCb)(false); }
+        );
+    }
+    catch (...)
+    {
+        (*sharedCb)(false);
+    }
 }
 
 }  // namespace fulla::storage::postgres

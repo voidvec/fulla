@@ -79,7 +79,8 @@ void MemoryGrantRepository::consumeAuthCode(
     {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         auto it = authCodes_.find(code);
-        if (it != authCodes_.end() && !it->second.used)
+        if (it != authCodes_.end() && !it->second.used &&
+            it->second.expiresAt > getCurrentTimestamp())
         {
             // CRITICAL: Validate redirect_uri matches authorization
             // Per OAuth2 RFC 6749 Section 4.1.3.

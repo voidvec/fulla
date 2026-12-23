@@ -456,22 +456,10 @@ class PostgresJtiReplayCache : public fulla::oauth2::protocol::IJtiReplayCache
                 (*sharedCb)(false);
             return;
         }
-        // Best-effort async prune of expired JTI rows via Mapper + Criteria.
-        try
-        {
-            ::drogon::orm::Mapper<::drogon_model::fulla_db::Oauth2ClientAssertionJtis> mapper(db_);
-            mapper.deleteBy(
-              ::drogon::orm::Criteria(
-                ::drogon_model::fulla_db::Oauth2ClientAssertionJtis::Cols::_expires_at,
-                ::drogon::orm::CompareOperator::LT,
-                nowSecs),
-              [](const size_t) {},
-              [](const ::drogon::orm::DrogonDbException &) {});
-        }
-        catch (...)
-        {
-            // Prune is best-effort; proceed to atomic reserve below.
-        }
+        // Expired JTI rows are pruned periodically under distributed lock by
+        // OAuth2CleanupService (#560), avoiding per-request DELETE contention
+        // on the private_key_jwt authentication hot path.
+        (void)nowSecs;
         try
         {
             // Documented raw-SQL exemption (db-operations.md): INSERT ... ON CONFLICT

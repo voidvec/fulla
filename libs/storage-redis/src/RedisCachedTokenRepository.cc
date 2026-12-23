@@ -623,21 +623,4 @@ void RedisCachedTokenRepository::saveAccessToken(const OAuth2AccessToken &token,
             (*callback)();
     });
 }
-
-::trantor::EventLoop *selectReadLoop()
-{
-    if (auto *current = ::trantor::EventLoop::getEventLoopOfCurrentThread())
-        return current;
-    return ::drogon::app().getLoop();
-}
-
-template <typename Callback>
-struct ReadState
-{
-    Callback callback;
-    std::atomic<bool> fired{false};
-    std::atomic<::trantor::TimerId> timer{0};
-
-    explicit ReadState(Callback &&cb) : callback(std::move(cb)) {}
-};
 }  // namespace fulla::storage::redis

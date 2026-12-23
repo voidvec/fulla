@@ -1,3 +1,4 @@
+#include "../utils/TokenCacheInvalidation.h"
 #include <fulla/drogon/admin/UserAdminService.h>
 #include <fulla/common/config/ConfigManager.h>
 #include <fulla/common/crypto/DataEncryptor.h>
@@ -1466,8 +1467,10 @@ void UserAdminService::deleteUser(
                               {
                                   db->execSqlAsync(
                                     "UPDATE oauth2_access_tokens SET revoked = true "
-                                    "WHERE user_id = $1 OR user_id = $2",
-                                    [revokeRefreshThenRespond](const ::drogon::orm::Result &) {
+                                    "WHERE (revoked = false OR revoked IS NULL) "
+                                    "AND (user_id = $1 OR user_id = $2) RETURNING token",
+                                    [revokeRefreshThenRespond](const ::drogon::orm::Result &r) {
+                                        ::fulla::drogon::utils::invalidateRevokedAccessTokensInRedis(r);
                                         revokeRefreshThenRespond(true);
                                     },
                                     [revokeRefreshThenRespond](const ::drogon::orm::DrogonDbException &e) {

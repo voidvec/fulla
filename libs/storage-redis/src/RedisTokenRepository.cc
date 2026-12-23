@@ -450,10 +450,47 @@ void RedisTokenRepository::revokeTokenFamily(const std::string &familyId, VoidCa
           for (const auto &member : members)
           {
               const std::string rtHash = member.asString();
-              self->revokeRefreshToken(rtHash, [remaining, sharedCb]() {
-                  if (remaining->fetch_sub(1) == 1 && *sharedCb)
-                      (*sharedCb)();
-              });
+              const std::string rtKey = "oauth2:refresh:" + rtHash;
+              // Load RT first so we can also revoke its associated access_token
+              // (parity with PostgresTokenRepository and MemoryTokenRepository).
+              self->redisClient_->execCommandAsync(
+                [self, rtHash, remaining, sharedCb](const RedisResult &rtRes) {
+                    std::string linkedAccessToken;
+                    if (rtRes.type() != RedisResultType::kNil)
+                    {
+                        auto rtJson = parseJson(rtRes.asString());
+                        if (!rtJson.isNull() && rtJson.isObject() &&
+                            rtJson.isMember("access_token") && rtJson["access_token"].isString())
+                        {
+                            linkedAccessToken = rtJson["access_token"].asString();
+                        }
+                    }
+                    auto finishMember = [remaining, sharedCb]() {
+                        if (remaining->fetch_sub(1) == 1 && *sharedCb)
+                            (*sharedCb)();
+                    };
+                    self->revokeRefreshToken(rtHash, [self, linkedAccessToken, finishMember]() {
+                        if (!linkedAccessToken.empty())
+                        {
+                            self->revokeAccessToken(
+                              linkedAccessToken, "family_revocation", finishMember
+                            );
+                        }
+                        else
+                        {
+                            finishMember();
+                        }
+                    });
+                },
+                [self, rtHash, remaining, sharedCb](const RedisException &) {
+                    self->revokeRefreshToken(rtHash, [remaining, sharedCb]() {
+                        if (remaining->fetch_sub(1) == 1 && *sharedCb)
+                            (*sharedCb)();
+                    });
+                },
+                "GET %s",
+                rtKey.c_str()
+              );
           }
       },
       [sharedCb, familyId](const RedisException &e) {
@@ -500,7 +537,7 @@ void RedisTokenRepository::introspectToken(
                     }
                     introspection.active = true;
                     introspection.clientId = rt->clientId;
-                    introspection.tokenType = "Refresh";
+                    introspection.tokenType = "Bearer";
                     introspection.exp = rt->expiresAt;
                     introspection.sub = rt->userId;
                     introspection.scope = rt->scope;
@@ -627,13 +664,16 @@ void RedisTokenRepository::revokeAccessToken(
     }
 
     std::string key = "oauth2:token:" + token;
+    auto sharedCb = std::make_shared<VoidCallback>(std::move(cb));
     redisClient_->execCommandAsync(
-      [self = shared_from_this(), this, cb, key, revokedBy](const RedisResult &result) {
+      [self = shared_from_this(), sharedCb, key, token, revokedBy](const RedisResult &result) {
           if (result.type() == RedisResultType::kNil)
           {
-              // Token doesn't exist, but return success per RFC 7009
-              if (cb)
-                  cb();
+              // Fallback to refresh token revocation (RFC 7009 parity with Memory/Postgres).
+              self->revokeRefreshToken(token, [sharedCb]() {
+                  if (*sharedCb)
+                      (*sharedCb)();
+              });
               return;
           }
 
@@ -650,16 +690,16 @@ void RedisTokenRepository::revokeAccessToken(
 
               // Update the token with revoked status
               // Note: This is not atomic, but acceptable for Redis cache
-              redisClient_->execCommandAsync(
-                [cb](const RedisResult &) {
+              self->redisClient_->execCommandAsync(
+                [sharedCb](const RedisResult &) {
                     LOG_INFO << "Token revoked successfully in Redis";
-                    if (cb)
-                        cb();
+                    if (*sharedCb)
+                        (*sharedCb)();
                 },
-                [cb](const RedisException &) {
+                [sharedCb](const RedisException &) {
                     LOG_ERROR << "Failed to update revoked token in Redis";
-                    if (cb)
-                        cb();
+                    if (*sharedCb)
+                        (*sharedCb)();
                 },
                 "SETEX %s %s %s",
                 key.c_str(),
@@ -669,15 +709,15 @@ void RedisTokenRepository::revokeAccessToken(
           }
           else
           {
-              if (cb)
-                  cb();
+              if (*sharedCb)
+                  (*sharedCb)();
           }
       },
-      [cb](const RedisException &) {
+      [sharedCb](const RedisException &) {
           // Token doesn't exist or Redis error
           // Return success per RFC 7009 (prevent token probing)
-          if (cb)
-              cb();
+          if (*sharedCb)
+              (*sharedCb)();
       },
       "GET %s",
       key.c_str()

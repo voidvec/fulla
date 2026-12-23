@@ -202,11 +202,12 @@ void AuthService::validateUser(
         std::string lookupKey =
           isEmail ? fulla::common::utils::normalizeEmail(identifier) : identifier;
         auto criteria =
-          isEmail
-            ? Criteria(drogon_model::fulla_db::Users::Cols::_email, CompareOperator::EQ, lookupKey)
-            : Criteria(
-                drogon_model::fulla_db::Users::Cols::_username, CompareOperator::EQ, lookupKey
-              );
+          (isEmail
+             ? Criteria(drogon_model::fulla_db::Users::Cols::_email, CompareOperator::EQ, lookupKey)
+             : Criteria(
+                 drogon_model::fulla_db::Users::Cols::_username, CompareOperator::EQ, lookupKey
+               )) &&
+          Criteria(drogon_model::fulla_db::Users::Cols::_deleted_at, CompareOperator::IsNull);
 
         // Find user by login identifier (email or username)
         mapper.findOne(
