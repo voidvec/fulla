@@ -39,7 +39,7 @@ test.describe('Application Detail Page', () => {
 
   test('Auth Config tab shows redirect URIs and grant types', async ({ page }) => {
     await page.click('button:has-text("Auth Config")')
-    await expect(page.locator('textarea')).toBeVisible()
+    await expect(page.getByPlaceholder('https://myapp.com/callback')).toBeVisible()
     await expect(page.locator('label:has-text("Authorization Code")')).toBeVisible()
     await expect(page.locator('label:has-text("Refresh Token")')).toBeVisible()
   })

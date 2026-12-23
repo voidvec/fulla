@@ -74,7 +74,7 @@ async function exportAudit(format: 'csv' | 'jsonl' = 'csv') {
   errorMessage.value = null
   const { from, to } = exportWindowSeconds()
   const params: Record<string, string | number> = exportAll.value ? { all: 'true' } : { from, to }
-  params.format = format
+  if (format !== 'csv') params.format = format
   const stamp = exportAll.value ? 'all' : `${from}-${to}`
   try {
     if (actionFilter.value) params.action = actionFilter.value
