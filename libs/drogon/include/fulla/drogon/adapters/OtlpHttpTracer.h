@@ -38,7 +38,7 @@ struct OtlpHttpTracerConfig
     bool enabled = false;
     std::string endpoint = "http://localhost:4318/v1/traces";
     std::string serviceName = "fulla-auth";
-    std::string serviceVersion = "1.8.0";
+    std::string serviceVersion = "1.9.0";
     double sampleRatio = 1.0;       // 0.0..1.0
     size_t maxQueueSize = 2048;     // bounded queue (drops on saturation)
     size_t maxBatchSize = 128;
