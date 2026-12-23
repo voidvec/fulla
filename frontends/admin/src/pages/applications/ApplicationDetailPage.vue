@@ -52,14 +52,12 @@ const editGrantTypes = ref<string[]>([])
 const editBackchannelLogoutUri = ref('')
 // P1-1 (#279): client brand image (https-only at the server).
 const editLogoUri = ref('')
-// token_endpoint_auth_method is editable via PUT
-// (was read-only display; an RP seeded as client_secret_basic could never
-// switch to client_secret_post without DB surgery).
 const editAuthMethod = ref('')
+const editAllowedResources = ref('')
+const editOfflineAccessPolicy = ref('legacy')
 
 // Options follow the per-type rule the backend enforces: PUBLIC -> none;
-// CONFIDENTIAL -> client_secret_basic/client_secret_post. Unknown type shows
-// all three.
+// CONFIDENTIAL -> client_secret_basic/client_secret_post/private_key_jwt.
 const AUTH_METHOD_OPTIONS = computed(() => {
   const isPublic = client.value.client_type === 'PUBLIC'
   const isConfidential = client.value.client_type === 'CONFIDENTIAL'
@@ -67,6 +65,7 @@ const AUTH_METHOD_OPTIONS = computed(() => {
     { value: 'none', label: 'none (public, no secret)' },
     { value: 'client_secret_basic', label: 'client_secret_basic (HTTP Basic)' },
     { value: 'client_secret_post', label: 'client_secret_post (body)' },
+    { value: 'private_key_jwt', label: 'private_key_jwt (RFC 7523)' },
   ]
   if (isPublic) return options.filter((o) => o.value === 'none')
   if (isConfidential) return options.filter((o) => o.value !== 'none')
@@ -87,6 +86,7 @@ const AVAILABLE_GRANT_TYPES = computed(() => [
   { value: 'refresh_token', label: t('admin.applications.grantTypeOptions.refreshToken.label'), description: t('admin.applications.grantTypeOptions.refreshToken.description') },
   { value: 'client_credentials', label: t('admin.applications.grantTypeOptions.clientCredentials.label'), description: t('admin.applications.grantTypeOptions.clientCredentials.description') },
   { value: 'urn:ietf:params:oauth:grant-type:device_code', label: t('admin.applications.grantTypeOptions.deviceCode.label'), description: t('admin.applications.grantTypeOptions.deviceCode.description') },
+  { value: 'urn:ietf:params:oauth:grant-type:token-exchange', label: t('admin.applications.grantTypeOptions.tokenExchange.label'), description: t('admin.applications.grantTypeOptions.tokenExchange.description') },
 ])
 
 // Tab strip (labels follow the active locale).
@@ -122,6 +122,10 @@ async function fetchClient() {
     editBackchannelLogoutUri.value = resp.data.backchannel_logout_uri || ''
     editLogoUri.value = resp.data.logo_uri || ''
     editAuthMethod.value = resp.data.token_endpoint_auth_method || ''
+    editAllowedResources.value = Array.isArray(resp.data.allowed_resources)
+      ? resp.data.allowed_resources.join('\n')
+      : ''
+    editOfflineAccessPolicy.value = resp.data.offline_access_policy || 'legacy'
     clientScopes.value = resp.data.scopes || []
   } catch (e: unknown) {
     showError(normalizeError(e))
@@ -169,6 +173,14 @@ async function saveChanges() {
     }
     if (editAuthMethod.value !== (client.value.token_endpoint_auth_method || '')) {
       body.token_endpoint_auth_method = editAuthMethod.value
+    }
+    const nextResources = editAllowedResources.value.split('\n').map(s => s.trim()).filter(Boolean)
+    const prevResources: string[] = Array.isArray(client.value.allowed_resources) ? client.value.allowed_resources : []
+    if (nextResources.join('\n') !== prevResources.join('\n')) {
+      body.allowed_resources = nextResources
+    }
+    if (editOfflineAccessPolicy.value !== (client.value.offline_access_policy || 'legacy')) {
+      body.offline_access_policy = editOfflineAccessPolicy.value
     }
 
     if (Object.keys(body).length === 0) {
@@ -424,6 +436,25 @@ onMounted(() => {
           <p class="text-xs text-neutral-500 mt-1">
             {{ $t('admin.applications.logoUriHint') }}
           </p>
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700 mb-1">{{ $t('admin.applications.allowedResourcesLabel') }}</label>
+          <textarea
+            v-model="editAllowedResources"
+            rows="3"
+            class="block w-full px-3 py-2 border border-neutral-300 rounded-md text-sm font-mono focus:ring-brand-500 focus:border-brand-500"
+            placeholder="https://api.example.com"
+          />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700 mb-1">{{ $t('admin.applications.offlineAccessPolicyLabel') }}</label>
+          <select
+            v-model="editOfflineAccessPolicy"
+            class="block w-full px-3 py-2 border border-neutral-300 rounded-md text-sm focus:ring-brand-500 focus:border-brand-500"
+          >
+            <option value="legacy">legacy</option>
+            <option value="strict">strict (require offline_access scope)</option>
+          </select>
         </div>
       </div>
 

@@ -47,6 +47,8 @@ const navSections = computed(() => filterNavSections([
       { name: t('nav.scopes'), path: '/scopes', icon: 'scopes', domain: 'scopes' },
       { name: t('nav.claimMappings'), path: '/claim-mappings', icon: 'scopes', domain: 'claim-mappings' },
       { name: t('nav.upstreamProviders'), path: '/upstream-providers', icon: 'apps', domain: 'upstream-providers' },
+      { name: t('nav.invitations'), path: '/invitations', icon: 'users', domain: 'invitations' },
+      { name: t('nav.delegationPolicies'), path: '/delegation-policies', icon: 'scopes', domain: 'delegation-policies' },
       { name: t('nav.tokens'), path: '/tokens', icon: 'tokens', domain: 'tokens' },
       { name: t('nav.devices'), path: '/devices', icon: 'devices', domain: 'devices' },
     ],
@@ -55,6 +57,7 @@ const navSections = computed(() => filterNavSections([
     label: t('nav.monitoring'),
     items: [
       { name: t('nav.auditLogs'), path: '/logs', icon: 'logs', domain: 'logs' },
+      { name: t('nav.webhooks'), path: '/webhooks', icon: 'logs', domain: 'webhooks' },
       { name: t('nav.emailTemplates'), path: '/email-templates', icon: 'settings', domain: 'email-templates' },
       { name: t('nav.settings'), path: '/settings', icon: 'settings', domain: 'settings' },
     ],
@@ -81,6 +84,9 @@ const CRUMB_KEYS: Record<string, string> = {
   tokens: 'nav.tokens',
   devices: 'nav.devices',
   logs: 'nav.auditLogs',
+  webhooks: 'nav.webhooks',
+  invitations: 'nav.invitations',
+  'delegation-policies': 'nav.delegationPolicies',
   settings: 'nav.settings',
 }
 

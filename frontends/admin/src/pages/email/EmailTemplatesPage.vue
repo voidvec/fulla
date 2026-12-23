@@ -21,6 +21,7 @@ interface TemplateRow {
 
 const templates = ref<TemplateRow[]>([])
 const loading = ref(true)
+const unavailableInMemoryMode = ref(false)
 const showEditModal = ref(false)
 const saving = ref(false)
 const successMessage = ref('')
@@ -48,11 +49,18 @@ function showError(msg: NormalizedError | string) {
 
 async function fetchTemplates() {
   loading.value = true
+  unavailableInMemoryMode.value = false
   try {
     const resp = await axios.get('/api/admin/email-templates')
     templates.value = resp.data.templates ?? []
-  } catch (e) {
-    showError(normalizeError(e))
+  } catch (e: unknown) {
+    const status = (e as { response?: { status?: number } })?.response?.status
+    if (status === 404) {
+      templates.value = []
+      unavailableInMemoryMode.value = true
+    } else {
+      showError(normalizeError(e))
+    }
   } finally {
     loading.value = false
   }
@@ -134,6 +142,12 @@ function formatUpdatedAt(ts: string): string {
       class="mb-4 p-3 bg-success-50 border border-success-200 text-success-700 rounded-md text-sm"
     >
       {{ successMessage }}
+    </div>
+    <div
+      v-if="unavailableInMemoryMode"
+      class="mb-4 p-4 bg-info-50 border border-info-200 text-info-800 rounded-md text-sm"
+    >
+      {{ t('admin.emailTemplates.empty') }}
     </div>
     <div
       v-if="errorText"

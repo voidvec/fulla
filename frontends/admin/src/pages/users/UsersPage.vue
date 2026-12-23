@@ -18,6 +18,38 @@ const users = ref<any[]>([])
 const loading = ref(true)
 const showRoleModal = ref(false)
 const showCreateModal = ref(false)
+const showImportModal = ref(false)
+const importCsvText = ref('username,email,password\n')
+const importMode = ref<'dry_run' | 'commit'>('dry_run')
+const importEmailVerified = ref(false)
+const importing = ref(false)
+const importReport = ref<any>(null)
+
+async function runBulkImport() {
+  if (!importCsvText.value.trim()) return
+  importing.value = true
+  importReport.value = null
+  try {
+    const resp = await axios.post('/api/admin/users/import', {
+      csv: importCsvText.value,
+      mode: importMode.value,
+      email_verified: importEmailVerified.value,
+    }, { headers: { 'Content-Type': 'application/json' } })
+    importReport.value = resp.data
+    if (importMode.value === 'commit') {
+      showSuccess(t('admin.users.importDone', {
+        created: resp.data.created ?? 0,
+        skipped: resp.data.skipped ?? 0,
+        failed: resp.data.failed ?? 0,
+      }))
+      await fetchUsers()
+    }
+  } catch (e: unknown) {
+    showError(normalizeError(e))
+  } finally {
+    importing.value = false
+  }
+}
 const selectedUser = ref<any>(null)
 // Role names checked in the assignment dialog.
 const assignedRoles = ref<string[]>([])
@@ -267,16 +299,28 @@ onMounted(() => {
       <h2 class="text-2xl font-bold text-neutral-900">
         {{ $t('admin.users.title') }}
       </h2>
-      <button
-        class="px-4 py-2 bg-brand-600 text-white rounded-md text-sm hover:bg-brand-700
-               disabled:opacity-50 disabled:cursor-not-allowed"
-        data-testid="users-create-button"
-        :disabled="!canWriteUsers"
-        :title="readOnlyTitle"
-        @click="showCreateModal = true"
-      >
-        {{ $t('admin.users.create') }}
-      </button>
+      <div class="flex items-center gap-2">
+        <button
+          class="px-4 py-2 border border-neutral-300 text-neutral-700 rounded-md text-sm hover:bg-neutral-50
+                 disabled:opacity-50 disabled:cursor-not-allowed"
+          data-testid="users-import-button"
+          :disabled="!canWriteUsers"
+          :title="readOnlyTitle"
+          @click="showImportModal = true; importReport = null"
+        >
+          {{ $t('admin.users.bulkImport') }}
+        </button>
+        <button
+          class="px-4 py-2 bg-brand-600 text-white rounded-md text-sm hover:bg-brand-700
+                 disabled:opacity-50 disabled:cursor-not-allowed"
+          data-testid="users-create-button"
+          :disabled="!canWriteUsers"
+          :title="readOnlyTitle"
+          @click="showCreateModal = true"
+        >
+          {{ $t('admin.users.create') }}
+        </button>
+      </div>
     </div>
 
     <div
@@ -640,6 +684,55 @@ onMounted(() => {
             @click="assignRoles"
           >
             {{ saving ? $t('common.saving') : $t('admin.users.saveRoles') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bulk CSV Import Modal -->
+    <div
+      v-if="showImportModal"
+      class="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
+    >
+      <div class="bg-surface rounded-lg shadow-xl p-6 w-full max-w-xl space-y-4">
+        <h3 class="text-lg font-semibold text-neutral-900">{{ $t('admin.users.bulkImportTitle') }}</h3>
+        <div>
+          <label class="block text-sm font-medium text-neutral-700 mb-1">{{ $t('admin.users.bulkImportCsvLabel') }}</label>
+          <textarea
+            v-model="importCsvText"
+            rows="6"
+            class="w-full px-3 py-2 border border-neutral-300 rounded-md text-xs font-mono"
+          />
+        </div>
+        <div class="flex items-center gap-4 text-sm">
+          <label class="flex items-center gap-1.5">
+            <input v-model="importMode" type="radio" value="dry_run">
+            {{ $t('admin.users.importDryRun') }}
+          </label>
+          <label class="flex items-center gap-1.5">
+            <input v-model="importMode" type="radio" value="commit">
+            {{ $t('admin.users.importCommit') }}
+          </label>
+          <label class="flex items-center gap-1.5 ml-auto">
+            <input v-model="importEmailVerified" type="checkbox" class="rounded border-neutral-300">
+            {{ $t('admin.users.emailVerified') }}
+          </label>
+        </div>
+        <div v-if="importReport" class="p-3 bg-neutral-50 border border-neutral-200 rounded text-xs space-y-1">
+          <p class="font-medium text-neutral-800">
+            {{ $t('admin.users.importDone', { created: importReport.created ?? 0, skipped: importReport.skipped ?? 0, failed: importReport.failed ?? 0 }) }}
+          </p>
+        </div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button class="px-4 py-2 border border-neutral-300 rounded-md text-sm" @click="showImportModal = false">
+            {{ $t('common.cancel') }}
+          </button>
+          <button
+            :disabled="importing"
+            class="px-4 py-2 bg-brand-600 text-white rounded-md text-sm hover:bg-brand-700 disabled:opacity-50"
+            @click="runBulkImport"
+          >
+            {{ importing ? $t('common.loading') : $t('admin.users.bulkImportRun') }}
           </button>
         </div>
       </div>
