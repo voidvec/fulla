@@ -11,6 +11,10 @@ const { t } = useI18n()
 
 const clients = ref<any[]>([])
 const loading = ref(true)
+const page = ref(1)
+const perPage = ref(50)
+const total = ref(0)
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / perPage.value)))
 const showCreateModal = ref(false)
 const showSecretModal = ref(false)
 const newClientSecret = ref('')
@@ -148,8 +152,11 @@ async function runConfirm() {
 async function fetchClients() {
   loading.value = true
   try {
-    const resp = await axios.get('/api/admin/clients')
+    const resp = await axios.get('/api/admin/clients', {
+      params: { page: page.value, per_page: perPage.value },
+    })
     clients.value = resp.data.clients || []
+    total.value = typeof resp.data.total === 'number' ? resp.data.total : clients.value.length
   } catch (e: unknown) {
     showError(normalizeError(e))
   } finally {
@@ -375,6 +382,29 @@ onMounted(fetchClients)
           </tr>
         </tbody>
       </table>
+
+      <!-- Pagination (#541 / F-10) -->
+      <div
+        v-if="total > perPage || page > 1"
+        class="px-4 py-3 border-t flex justify-between items-center"
+        data-testid="applications-pagination"
+      >
+        <button
+          :disabled="page <= 1"
+          class="text-sm text-brand-600 disabled:text-neutral-400"
+          @click="page > 1 && (page--, fetchClients())"
+        >
+          {{ $t('common.previousArrow') }}
+        </button>
+        <span class="text-sm text-neutral-500">{{ $t('admin.tokens.pageTotal', { page, total }) }}</span>
+        <button
+          :disabled="page >= totalPages"
+          class="text-sm text-brand-600 disabled:text-neutral-400"
+          @click="page < totalPages && (page++, fetchClients())"
+        >
+          {{ $t('common.nextArrow') }}
+        </button>
+      </div>
     </div>
 
     <!-- Create Modal -->
