@@ -6,6 +6,7 @@ import httpx
 from ... import errors
 from ...client import AuthenticatedClient, Client
 from ...models.get_api_admin_logs_export_all import GetApiAdminLogsExportAll
+from ...models.get_api_admin_logs_export_format import GetApiAdminLogsExportFormat
 from ...types import UNSET, Response, Unset
 
 
@@ -15,6 +16,7 @@ def _get_kwargs(
     outcome: str | Unset = UNSET,
     actor_id: str | Unset = UNSET,
     from_: int | Unset = UNSET,
+    format_: GetApiAdminLogsExportFormat | Unset = UNSET,
     to: int | Unset = UNSET,
     all_: GetApiAdminLogsExportAll | Unset = UNSET,
     limit: int | Unset = UNSET,
@@ -29,6 +31,12 @@ def _get_kwargs(
     params["actor_id"] = actor_id
 
     params["from"] = from_
+
+    json_format_: str | Unset = UNSET
+    if not isinstance(format_, Unset):
+        json_format_ = format_.value
+
+    params["format"] = json_format_
 
     params["to"] = to
 
@@ -86,6 +94,7 @@ def sync_detailed(
     outcome: str | Unset = UNSET,
     actor_id: str | Unset = UNSET,
     from_: int | Unset = UNSET,
+    format_: GetApiAdminLogsExportFormat | Unset = UNSET,
     to: int | Unset = UNSET,
     all_: GetApiAdminLogsExportAll | Unset = UNSET,
     limit: int | Unset = UNSET,
@@ -103,6 +112,7 @@ def sync_detailed(
         outcome (str | Unset):
         actor_id (str | Unset):
         from_ (int | Unset):
+        format_ (GetApiAdminLogsExportFormat | Unset):
         to (int | Unset):
         all_ (GetApiAdminLogsExportAll | Unset):
         limit (int | Unset):
@@ -120,6 +130,7 @@ def sync_detailed(
         outcome=outcome,
         actor_id=actor_id,
         from_=from_,
+        format_=format_,
         to=to,
         all_=all_,
         limit=limit,
@@ -139,6 +150,7 @@ def sync(
     outcome: str | Unset = UNSET,
     actor_id: str | Unset = UNSET,
     from_: int | Unset = UNSET,
+    format_: GetApiAdminLogsExportFormat | Unset = UNSET,
     to: int | Unset = UNSET,
     all_: GetApiAdminLogsExportAll | Unset = UNSET,
     limit: int | Unset = UNSET,
@@ -156,6 +168,7 @@ def sync(
         outcome (str | Unset):
         actor_id (str | Unset):
         from_ (int | Unset):
+        format_ (GetApiAdminLogsExportFormat | Unset):
         to (int | Unset):
         all_ (GetApiAdminLogsExportAll | Unset):
         limit (int | Unset):
@@ -174,6 +187,7 @@ def sync(
         outcome=outcome,
         actor_id=actor_id,
         from_=from_,
+        format_=format_,
         to=to,
         all_=all_,
         limit=limit,
@@ -187,6 +201,7 @@ async def asyncio_detailed(
     outcome: str | Unset = UNSET,
     actor_id: str | Unset = UNSET,
     from_: int | Unset = UNSET,
+    format_: GetApiAdminLogsExportFormat | Unset = UNSET,
     to: int | Unset = UNSET,
     all_: GetApiAdminLogsExportAll | Unset = UNSET,
     limit: int | Unset = UNSET,
@@ -204,6 +219,7 @@ async def asyncio_detailed(
         outcome (str | Unset):
         actor_id (str | Unset):
         from_ (int | Unset):
+        format_ (GetApiAdminLogsExportFormat | Unset):
         to (int | Unset):
         all_ (GetApiAdminLogsExportAll | Unset):
         limit (int | Unset):
@@ -221,6 +237,7 @@ async def asyncio_detailed(
         outcome=outcome,
         actor_id=actor_id,
         from_=from_,
+        format_=format_,
         to=to,
         all_=all_,
         limit=limit,
@@ -238,6 +255,7 @@ async def asyncio(
     outcome: str | Unset = UNSET,
     actor_id: str | Unset = UNSET,
     from_: int | Unset = UNSET,
+    format_: GetApiAdminLogsExportFormat | Unset = UNSET,
     to: int | Unset = UNSET,
     all_: GetApiAdminLogsExportAll | Unset = UNSET,
     limit: int | Unset = UNSET,
@@ -255,6 +273,7 @@ async def asyncio(
         outcome (str | Unset):
         actor_id (str | Unset):
         from_ (int | Unset):
+        format_ (GetApiAdminLogsExportFormat | Unset):
         to (int | Unset):
         all_ (GetApiAdminLogsExportAll | Unset):
         limit (int | Unset):
@@ -274,6 +293,7 @@ async def asyncio(
             outcome=outcome,
             actor_id=actor_id,
             from_=from_,
+            format_=format_,
             to=to,
             all_=all_,
             limit=limit,

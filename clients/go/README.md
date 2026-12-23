@@ -5,7 +5,7 @@ authorization server.
 
 - **Module path:** `github.com/voidvec/fulla/clients/go` (monorepo subdirectory module)
 - **API surface:** generated from the server's single-source OpenAPI spec (`apps/server/openapi.yaml`)
-  with [oapi-codegen](https://github.com/oapi-codegen/oapi-codegen) v2.8.0 — 78 operations, typed
+  with [oapi-codegen](https://github.com/oapi-codegen/oapi-codegen) v2.8.0 — 178 operations, typed
   request/response models
 - **Auth layer:** handwritten (`auth/` package) — token lifecycle is too sensitive to template
 

@@ -171,10 +171,16 @@ WebAuthn 已实现 CBOR 证明对象解析、COSE ES256 公钥及认证签名验
 **密钥轮换**：`oidc.signing_keystore_dir` 在启动时加载多个 RSA 密钥
 （#110；见[配置指南 §9](../operate/configuration-guide.md)）。
 每个 `<kid>.pem` 发布到 JWKS，`active_kid` 选择签名密钥，验签按令牌的 `kid` 路由。
-运行期不热加载，配置变化需要重启。手动“发布 → 切换 → 退役”流程尚未自动化：
-先在全部副本发布新 key，再切换签名；旧 key 至少保留到其签发的全部 JWT 过期，
-并考虑时钟偏差和 RP 缓存窗口。`GET /api/admin/oidc/keys` 上报实时密钥状态。
-DB/SMTP/社交凭据通过环境配置及滚动重启轮换。
+自 v1.8.0 起启用 `oidc.key_rotation.enabled: true` 后，`KeyRotationCoordinator`
+可轮询密钥目录或 HashiCorp Vault KV v2 并零停机原子切换密钥（同步记录 `jwk_rotated` /
+`jwk_revoked` 审计事件）；未启用自动轮换时仍遵循跨副本“发布 → 切换 → 退役”步骤。
+`GET /api/admin/oidc/keys` 上报实时密钥状态。DB/SMTP/社交凭据通过环境配置及滚动重启轮换。
+
+**纵深防御加固（v1.8.0+）**：
+- **静态 PII 与 MFA 加密**：可选 AES-256-GCM 密钥环（`FULLA_DATA_ENCRYPTION_KEYS`）带 AAD 绑定加密 `users.mfa_secret`（`enc:v1:<kid>:<b64url>`）；`FULLA_EMAIL_BLIND_INDEX_KEY` 计算 HMAC-SHA256 邮箱盲索引；格式错误的密钥启动期即 fail-closed 拒绝。
+- **RFC 8707 受众与跨 RS 隔离**：绑定到外部资源 URI 的令牌默认被 AS 端点拒绝，畸形受众同样 fail-closed 拒绝。
+- **防篡改审计链**：`audit_logs` 按副本流写入 SHA-256 哈希链，并支持向 `audit_chain_checkpoints` 写入 RS256 签名检查点，通过 `scripts/ops/verify-audit-chain.py` 离线验真。
+- **高可用防重放与 SSRF 防护**：Redis `SET NX` 防止跨副本 TOTP 重放；生产环境下 Webhook、上游 OIDC 与 Backchannel Logout 出站请求强制 HTTPS + DNS/IP SSRF 拦截。
 
 **事件响应**：泄漏怀疑 → 立即轮换受影响凭据 → 如涉历史提交，用 `git filter-repo`
 （勿用已弃用的 filter-branch）重写并强推 → 通报。

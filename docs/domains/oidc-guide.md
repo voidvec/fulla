@@ -16,13 +16,16 @@ Example response:
 {
   "issuer": "https://your-domain.com",
   "authorization_endpoint": "https://your-domain.com/oauth2/authorize",
+  "pushed_authorization_request_endpoint": "https://your-domain.com/oauth2/par",
   "token_endpoint": "https://your-domain.com/oauth2/token",
   "userinfo_endpoint": "https://your-domain.com/oauth2/userinfo",
   "jwks_uri": "https://your-domain.com/.well-known/jwks.json",
   "response_types_supported": ["code"],
+  "grant_types_supported": ["authorization_code", "client_credentials", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code", "urn:ietf:params:oauth:grant-type:token-exchange"],
+  "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "private_key_jwt", "none"],
   "subject_types_supported": ["public"],
   "id_token_signing_alg_values_supported": ["RS256"],
-  "scopes_supported": ["openid", "profile", "email"]
+  "scopes_supported": ["openid", "profile", "email", "offline_access"]
 }
 ```
 
@@ -212,3 +215,12 @@ A: Yes. PKCE (RFC 7636) is implemented and enforced by default for all authoriza
 Send `scope` in the UTF-8 form body of `POST /oauth2/token` with `grant_type=refresh_token`. A nonempty value may contain the original scope set or a subset. Scope tokens are case sensitive, separated by one space, and limited to 256 decoded ASCII bytes. Malformed or excessive scope returns `invalid_scope` without consuming an unused refresh token. Duplicate scope parameters return `invalid_request`, including duplicates across query and form body. A single query scope remains supported as a compatibility extension; use the form body for standard OAuth clients.
 
 An explicit valid scope is sorted, deduplicated and echoed in the response. The access token and scope-dependent ID-token claims use that effective scope; persisted organization tenant binding (`token.orgId`) stays intact while the downstream `org_ctx` JWT claim remains gated by the narrowed effective scope. Removing `openid` omits the ID token for this refresh. The rotated refresh token retains the original grant, so the next refresh may request another subset of that original scope. Narrowing one access token does not permanently revoke the grant. Omitted or empty scope preserves the original scope bytes and the existing response without a scope echo. Client authentication, replay detection and family revocation remain in effect.
+
+## Advanced OAuth2/OIDC Extensions (v1.8.0+)
+
+- **Pushed Authorization Requests (RFC 9126)**: `POST /oauth2/par` issues short-lived `urn:ietf:params:oauth:request_uri:*` handles; clients can enforce PAR-only authorization with `require_par: true`.
+- **JWT Client Authentication (RFC 7523)**: `token_endpoint_auth_method: "private_key_jwt"` verifies RS256 (>= 2048-bit) / ES256 client assertions against registered `jwks` with single-use `jti` replay protection and strict `alg`/`key_ops`/`crit` validation.
+- **Resource Indicators (RFC 8707)**: pass `resource` on `/oauth2/authorize`, `/oauth2/par`, and `/oauth2/token` to bind narrow `aud` claims; default audience enforcement prevents cross-RS token replay.
+- **Token Exchange (RFC 8693)**: `grant_type=urn:ietf:params:oauth:grant-type:token-exchange` issues single-hop delegated tokens carrying the `act` claim governed by `/api/admin/delegation-policies`.
+- **`offline_access` Policy**: per-client `offline_access_policy` (`"legacy"` default vs `"strict"` requiring explicit `offline_access` scope to issue refresh tokens).
+- **UserInfo GET & POST (OIDC Core §5.3.1)**: `/oauth2/userinfo` accepts `GET` (Bearer header) and `POST` (Bearer header or `application/x-www-form-urlencoded` body `access_token`; URL query tokens are rejected per RFC 6750 §2.3).

@@ -19,6 +19,8 @@
 #include <fulla/drogon/adapters/OpenSslCryptoProvider.h>
 #include <fulla/drogon/adapters/DrogonAuditSink.h>
 #include <fulla/drogon/adapters/DrogonMetrics.h>
+#include <fulla/common/observability/AuditActions.h>
+#include <fulla/drogon/observability/AuditLogger.h>
 #include <fulla/drogon/adapters/VaultKvKeySource.h>
 #include <fulla/oauth2/jwk/FileKeystoreRotationSource.h>
 #include <fulla/oauth2/jwk/KeyRotationPolicy.h>
@@ -247,11 +249,67 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
                 {
                     try
                     {
+                        std::string prevKid;
+                        std::vector<std::string> prevKids;
+                        if (jwkManager_)
+                        {
+                            prevKid = jwkManager_->getKeyId();
+                            auto jwks = jwkManager_->getJwks();
+                            if (jwks.isMember("keys") && jwks["keys"].isArray())
+                            {
+                                for (const auto &k : jwks["keys"])
+                                {
+                                    if (k.isMember("kid") && k["kid"].isString())
+                                        prevKids.push_back(k["kid"].asString());
+                                }
+                            }
+                        }
                         const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
                                               std::chrono::system_clock::now().time_since_epoch()
                         )
                                               .count();
-                        keyRotationCoordinator_->refreshOnce(now);
+                        if (keyRotationCoordinator_->refreshOnce(now) && jwkManager_)
+                        {
+                            const std::string newKid = jwkManager_->getKeyId();
+                            if (!newKid.empty() && newKid != prevKid)
+                            {
+                                fulla::common::observability::AuditEvent ev;
+                                ev.actorType = "system";
+                                ev.actorId = "key_rotation_coordinator";
+                                ev.action = fulla::common::observability::audit_events::kJwkRotated;
+                                ev.targetType = "jwk";
+                                ev.targetId = newKid;
+                                ev.outcome = "success";
+                                ev.details["previous_kid"] = prevKid;
+                                ev.details["active_kid"] = newKid;
+                                fulla::drogon::observability::AuditLogger::log(ev);
+                            }
+                            std::vector<std::string> newKids;
+                            auto jwks = jwkManager_->getJwks();
+                            if (jwks.isMember("keys") && jwks["keys"].isArray())
+                            {
+                                for (const auto &k : jwks["keys"])
+                                {
+                                    if (k.isMember("kid") && k["kid"].isString())
+                                        newKids.push_back(k["kid"].asString());
+                                }
+                            }
+                            for (const auto &oldK : prevKids)
+                            {
+                                if (std::find(newKids.begin(), newKids.end(), oldK) == newKids.end())
+                                {
+                                    fulla::common::observability::AuditEvent ev;
+                                    ev.actorType = "system";
+                                    ev.actorId = "key_rotation_coordinator";
+                                    ev.action =
+                                      fulla::common::observability::audit_events::kJwkRevoked;
+                                    ev.targetType = "jwk";
+                                    ev.targetId = oldK;
+                                    ev.outcome = "success";
+                                    fulla::drogon::observability::AuditLogger::log(ev);
+                                }
+                            }
+                        }
                     }
                     catch (const std::exception &e)
                     {

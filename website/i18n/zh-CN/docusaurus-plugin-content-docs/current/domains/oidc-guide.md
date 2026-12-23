@@ -16,13 +16,16 @@ GET /.well-known/openid-configuration
 {
   "issuer": "https://your-domain.com",
   "authorization_endpoint": "https://your-domain.com/oauth2/authorize",
+  "pushed_authorization_request_endpoint": "https://your-domain.com/oauth2/par",
   "token_endpoint": "https://your-domain.com/oauth2/token",
   "userinfo_endpoint": "https://your-domain.com/oauth2/userinfo",
   "jwks_uri": "https://your-domain.com/.well-known/jwks.json",
   "response_types_supported": ["code"],
+  "grant_types_supported": ["authorization_code", "client_credentials", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code", "urn:ietf:params:oauth:grant-type:token-exchange"],
+  "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "private_key_jwt", "none"],
   "subject_types_supported": ["public"],
   "id_token_signing_alg_values_supported": ["RS256"],
-  "scopes_supported": ["openid", "profile", "email"]
+  "scopes_supported": ["openid", "profile", "email", "offline_access"]
 }
 ```
 
@@ -199,3 +202,12 @@ A: 支持。PKCE (RFC 7636) 已实现并默认对所有 authorization_code 客�
 向 `POST /oauth2/token` 的 UTF-8 form body 发送 `grant_type=refresh_token` 和可选 `scope`。非空 scope 必须是原授权范围的相同集合或子集：token 大小写敏感、单个空格分隔，解码后最多 256 个 ASCII 字节。非法或扩权 scope 返回 `invalid_scope`，不会消费尚未使用的刷新令牌。重复 scope（包括 query 与 body 各出现一次）返回 `invalid_request`。单个 query scope 作为兼容扩展受到支持；标准 OAuth 客户端应使用 form body。
 
 显式合法 scope 经排序去重后在响应中回显，access token 及依赖 scope 的 ID token claims 均使用该有效范围；持久化层的组织租户边界（`token.orgId`）保持不变，而面向下游的 JWT `org_ctx` claim 仍受收窄后的有效 scope 门控；移除 `openid` 则本次不发行 ID token。旋转后的刷新令牌保留原授权范围，下次仍可请求原范围的其他子集。因此，单次收窄 access token 不等于永久撤销授权。省略或空 scope 保留原 scope 字节及不回显 scope 的既有响应形式。客户端认证、重放检测与 family 级联撤销继续生效。
+
+## 进阶 OAuth2/OIDC 协议扩展（v1.8.0+）
+
+- **推送授权请求 PAR（RFC 9126）**：`POST /oauth2/par` 签发短时 `urn:ietf:params:oauth:request_uri:*` 句柄；客户端可通过 `require_par: true` 强制仅走 PAR 授权。
+- **JWT 客户端认证（RFC 7523）**：`token_endpoint_auth_method: "private_key_jwt"` 使用已注册 `jwks` 校验 RS256（>= 2048 位）/ ES256 断言，具备一次性 `jti` 防重放与严格 `alg`/`key_ops`/`crit` 校验。
+- **资源指示器（RFC 8707）**：在 `/oauth2/authorize`、`/oauth2/par` 与 `/oauth2/token` 传入 `resource` 绑定精确 `aud`；默认受众校验可防止跨资源服务器令牌重放。
+- **令牌交换（RFC 8693）**：`grant_type=urn:ietf:params:oauth:grant-type:token-exchange` 签发携带 `act` 声明的单跳委派令牌，由 `/api/admin/delegation-policies` 策略控制。
+- **`offline_access` 策略**：客户端级 `offline_access_policy`（默认 `"legacy"`；设为 `"strict"` 时必须显式申请 `offline_access` 才签发刷新令牌）。
+- **UserInfo GET 与 POST（OIDC Core §5.3.1）**：`/oauth2/userinfo` 同时支持 `GET`（Bearer 头）与 `POST`（Bearer 头或 `application/x-www-form-urlencoded` 表单体 `access_token`；按 RFC 6750 §2.3 拒绝 URL query 传 token）。

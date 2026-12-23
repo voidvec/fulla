@@ -1,4 +1,7 @@
 #include <fulla/drogon/controllers/UpstreamProviderAdminController.h>
+#include <fulla/common/observability/AuditActions.h>
+#include <fulla/drogon/adapters/DrogonAuditSink.h>
+#include <fulla/drogon/plugin/OAuth2Plugin.h>
 
 #ifdef WITH_SOCIAL
 
@@ -295,7 +298,14 @@ void UpstreamProviderAdminController::create(
           }
           // Refresh the login-page set before answering so a follow-up list
           // or authorize sees the new provider.
-          runtime->refresh([sharedCb, inserted = *inserted]() mutable {
+          runtime->refresh([req, sharedCb, inserted = *inserted]() mutable {
+              if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>(); plugin != nullptr)
+              {
+                  ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                    plugin->getAuditSink(),
+                    ::fulla::common::observability::audit_events::kUpstreamProviderCreated,
+                    "success", req, "", "upstream_provider", inserted.providerKey);
+              }
               respondJson(sharedCb, toPublicJson(inserted), ::drogon::k201Created);
           });
       });
@@ -329,7 +339,14 @@ void UpstreamProviderAdminController::update(
               respondError(req, sharedCb, mutationCode(error), "update upstream provider: " + error);
               return;
           }
-          runtime->refresh([sharedCb, providerKey]() {
+          runtime->refresh([req, sharedCb, providerKey]() {
+              if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>(); plugin != nullptr)
+              {
+                  ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                    plugin->getAuditSink(),
+                    ::fulla::common::observability::audit_events::kUpstreamProviderUpdated,
+                    "success", req, "", "upstream_provider", providerKey);
+              }
               Json::Value json;
               json["status"] = "success";
               json["provider_key"] = providerKey;
@@ -358,7 +375,14 @@ void UpstreamProviderAdminController::remove(
               respondError(req, sharedCb, mutationCode(error), "delete upstream provider: " + error);
               return;
           }
-          runtime->refresh([sharedCb, providerKey]() {
+          runtime->refresh([req, sharedCb, providerKey]() {
+              if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>(); plugin != nullptr)
+              {
+                  ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                    plugin->getAuditSink(),
+                    ::fulla::common::observability::audit_events::kUpstreamProviderDeleted,
+                    "success", req, "", "upstream_provider", providerKey);
+              }
               Json::Value json;
               json["status"] = "success";
               json["provider_key"] = providerKey;

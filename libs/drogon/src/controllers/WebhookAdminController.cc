@@ -1,4 +1,7 @@
 #include <fulla/drogon/controllers/WebhookAdminController.h>
+#include <fulla/common/observability/AuditActions.h>
+#include <fulla/drogon/adapters/DrogonAuditSink.h>
+#include <fulla/drogon/plugin/OAuth2Plugin.h>
 
 #include <fulla/drogon/error/ErrorResponder.h>
 #include <fulla/drogon/observability/openapi/OpenApiGenerator.h>
@@ -356,7 +359,14 @@ void WebhookAdminController::create(
                            "create webhook subscription: " + error);
               return;
           }
-          service->refreshSubscriptions([sharedCb, inserted = *inserted]() {
+          service->refreshSubscriptions([req, sharedCb, inserted = *inserted]() {
+              if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>(); plugin != nullptr)
+              {
+                  ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                    plugin->getAuditSink(),
+                    ::fulla::common::observability::audit_events::kWebhookCreated,
+                    "success", req, "", "webhook", std::to_string(inserted.id));
+              }
               Json::Value json = toPublicJson(inserted);
               // Plaintext secret is returned once at creation time.
               json["secret"] = inserted.secret;
@@ -434,7 +444,14 @@ void WebhookAdminController::update(
                                  "update webhook subscription: " + error);
                     return;
                 }
-                service->refreshSubscriptions([sharedCb, updated = *updated]() {
+                service->refreshSubscriptions([req, sharedCb, updated = *updated]() {
+                    if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>(); plugin != nullptr)
+                    {
+                        ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                          plugin->getAuditSink(),
+                          ::fulla::common::observability::audit_events::kWebhookUpdated,
+                          "success", req, "", "webhook", std::to_string(updated.id));
+                    }
                     respondJson(sharedCb, toPublicJson(updated), ::drogon::k200OK);
                 });
             });
@@ -479,7 +496,14 @@ void WebhookAdminController::rotateSecret(
                            "rotate webhook secret: " + error);
               return;
           }
-          service->refreshSubscriptions([sharedCb, id, newSecret]() {
+          service->refreshSubscriptions([req, sharedCb, id, newSecret]() {
+              if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>(); plugin != nullptr)
+              {
+                  ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                    plugin->getAuditSink(),
+                    ::fulla::common::observability::audit_events::kWebhookSecretRotated,
+                    "success", req, "", "webhook", std::to_string(id));
+              }
               Json::Value json(Json::objectValue);
               json["status"] = "success";
               json["id"] = id;
@@ -520,7 +544,14 @@ void WebhookAdminController::remove(
                            "delete webhook subscription: " + error);
               return;
           }
-          service->refreshSubscriptions([sharedCb, id]() {
+          service->refreshSubscriptions([req, sharedCb, id]() {
+              if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>(); plugin != nullptr)
+              {
+                  ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                    plugin->getAuditSink(),
+                    ::fulla::common::observability::audit_events::kWebhookDeleted,
+                    "success", req, "", "webhook", std::to_string(id));
+              }
               Json::Value json(Json::objectValue);
               json["status"] = "success";
               json["id"] = id;

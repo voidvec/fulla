@@ -98,6 +98,22 @@ Json::Value logRowToJson(const AuditLogs &row)
     {
         log["org_id"] = Json::Value();
     }
+    if (row.getChainStreamId() != nullptr)
+    {
+        log["chain_stream_id"] = *row.getChainStreamId();
+    }
+    if (row.getChainSequence() != nullptr)
+    {
+        log["chain_sequence"] = static_cast<Json::Int64>(*row.getChainSequence());
+    }
+    if (row.getChainPrevHash() != nullptr)
+    {
+        log["chain_prev_hash"] = *row.getChainPrevHash();
+    }
+    if (row.getChainEventHash() != nullptr)
+    {
+        log["chain_event_hash"] = *row.getChainEventHash();
+    }
     return log;
 }
 }  // namespace
@@ -579,6 +595,14 @@ void AuditService::exportLogs(const ::drogon::HttpRequestPtr &req, ResponseCallb
     std::string toStr = req->getParameter("to");
     std::string allStr = req->getParameter("all");
     std::string limitStr = req->getParameter("limit");
+    std::string format = req->getParameter("format");
+    if (format.empty())
+        format = "csv";
+    if (format != "csv" && format != "jsonl")
+    {
+        respondError(req, cb, "VALIDATION_INVALID_INPUT", "format must be 'csv' or 'jsonl'");
+        return;
+    }
 
     int64_t from = 0;
     int64_t to = 0;
@@ -670,7 +694,7 @@ void AuditService::exportLogs(const ::drogon::HttpRequestPtr &req, ResponseCallb
         Mapper<AuditLogs> countMapper(db);
         countMapper.count(
           filter,
-          [cb, req, filter, db, cap, from, to, all](const size_t total) {
+          [cb, req, filter, db, cap, from, to, all, format](const size_t total) {
               if (static_cast<int64_t>(total) > cap)
               {
                   respondError(
@@ -685,10 +709,19 @@ void AuditService::exportLogs(const ::drogon::HttpRequestPtr &req, ResponseCallb
               try
               {
                   Mapper<AuditLogs> dataMapper(db);
-                  dataMapper.orderBy(AuditLogs::Cols::_timestamp, SortOrder::ASC)
-                    .findBy(
+                  if (format == "jsonl")
+                  {
+                      dataMapper.orderBy(AuditLogs::Cols::_chain_stream_id, SortOrder::ASC)
+                        .orderBy(AuditLogs::Cols::_chain_sequence, SortOrder::ASC)
+                        .orderBy(AuditLogs::Cols::_id, SortOrder::ASC);
+                  }
+                  else
+                  {
+                      dataMapper.orderBy(AuditLogs::Cols::_timestamp, SortOrder::ASC);
+                  }
+                  dataMapper.findBy(
                       filter,
-                      [cb, req, total, from, to, all](const std::vector<AuditLogs> &rows) {
+                      [cb, req, total, from, to, all, format](const std::vector<AuditLogs> &rows) {
                           // Self-audit BEFORE the (potentially large) body is
                           // streamed back.
                           if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>();
@@ -697,6 +730,7 @@ void AuditService::exportLogs(const ::drogon::HttpRequestPtr &req, ResponseCallb
                               Json::Value details;
                               details["rows"] = static_cast<Json::UInt64>(total);
                               details["windowed"] = !all;
+                              details["format"] = format;
                               if (!all)
                               {
                                   details["from"] = static_cast<Json::Int64>(from);
@@ -713,20 +747,65 @@ void AuditService::exportLogs(const ::drogon::HttpRequestPtr &req, ResponseCallb
                                 details);
                           }
 
-                          std::ostringstream csv;
-                          csv << "id,timestamp,actor_type,actor_id,action,target_type,"
-                                 "target_id,outcome,ip,user_agent,request_id,org_id,details\r\n";
-                          for (const auto &row : rows)
-                              csv << auditRowToCsvLine(row);
-
                           auto resp = ::drogon::HttpResponse::newHttpResponse();
-                          resp->setContentTypeString("text/csv; charset=utf-8");
-                          resp->addHeader(
-                            "Content-Disposition",
-                            all ? "attachment; filename=\"audit_logs_all.csv\""
-                                : "attachment; filename=\"audit_logs_" + std::to_string(from) +
-                                    "_" + std::to_string(to) + ".csv\"");
-                          resp->setBody(csv.str());
+                          if (format == "jsonl")
+                          {
+                              // #562: Emit JSONL rows directly consumable by
+                              // scripts/ops/verify-audit-chain.py.
+                              Json::StreamWriterBuilder writer;
+                              writer["indentation"] = "";
+                              writer["emitUTF8"] = true;
+                              std::ostringstream out;
+                              for (const auto &row : rows)
+                              {
+                                  Json::Value obj(Json::objectValue);
+                                  obj["stream_id"] =
+                                    row.getChainStreamId() ? *row.getChainStreamId() : "";
+                                  obj["sequence"] =
+                                    row.getChainSequence()
+                                      ? static_cast<Json::Int64>(*row.getChainSequence())
+                                      : static_cast<Json::Int64>(0);
+                                  obj["event_id"] = row.getValueOfRequestId();
+                                  obj["timestamp"] =
+                                    row.getValueOfTimestamp().toCustomFormattedString(
+                                      "%Y-%m-%dT%H:%M:%SZ"
+                                    );
+                                  obj["actor_id"] = row.getValueOfActorId();
+                                  obj["action"] = row.getValueOfAction();
+                                  obj["target_type"] = row.getValueOfTargetType();
+                                  obj["target_id"] = row.getValueOfTargetId();
+                                  obj["outcome"] = row.getValueOfOutcome();
+                                  obj["details"] = row.getValueOfDetails();
+                                  obj["prev_hash"] =
+                                    row.getChainPrevHash() ? *row.getChainPrevHash() : "";
+                                  obj["event_hash"] =
+                                    row.getChainEventHash() ? *row.getChainEventHash() : "";
+                                  out << Json::writeString(writer, obj) << "\n";
+                              }
+                              resp->setContentTypeString("application/x-ndjson; charset=utf-8");
+                              resp->addHeader(
+                                "Content-Disposition",
+                                all ? "attachment; filename=\"audit_logs_all.jsonl\""
+                                    : "attachment; filename=\"audit_logs_" + std::to_string(from) +
+                                        "_" + std::to_string(to) + ".jsonl\"");
+                              resp->setBody(out.str());
+                          }
+                          else
+                          {
+                              std::ostringstream csv;
+                              csv << "id,timestamp,actor_type,actor_id,action,target_type,"
+                                     "target_id,outcome,ip,user_agent,request_id,org_id,details\r\n";
+                              for (const auto &row : rows)
+                                  csv << auditRowToCsvLine(row);
+
+                              resp->setContentTypeString("text/csv; charset=utf-8");
+                              resp->addHeader(
+                                "Content-Disposition",
+                                all ? "attachment; filename=\"audit_logs_all.csv\""
+                                    : "attachment; filename=\"audit_logs_" + std::to_string(from) +
+                                        "_" + std::to_string(to) + ".csv\"");
+                              resp->setBody(csv.str());
+                          }
                           (*cb)(resp);
                       },
                       [req, cb](const ::drogon::orm::DrogonDbException &e) {

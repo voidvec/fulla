@@ -303,8 +303,10 @@ token / introspect / revoke / device-code 轮询四个端点共享一个进程�
   `signing_key_path`；配置了但目录损坏是**硬启动失败**（绝不静默回退到其它
   密钥来源）。
 
-**轮换流程**（JwkManager 设计为 init-once/只读，每步都要重启——一个周期三次
-重启）：
+**轮换流程**：
+
+- **零停机自动热轮换（v1.8.0+）**：配置 `oidc.key_rotation`（`enabled: true`、`source: "file"` 或 `"vault"` 接入 HashiCorp Vault KV v2、`poll_interval_seconds`、`max_stale_seconds`）。`KeyRotationCoordinator` 在后台轮询密钥源并原子替换 `JwkManager` 快照，无需重启，并同步记录 `jwk_rotated` 与 `jwk_revoked` 审计事件。
+- **手动重启轮换（`oidc.key_rotation.enabled` 为 false 时的默认方式）**：一个周期三次重启：
 
 1. **发布**：把新的 `<kid>.pem` 放入目录，重启。两把密钥都进入 JWKS；旧密钥
    继续签名。至少等待 JWKS `Cache-Control` max-age（1 小时）再进第 2 步——
@@ -575,5 +577,19 @@ Fulla 默认开放注册（任何人都可以创建账户）。需要限定注�
   或大小写折叠）。若 `metrics` 非 JSON 对象，或字段非字符串/为空/未知值，
   插件启动立即失败并输出配置路径诊断（不打印配置内容或任何密钥）。
 - **生命周期**：在单个 `DrogonMetrics` 实例构造期不可变（不支持热重载）；
-  切换或回退均通过修改配置并重启进程完成。完整的消费者切换与回退手册见
+  切换或回退均通过修改配置并重启进程完成。自 v1.9.0 起 `config.prod.json`
+  默认启用 `"bounded"`。完整的消费者切换与回退手册见
   [可观测性文档 §1.4](observability.md#14-客户端有界聚合与迁移)。
+
+## 18. 企业运行态、合规与可观测性配置（v1.8.0+）
+
+- **受众与 RFC 8707 Resource Indicators**：`auth.enforce_audience`（生产默认 `true`）、`auth.resource_indicator` 与 `auth.allow_insecure_resource_uri`（生产默认 `false`）。
+- **RFC 8693 Token Exchange**：`oauth2.token_exchange.enabled`、`max_ttl_seconds`，策略通过 `/api/admin/delegation-policies` 管理。
+- **高可用模式（`ha`）**：`FULLA_HA_MODE=true` 强制要求 `storage_type=postgres` 与 Redis 共享态（`session`、`rate_limit`、`consent`、`par`、`jti`、HA TOTP 防重放），并在 Redis 不可达时使 `/health/ready` fail-closed（503）。
+- **合规加密与盲索引**：
+  - `FULLA_DATA_ENCRYPTION_KEYS`（`kid1:hex64,kid2:hex64`）+ `FULLA_DATA_ENCRYPTION_ACTIVE_KID`：使用 AES-256-GCM 静态加密 `users.mfa_secret`（`enc:v1:<kid>:<b64url>`），支持多密钥轮换；格式错误启动即拒绝。
+  - `FULLA_EMAIL_BLIND_INDEX_KEY`（64 位十六进制 / 32 字节）：计算 HMAC-SHA256 邮箱盲索引写入 `users.email_blind_index`。
+- **可观测性与审计检查点**：
+  - `FULLA_OTEL_ENABLED`、`FULLA_OTEL_EXPORTER_ENDPOINT`、`FULLA_OTEL_SERVICE_NAME`、`FULLA_OTEL_SAMPLE_RATIO`：OTLP HTTP/JSON 分布式追踪与 W3C `traceparent` 透传。
+  - `FULLA_LOG_FORMAT=json`：结构化 JSON 日志，保留原始日志级别并自动脱敏凭据。
+  - `FULLA_AUDIT_CHAIN_STREAM_ID`：按副本划分的审计哈希链流前缀；配置 `custom_config.audit.checkpoint_signing_key_file`（RSA PEM）与可选 `checkpoint_key_id` 可周期性向 `audit_chain_checkpoints` 写入 RS256 签名检查点。

@@ -1,4 +1,5 @@
 #include <fulla/drogon/plugin/OAuth2CleanupService.h>
+#include <fulla/drogon/observability/AuditLogger.h>
 #include <drogon/drogon.h>
 #include <trantor/utils/Date.h>
 
@@ -103,6 +104,13 @@ void OAuth2CleanupService::runCleanup()
 {
     if (!running_ || !grantRepo_ || !tokenRepo_)
         return;
+
+    // #562: Each replica checkpoints its own audit hash-chain stream head
+    // before the distributed cleanup lock (every replica owns an independent stream).
+    if (postgresStorage_)
+    {
+        ::fulla::drogon::observability::AuditLogger::writeCheckpointIfConfigured();
+    }
 
     // Distributed lock: only one instance should run cleanup at a time
     // Try to acquire Redis lock (if Redis is available)

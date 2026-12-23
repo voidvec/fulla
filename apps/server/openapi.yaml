@@ -2650,6 +2650,15 @@ paths:
         schema:
           type: integer
           format: int64
+      - description: Export format (`csv` default, or `jsonl` with tamper-evident hash-chain fields for verify-audit-chain.py)
+        in: query
+        name: format
+        required: false
+        schema:
+          enum:
+          - csv
+          - jsonl
+          type: string
       - description: Window end (unix epoch seconds); required unless all=true
         in: query
         name: to

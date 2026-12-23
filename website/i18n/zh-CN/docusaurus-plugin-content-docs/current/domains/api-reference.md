@@ -345,6 +345,8 @@ OIDC RP-Initiated Logout 1.0 §2 — 終止用户的 server-side session，并�
 | **身份运维** | `POST /api/admin/users/import`（CSV 批量导入）、`GET/POST /api/admin/registration-invitations`、`DELETE /api/admin/registration-invitations/{id}`、`GET /api/register/info` | `users:write`（管理员）/ 公开状态 | [配置指南](../operate/configuration-guide.md) |
 | **PAR 与 `private_key_jwt`** | `POST /oauth2/par`（RFC 9126）、`POST /oauth2/token` 支持 `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer`（RFC 7523） | 客户端认证 | [OIDC 指南](oidc-guide.md) |
 | **SCIM 2.0** | `GET /scim/v2/ServiceProviderConfig`、`/ResourceTypes`、`/Schemas`；`GET/POST/PUT/PATCH/DELETE /scim/v2/Users[/{id}]` 与 `/scim/v2/Groups[/{id}]` | 公开发现；Bearer `scim:read` / `scim:write` | [SCIM 2.0 目录供给](scim.md) |
+| **令牌交换策略（v1.8+）** | `GET/POST /api/admin/delegation-policies`、`GET/PUT/DELETE /api/admin/delegation-policies/{id}` | `clients:read` / `clients:write` | [OIDC 指南](oidc-guide.md) |
+| **GDPR 导出与开放平台（v1.8+）** | `GET /api/me/export`（GDPR Art. 20）、`GET /api/me/applications/scopes`、`POST /oauth2/userinfo`、`GET /api/admin/logs/export?format=jsonl` | 已登录用户 / `audit:read` | [可观测性](../operate/observability.md) |
 
 ---
 

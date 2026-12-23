@@ -162,7 +162,9 @@ TEST(ClientMetricExportConfigTest, OfficialProfilesKeepDefaultLegacyMode)
             if (plugin.isObject() && plugin["name"].asString() == "OAuth2Plugin")
             {
                 foundOAuth2Plugin = true;
-                EXPECT_EQ(parseClientCounterExportMode(plugin["config"]), Mode::Legacy) << file;
+                const Mode expected =
+                  (std::string(file) == "config.prod.json") ? Mode::Bounded : Mode::Legacy;
+                EXPECT_EQ(parseClientCounterExportMode(plugin["config"]), expected) << file;
             }
         }
         EXPECT_TRUE(foundOAuth2Plugin) << file;
