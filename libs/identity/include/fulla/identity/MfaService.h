@@ -164,12 +164,23 @@ class MfaService
       std::function<void(int32_t userId, uint64_t step, std::function<void(bool)> &&cb)>;
     void setSharedReplayClaim(SharedReplayClaimFn fn);
 
+    /// Secret-scoped variant of setSharedReplayClaim: passes a deterministic
+    /// SHA-256 fingerprint of the active TOTP secret so rotating/re-enrolling
+    /// MFA does not falsely reject the first valid code of the new secret.
+    using SharedReplayClaimForSecretFn = std::function<void(
+      int32_t userId,
+      const std::string &secretFingerprint,
+      uint64_t step,
+      std::function<void(bool)> &&cb)>;
+    void setSharedReplayClaimForSecret(SharedReplayClaimForSecretFn fn);
+
   private:
     struct TotpReplayState
     {
         std::mutex mutex;
         std::unordered_map<int32_t, std::pair<std::string, uint64_t>> lastUsedStep;
         SharedReplayClaimFn sharedClaim;
+        SharedReplayClaimForSecretFn sharedClaimForSecret;
     };
 
     std::shared_ptr<IMfaRepository> mfaRepo_;

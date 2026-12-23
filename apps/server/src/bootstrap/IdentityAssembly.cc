@@ -1330,8 +1330,12 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
     }
     if (totpRedis)
     {
-        state.mfaService->setSharedReplayClaim(
-          [totpRedis](int32_t userId, uint64_t step, std::function<void(bool)> &&cb) {
+        state.mfaService->setSharedReplayClaimForSecret(
+          [totpRedis](
+            int32_t userId,
+            const std::string &secretFingerprint,
+            uint64_t step,
+            std::function<void(bool)> &&cb) {
               auto done = std::make_shared<std::atomic<bool>>(false);
               auto sharedCb = std::make_shared<std::function<void(bool)>>(std::move(cb));
               auto finish = [done, sharedCb](bool claimed) {
@@ -1349,7 +1353,8 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
                   });
               }
               const std::string key =
-                "fulla:mfa:totp_step:" + std::to_string(userId) + ":" + std::to_string(step);
+                "fulla:mfa:totp_step:" + std::to_string(userId) + ":" + secretFingerprint + ":" +
+                std::to_string(step);
               try
               {
                   totpRedis->execCommandAsync(

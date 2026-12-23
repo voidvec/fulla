@@ -27,6 +27,15 @@ void MfaService::setSharedReplayClaim(SharedReplayClaimFn fn)
     }
 }
 
+void MfaService::setSharedReplayClaimForSecret(SharedReplayClaimForSecretFn fn)
+{
+    if (replayState_)
+    {
+        std::lock_guard<std::mutex> lock(replayState_->mutex);
+        replayState_->sharedClaimForSecret = std::move(fn);
+    }
+}
+
 void MfaService::setupSecret(
   int32_t userId,
   const std::string &accountLabel,
@@ -101,12 +110,19 @@ void MfaService::verifyAndEnable(
           if (replayState)
           {
               SharedReplayClaimFn sharedClaim;
+              SharedReplayClaimForSecretFn sharedClaimForSecret;
               {
                   std::lock_guard<std::mutex> lock(replayState->mutex);
                   replayState->lastUsedStep[userId] = {data->secret, *matchedStep};
                   sharedClaim = replayState->sharedClaim;
+                  sharedClaimForSecret = replayState->sharedClaimForSecret;
               }
-              if (sharedClaim)
+              if (sharedClaimForSecret)
+              {
+                  const std::string fp = crypto->sha256Hex(data->secret).substr(0, 16);
+                  sharedClaimForSecret(userId, fp, *matchedStep, [](bool) {});
+              }
+              else if (sharedClaim)
               {
                   sharedClaim(userId, *matchedStep, [](bool) {});
               }
@@ -193,6 +209,7 @@ void MfaService::verifyLoginCode(
           // Scoped to the active secret so out-of-band MFA secret rotation does
           // not falsely reject the first login code of a brand-new secret.
           SharedReplayClaimFn sharedClaim;
+          SharedReplayClaimForSecretFn sharedClaimForSecret;
           if (replayState)
           {
               std::lock_guard<std::mutex> lock(replayState->mutex);
@@ -205,6 +222,13 @@ void MfaService::verifyLoginCode(
               }
               replayState->lastUsedStep[userId] = {data->secret, *matchedStep};
               sharedClaim = replayState->sharedClaim;
+              sharedClaimForSecret = replayState->sharedClaimForSecret;
+          }
+          if (sharedClaimForSecret)
+          {
+              const std::string fp = crypto->sha256Hex(data->secret).substr(0, 16);
+              sharedClaimForSecret(userId, fp, *matchedStep, std::function<void(bool)>(callback));
+              return;
           }
           if (sharedClaim)
           {
