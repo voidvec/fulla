@@ -749,27 +749,30 @@ void OidcUpstreamAuthService::loginWithSecurity(const UpstreamProviderRecord &re
                                   (*sharedCb)(std::move(result));
                                   return;
                               }
-                              if (!endpoints.jwksUri.empty())
+                              if (endpoints.jwksUri.empty())
                               {
-                                  self->verifyIdTokenWithJwks(
-                                    endpoints.jwksUri, parsed.alg, parsed.kid, parsed.signingInput,
-                                    parsed.signature, true,
-                                    [self, record, endpoints, accessToken, sub = parsed.sub,
-                                     sharedCb](bool sigOk) {
-                                        if (!sigOk)
-                                        {
-                                            LoginResult result;
-                                            result.errorCode = "AUTH_TOKEN_INVALID";
-                                            (*sharedCb)(std::move(result));
-                                            return;
-                                        }
-                                        self->fetchUserinfoVerified(
-                                          record, endpoints, accessToken, sub, sharedCb);
-                                    });
+                                  // Fail closed: an ID token MUST be signature-verified against
+                                  // the issuer's JWKS before trusting its claims.
+                                  LoginResult result;
+                                  result.errorCode = "AUTH_TOKEN_INVALID";
+                                  (*sharedCb)(std::move(result));
                                   return;
                               }
-                              self->fetchUserinfoVerified(
-                                record, endpoints, accessToken, parsed.sub, sharedCb);
+                              self->verifyIdTokenWithJwks(
+                                endpoints.jwksUri, parsed.alg, parsed.kid, parsed.signingInput,
+                                parsed.signature, true,
+                                [self, record, endpoints, accessToken, sub = parsed.sub,
+                                 sharedCb](bool sigOk) {
+                                    if (!sigOk)
+                                    {
+                                        LoginResult result;
+                                        result.errorCode = "AUTH_TOKEN_INVALID";
+                                        (*sharedCb)(std::move(result));
+                                        return;
+                                    }
+                                    self->fetchUserinfoVerified(
+                                      record, endpoints, accessToken, sub, sharedCb);
+                                });
                               return;
                           }
 

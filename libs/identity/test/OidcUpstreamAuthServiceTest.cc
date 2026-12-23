@@ -530,7 +530,7 @@ TEST(OidcUpstreamAuthService, SecurityParamsAndIdTokenValidationAndEmailVerified
     ASSERT_FALSE(transport.posts.empty());
     EXPECT_NE(transport.posts.back().second.find("code_verifier=verifier-1"), std::string::npos);
 
-    // 3. Matching nonce + sub passes and propagates email_verified=false
+    // 3. Matching nonce/claims WITHOUT jwksUri MUST fail closed (no unverified ID token)
     const std::string goodPayload =
       b64u(R"({"iss":"https://login.example.com","aud":"cid","sub":"u-1","nonce":"expected-nonce","exp":4102444800})");
     const std::string goodToken = hdr + "." + goodPayload + "." + b64u("sig");
@@ -542,19 +542,18 @@ TEST(OidcUpstreamAuthService, SecurityParamsAndIdTokenValidationAndEmailVerified
       record, eps, "https://app.example.com/cb", "code-1", "expected-nonce", "verifier-1",
       captureResult(res, done));
     EXPECT_TRUE(done);
-    EXPECT_TRUE(res.errorCode.empty());
-    EXPECT_FALSE(repo->lastEmailVerified);
+    EXPECT_EQ(res.errorCode, "AUTH_TOKEN_INVALID");
 
-    // 4. Mismatched userinfo.sub vs id_token.sub is rejected
-    transport.replies["/userinfo"] = {
-      true, 200, R"({"sub":"u-other","email":"a@b.com","email_verified":true})"};
+    // 4. Token response without id_token still propagates userinfo email_verified=false
+    transport.replies["/token"] = {true, 200, R"({"access_token":"at-1"})"};
     done = false;
     res = {};
     service->loginWithSecurity(
       record, eps, "https://app.example.com/cb", "code-1", "expected-nonce", "verifier-1",
       captureResult(res, done));
     EXPECT_TRUE(done);
-    EXPECT_EQ(res.errorCode, "AUTH_TOKEN_INVALID");
+    EXPECT_TRUE(res.errorCode.empty());
+    EXPECT_FALSE(repo->lastEmailVerified);
 }
 
 #endif  // WITH_SOCIAL
