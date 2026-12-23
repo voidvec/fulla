@@ -1837,6 +1837,7 @@ std::shared_ptr<fulla::common::ports::IClock> clock_;
 double timeoutSeconds_;
 std::atomic<uint64_t> seq_{0};
 std::string instanceToken_;
+std::atomic<int64_t> lastWarnMs_{0};
 };
 }
 === libs/drogon/include/fulla/drogon/adapters/RedisSessionStateBridge.h
@@ -2797,6 +2798,7 @@ class ISessionStore;
 namespace fulla::common::ports
 {
 class IConsentChallengeStore;
+class IFailureRateLimiter;
 }
 namespace fulla::drogon::controllers
 {
@@ -2811,6 +2813,10 @@ void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store)
 ;
 void setConsentChallengeStore(
 std::shared_ptr<fulla::common::ports::IConsentChallengeStore> store
+)
+;
+void setFailureRateLimiter(
+std::shared_ptr<fulla::common::ports::IFailureRateLimiter> limiter
 )
 ;
 METHOD_LIST_BEGIN
@@ -2832,6 +2838,7 @@ static void initApiDocsImpl();
 ::OAuth2Plugin *plugin_ = nullptr;
 std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
 std::shared_ptr<fulla::common::ports::IConsentChallengeStore> consentChallengeStore_;
+std::shared_ptr<fulla::common::ports::IFailureRateLimiter> failureRateLimiter_;
 ::OAuth2Plugin *resolvePlugin() const;
 };
 }
@@ -4128,6 +4135,12 @@ TokenEndpointController::userInfo,
 "fulla::drogon::filters::OAuth2AuthFilter"
 );
 ADD_METHOD_TO(
+TokenEndpointController::userInfo,
+"/oauth2/userinfo",
+::drogon::Post,
+"fulla::drogon::filters::OAuth2AuthFilter"
+);
+ADD_METHOD_TO(
 TokenEndpointController::introspect,
 "/oauth2/introspect",
 ::drogon::Post
@@ -4227,6 +4240,14 @@ const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
 const std::string &provider,
 const std::string &code
+);
+void loginValidatedWithSecurity(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &provider,
+const std::string &code,
+const std::string &expectedNonce,
+const std::string &codeVerifier
 );
 std::shared_ptr<services::UpstreamProviderRuntime> runtime_;
 std::shared_ptr<services::SocialLoginGuard> loginGuard_;
@@ -5992,6 +6013,12 @@ class SocialLoginGuard : public std::enable_shared_from_this<SocialLoginGuard>
 public:
 using ResponseCallback = std::function<void(const ::drogon::HttpResponsePtr &)>;
 using ValidationCallback = std::function<void(const std::string &, const std::string &)>;
+using OidcValidationCallback = std::function<void(
+const std::string &code,
+const std::string &nonce,
+const std::string &codeVerifier,
+const std::string &error
+)>;
 struct DynamicProvider
 {
 std::string key;
@@ -6007,6 +6034,8 @@ void authorize(const ::drogon::HttpRequestPtr &req, const std::string &provider,
 ResponseCallback &&callback);
 void validate(const ::drogon::HttpRequestPtr &req, const std::string &provider,
 ValidationCallback &&callback);
+void validateWithOidcParams(const ::drogon::HttpRequestPtr &req, const std::string &provider,
+OidcValidationCallback &&callback);
 void setDynamicProviders(std::vector<DynamicProvider> providers);
 std::vector<DynamicProvider> dynamicProviders() const;
 void updateStaticProvider(
@@ -7090,6 +7119,15 @@ const std::string &username,
 const std::string &email,
 CreateCallback &&cb
 ) = 0;
+virtual void createLinkedUserWithEmailStatus(
+const std::string &provider,
+const std::string &subject,
+const std::string &username,
+const std::string &email,
+bool ,
+CreateCallback &&cb
+)
+;
 using LinkEntriesCallback = std::function<void(std::optional<std::vector<SocialLinkEntry>>)>;
 using LinkMutationCallback = std::function<void(LinkMutationStatus)>;
 using PasswordUsableCallback = std::function<void(std::optional<bool>)>;
@@ -7589,11 +7627,15 @@ int32_t userId,
 std::function<void(std::optional<std::pair<std::string, std::string>>)> &&callback
 );
 void clearPendingBinding(int32_t userId, std::function<void(bool)> &&callback);
+using SharedReplayClaimFn =
+std::function<void(int32_t userId, uint64_t step, std::function<void(bool)> &&cb)>;
+void setSharedReplayClaim(SharedReplayClaimFn fn);
 private:
 struct TotpReplayState
 {
 std::mutex mutex;
 std::unordered_map<int32_t, std::pair<std::string, uint64_t>> lastUsedStep;
+SharedReplayClaimFn sharedClaim;
 };
 std::shared_ptr<IMfaRepository> mfaRepo_;
 std::shared_ptr<fulla::common::ports::ICryptoProvider> crypto_;
@@ -7632,6 +7674,7 @@ struct OidcEndpoints
 std::string authorize;
 std::string token;
 std::string userinfo;
+std::string jwksUri;
 };
 struct LoginResult
 {
@@ -7651,10 +7694,23 @@ static std::string buildAuthorizeUrl(const UpstreamProviderRecord &record,
 const OidcEndpoints &endpoints,
 const std::string &redirectUri,
 const std::string &state);
+static std::string buildAuthorizeUrlWithSecurity(const UpstreamProviderRecord &record,
+const OidcEndpoints &endpoints,
+const std::string &redirectUri,
+const std::string &state,
+const std::string &nonce,
+const std::string &codeChallenge);
 void login(const UpstreamProviderRecord &record,
 const OidcEndpoints &endpoints,
 const std::string &redirectUri,
 const std::string &code,
+std::function<void(LoginResult)> &&cb);
+void loginWithSecurity(const UpstreamProviderRecord &record,
+const OidcEndpoints &endpoints,
+const std::string &redirectUri,
+const std::string &code,
+const std::string &expectedNonce,
+const std::string &codeVerifier,
 std::function<void(LoginResult)> &&cb);
 private:
 struct UpstreamIdentity
@@ -7663,6 +7719,7 @@ std::string subject;
 std::string email;
 std::string username;
 std::string displayName;
+bool emailVerified = false;
 };
 static bool mapClaims(const std::string &claimsMappingJson,
 const std::string &userinfoBody,
@@ -7671,6 +7728,18 @@ void fetchUserinfo(const UpstreamProviderRecord &record,
 const OidcEndpoints &endpoints,
 const std::string &accessToken,
 std::shared_ptr<std::function<void(LoginResult)>> sharedCb);
+void fetchUserinfoVerified(const UpstreamProviderRecord &record,
+const OidcEndpoints &endpoints,
+const std::string &accessToken,
+const std::string &expectedSub,
+std::shared_ptr<std::function<void(LoginResult)>> sharedCb);
+void verifyIdTokenWithJwks(const std::string &jwksUri,
+const std::string &alg,
+const std::string &kid,
+const std::string &signingInput,
+const std::string &signature,
+bool allowRefresh,
+std::function<void(bool)> &&cb);
 std::shared_ptr<ISocialAccountRepository> accountRepo_;
 bool autoCreate_ = true;
 HttpGet httpGet_;
@@ -7683,6 +7752,13 @@ bool valid = false;
 std::chrono::steady_clock::time_point fetchedAt{};
 };
 std::map<std::string, CachedDiscovery> discoveryCache_;
+std::mutex jwksMutex_;
+struct CachedJwks
+{
+std::string jwksJson;
+std::chrono::steady_clock::time_point fetchedAt{};
+};
+std::map<std::string, CachedJwks> jwksCache_;
 };
 }
 #endif
@@ -11569,6 +11645,14 @@ const std::string &provider,
 const std::string &subject,
 const std::string &username,
 const std::string &email,
+CreateCallback &&cb
+) override;
+void createLinkedUserWithEmailStatus(
+const std::string &provider,
+const std::string &subject,
+const std::string &username,
+const std::string &email,
+bool emailVerified,
 CreateCallback &&cb
 ) override;
 void listForUser(int32_t internalUserId, LinkEntriesCallback &&cb) override;

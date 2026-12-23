@@ -85,7 +85,7 @@ TEST(ParServiceTest, RejectsExpiredAndMalformedRequests)
     badRedirect.redirectUri = "https://evil.example.com/cb";
     auto r1 = service.createRequest(badRedirect, client, false, now);
     EXPECT_FALSE(r1.ok);
-    EXPECT_EQ(r1.error, "invalid_redirect_uri");
+    EXPECT_EQ(r1.error, "invalid_request");
 
     // Unsupported response_type
     auto badRespType = makeValidParRequest();

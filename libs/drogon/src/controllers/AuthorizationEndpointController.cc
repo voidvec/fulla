@@ -1,6 +1,8 @@
 #include <fulla/drogon/controllers/AuthorizationEndpointController.h>
 #include "../observability/ControllerLatency.h"
 #include <fulla/common/ports/IConsentChallengeStore.h>
+#include <fulla/common/ports/IFailureRateLimiter.h>
+#include <fulla/common/utils/RateLimiter.h>
 #include <fulla/oauth2/access/ScopeDecision.h>
 #include <fulla/drogon/authz/OrgContextGate.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
@@ -1578,20 +1580,48 @@ void AuthorizationEndpointController::pushedAuthorizationRequest(
     if (clientId.empty() && !clientAssertion.empty())
         clientId = extractCandidateClientIdFromAssertion(clientAssertion);
 
-    if (clientId.empty())
+    // #561: Failure rate limiting on POST /oauth2/par (parity with /oauth2/token).
+    const auto &customCfg = ::drogon::app().getCustomConfig();
+    const bool trustForwarded =
+      customCfg.isMember("auth") &&
+      customCfg["auth"].isMember("rate_limit_trust_forwarded_for") &&
+      customCfg["auth"]["rate_limit_trust_forwarded_for"].asBool();
+    std::string peerIp;
+    if (trustForwarded)
     {
-        sendParError(
-          sharedCb,
-          ::drogon::k401Unauthorized,
-          "invalid_client",
-          "Client authentication required",
-          authScheme == "Basic" ? "Basic realm=\"oauth2\"" : ""
-        );
-        return;
+        peerIp = req->getHeader("X-Forwarded-For");
+        if (!peerIp.empty())
+        {
+            const auto comma = peerIp.find(',');
+            if (comma != std::string::npos)
+                peerIp = peerIp.substr(0, comma);
+            while (!peerIp.empty() && (peerIp.back() == ' ' || peerIp.back() == '\t'))
+                peerIp.pop_back();
+            while (!peerIp.empty() && (peerIp.front() == ' ' || peerIp.front() == '\t'))
+                peerIp.erase(peerIp.begin());
+        }
+        if (peerIp.empty())
+            peerIp = req->getHeader("X-Real-IP");
     }
+    if (peerIp.empty())
+        peerIp = req->getPeerAddr().toIp();
+    const std::string parRateKey =
+      "par|" + peerIp + "|" + (clientId.empty() ? std::string{"-"} : clientId);
+    auto limiter = failureRateLimiter_;
+    auto recordParFailure = [limiter, parRateKey]() {
+        if (limiter)
+            limiter->recordFailure(parRateKey, []() {});
+        else
+            fulla::common::utils::RateLimiter::instance().recordFailure(parRateKey);
+    };
+    auto recordParSuccess = [limiter, parRateKey]() {
+        if (limiter)
+            limiter->recordSuccess(parRateKey, []() {});
+        else
+            fulla::common::utils::RateLimiter::instance().recordSuccess(parRateKey);
+    };
 
-    plugin->getClient(
-      clientId,
+    auto runParAfterRateCheck =
       [plugin,
        req,
        clientId,
@@ -1601,17 +1631,59 @@ void AuthorizationEndpointController::pushedAuthorizationRequest(
        clientAssertion,
        clientAssertionType,
        sharedCb,
-       sendParError](std::optional<fulla::oauth2::model::OAuth2Client> client) mutable {
-          const std::string wwwAuth = authScheme == "Basic" ? "Basic realm=\"oauth2\"" : "";
-          if (!client)
+       sendParError,
+       recordParFailure,
+       recordParSuccess]() mutable {
+          auto sendParErrorAndRecord =
+            [sendParError, recordParFailure](
+              std::shared_ptr<std::function<void(const ::drogon::HttpResponsePtr &)>> cb,
+              ::drogon::HttpStatusCode status,
+              const std::string &error,
+              const std::string &description,
+              const std::string &wwwAuth = ""
+            ) {
+                if (status == ::drogon::k401Unauthorized)
+                    recordParFailure();
+                sendParError(std::move(cb), status, error, description, wwwAuth);
+            };
+
+          if (clientId.empty())
           {
-              sendParError(
-                sharedCb, ::drogon::k401Unauthorized, "invalid_client", "Unknown client_id", wwwAuth
+              sendParErrorAndRecord(
+                sharedCb,
+                ::drogon::k401Unauthorized,
+                "invalid_client",
+                "Client authentication required",
+                authScheme == "Basic" ? "Basic realm=\"oauth2\"" : ""
               );
               return;
           }
 
-          auto proceedPush = [plugin, req, client = *client, sharedCb, sendParError]() mutable {
+          plugin->getClient(
+            clientId,
+            [plugin,
+             req,
+             clientId,
+             clientSecret,
+             authScheme,
+             secretInBody,
+             clientAssertion,
+             clientAssertionType,
+             sharedCb,
+             sendParError = sendParErrorAndRecord,
+             recordParSuccess](std::optional<fulla::oauth2::model::OAuth2Client> client) mutable {
+                const std::string wwwAuth = authScheme == "Basic" ? "Basic realm=\"oauth2\"" : "";
+                if (!client)
+                {
+                    sendParError(
+                      sharedCb, ::drogon::k401Unauthorized, "invalid_client", "Unknown client_id", wwwAuth
+                    );
+                    return;
+                }
+
+                auto proceedPush =
+                  [plugin, req, client = *client, sharedCb, sendParError, recordParSuccess]() mutable {
+                    recordParSuccess();
               auto parParams = req->getParameters();
               fulla::oauth2::protocol::ParRequest parReq;
               parReq.clientId = client.clientId;
@@ -1836,8 +1908,48 @@ void AuthorizationEndpointController::pushedAuthorizationRequest(
                 proceedPush();
             }
           );
-      }
-    );
+            }
+          );
+      };
+
+    auto makeParThrottledResp = [](int64_t retrySecs) {
+        Json::Value body;
+        body["error"] = "invalid_request";
+        body["error_description"] = "Too many failed attempts; please retry later";
+        auto resp = ::drogon::HttpResponse::newHttpJsonResponse(body);
+        resp->setStatusCode(::drogon::k429TooManyRequests);
+        resp->addHeader("Retry-After", std::to_string(retrySecs));
+        resp->addHeader("Cache-Control", "no-store");
+        resp->addHeader("Pragma", "no-cache");
+        return resp;
+    };
+
+    if (limiter)
+    {
+        limiter->checkThrottled(
+          parRateKey,
+          [sharedCb, makeParThrottledResp, runParAfterRateCheck = std::move(runParAfterRateCheck)](
+            std::chrono::seconds retryAfter
+          ) mutable {
+              if (retryAfter.count() > 0)
+              {
+                  (*sharedCb)(makeParThrottledResp(retryAfter.count()));
+                  return;
+              }
+              runParAfterRateCheck();
+          }
+        );
+    }
+    else
+    {
+        auto retry = fulla::common::utils::RateLimiter::instance().checkThrottled(parRateKey);
+        if (retry.count() > 0)
+        {
+            (*sharedCb)(makeParThrottledResp(retry.count()));
+            return;
+        }
+        runParAfterRateCheck();
+    }
 }
 
 }  // namespace fulla::drogon::controllers

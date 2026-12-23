@@ -5,6 +5,7 @@
 #include <fulla/drogon/error/ErrorResponder.h>
 #include <fulla/common/utils/SocialAuthConfig.h>
 #include "../controllers/SocialAuthorizeUrl.h"
+#include <openssl/sha.h>
 #include <algorithm>
 #include <cctype>
 #include <regex>
@@ -100,6 +101,57 @@ std::string parseBody(const ::drogon::HttpRequestPtr &req, std::string &code, st
     if (code.empty() || state.empty())
         return "VALIDATION_MISSING_REQUIRED_FIELD";
     return StateService::validHandle(state) ? "" : "VALIDATION_INVALID_INPUT";
+}
+
+std::string base64UrlEncodeBytes(const unsigned char *data, size_t len)
+{
+    static const char kAlpha[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    std::string out;
+    out.reserve(((len + 2) / 3) * 4);
+    for (size_t i = 0; i < len; i += 3)
+    {
+        const uint32_t b0 = data[i];
+        const uint32_t b1 = (i + 1 < len) ? data[i + 1] : 0;
+        const uint32_t b2 = (i + 2 < len) ? data[i + 2] : 0;
+        const uint32_t triple = (b0 << 16) | (b1 << 8) | b2;
+        out.push_back(kAlpha[(triple >> 18) & 0x3F]);
+        out.push_back(kAlpha[(triple >> 12) & 0x3F]);
+        if (i + 1 < len)
+            out.push_back(kAlpha[(triple >> 6) & 0x3F]);
+        if (i + 2 < len)
+            out.push_back(kAlpha[triple & 0x3F]);
+    }
+    return out;
+}
+
+// #561: Derive per-transaction OIDC nonce and PKCE S256 verifier/challenge
+// from the 256-bit single-use state + HttpOnly browser binding cookie.
+void deriveOidcSecurity(
+  const std::string &state,
+  const std::string &binding,
+  std::string &outNonce,
+  std::string &outCodeVerifier,
+  std::string &outCodeChallenge)
+{
+    unsigned char nonceHash[SHA256_DIGEST_LENGTH];
+    const std::string nonceInput = "fulla:oidc:nonce:" + state + ":" + binding;
+    SHA256(
+      reinterpret_cast<const unsigned char *>(nonceInput.data()), nonceInput.size(), nonceHash);
+    outNonce = base64UrlEncodeBytes(nonceHash, sizeof(nonceHash));
+
+    unsigned char verifierHash[SHA256_DIGEST_LENGTH];
+    const std::string verifierInput = "fulla:oidc:pkce:" + state + ":" + binding;
+    SHA256(
+      reinterpret_cast<const unsigned char *>(verifierInput.data()), verifierInput.size(),
+      verifierHash);
+    outCodeVerifier = base64UrlEncodeBytes(verifierHash, sizeof(verifierHash));
+
+    unsigned char challengeHash[SHA256_DIGEST_LENGTH];
+    SHA256(
+      reinterpret_cast<const unsigned char *>(outCodeVerifier.data()), outCodeVerifier.size(),
+      challengeHash);
+    outCodeChallenge = base64UrlEncodeBytes(challengeHash, sizeof(challengeHash));
 }
 }  // namespace
 
@@ -322,6 +374,8 @@ void SocialLoginGuard::authorize(const ::drogon::HttpRequestPtr &req,
               const auto dynamic = self->findDynamic(provider);
               if (dynamic)
               {
+                  std::string oidcNonce, codeVerifier, codeChallenge;
+                  deriveOidcSecurity(state, binding, oidcNonce, codeVerifier, codeChallenge);
                   body["redirect_uri"] = dynamic->redirectUri;
                   authorizeUrl = dynamic->authorizeEndpoint +
                                  "?response_type=code&client_id=" +
@@ -332,7 +386,11 @@ void SocialLoginGuard::authorize(const ::drogon::HttpRequestPtr &req,
                                  ::drogon::utils::urlEncodeComponent(
                                    dynamic->scopes.empty() ? "openid profile email"
                                                            : dynamic->scopes) +
-                                 "&state=" + ::drogon::utils::urlEncodeComponent(state);
+                                 "&state=" + ::drogon::utils::urlEncodeComponent(state) +
+                                 "&nonce=" + ::drogon::utils::urlEncodeComponent(oidcNonce) +
+                                 "&code_challenge=" +
+                                 ::drogon::utils::urlEncodeComponent(codeChallenge) +
+                                 "&code_challenge_method=S256";
               }
           }
           if (authorizeUrl.empty())
@@ -351,33 +409,53 @@ void SocialLoginGuard::authorize(const ::drogon::HttpRequestPtr &req,
 void SocialLoginGuard::validate(const ::drogon::HttpRequestPtr &req,
   const std::string &provider, ValidationCallback &&callback)
 {
+    validateWithOidcParams(
+      req, provider,
+      [callback = std::move(callback)](
+        const std::string &code, const std::string &, const std::string &,
+        const std::string &error) { callback(code, error); });
+}
+
+void SocialLoginGuard::validateWithOidcParams(const ::drogon::HttpRequestPtr &req,
+  const std::string &provider, OidcValidationCallback &&callback)
+{
     if (const auto failure = requestError(req, provider); !failure.empty())
     {
-        callback("", failure);
+        callback("", "", "", failure);
         return;
     }
     std::string code, state;
     if (const auto failure = parseBody(req, code, state); !failure.empty())
     {
-        callback("", failure);
+        callback("", "", "", failure);
         return;
     }
     const auto binding = req->getCookie(cookieName_);
     if (!StateService::validHandle(binding))
     {
-        callback("", "VALIDATION_INVALID_INPUT");
+        callback("", "", "", "VALIDATION_INVALID_INPUT");
         return;
     }
     const auto expected = context(provider, binding);
     if (expected.bindingHash.empty())
     {
-        callback("", "INTERNAL_ERROR");
+        callback("", "", "", "INTERNAL_ERROR");
         return;
     }
+    std::string oidcNonce, codeVerifier, codeChallenge;
+    deriveOidcSecurity(state, binding, oidcNonce, codeVerifier, codeChallenge);
     states_->consume(state, expected,
-      [code, callback = std::move(callback)](Status status) {
-          callback(status == Status::Ok ? code : "", status == Status::Ok ? "" :
-                   (status == Status::Unavailable ? "INTERNAL_ERROR" : "VALIDATION_INVALID_INPUT"));
+      [code, oidcNonce, codeVerifier, callback = std::move(callback)](Status status) {
+          if (status == Status::Ok)
+          {
+              callback(code, oidcNonce, codeVerifier, "");
+          }
+          else
+          {
+              callback("", "", "",
+                       status == Status::Unavailable ? "INTERNAL_ERROR"
+                                                     : "VALIDATION_INVALID_INPUT");
+          }
       });
 }
 

@@ -174,7 +174,8 @@
                     },
                     {
                         "urls": [
-                            "^/api/verify-email/resend-by-email"
+                            "^/api/verify-email/resend-by-email",
+                            "^/api/password-reset/request"
                         ],
                         "capacity": 5000,
                         "ip_capacity": 3,
@@ -182,7 +183,8 @@
                     },
                     {
                         "urls": [
-                            "^/oauth2/token"
+                            "^/oauth2/token",
+                            "^/oauth2/par"
                         ],
                         "capacity": 10000,
                         "ip_capacity": 5,

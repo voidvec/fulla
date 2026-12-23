@@ -45,6 +45,35 @@ void fulla::drogon::filters::OAuth2AuthFilter::doFilter(
             return;
         }
 
+        // RFC 6750 §2.3: never accept access_token in URL query parameters.
+        {
+            const std::string query = req->query();
+            size_t pos = 0;
+            while (pos < query.size())
+            {
+                const size_t amp = query.find('&', pos);
+                const std::string pair =
+                  query.substr(pos, amp == std::string::npos ? std::string::npos : amp - pos);
+                const size_t eq = pair.find('=');
+                const std::string key =
+                  ::drogon::utils::urlDecode(eq == std::string::npos ? pair : pair.substr(0, eq));
+                if (key == "access_token")
+                {
+                    LOG_WARN << "OAuth2AuthFilter: Rejected access_token supplied in URL query";
+                    auto error = fulla::common::error::Error::fromCode(
+                      "AUTH_TOKEN_INVALID", fulla::common::error::RequestId::resolve(req)
+                    );
+                    error.message = "access_token must not be passed in URL query parameters";
+                    auto resp = fulla::common::error::ErrorResponder::buildResponse(req, error);
+                    fcb(resp);
+                    return;
+                }
+                if (amp == std::string::npos)
+                    break;
+                pos = amp + 1;
+            }
+        }
+
         std::string token;
         auto authHeader = req->getHeader("Authorization");
         if (!authHeader.empty() && authHeader.rfind("Bearer ", 0) == 0)
@@ -56,9 +85,36 @@ void fulla::drogon::filters::OAuth2AuthFilter::doFilter(
           req->contentType() == CT_APPLICATION_X_FORM
         )
         {
-            // OIDC Core 5.3.1 + RFC 6750 2.2: allow form-encoded body
-            // access_token on POST /oauth2/userinfo (never URL query params).
-            token = req->getParameter("access_token");
+            // OIDC Core §5.3.1 + RFC 6750 §2.2: parse access_token strictly
+            // from the application/x-www-form-urlencoded request body (never
+            // via getParameter(), which merges URL query parameters).
+            const std::string body(req->body().data(), req->body().size());
+            size_t pos = 0;
+            int foundCount = 0;
+            while (pos < body.size())
+            {
+                const size_t amp = body.find('&', pos);
+                const std::string pair =
+                  body.substr(pos, amp == std::string::npos ? std::string::npos : amp - pos);
+                const size_t eq = pair.find('=');
+                if (eq != std::string::npos)
+                {
+                    const std::string key = ::drogon::utils::urlDecode(pair.substr(0, eq));
+                    if (key == "access_token")
+                    {
+                        ++foundCount;
+                        if (foundCount > 1)
+                        {
+                            token.clear();
+                            break;
+                        }
+                        token = ::drogon::utils::urlDecode(pair.substr(eq + 1));
+                    }
+                }
+                if (amp == std::string::npos)
+                    break;
+                pos = amp + 1;
+            }
         }
         if (token.empty())
         {

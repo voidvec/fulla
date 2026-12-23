@@ -3,6 +3,7 @@
 #ifdef WITH_SOCIAL
 
 #include <drogon/drogon.h>
+#include <openssl/rand.h>
 
 #include <chrono>
 
@@ -163,6 +164,20 @@ void PostgresSocialAccountRepository::createLinkedUser(
   CreateCallback &&cb
 )
 {
+    createLinkedUserWithEmailStatus(
+      provider, subject, username, email, !email.empty(), std::move(cb)
+    );
+}
+
+void PostgresSocialAccountRepository::createLinkedUserWithEmailStatus(
+  const std::string &provider,
+  const std::string &subject,
+  const std::string &username,
+  const std::string &email,
+  bool emailVerified,
+  CreateCallback &&cb
+)
+{
     if (!dbClient_)
     {
         cb(std::nullopt);
@@ -177,8 +192,12 @@ void PostgresSocialAccountRepository::createLinkedUser(
     std::string passwordHash;
     {
         unsigned char buf[32];
-        for (auto &b : buf)
-            b = static_cast<unsigned char>(rand() % 256);
+        if (RAND_bytes(buf, sizeof(buf)) != 1)
+        {
+            LOG_ERROR << "createLinkedUser: CSPRNG failure generating placeholder hash";
+            (*sharedCb)(std::nullopt);
+            return;
+        }
         static const char hexChars[] = "0123456789abcdef";
         passwordHash.reserve(64);
         for (auto b : buf)
@@ -216,9 +235,10 @@ void PostgresSocialAccountRepository::createLinkedUser(
         }
     }
 
+    const bool effectiveVerified = !email.empty() && emailVerified;
     db->execSqlAsync(
       "INSERT INTO users (username, password_hash, salt, email, email_blind_index, email_verified) "
-      "VALUES ($1, $2, '', $3, NULLIF($4, ''), true) "
+      "VALUES ($1, $2, '', NULLIF($3, ''), NULLIF($4, ''), $5) "
       "ON CONFLICT (username) DO NOTHING "
       "RETURNING id, public_sub",
       [db, sharedCb, provider, subject, username](const Result &userResult) {
@@ -334,7 +354,8 @@ void PostgresSocialAccountRepository::createLinkedUser(
       username,
       passwordHash,
       email,
-      emailBlindIndex
+      emailBlindIndex,
+      effectiveVerified
     );
 }
 

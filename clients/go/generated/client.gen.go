@@ -2157,6 +2157,12 @@ type PostOauth2RevokeFormdataBody struct {
 	TokenTypeHint *string `form:"token_type_hint,omitempty" json:"token_type_hint,omitempty"`
 }
 
+// PostOauth2UserinfoFormdataBody defines parameters for PostOauth2Userinfo.
+type PostOauth2UserinfoFormdataBody struct {
+	// AccessToken OAuth2 Bearer access token (optional when Authorization header is used)
+	AccessToken *string `form:"access_token,omitempty" json:"access_token,omitempty"`
+}
+
 // ListScimV2GroupsParams defines parameters for ListScimV2Groups.
 type ListScimV2GroupsParams struct {
 	// Filter RFC 7644 filter expression
@@ -2450,6 +2456,9 @@ type PostOauth2RevokeFormdataRequestBody PostOauth2RevokeFormdataBody
 
 // PostOauth2TokenFormdataRequestBody defines body for PostOauth2Token for application/x-www-form-urlencoded ContentType.
 type PostOauth2TokenFormdataRequestBody = TokenRequest
+
+// PostOauth2UserinfoFormdataRequestBody defines body for PostOauth2Userinfo for application/x-www-form-urlencoded ContentType.
+type PostOauth2UserinfoFormdataRequestBody PostOauth2UserinfoFormdataBody
 
 // PostOauth2WebauthnAuthenticateFinishJSONRequestBody defines body for PostOauth2WebauthnAuthenticateFinish for application/json ContentType.
 type PostOauth2WebauthnAuthenticateFinishJSONRequestBody = WebAuthnAssertionCredential
@@ -4663,6 +4672,24 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /oauth2/userinfo (the `GetOauth2Userinfo` operationId).
 	GetOauth2Userinfo(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostOauth2UserinfoWithBody Get user information (POST)
+	//
+	// Returns information about the authenticated user via POST (OIDC Core §5.3.1). Accepts the Bearer token via Authorization header or application/x-www-form-urlencoded access_token body parameter (never URL query parameters per RFC 6750 §2.3).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /oauth2/userinfo (the `PostOauth2Userinfo` operationId).
+	PostOauth2UserinfoWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostOauth2UserinfoWithFormdataBody Get user information (POST)
+	//
+	// Returns information about the authenticated user via POST (OIDC Core §5.3.1). Accepts the Bearer token via Authorization header or application/x-www-form-urlencoded access_token body parameter (never URL query parameters per RFC 6750 §2.3).
+	//
+	// Takes a body of the `application/x-www-form-urlencoded` content type.
+	//
+	// Corresponds with POST /oauth2/userinfo (the `PostOauth2Userinfo` operationId).
+	PostOauth2UserinfoWithFormdataBody(ctx context.Context, body PostOauth2UserinfoFormdataRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PostOauth2WebauthnAuthenticateBegin WebAuthn Authenticate Begin
 	//
@@ -9321,6 +9348,44 @@ func (c *Client) PostOauth2TokenWithFormdataBody(ctx context.Context, body PostO
 // Corresponds with GET /oauth2/userinfo (the `GetOauth2Userinfo` operationId).
 func (c *Client) GetOauth2Userinfo(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetOauth2UserinfoRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostOauth2UserinfoWithBody Get user information (POST)
+//
+// Returns information about the authenticated user via POST (OIDC Core §5.3.1). Accepts the Bearer token via Authorization header or application/x-www-form-urlencoded access_token body parameter (never URL query parameters per RFC 6750 §2.3).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /oauth2/userinfo (the `PostOauth2Userinfo` operationId).
+func (c *Client) PostOauth2UserinfoWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostOauth2UserinfoRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostOauth2UserinfoWithFormdataBody Get user information (POST)
+//
+// Returns information about the authenticated user via POST (OIDC Core §5.3.1). Accepts the Bearer token via Authorization header or application/x-www-form-urlencoded access_token body parameter (never URL query parameters per RFC 6750 §2.3).
+//
+// Takes a body of the `application/x-www-form-urlencoded` content type.
+//
+// Corresponds with POST /oauth2/userinfo (the `PostOauth2Userinfo` operationId).
+func (c *Client) PostOauth2UserinfoWithFormdataBody(ctx context.Context, body PostOauth2UserinfoFormdataRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostOauth2UserinfoRequestWithFormdataBody(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -16544,6 +16609,46 @@ func NewGetOauth2UserinfoRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewPostOauth2UserinfoRequestWithFormdataBody calls the generic PostOauth2Userinfo builder with application/x-www-form-urlencoded body
+func NewPostOauth2UserinfoRequestWithFormdataBody(server string, body PostOauth2UserinfoFormdataRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	bodyStr, err := runtime.MarshalForm(body, nil)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = strings.NewReader(bodyStr.Encode())
+	return NewPostOauth2UserinfoRequestWithBody(server, "application/x-www-form-urlencoded", bodyReader)
+}
+
+// NewPostOauth2UserinfoRequestWithBody constructs an http.Request for the PostOauth2Userinfo method, with any body, and a specified content type
+func NewPostOauth2UserinfoRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/oauth2/userinfo")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewPostOauth2WebauthnAuthenticateBeginRequest constructs an http.Request for the PostOauth2WebauthnAuthenticateBegin method
 func NewPostOauth2WebauthnAuthenticateBeginRequest(server string) (*http.Request, error) {
 	var err error
@@ -19491,6 +19596,24 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /oauth2/userinfo (the `GetOauth2Userinfo` operationId).
 	GetOauth2UserinfoWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOauth2UserinfoResponse, error)
+
+	// PostOauth2UserinfoWithBodyWithResponse Get user information (POST)
+	//
+	// Returns information about the authenticated user via POST (OIDC Core §5.3.1). Accepts the Bearer token via Authorization header or application/x-www-form-urlencoded access_token body parameter (never URL query parameters per RFC 6750 §2.3).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /oauth2/userinfo (the `PostOauth2Userinfo` operationId).
+	PostOauth2UserinfoWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostOauth2UserinfoResponse, error)
+
+	// PostOauth2UserinfoWithFormdataBodyWithResponse Get user information (POST)
+	//
+	// Returns information about the authenticated user via POST (OIDC Core §5.3.1). Accepts the Bearer token via Authorization header or application/x-www-form-urlencoded access_token body parameter (never URL query parameters per RFC 6750 §2.3).
+	//
+	// Takes a body of the `application/x-www-form-urlencoded` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /oauth2/userinfo (the `PostOauth2Userinfo` operationId).
+	PostOauth2UserinfoWithFormdataBodyWithResponse(ctx context.Context, body PostOauth2UserinfoFormdataRequestBody, reqEditors ...RequestEditorFn) (*PostOauth2UserinfoResponse, error)
 
 	// PostOauth2WebauthnAuthenticateBeginWithResponse WebAuthn Authenticate Begin
 	//
@@ -27850,6 +27973,61 @@ func (r GetOauth2UserinfoResponse) ContentType() string {
 	return ""
 }
 
+type PostOauth2UserinfoResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *UserInfoResponse
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *OAuth2Error
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *OAuth2Error
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PostOauth2UserinfoResponse) GetJSON200() *UserInfoResponse {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PostOauth2UserinfoResponse) GetJSON401() *OAuth2Error {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PostOauth2UserinfoResponse) GetJSON403() *OAuth2Error {
+	return r.JSON403
+}
+
+// GetBody returns the raw response body bytes
+func (r PostOauth2UserinfoResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostOauth2UserinfoResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostOauth2UserinfoResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostOauth2UserinfoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PostOauth2WebauthnAuthenticateBeginResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -32086,6 +32264,36 @@ func (c *ClientWithResponses) GetOauth2UserinfoWithResponse(ctx context.Context,
 		return nil, err
 	}
 	return ParseGetOauth2UserinfoResponse(rsp)
+}
+
+// PostOauth2UserinfoWithBodyWithResponse Get user information (POST)
+//
+// Returns information about the authenticated user via POST (OIDC Core §5.3.1). Accepts the Bearer token via Authorization header or application/x-www-form-urlencoded access_token body parameter (never URL query parameters per RFC 6750 §2.3).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /oauth2/userinfo (the `PostOauth2Userinfo` operationId).
+func (c *ClientWithResponses) PostOauth2UserinfoWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostOauth2UserinfoResponse, error) {
+	rsp, err := c.PostOauth2UserinfoWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostOauth2UserinfoResponse(rsp)
+}
+
+// PostOauth2UserinfoWithFormdataBodyWithResponse Get user information (POST)
+//
+// Returns information about the authenticated user via POST (OIDC Core §5.3.1). Accepts the Bearer token via Authorization header or application/x-www-form-urlencoded access_token body parameter (never URL query parameters per RFC 6750 §2.3).
+//
+// Takes a body of the `application/x-www-form-urlencoded` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /oauth2/userinfo (the `PostOauth2Userinfo` operationId).
+func (c *ClientWithResponses) PostOauth2UserinfoWithFormdataBodyWithResponse(ctx context.Context, body PostOauth2UserinfoFormdataRequestBody, reqEditors ...RequestEditorFn) (*PostOauth2UserinfoResponse, error) {
+	rsp, err := c.PostOauth2UserinfoWithFormdataBody(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostOauth2UserinfoResponse(rsp)
 }
 
 // PostOauth2WebauthnAuthenticateBeginWithResponse WebAuthn Authenticate Begin
@@ -37909,6 +38117,49 @@ func ParseGetOauth2UserinfoResponse(rsp *http.Response) (*GetOauth2UserinfoRespo
 	}
 
 	response := &GetOauth2UserinfoResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest UserInfoResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 400:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest OAuth2Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest OAuth2Error
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostOauth2UserinfoResponse parses an HTTP response from a PostOauth2UserinfoWithResponse call
+func ParsePostOauth2UserinfoResponse(rsp *http.Response) (*PostOauth2UserinfoResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostOauth2UserinfoResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

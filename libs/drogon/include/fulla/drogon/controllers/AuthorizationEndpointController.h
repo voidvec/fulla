@@ -18,6 +18,7 @@ class ISessionStore;
 namespace fulla::common::ports
 {
 class IConsentChallengeStore;
+class IFailureRateLimiter;
 }
 
 namespace fulla::drogon::controllers
@@ -46,6 +47,13 @@ class AuthorizationEndpointController
         consentChallengeStore_ = std::move(store);
     }
 
+    void setFailureRateLimiter(
+      std::shared_ptr<fulla::common::ports::IFailureRateLimiter> limiter
+    )
+    {
+        failureRateLimiter_ = std::move(limiter);
+    }
+
     METHOD_LIST_BEGIN
     ADD_METHOD_TO(AuthorizationEndpointController::authorize, "/oauth2/authorize", ::drogon::Get);
     ADD_METHOD_TO(
@@ -70,6 +78,7 @@ class AuthorizationEndpointController
     ::OAuth2Plugin *plugin_ = nullptr;
     std::shared_ptr<fulla::identity::ISessionStore> sessionStore_;
     std::shared_ptr<fulla::common::ports::IConsentChallengeStore> consentChallengeStore_;
+    std::shared_ptr<fulla::common::ports::IFailureRateLimiter> failureRateLimiter_;
 
     ::OAuth2Plugin *resolvePlugin() const;
 };

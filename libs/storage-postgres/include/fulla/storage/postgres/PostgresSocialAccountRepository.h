@@ -45,6 +45,15 @@ class PostgresSocialAccountRepository
       CreateCallback &&cb
     ) override;
 
+    void createLinkedUserWithEmailStatus(
+      const std::string &provider,
+      const std::string &subject,
+      const std::string &username,
+      const std::string &email,
+      bool emailVerified,
+      CreateCallback &&cb
+    ) override;
+
     // B2 social link/unlink (see ISocialAccountRepository.h's own block
     // comment for the mapping-lifecycle contract).
     void listForUser(int32_t internalUserId, LinkEntriesCallback &&cb) override;

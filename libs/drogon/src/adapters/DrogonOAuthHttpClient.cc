@@ -1,7 +1,22 @@
 #include <fulla/drogon/adapters/DrogonOAuthHttpClient.h>
+#include <fulla/common/config/ConfigManager.h>
+#include <fulla/identity/WebhookDeliveryService.h>
 
 #include <drogon/HttpClient.h>
 #include <drogon/drogon.h>
+
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <netdb.h>
+#include <sys/socket.h>
+#endif
+
+#include <algorithm>
+#include <cctype>
+#include <cstring>
 
 namespace fulla::drogon::adapters
 {
@@ -43,6 +58,72 @@ namespace
     return out;
 }
 
+bool isProductionEnv()
+{
+    const char *env = fulla::common::config::ConfigManager::getProcessEnv("FULLA_ENV");
+    if (!env)
+        return false;
+    std::string val(env);
+    std::transform(val.begin(), val.end(), val.begin(), [](unsigned char c) {
+        return static_cast<char>(std::tolower(c));
+    });
+    return val == "production" || val == "prod";
+}
+
+// #561: Delivery-time SSRF protection in production for outbound OAuth /
+// Backchannel Logout HTTP requests. Rejects non-HTTPS targets and any host
+// resolving to private, loopback, link-local/IMDS, CGNAT, or ULA addresses.
+bool isAllowedOutboundUrl(const std::string &url)
+{
+    if (!isProductionEnv())
+        return true;
+
+    std::string host;
+    if (!fulla::identity::WebhookDeliveryService::extractHostFromHttpsUrl(url, host) ||
+        host.empty())
+    {
+        return false;
+    }
+    if (fulla::identity::WebhookDeliveryService::isPrivateOrReservedIp(host))
+        return false;
+
+    struct addrinfo hints{};
+    hints.ai_family = AF_UNSPEC;
+    hints.ai_socktype = SOCK_STREAM;
+    struct addrinfo *res = nullptr;
+    if (::getaddrinfo(host.c_str(), nullptr, &hints, &res) != 0 || !res)
+        return false;
+
+    bool hasPublic = false;
+    bool sawPrivate = false;
+    for (struct addrinfo *p = res; p != nullptr; p = p->ai_next)
+    {
+        char buf[INET6_ADDRSTRLEN]{};
+        const char *converted = nullptr;
+        if (p->ai_family == AF_INET)
+        {
+            const auto *addr = reinterpret_cast<const struct sockaddr_in *>(p->ai_addr);
+            converted = ::inet_ntop(AF_INET, &addr->sin_addr, buf, sizeof(buf));
+        }
+        else if (p->ai_family == AF_INET6)
+        {
+            const auto *addr = reinterpret_cast<const struct sockaddr_in6 *>(p->ai_addr);
+            converted = ::inet_ntop(AF_INET6, &addr->sin6_addr, buf, sizeof(buf));
+        }
+        if (!converted)
+            continue;
+        const std::string ip(converted);
+        if (fulla::identity::WebhookDeliveryService::isPrivateOrReservedIp(ip))
+        {
+            sawPrivate = true;
+            break;
+        }
+        hasPublic = true;
+    }
+    ::freeaddrinfo(res);
+    return hasPublic && !sawPrivate;
+}
+
 }  // namespace
 
 void DrogonOAuthHttpClient::postForm(
@@ -52,6 +133,12 @@ void DrogonOAuthHttpClient::postForm(
 )
 {
     auto sharedCb = std::make_shared<ResultCallback>(std::move(cb));
+    if (!isAllowedOutboundUrl(url))
+    {
+        LOG_WARN << "DrogonOAuthHttpClient::postForm: blocked disallowed outbound URL in production";
+        (*sharedCb)(transportFailureResult());
+        return;
+    }
     try
     {
         auto [origin, path] = splitUrl(url);
@@ -108,6 +195,12 @@ void DrogonOAuthHttpClient::getWithBearerToken(
 )
 {
     auto sharedCb = std::make_shared<ResultCallback>(std::move(cb));
+    if (!isAllowedOutboundUrl(url))
+    {
+        LOG_WARN << "DrogonOAuthHttpClient::getWithBearerToken: blocked disallowed outbound URL in production";
+        (*sharedCb)(transportFailureResult());
+        return;
+    }
     try
     {
         auto [origin, path] = splitUrl(url);

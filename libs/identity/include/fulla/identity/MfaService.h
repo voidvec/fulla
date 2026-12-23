@@ -157,11 +157,19 @@ class MfaService
     /// Clear the pending binding after MFA verification completes.
     void clearPendingBinding(int32_t userId, std::function<void(bool)> &&callback);
 
+    /// #561: Optional distributed TOTP step claim hook for multi-replica HA
+    /// (RFC 6238 §5.2). Invoked asynchronously with (userId, step, cb) where
+    /// cb(true) means the step was newly claimed and cb(false) means replay.
+    using SharedReplayClaimFn =
+      std::function<void(int32_t userId, uint64_t step, std::function<void(bool)> &&cb)>;
+    void setSharedReplayClaim(SharedReplayClaimFn fn);
+
   private:
     struct TotpReplayState
     {
         std::mutex mutex;
         std::unordered_map<int32_t, std::pair<std::string, uint64_t>> lastUsedStep;
+        SharedReplayClaimFn sharedClaim;
     };
 
     std::shared_ptr<IMfaRepository> mfaRepo_;

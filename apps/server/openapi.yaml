@@ -8413,6 +8413,57 @@ paths:
       tags:
       - OAuth2
       - User
+    post:
+      description: 'Returns information about the authenticated user via POST (OIDC
+        Core §5.3.1). Accepts the Bearer token via Authorization header or
+        application/x-www-form-urlencoded access_token body parameter (never URL
+        query parameters per RFC 6750 §2.3).'
+      operationId: post_oauth2_userinfo
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              properties:
+                access_token:
+                  description: OAuth2 Bearer access token (optional when Authorization header is used)
+                  type: string
+              type: object
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserInfoResponse'
+          description: User information retrieved successfully
+        '400':
+          description: Invalid User ID format
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuth2Error'
+          description: 'Invalid/expired access token (invalid_token), or M2M token:
+            client-credentials tokens have no user identity for userinfo'
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OAuth2Error'
+          description: 'insufficient_scope -- the access token lacks the openid scope
+            (RFC 6750 §3; accompanied by WWW-Authenticate: Bearer error="insufficient_scope")'
+        '404':
+          content:
+            application/json:
+              example:
+                error: User not found
+          description: User not found
+      security:
+      - bearerAuth: []
+      summary: Get user information (POST)
+      tags:
+      - OAuth2
+      - User
   /oauth2/webauthn/authenticate/begin:
     post:
       description: 'Start passkey authentication (#142): the challenge is bound to

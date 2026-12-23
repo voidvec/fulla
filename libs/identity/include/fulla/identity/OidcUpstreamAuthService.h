@@ -56,6 +56,7 @@ class OidcUpstreamAuthService : public std::enable_shared_from_this<OidcUpstream
         std::string authorize;
         std::string token;
         std::string userinfo;
+        std::string jwksUri;
     };
 
     struct LoginResult
@@ -85,6 +86,14 @@ class OidcUpstreamAuthService : public std::enable_shared_from_this<OidcUpstream
                                          const std::string &redirectUri,
                                          const std::string &state);
 
+    /// #561: Additive overload appending OIDC nonce and PKCE S256 code_challenge.
+    static std::string buildAuthorizeUrlWithSecurity(const UpstreamProviderRecord &record,
+                                                     const OidcEndpoints &endpoints,
+                                                     const std::string &redirectUri,
+                                                     const std::string &state,
+                                                     const std::string &nonce,
+                                                     const std::string &codeChallenge);
+
     // Full login: token exchange -> userinfo -> claims mapping ->
     // resolve-or-create. Error codes reuse the existing catalog
     // (NET_CONNECTION_FAILED / VALIDATION_INVALID_INPUT / the
@@ -95,6 +104,16 @@ class OidcUpstreamAuthService : public std::enable_shared_from_this<OidcUpstream
                const std::string &code,
                std::function<void(LoginResult)> &&cb);
 
+    /// #561: Additive overload enforcing PKCE code_verifier, OIDC id_token
+    /// signature (via jwks_uri) & claim checks (iss/aud/azp/exp/nbf/nonce/sub).
+    void loginWithSecurity(const UpstreamProviderRecord &record,
+                           const OidcEndpoints &endpoints,
+                           const std::string &redirectUri,
+                           const std::string &code,
+                           const std::string &expectedNonce,
+                           const std::string &codeVerifier,
+                           std::function<void(LoginResult)> &&cb);
+
   private:
     // Normalized upstream identity after claims mapping.
     struct UpstreamIdentity
@@ -103,6 +122,7 @@ class OidcUpstreamAuthService : public std::enable_shared_from_this<OidcUpstream
         std::string email;
         std::string username;  // seed for local username generation
         std::string displayName;
+        bool emailVerified = false;
     };
 
     // claimsMappingJson empty/invalid -> spec defaults
@@ -116,6 +136,20 @@ class OidcUpstreamAuthService : public std::enable_shared_from_this<OidcUpstream
                        const OidcEndpoints &endpoints,
                        const std::string &accessToken,
                        std::shared_ptr<std::function<void(LoginResult)>> sharedCb);
+
+    void fetchUserinfoVerified(const UpstreamProviderRecord &record,
+                               const OidcEndpoints &endpoints,
+                               const std::string &accessToken,
+                               const std::string &expectedSub,
+                               std::shared_ptr<std::function<void(LoginResult)>> sharedCb);
+
+    void verifyIdTokenWithJwks(const std::string &jwksUri,
+                               const std::string &alg,
+                               const std::string &kid,
+                               const std::string &signingInput,
+                               const std::string &signature,
+                               bool allowRefresh,
+                               std::function<void(bool)> &&cb);
 
     std::shared_ptr<ISocialAccountRepository> accountRepo_;
     bool autoCreate_ = true;
@@ -131,6 +165,15 @@ class OidcUpstreamAuthService : public std::enable_shared_from_this<OidcUpstream
         std::chrono::steady_clock::time_point fetchedAt{};
     };
     std::map<std::string, CachedDiscovery> discoveryCache_;
+
+    // #561: Upstream JWKS cache (jwks_uri -> {jwksJson, fetchedAt}, 10 min TTL).
+    std::mutex jwksMutex_;
+    struct CachedJwks
+    {
+        std::string jwksJson;
+        std::chrono::steady_clock::time_point fetchedAt{};
+    };
+    std::map<std::string, CachedJwks> jwksCache_;
 };
 
 }  // namespace fulla::identity

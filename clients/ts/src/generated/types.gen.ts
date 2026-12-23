@@ -6779,6 +6779,48 @@ export type GetOauth2UserinfoResponses = {
 
 export type GetOauth2UserinfoResponse = GetOauth2UserinfoResponses[keyof GetOauth2UserinfoResponses];
 
+export type PostOauth2UserinfoData = {
+    body?: {
+        /**
+         * OAuth2 Bearer access token (optional when Authorization header is used)
+         */
+        access_token?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/oauth2/userinfo';
+};
+
+export type PostOauth2UserinfoErrors = {
+    /**
+     * Invalid User ID format
+     */
+    400: unknown;
+    /**
+     * Invalid/expired access token (invalid_token), or M2M token: client-credentials tokens have no user identity for userinfo
+     */
+    401: OAuth2Error;
+    /**
+     * insufficient_scope -- the access token lacks the openid scope (RFC 6750 §3; accompanied by WWW-Authenticate: Bearer error="insufficient_scope")
+     */
+    403: OAuth2Error;
+    /**
+     * User not found
+     */
+    404: unknown;
+};
+
+export type PostOauth2UserinfoError = PostOauth2UserinfoErrors[keyof PostOauth2UserinfoErrors];
+
+export type PostOauth2UserinfoResponses = {
+    /**
+     * User information retrieved successfully
+     */
+    200: UserInfoResponse;
+};
+
+export type PostOauth2UserinfoResponse = PostOauth2UserinfoResponses[keyof PostOauth2UserinfoResponses];
+
 export type PostOauth2WebauthnAuthenticateBeginData = {
     body?: never;
     path?: never;

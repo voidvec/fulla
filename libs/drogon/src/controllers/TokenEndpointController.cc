@@ -370,6 +370,12 @@ void TokenEndpointController::initApiDocsImpl()
         // ALL tokens lacking openid, making the handler's 401 path dead code.
         // requiredScopes intentionally left empty here.
         OpenApiGenerator::addEndpoint(userInfoEndpoint);
+
+        // OIDC Core §5.3.1: POST /oauth2/userinfo with Bearer header or form-encoded body.
+        fulla::drogon::observability::openapi::EndpointInfo postUserInfoEndpoint = userInfoEndpoint;
+        postUserInfoEndpoint.method = "POST";
+        postUserInfoEndpoint.summary = "Get user information (POST)";
+        OpenApiGenerator::addEndpoint(postUserInfoEndpoint);
     }
 
     // Introspect endpoint
@@ -501,13 +507,23 @@ std::string TokenEndpointController::rateLimitKey(
     static const bool trustForwarded = [] {
         const auto &cfg = ::drogon::app().getCustomConfig();
         return cfg.isMember("auth") &&
-               cfg.isMember("rate_limit_trust_forwarded_for") &&
+               cfg["auth"].isMember("rate_limit_trust_forwarded_for") &&
                cfg["auth"]["rate_limit_trust_forwarded_for"].asBool();
     }();
     std::string ip;
     if (trustForwarded)
     {
         ip = req->getHeader("X-Forwarded-For");
+        if (!ip.empty())
+        {
+            const auto comma = ip.find(',');
+            if (comma != std::string::npos)
+                ip = ip.substr(0, comma);
+            while (!ip.empty() && (ip.back() == ' ' || ip.back() == '\t'))
+                ip.pop_back();
+            while (!ip.empty() && (ip.front() == ' ' || ip.front() == '\t'))
+                ip.erase(ip.begin());
+        }
         if (ip.empty())
             ip = req->getHeader("X-Real-IP");
     }
