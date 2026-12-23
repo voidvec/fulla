@@ -667,7 +667,7 @@ dcp start nginx
 >
 > **只从进程环境读取**：`FULLA_SIGNING_KEY`、`FULLA_JWT_KEY_PATH`、`FULLA_AUTO_MIGRATE`、`FULLA_BOOTSTRAP_ADMIN_PASSWORD`、`FULLA_BOOTSTRAP_ADMIN_EMAIL`、`FULLA_SMTP_*` 一族以及 `DETAILED_VALIDATION_ERRORS` 不会从 `.env` 文件读取。请通过容器 / 编排器环境（`env_file:` / `environment:`）传入。只写在挂载的 `.env` 文件里的值会被忽略，启动时会报告——此前是被静默忽略的。见配置指南的"`.env` 文件与进程环境"。
 >
-> **并非所有变量都会传到 compose 后端**：`docker-compose.prod.yml` 传递的是 `deploy/env/docker.env.example` 列出的变量。后端还会读取一批目前没有任何随附部署面传入的变量（连接池大小、开放平台开关、Vault、OpenTelemetry）；它们在 `tools/deploy/check_env_wiring.py` 的 `NOT_PASSED_BY_COMPOSE` 中逐一列出，并在 #537 跟踪。
+> **已文档化的后端变量均已全量接线**：`docker-compose.prod.yml` 与 Helm chart 已传递 `deploy/env/docker.env.example` 列出的全部后端 `FULLA_*` 变量（仅已弃用的旧别名与单机拓扑变量在 `tools/deploy/check_env_wiring.py` 中豁免）。
 
 ### Nginx 配置
 
@@ -727,7 +727,7 @@ echo "请保存此密码——登录管理后台时需要。"
 
 # 首选：让服务器在首次启动时 bootstrap 管理员（随机 PBKDF2 密码仅
 # 打印一次到容器日志）：
-#   docker compose logs backend | grep Bootstrap
+#   docker compose logs fulla-backend | grep Bootstrap
 # 或在首次启动前显式设置：FULLA_BOOTSTRAP_ADMIN_PASSWORD=...
 # 还可为管理员设置真实邮箱：
 #   FULLA_BOOTSTRAP_ADMIN_EMAIL=admin@your-domain.com
@@ -954,7 +954,7 @@ dcp --profile migrate run --rm --build migrate
 dcp up -d --build
 ```
 
-> **改动 Docker 名称的升级需要停机窗口**（v1.8.1 是第一次：网络键 `oauth2-net` → `fulla-net`）。用新版本的 compose 文件执行 `run --rm migrate` 会**先**在新区网上重建 `fulla-postgres`，把仍在运行的旧后端直接切断与数据库的连接——它的 `/health` 仍报 healthy，但所有走数据库的请求都失败。这类升级没有在线变体：`--no-deps` 会让 migrate 容器落在新网络上解析不到 `fulla-postgres`，把旧网络名钉住也只救得了迁移这一步、救不了切换。改用先停后起的顺序（从 `down` 到栈恢复之间中断，数据卷不受影响）：
+> **改动 Docker 名称的升级需要停机窗口**（v1.9.0 是第一次：网络键 `oauth2-net` → `fulla-net`）。用新版本的 compose 文件执行 `run --rm migrate` 会**先**在新网络上重建 `fulla-postgres`，把仍在运行的旧后端直接切断与数据库的连接——它的 `/health` 仍报 healthy，但所有走数据库的请求都失败。这类升级没有在线变体：`--no-deps` 会让 migrate 容器落在新网络上解析不到 `fulla-postgres`，把旧网络名钉住也只救得了迁移这一步、救不了切换。改用先停后起的顺序（从 `down` 到栈恢复之间中断，数据卷不受影响）：
 >
 > ```bash
 > dcp down            # 用【旧】compose 文件执行，不加 -v
@@ -967,6 +967,18 @@ dcp up -d --build
 > ```
 >
 > 只改镜像 tag 的 release 仍走上面的滚动顺序。每个 release 的升级说明会写明属于哪种情况。
+
+### 回滚部署
+
+`v1.x` 的增量 schema 迁移对上一个小版本保持向后兼容，因此仅涉及镜像版本变更的升级只需在 `.env.docker` 中改回旧的 `FULLA_VERSION` 并重启：
+
+```bash
+# 编辑 .env.docker：FULLA_VERSION=<上一版本号>
+dcp pull
+dcp up -d
+```
+
+若跨 compose 网络/容器改名版本回滚（例如 `v1.9.0` → `v1.8.0`），按相同先停后起顺序反向执行（先用新 compose 文件 `dcp down`（不加 `-v`），恢复旧 compose 文件与 `FULLA_VERSION`，再 `dcp up -d`）。如需恢复数据库备份，见下文[数据库备份](#数据库备份)与 [HA 备份与恢复](ha-backup-restore.md)。
 
 ### 数据库备份
 
@@ -994,7 +1006,7 @@ sudo systemctl start certbot.timer
 (crontab -l 2>/dev/null; echo "0 3 1 * * sudo certbot renew --quiet && sudo cp /etc/letsencrypt/live/your-domain.com/fullchain.pem /path/to/repo/deploy/nginx/ssl/ && sudo cp /etc/letsencrypt/live/your-domain.com/privkey.pem /path/to/repo/deploy/nginx/ssl/ && docker exec fulla-nginx nginx -s reload") | sudo crontab -
 ```
 
-> cron 任务将续期后的证书复制到 nginx SSL 目录并重载网关（v1.8.1 起容器名为 `fulla-nginx`，此前是 `oauth2-nginx`）。请根据实际部署路径与容器名调整上方命令。`/etc/letsencrypt/live` 仅 root 可读，因此 `cp` 需要 `sudo`。
+> cron 任务将续期后的证书复制到 nginx SSL 目录并重载网关（v1.9.0 起容器名为 `fulla-nginx`，此前是 `oauth2-nginx`）。请根据实际部署路径与容器名调整上方命令。`/etc/letsencrypt/live` 仅 root 可读，因此 `cp` 需要 `sudo`。
 
 ### 监控
 

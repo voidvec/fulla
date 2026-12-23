@@ -1,6 +1,6 @@
 # fulla-oauth2 (TypeScript/JavaScript SDK)
 
-Typed SDK for [Fulla](../../README.md): a generated API surface from the
+Typed SDK for [Fulla](https://github.com/voidvec/fulla): a generated API surface from the
 single OpenAPI source of truth (`apps/server/openapi.yaml`) plus a
 **handwritten auth layer** for the flows an SDK can own safely. **Zero
 runtime dependencies** — Node >= 18.17 and every evergreen browser provide
@@ -34,7 +34,10 @@ const state = randomToken();
 window.location.href = flow.buildAuthorizeUrl({ state, nonce: randomToken(), pkce });
 
 // On your callback page:
-const tokens = await flow.completeAuthorizationFlow(window.location.href, { state, pkce });
+const tokens = await flow.completeAuthorizationFlow(window.location.href, {
+  state,
+  codeVerifier: pkce.verifier,
+});
 // ^ throws FullaAuthError('state_mismatch') BEFORE any network call if the
 //   callback state doesn't match; exchanges the code with the SAME
 //   redirect_uri and the flow's PKCE verifier.

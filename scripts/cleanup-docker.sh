@@ -35,6 +35,9 @@ for arg in "$@"; do
     esac
 done
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+
 echo "================================"
 echo "Fulla Docker 清理脚本"
 echo "================================"
@@ -42,12 +45,12 @@ echo ""
 
 # Step 1: 停止并删除所有容器
 echo "📦 停止并删除所有容器..."
-docker compose -f ../deploy/docker/docker-compose.yml down --remove-orphans
-docker compose -f ../deploy/docker/docker-compose.debug.yml down --remove-orphans
+docker compose -f "$REPO_ROOT/deploy/docker/docker-compose.yml" down --remove-orphans
+docker compose -f "$REPO_ROOT/deploy/docker/docker-compose.debug.yml" down --remove-orphans
 
 # Step 2: 删除所有相关的 volumes
 echo "🗑️  删除所有相关 volumes..."
-# 前 6 个是现行卷名；oauth2-plugin_* 是 v1.8.1 改名前的旧卷，一并清掉
+# 前 6 个是现行卷名；oauth2-plugin_* 是 v1.9.0 改名前的旧卷，一并清掉
 # （含 debug 栈的两个旧卷）。
 for vol in fulla_postgres_dev fulla_redis_dev fulla_prometheus_dev \
     fulla_build_cache fulla_postgres_debug fulla_redis_debug \
@@ -61,7 +64,7 @@ done
 if [ "$CLEAN_IMAGES" = true ]; then
     echo "🖼️  删除项目相关镜像..."
     # 镜像名以 compose 文件为准：debug 镜像的 tag 随版本变化，不在这里写死。
-    for img in $(docker compose -f ../deploy/docker/docker-compose.debug.yml config --images 2>/dev/null | grep '^fulla-backend-debug:'); do
+    for img in $(docker compose -f "$REPO_ROOT/deploy/docker/docker-compose.debug.yml" config --images 2>/dev/null | grep '^fulla-backend-debug:'); do
         docker image rm "$img" 2>/dev/null || echo "  - $img (不存在或已删除)"
     done
 
