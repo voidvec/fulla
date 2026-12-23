@@ -278,7 +278,7 @@ export async function setupAuthenticatedMocks(page: Page) {
   })
 
   // Admin clients
-  await page.route('**/api/admin/clients', async (route) => {
+  await page.route(/\/api\/admin\/clients(\?.*)?$/, async (route) => {
     if (route.request().method() === 'GET') {
       await route.fulfill({
         status: 200,

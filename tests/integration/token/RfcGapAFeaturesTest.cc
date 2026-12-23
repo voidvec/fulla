@@ -155,7 +155,7 @@ DROGON_TEST(Integration_P0_Rfc6750_OAuth2AuthFilter_AcceptsPostUserinfoFormToken
     postReq->setMethod(Post);
     postReq->setPath("/oauth2/userinfo");
     postReq->setContentTypeCode(CT_APPLICATION_X_FORM);
-    postReq->setParameter("access_token", rawToken);
+    postReq->setBody("access_token=" + rawToken);
 
     std::promise<bool> postPassed;
     filter.doFilter(
@@ -171,7 +171,7 @@ DROGON_TEST(Integration_P0_Rfc6750_OAuth2AuthFilter_AcceptsPostUserinfoFormToken
     auto getReq = HttpRequest::newHttpRequest();
     getReq->setMethod(Get);
     getReq->setPath("/oauth2/userinfo");
-    getReq->setParameter("access_token", rawToken);
+    getReq->setQuery("access_token=" + rawToken);
 
     std::promise<HttpResponsePtr> getDenied;
     filter.doFilter(

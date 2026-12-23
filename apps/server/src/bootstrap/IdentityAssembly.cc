@@ -561,6 +561,7 @@ WebhookHttpResult postWebhookJsonBlocking(
     return result;
 }
 
+#ifdef WITH_SOCIAL
 struct UpstreamBoundedBuffer
 {
     std::string body;
@@ -722,6 +723,7 @@ UpstreamOidcHttpResult fetchUpstreamOidcBlocking(
     result.body = std::move(buf.body);
     return result;
 }
+#endif  // WITH_SOCIAL
 
 struct IdentityState
 {
@@ -1656,23 +1658,60 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
             try
             {
                 webhook::Target target;
-                if (!webhook::parseTargetUrl(url, target))
+                bool targetOk = false;
+                if (!allowPrivateUpstream)
+                {
+                    targetOk = webhook::parseTargetUrl(url, target);
+                }
+                else
+                {
+                    const auto schemeEnd = url.find("://");
+                    if (schemeEnd != std::string::npos)
+                    {
+                        std::string scheme = url.substr(0, schemeEnd);
+                        std::transform(
+                          scheme.begin(), scheme.end(), scheme.begin(),
+                          [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                        if (scheme == "http" || scheme == "https")
+                        {
+                            const auto authorityStart = schemeEnd + 3;
+                            const auto authorityEnd = url.find_first_of("/?#", authorityStart);
+                            const auto authority = url.substr(
+                              authorityStart, authorityEnd == std::string::npos
+                                                ? std::string::npos
+                                                : authorityEnd - authorityStart);
+                            target.port = (scheme == "http") ? "80" : "443";
+                            if (!authority.empty() && authority.front() == '[')
+                            {
+                                const auto close = authority.find(']');
+                                if (close != std::string::npos)
+                                {
+                                    target.host = authority.substr(1, close - 1);
+                                    if (close + 1 < authority.size() && authority[close + 1] == ':')
+                                        target.port = authority.substr(close + 2);
+                                }
+                            }
+                            else
+                            {
+                                const auto colon = authority.find(':');
+                                if (colon != std::string::npos)
+                                {
+                                    target.host = authority.substr(0, colon);
+                                    target.port = authority.substr(colon + 1);
+                                }
+                                else
+                                {
+                                    target.host = authority;
+                                }
+                            }
+                            targetOk = !target.host.empty();
+                        }
+                    }
+                }
+                if (!targetOk)
                 {
                     complete(false, 0, "");
                     return;
-                }
-                if (!allowPrivateUpstream)
-                {
-                    std::string schemePrefix = url.substr(0, 8);
-                    std::transform(
-                      schemePrefix.begin(), schemePrefix.end(), schemePrefix.begin(),
-                      [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-                    if (schemePrefix != "https://")
-                    {
-                        LOG_WARN << "Upstream OIDC blocked non-HTTPS URL in production";
-                        complete(false, 0, "");
-                        return;
-                    }
                 }
                 auto workers = webhookWorkerQueue();
                 if (!workers)

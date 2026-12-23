@@ -80,11 +80,13 @@ void RedisFailureRateLimiter::checkThrottled(const std::string &key, CheckCallba
         return;
     }
 
-    auto self = shared_from_this();
-    auto warnAndLocalCheck = [self, key](const char *reason) {
-        const int64_t t = self->nowMs();
-        int64_t prev = self->lastWarnMs_.load(std::memory_order_relaxed);
-        if (t - prev >= 30000 && self->lastWarnMs_.compare_exchange_strong(prev, t))
+    auto warnAndLocalCheck = [key](const char *reason) {
+        static std::atomic<int64_t> lastWarnMs{0};
+        const int64_t t = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::system_clock::now().time_since_epoch())
+                            .count();
+        int64_t prev = lastWarnMs.load(std::memory_order_relaxed);
+        if (t - prev >= 30000 && lastWarnMs.compare_exchange_strong(prev, t))
         {
             LOG_WARN << "RedisFailureRateLimiter degraded to local fallback (" << reason << ")";
         }
@@ -163,11 +165,13 @@ void RedisFailureRateLimiter::recordFailure(const std::string &key, DoneCallback
         return;
     }
 
-    auto self = shared_from_this();
-    auto warnAndLocalRecord = [self, key](const char *reason) {
-        const int64_t t = self->nowMs();
-        int64_t prev = self->lastWarnMs_.load(std::memory_order_relaxed);
-        if (t - prev >= 30000 && self->lastWarnMs_.compare_exchange_strong(prev, t))
+    auto warnAndLocalRecord = [key](const char *reason) {
+        static std::atomic<int64_t> lastWarnMs{0};
+        const int64_t t = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            std::chrono::system_clock::now().time_since_epoch())
+                            .count();
+        int64_t prev = lastWarnMs.load(std::memory_order_relaxed);
+        if (t - prev >= 30000 && lastWarnMs.compare_exchange_strong(prev, t))
         {
             LOG_WARN << "RedisFailureRateLimiter degraded to local fallback (" << reason << ")";
         }
