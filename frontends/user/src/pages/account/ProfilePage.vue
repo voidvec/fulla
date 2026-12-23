@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../../stores/auth'
 import http from '../../services/http'
+import { userService } from '../../services/userService'
 import { normalizeError, type NormalizedError } from '../../services/errorAdapter'
 import { getErrorMessage } from '../../services/messages'
 import AppAlert from '../../components/ui/AppAlert.vue'
@@ -55,6 +56,61 @@ async function resendVerification() {
 const editDisplayName = ref('')
 const editAvatarUrl = ref('')
 const savingProfile = ref(false)
+const customAttrsJson = ref('{}')
+const savingCustomAttrs = ref(false)
+const exportingData = ref(false)
+
+async function fetchCustomAttributes() {
+  try {
+    const attrs = await userService.getCustomAttributes()
+    customAttrsJson.value = JSON.stringify(attrs, null, 2)
+  } catch {
+    // non-fatal when custom attributes are unavailable
+  }
+}
+
+async function saveCustomAttributes() {
+  savingCustomAttrs.value = true
+  error.value = null
+  try {
+    const parsed = JSON.parse(customAttrsJson.value || '{}')
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      error.value = t('account.profile.customAttrsInvalidJson')
+      return
+    }
+    await userService.saveCustomAttributes(parsed)
+    success.value = t('account.profile.customAttrsSaved')
+    setTimeout(() => { success.value = '' }, 3000)
+  } catch (e: unknown) {
+    error.value = e instanceof SyntaxError ? t('account.profile.customAttrsInvalidJson') : normalizeError(e)
+  } finally {
+    savingCustomAttrs.value = false
+  }
+}
+
+async function downloadMyData() {
+  if (exportingData.value) return
+  exportingData.value = true
+  error.value = null
+  try {
+    const data = await userService.exportMyData()
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `fulla-personal-data-${new Date().toISOString().slice(0, 10)}.json`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+    success.value = t('account.profile.dataExported')
+    setTimeout(() => { success.value = '' }, 3000)
+  } catch (e: unknown) {
+    error.value = normalizeError(e)
+  } finally {
+    exportingData.value = false
+  }
+}
 
 function startProfileEdit() {
   editDisplayName.value = profile.value?.display_name || ''
@@ -93,7 +149,10 @@ async function saveProfile() {
   }
 }
 
-onMounted(fetchProfile)
+onMounted(() => {
+  fetchProfile()
+  fetchCustomAttributes()
+})
 </script>
 
 <template>
@@ -220,6 +279,56 @@ onMounted(fetchProfile)
             </button>
           </div>
         </form>
+      </div>
+
+      <!-- UF-06: Custom Attributes Editor (/api/me/profile/custom-attributes) -->
+      <div class="border-t border-neutral-100 pt-6 space-y-3">
+        <h2 class="text-sm font-semibold text-neutral-900">
+          {{ $t('account.profile.customAttrsTitle') }}
+        </h2>
+        <p class="text-xs text-neutral-500">
+          {{ $t('account.profile.customAttrsHint') }}
+        </p>
+        <textarea
+          v-model="customAttrsJson"
+          rows="4"
+          data-testid="profile-custom-attrs"
+          class="w-full rounded-ctl border border-neutral-300 px-3 py-2 text-xs font-mono text-neutral-900 bg-surface
+                 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring"
+        />
+        <div>
+          <button
+            type="button"
+            :disabled="savingCustomAttrs"
+            class="px-4 py-2 text-sm font-medium text-white bg-brand-600 rounded-ctl hover:bg-brand-700
+                   disabled:opacity-50 transition-colors"
+            @click="saveCustomAttributes"
+          >
+            {{ savingCustomAttrs ? $t('common.loading') : $t('account.profile.customAttrsSave') }}
+          </button>
+        </div>
+      </div>
+
+      <!-- GDPR Art. 20: Personal Data Export (/api/me/export) -->
+      <div class="border-t border-neutral-100 pt-6 flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h2 class="text-sm font-semibold text-neutral-900">
+            {{ $t('account.profile.exportTitle') }}
+          </h2>
+          <p class="text-xs text-neutral-500 mt-1">
+            {{ $t('account.profile.exportDesc') }}
+          </p>
+        </div>
+        <button
+          type="button"
+          :disabled="exportingData"
+          data-testid="profile-export-data"
+          class="px-4 py-2 text-sm font-medium text-brand-600 border border-brand-600 rounded-ctl hover:bg-brand-50
+                 disabled:opacity-50 transition-colors"
+          @click="downloadMyData"
+        >
+          {{ exportingData ? $t('common.loading') : $t('account.profile.exportButton') }}
+        </button>
       </div>
     </AppCard>
   </div>

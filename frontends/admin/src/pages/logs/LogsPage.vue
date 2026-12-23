@@ -24,6 +24,9 @@ const errorText = computed(() => {
 const actionFilter = ref('')
 const outcomeFilter = ref('')
 const actorIdFilter = ref('')
+const targetTypeFilter = ref('')
+const targetIdFilter = ref('')
+const orgIdFilter = ref('')
 
 // CSV export (P1-6 #283 — audit wave B): the export endpoint requires an
 // explicit time window (from/to, epoch seconds) unless all=true is sent.
@@ -65,12 +68,13 @@ async function normalizeBlobError(e: unknown): Promise<NormalizedError | string>
   return normalizeError(e)
 }
 
-async function exportCsv() {
+async function exportAudit(format: 'csv' | 'jsonl' = 'csv') {
   if (exporting.value) return
   exporting.value = true
   errorMessage.value = null
   const { from, to } = exportWindowSeconds()
   const params: Record<string, string | number> = exportAll.value ? { all: 'true' } : { from, to }
+  params.format = format
   const stamp = exportAll.value ? 'all' : `${from}-${to}`
   try {
     if (actionFilter.value) params.action = actionFilter.value
@@ -80,7 +84,7 @@ async function exportCsv() {
     const url = URL.createObjectURL(resp.data as Blob)
     const link = document.createElement('a')
     link.href = url
-    link.download = `audit-export-${stamp}.csv`
+    link.download = `audit-export-${stamp}.${format}`
     document.body.appendChild(link)
     link.click()
     link.remove()
@@ -100,6 +104,9 @@ async function fetchLogs() {
     if (actionFilter.value) params.action = actionFilter.value
     if (outcomeFilter.value) params.outcome = outcomeFilter.value
     if (actorIdFilter.value) params.actor_id = actorIdFilter.value
+    if (targetTypeFilter.value) params.target_type = targetTypeFilter.value
+    if (targetIdFilter.value) params.target_id = targetIdFilter.value
+    if (orgIdFilter.value) params.org_id = orgIdFilter.value
     const resp = await axios.get('/api/admin/logs', { params })
     logs.value = resp.data.logs || []
   } catch (e) {
@@ -119,6 +126,9 @@ function clearFilters() {
   actionFilter.value = ''
   outcomeFilter.value = ''
   actorIdFilter.value = ''
+  targetTypeFilter.value = ''
+  targetIdFilter.value = ''
+  orgIdFilter.value = ''
   page.value = 1
   fetchLogs()
 }
@@ -176,6 +186,34 @@ onMounted(fetchLogs)
           @keyup.enter="applyFilters"
         >
       </div>
+      <div class="flex items-center gap-2">
+        <label class="text-sm font-medium text-neutral-700">{{ $t('admin.logs.targetTypeLabel') }}</label>
+        <input
+          v-model="targetTypeFilter"
+          type="text"
+          placeholder="user / client"
+          class="border border-neutral-300 rounded-md px-2.5 py-1.5 text-sm w-32"
+          @keyup.enter="applyFilters"
+        >
+      </div>
+      <div class="flex items-center gap-2">
+        <label class="text-sm font-medium text-neutral-700">{{ $t('admin.logs.targetIdLabel') }}</label>
+        <input
+          v-model="targetIdFilter"
+          type="text"
+          class="border border-neutral-300 rounded-md px-2.5 py-1.5 text-sm w-32"
+          @keyup.enter="applyFilters"
+        >
+      </div>
+      <div class="flex items-center gap-2">
+        <label class="text-sm font-medium text-neutral-700">{{ $t('admin.logs.orgIdLabel') }}</label>
+        <input
+          v-model="orgIdFilter"
+          type="text"
+          class="border border-neutral-300 rounded-md px-2.5 py-1.5 text-sm w-24"
+          @keyup.enter="applyFilters"
+        >
+      </div>
       <button
         class="px-4 py-1.5 bg-brand-600 text-white text-sm font-medium rounded-md hover:bg-brand-700"
         @click="applyFilters"
@@ -223,9 +261,17 @@ onMounted(fetchLogs)
         <button
           :disabled="exporting"
           class="px-4 py-1.5 border border-brand-600 text-brand-600 text-sm font-medium rounded-md hover:bg-brand-50 disabled:opacity-50"
-          @click="exportCsv"
+          @click="exportAudit('csv')"
         >
           {{ exporting ? $t('common.loading') : $t('admin.logs.exportLabel') }}
+        </button>
+        <button
+          :disabled="exporting"
+          data-testid="logs-export-jsonl"
+          class="px-3 py-1.5 border border-neutral-300 text-neutral-700 text-sm font-medium rounded-md hover:bg-neutral-50 disabled:opacity-50"
+          @click="exportAudit('jsonl')"
+        >
+          {{ $t('admin.logs.exportJsonlLabel') }}
         </button>
       </div>
     </div>

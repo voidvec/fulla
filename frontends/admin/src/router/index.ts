@@ -77,6 +77,21 @@ const router = createRouter({
           component: () => import('../pages/upstream/UpstreamProvidersPage.vue'),
         },
         {
+          path: 'invitations',
+          name: 'invitations',
+          component: () => import('../pages/invitations/InvitationsPage.vue'),
+        },
+        {
+          path: 'webhooks',
+          name: 'webhooks',
+          component: () => import('../pages/webhooks/WebhooksPage.vue'),
+        },
+        {
+          path: 'delegation-policies',
+          name: 'delegation-policies',
+          component: () => import('../pages/delegation/DelegationPoliciesPage.vue'),
+        },
+        {
           path: 'logs',
           name: 'logs',
           component: () => import('../pages/logs/LogsPage.vue'),

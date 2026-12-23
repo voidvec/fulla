@@ -9,6 +9,7 @@ import AppConfirmDialog from '../../components/ui/AppConfirmDialog.vue'
 const { t } = useI18n()
 
 const scopes = ref<any[]>([])
+const scopeResources = ref<any[]>([])
 const loading = ref(true)
 const showCreateModal = ref(false)
 const showEditModal = ref(false)
@@ -59,8 +60,12 @@ async function runConfirm() {
 async function fetchScopes() {
   loading.value = true
   try {
-    const resp = await axios.get('/api/admin/scopes')
+    const [resp, resMatrix] = await Promise.all([
+      axios.get('/api/admin/scopes'),
+      axios.get('/api/admin/scopes/resources').catch(() => ({ data: { resources: [] } })),
+    ])
     scopes.value = resp.data.scopes || []
+    scopeResources.value = resMatrix.data.resources || []
   } catch (e: unknown) {
     showError(normalizeError(e))
   } finally {
@@ -248,6 +253,29 @@ onMounted(fetchScopes)
               class="px-6 py-12 text-center text-neutral-500"
             >
               {{ $t('admin.scopes.noneFound') }}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- AF-04: Scope-Resource Matrix (/api/admin/scopes/resources) -->
+    <div v-if="scopeResources.length > 0" class="mt-6 bg-surface shadow rounded-lg overflow-hidden">
+      <div class="px-6 py-4 border-b border-neutral-200">
+        <h3 class="text-base font-semibold text-neutral-900">{{ $t('admin.scopes.resourceMatrixTitle') }}</h3>
+      </div>
+      <table class="min-w-full divide-y divide-neutral-200">
+        <thead class="bg-neutral-50">
+          <tr>
+            <th class="px-6 py-3 text-left text-xs font-medium text-neutral-500 uppercase">{{ $t('admin.scopes.resourceColumn') }}</th>
+            <th class="px-6 py-3 text-left text-xs font-medium text-neutral-500 uppercase">{{ $t('admin.scopes.actionsColumn') }}</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-neutral-200">
+          <tr v-for="r in scopeResources" :key="r.resource || r.name" class="hover:bg-neutral-50">
+            <td class="px-6 py-3 text-sm font-mono text-neutral-900">{{ r.resource || r.name }}</td>
+            <td class="px-6 py-3 text-xs font-mono text-neutral-600">
+              {{ Array.isArray(r.actions) ? r.actions.join(', ') : Array.isArray(r.scopes) ? r.scopes.join(', ') : JSON.stringify(r) }}
             </td>
           </tr>
         </tbody>

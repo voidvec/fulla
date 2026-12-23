@@ -98,4 +98,23 @@ export const userService = {
     const resp = await http.delete(path, { withCredentials: true })
     return { revoked_count: resp.data?.revoked_count ?? 0 }
   },
+
+  async getCustomAttributes(): Promise<Record<string, unknown>> {
+    const resp = await http.get('/api/me/profile/custom-attributes')
+    return resp.data?.custom_attributes || {}
+  },
+
+  async saveCustomAttributes(attributes: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const resp = await http.put(
+      '/api/me/profile/custom-attributes',
+      JSON.stringify({ custom_attributes: attributes }),
+      { headers: { 'Content-Type': 'application/json' } }
+    )
+    return resp.data?.custom_attributes || attributes
+  },
+
+  async exportMyData(): Promise<unknown> {
+    const resp = await http.get('/api/me/export')
+    return resp.data
+  },
 }
