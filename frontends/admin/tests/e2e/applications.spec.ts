@@ -99,7 +99,7 @@ test.describe('Applications Management', () => {
   })
 
   test('shows empty state when no clients exist', async ({ page }) => {
-    await page.route('**/api/admin/clients', async (route) => {
+    await page.route(/\/api\/admin\/clients(\?.*)?$/, async (route) => {
       if (route.request().method() === 'GET') {
         await route.fulfill({
           status: 200,
@@ -213,7 +213,7 @@ test.describe('Applications Management', () => {
           }),
         })
       })
-      await page.route('**/api/admin/clients', async (route) => {
+      await page.route(/\/api\/admin\/clients(\?.*)?$/, async (route) => {
         if (route.request().method() === 'GET') {
           const clients = [...MOCK_CLIENTS, ...registered]
           await route.fulfill({

@@ -47,8 +47,6 @@ class RedisFailureRateLimiter : public fulla::common::ports::IFailureRateLimiter
     // recording a failure in the same millisecond with the same local seq do
     // not collide on an identical member (ZADD would overwrite, undercounting).
     std::string instanceToken_;
-    // #561: rate-limited warning timestamp when degrading to local RateLimiter::instance().
-    std::atomic<int64_t> lastWarnMs_{0};
 };
 
 }  // namespace fulla::drogon::adapters
