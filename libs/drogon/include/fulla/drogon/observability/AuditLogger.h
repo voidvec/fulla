@@ -46,6 +46,14 @@ class AuditLogger
      * `nullptr` on teardown to clear the hook.
      */
     static void setRecordedListener(AuditRecordedListener listener);
+
+    /**
+     * @brief #562: Sign and persist an RS256 audit hash-chain checkpoint for
+     * this replica's current stream head into `audit_chain_checkpoints` when
+     * `custom_config.audit.checkpoint_signing_key_file` is configured and new
+     * entries have been written since the last checkpoint.
+     */
+    static void writeCheckpointIfConfigured();
 };
 
 }  // namespace fulla::drogon::observability

@@ -1996,7 +1996,7 @@ void UserSelfServiceController::revokeSession(
     sessionStore_->revokeForUser(
       publicSub,
       sessionId,
-      [req, sharedCb, sessionId](fulla::identity::SessionStoreStatus status) {
+      [req, sharedCb, sessionId, publicSub](fulla::identity::SessionStoreStatus status) {
           if (status == fulla::identity::SessionStoreStatus::NotFound)
           {
               respondError(req, sharedCb, "VALIDATION_RESOURCE_NOT_FOUND", "session not found");
@@ -2011,6 +2011,13 @@ void UserSelfServiceController::revokeSession(
               ::fulla::drogon::utils::sessionStoreId(req->session()) == sessionId)
           {
               req->session()->clear();
+          }
+          if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>(); plugin != nullptr)
+          {
+              ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                plugin->getAuditSink(),
+                ::fulla::common::observability::audit_events::kSessionRevoked,
+                "success", req, publicSub, "session", sessionId);
           }
           Json::Value json(Json::objectValue);
           json["status"] = "success";
@@ -2043,7 +2050,7 @@ void UserSelfServiceController::revokeAllSessions(
     sessionStore_->revokeAllForUser(
       publicSub,
       exceptSid,
-      [req, sharedCb, excludeCurrent](fulla::identity::SessionStoreStatus status, size_t revokedCount) {
+      [req, sharedCb, excludeCurrent, publicSub](fulla::identity::SessionStoreStatus status, size_t revokedCount) {
           if (status != fulla::identity::SessionStoreStatus::Ok)
           {
               respondError(req, sharedCb, "INTERNAL_ERROR", "failed to revoke sessions");
@@ -2052,6 +2059,16 @@ void UserSelfServiceController::revokeAllSessions(
           if (!excludeCurrent && req->session())
           {
               req->session()->clear();
+          }
+          if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>(); plugin != nullptr)
+          {
+              Json::Value details;
+              details["revoked_count"] = static_cast<Json::UInt64>(revokedCount);
+              details["exclude_current"] = excludeCurrent;
+              ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                plugin->getAuditSink(),
+                ::fulla::common::observability::audit_events::kSessionRevoked,
+                "success", req, publicSub, "session", "all", details);
           }
           Json::Value json(Json::objectValue);
           json["status"] = "success";

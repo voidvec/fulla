@@ -17,6 +17,9 @@ namespace fulla::common::observability::audit_events
 inline constexpr char kLoginSuccess[] = "login_success";
 inline constexpr char kLoginFailure[] = "login_failure";
 inline constexpr char kBackchannelLogout[] = "backchannel_logout";
+inline constexpr char kSessionRevoked[] = "session_revoked";
+inline constexpr char kParSubmitted[] = "par_submitted";
+inline constexpr char kParRejected[] = "par_rejected";
 
 // ---- token lifecycle ----------------------------------------------------
 inline constexpr char kTokenIssued[] = "token_issued";
@@ -31,6 +34,7 @@ inline constexpr char kSocialLoginTokenIssued[] = "SOCIAL_LOGIN_TOKEN_ISSUED";
 
 // ---- MFA / WebAuthn -----------------------------------------------------
 inline constexpr char kMfaEnabled[] = "mfa_enabled";
+inline constexpr char kMfaDisabled[] = "mfa_disabled";
 inline constexpr char kMfaVerified[] = "mfa_verified";
 inline constexpr char kMfaBackupCodeUsed[] = "mfa_backup_code_used";
 inline constexpr char kWebauthnRegistered[] = "webauthn_registered";
@@ -77,6 +81,16 @@ inline constexpr char kClientResumed[] = "client_resumed";
 inline constexpr char kDelegationPolicyCreated[] = "delegation_policy_created";
 inline constexpr char kDelegationPolicyUpdated[] = "delegation_policy_updated";
 inline constexpr char kDelegationPolicyDeleted[] = "delegation_policy_deleted";
+inline constexpr char kUserRolesAssigned[] = "user_roles_assigned";
+inline constexpr char kJwkRotated[] = "jwk_rotated";
+inline constexpr char kJwkRevoked[] = "jwk_revoked";
+inline constexpr char kUpstreamProviderCreated[] = "upstream_provider_created";
+inline constexpr char kUpstreamProviderUpdated[] = "upstream_provider_updated";
+inline constexpr char kUpstreamProviderDeleted[] = "upstream_provider_deleted";
+inline constexpr char kWebhookCreated[] = "webhook_created";
+inline constexpr char kWebhookUpdated[] = "webhook_updated";
+inline constexpr char kWebhookSecretRotated[] = "webhook_secret_rotated";
+inline constexpr char kWebhookDeleted[] = "webhook_deleted";
 
 // ---- open platform (self-registered applications) ------------------------
 inline constexpr char kApplicationCreated[] = "application_created";
@@ -122,7 +136,7 @@ inline constexpr char kScimGroupDeleted[] = "scim_group_deleted";
 // by VALUE (uppercase SOCIAL_LOGIN_TOKEN_ISSUED sorts first); AuditActionsTest
 // and the arch-guard both enforce membership and ordering, so binary-search
 // validation stays available.
-inline constexpr std::array<std::string_view, 80> kAllEvents{
+inline constexpr std::array<std::string_view, 94> kAllEvents{
   kSocialLoginTokenIssued,
   kAccountDeleted,
   kAppAuthorizationRevoked,
@@ -143,9 +157,12 @@ inline constexpr std::array<std::string_view, 80> kAllEvents{
   kDelegationPolicyUpdated,
   kEmailTemplateUpdated,
   kEmailTestSent,
+  kJwkRevoked,
+  kJwkRotated,
   kLoginFailure,
   kLoginSuccess,
   kMfaBackupCodeUsed,
+  kMfaDisabled,
   kMfaEnabled,
   kMfaVerified,
   kOrgConsentRequestApproved,
@@ -167,6 +184,8 @@ inline constexpr std::array<std::string_view, 80> kAllEvents{
   kOrgSuccessorNominationWithdrawn,
   kOrgUpdated,
   kOrganizationCreated,
+  kParRejected,
+  kParSubmitted,
   kPasswordChangeFailed,
   kPasswordChanged,
   kPasswordReset,
@@ -185,6 +204,7 @@ inline constexpr std::array<std::string_view, 80> kAllEvents{
   kScimUserProvisioned,
   kScimUserUpdated,
   kScopeUpdated,
+  kSessionRevoked,
   kSocialAccountLinkFailed,
   kSocialAccountLinked,
   kSocialAccountUnlinkBlocked,
@@ -194,18 +214,26 @@ inline constexpr std::array<std::string_view, 80> kAllEvents{
   kTokenIssued,
   kTokenRefreshed,
   kTokenRevoked,
+  kUpstreamProviderCreated,
+  kUpstreamProviderDeleted,
+  kUpstreamProviderUpdated,
   kUserCreate,
   kUserDataExported,
   kUserDelete,
   kUserImportCompleted,
+  kUserRolesAssigned,
   kUserUpdate,
   kWebauthnAuthenticated,
   kWebauthnCloneDetected,
   kWebauthnCredentialDeleted,
   kWebauthnRegistered,
+  kWebhookCreated,
+  kWebhookDeleted,
+  kWebhookSecretRotated,
+  kWebhookUpdated,
 };
 
-static_assert(kAllEvents.size() == 80, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 94, "register new audit events in kAllEvents");
 
 // True iff `name` is a registered event value. No production caller yet;
 // emitters should use the constants directly instead of validating strings.

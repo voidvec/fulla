@@ -7,6 +7,7 @@
 [![Release](https://img.shields.io/github/v/release/voidvec/fulla)](https://github.com/voidvec/fulla/releases/latest)
 [![PyPI](https://img.shields.io/pypi/v/fulla-oauth2.svg)](https://pypi.org/project/fulla-oauth2/)
 [![Go Reference](https://pkg.go.dev/badge/github.com/voidvec/fulla/clients/go.svg)](https://pkg.go.dev/github.com/voidvec/fulla/clients/go)
+[![npm](https://img.shields.io/npm/v/@fulla/client.svg)](https://www.npmjs.com/package/@fulla/client)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C.svg)
 ![Conan](https://img.shields.io/badge/Conan-2.x-6699CB.svg)
 ![License](https://img.shields.io/badge/license-AGPL_v3-blue.svg)
@@ -33,14 +34,14 @@ What the product does, by domain. Deep-dive links go to the guides under `docs/`
 
 | Domain | Capabilities | Deep dive |
 |--------|--------------|-----------|
-| **Authentication** | Login/registration, email verification, password reset, TOTP MFA, WebAuthn (FIDO2), Google/WeChat social login, progressive account lockout | [Security Architecture](docs/architecture/security-architecture.md) |
-| **Authorization (OAuth2/OIDC)** | Auth-code + PKCE, client-credentials, refresh rotation, device flow, dynamic client registration, user consent, introspection, revocation, OIDC discovery/JWKS/UserInfo, end-session with back-channel logout | [Architecture Overview](docs/architecture/architecture-overview.md) · [RP Integration Guide](docs/guides/rp-integration.md) |
-| **Access control** | RBAC (built-in admin/user + custom roles), granular scopes, DB-driven resource-scope registry, triple check (client restriction + role + consent) | [RBAC Guide](docs/domains/rbac-guide.md) |
-| **Token lifecycle** | Issuance, TTL-bounded retention, family-based refresh rotation, revocation by token/client/user, cache-aside with delayed double-delete invalidation | [Token Lifecycle](docs/domains/token-lifecycle.md) |
+| **Authentication** | Login/registration (optional invite-only), email verification, password reset, TOTP MFA (AES-256-GCM at rest, HA replay guard), WebAuthn (FIDO2), GitHub/Google/WeChat + generic OIDC-in federation (PKCE/nonce/JWKS), progressive account lockout | [Security Architecture](docs/architecture/security-architecture.md) · [Social & Upstream Login](docs/domains/social-login.md) |
+| **Authorization (OAuth2/OIDC)** | Auth-code + PKCE, client-credentials, refresh rotation + `offline_access_policy`, device flow, PAR (RFC 9126), `private_key_jwt` (RFC 7523), Resource Indicators (RFC 8707), Token Exchange (RFC 8693), dynamic client registration, consent, introspection, revocation, OIDC discovery/JWKS/UserInfo (GET/POST), end-session + back-channel logout | [Architecture Overview](docs/architecture/architecture-overview.md) · [OIDC Guide](docs/domains/oidc-guide.md) |
+| **Access control** | RBAC (built-in admin/user + custom roles), granular scopes, DB-driven resource-scope registry, triple check (client restriction + role + consent), SCIM 2.0 user/group provisioning | [RBAC Guide](docs/domains/rbac-guide.md) · [SCIM 2.0](docs/domains/scim.md) |
+| **Token lifecycle** | Issuance, TTL-bounded retention, family-based refresh rotation, revocation by token/client/user, cache-aside with delayed double-delete invalidation, JWK hot rotation (keystore + Vault KV v2) | [Token Lifecycle](docs/domains/token-lifecycle.md) · [Token Refresh & Revocation](docs/domains/token-refresh-and-revocation.md) |
 | **Multi-tenancy** | Organizations, org-scoped clients and users, organization consents + consent-request workflow, owner succession, `org_ctx` claims, tenant-aware administration | [Multi-Tenancy](docs/domains/multi-tenancy.md) |
-| **Observability** | Prometheus metrics, structured audit log (login/token/password events), health probes (live/ready) | [Observability](docs/operate/observability.md) |
-| **Operations** | Docker Compose / Helm deploys, cosign-signed multi-arch images, SBOMs, config-file + env-driven configuration | [Production Deployment](docs/operate/deployment.md) |
-| **Session management** | Server-side SSO sessions and their lifecycle, distinct from API-token lifetimes; session-store sizing under machine traffic | [Session Management](docs/domains/session-management.md) |
+| **Observability & Audit** | Prometheus bounded metrics, OpenTelemetry OTLP tracing, structured JSON logging, tamper-evident audit hash chain + CSV/JSONL export + RS256 checkpoints, audit webhooks, health probes (live/ready) | [Observability](docs/operate/observability.md) · [Webhooks](docs/domains/webhooks.md) |
+| **Operations** | Docker Compose (`prod` / `ha`) & Helm deploys, HA backup/restore runbook, cosign-signed multi-arch images, SBOMs, config-file + env-driven configuration | [Production Deployment](docs/operate/deployment.md) · [HA, Backup & Restore](docs/operate/ha-backup-restore.md) |
+| **Session & Privacy** | Server-side SSO sessions with active session governance (`/api/me/sessions`), GDPR Art. 20 self-service data export (`/api/me/export`), CSV bulk user import | [Session Management](docs/domains/session-management.md) |
 
 ## Module Map
 
@@ -70,11 +71,13 @@ fulla/
 ├── libs/               # SDK library packages (fulla::common/oauth2/identity/storage-*/drogon)
 ├── frontends/admin/    # Admin console frontend (Vue 3 + TailwindCSS)
 ├── frontends/user/     # User-facing frontend (Vue 3 + Pinia + TailwindCSS)
+├── clients/            # Generated + auth-wrapped SDKs (Python, Go, TypeScript)
 ├── examples/           # SDK consumer examples (find_package smoke hosts)
-├── deploy/             # Docker Compose, Helm chart, nginx, observability
+├── deploy/             # Docker Compose (dev/prod/ha), Helm chart, nginx, Grafana/Prometheus
 ├── tests/              # Backend test suite (unit / integration / contract)
-├── scripts/            # Build, test, and operations scripts
-└── docs/               # Project documentation
+├── scripts/            # Build, test, and operations scripts (backup, audit-chain verify)
+├── website/            # Docusaurus documentation site (fulla.dev, EN + zh-CN)
+└── docs/               # Project documentation (EN canonical)
 ```
 
 ### SDK Layering

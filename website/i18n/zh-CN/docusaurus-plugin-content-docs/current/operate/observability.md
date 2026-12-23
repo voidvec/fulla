@@ -116,21 +116,14 @@ PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_
 
 系统采用上下文感知的结构化日志，便于 Splunk/ELK 收集分析。
 
-### 2.1 Audit Logs (审计日志)
+### 2.1 Audit Logs & 防篡改审计哈希链
 
-关键安全操作（如颁发 Token）会输出带有 `[AUDIT]` 标记的日志。
+审计事件异步持久化至 PostgreSQL `audit_logs` 表（`AuditActions.h` 注册 94 个封闭事件常量），未挂载 DB 客户端时降级输出 `[AUDIT]` 控制台日志。每条记录携带按副本分流的防篡改哈希链元数据（`chain_stream_id`、`chain_sequence`、`chain_prev_hash`、`chain_event_hash`），通过定长分帧 SHA-256 计算。
 
-**格式**:
-`[AUDIT] Action={Action} User={UserId} Client={ClientId} Success={True/False} IP={RemoteAddr}`
+- **导出与离线验真**：`GET /api/admin/logs/export` 支持 `format=csv`（默认，带公式注入加固）与 `format=jsonl`（携带哈希链字段的 NDJSON，可直接由 `scripts/ops/verify-audit-chain.py` 离线校验）。
+- **签名检查点**：配置 `custom_config.audit.checkpoint_signing_key_file`（RSA PEM）后，服务定期使用 RS256 对当前流头签名并持久化到 `audit_chain_checkpoints`，用于离线检测尾部截断。
 
-**示例**:
-
-```
-2026-10-18 10:00:00 INFO [AUDIT] Action=IssueToken User=admin Client=fulla-portal Success=True
-2026-10-18 10:05:00 WARN [AUDIT] Action=ExchangeCode User=admin Client=fulla-portal Success=False Reason="Replay Detected"
-```
-
-安全相关的策略拒绝与社交登录签发使用稳定的动作关键字：
+关键安全事件摘要：
 
 - `AUTH_LEGACY_HASH_REJECTED`——存储的密码哈希为旧格式且 `auth.allow_legacy_hash=false`
   时拒绝登录（#103）。以 WARN 级别记录并附内部用户 id；可通过密码重置或临时重开兼容窗口
@@ -143,19 +136,15 @@ PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_
   `backup_codes_remaining`。
 - `webauthn_credential_deleted`——经 `DELETE /api/me/webauthn/credentials/{credentialId}`
   删除了一个 passkey（v1.5.0；删除谓词绑定归属，因此他人的 id 与不存在的 id 返回同样的 404）。
+- `jwk_rotated` / `jwk_revoked`、`webhook_*`、`upstream_provider_*`、`par_submitted` / `par_rejected`、`mfa_disabled`、`user_roles_assigned`、`session_revoked`——v1.9.0 补齐的运维与安全审计覆盖。
 
-自 v1.6.0 起审计记录还支持 CSV 导出：`GET /api/admin/logs/export`
-（admin 角色 + `audit:read` scope；过滤器与列表端点相同，外加强制时间窗，
-除非 `all=true`；单元格做了公式注入加固；每次导出本身审计为 `audit_exported`）。
-保留策略与导出行数上限可配置——见[配置指南 §13](configuration-guide.md)。
+保留策略与导出行数上限可配置——见[配置指南 §13](configuration-guide.md)；开箱即用的 Grafana 面板位于 `deploy/observability/grafana-dashboard.json`。
 
-### 2.2 Contextual Logs (上下文日志)
+### 2.2 结构化 JSON 日志与 OpenTelemetry 追踪
 
-在请求处理链路中，所有日志自动附带 `RequestId`，用于关联分布式追踪。
-
-```cpp
-LOG_INFO << "Processing request"; // 输出: [ReqId: abc-123] Processing request
-```
+- **JSON 日志（`FULLA_LOG_FORMAT=json`）**：输出单行 JSON，完整保留原始 Trantor 日志级别（`TRACE`/`DEBUG`/`INFO`/`WARN`/`ERROR`/`FATAL`），自动对密码、令牌、密钥与 `Authorization` 请求头脱敏。
+- **请求关联与 W3C Trace Context**：所有 HTTP 请求解析并传播 `X-Request-Id` 与 W3C `traceparent` 头。
+- **OTLP HTTP 追踪（`FULLA_OTEL_ENABLED=true`）**：导出低基数归一化路由的 HTTP Span 到 `FULLA_OTEL_EXPORTER_ENDPOINT`（如 Tempo/Jaeger/OTel Collector），支持 `FULLA_OTEL_SAMPLE_RATIO` 采样率且热路径零锁竞争。
 
 ## 3. 配置与集成
 

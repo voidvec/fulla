@@ -641,13 +641,20 @@ void MfaController::disable(
                   );
                   return;
               }
-              mfaService_->disable(user->id, [sharedCb, req](bool ok) {
+              mfaService_->disable(user->id, [sharedCb, req, userId = user->publicSub](bool ok) {
                   if (!ok)
                   {
                       respondError(
                         req, sharedCb, "DB_QUERY_ERROR", "MFA disable: repository write failed"
                       );
                       return;
+                  }
+                  if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>(); plugin != nullptr)
+                  {
+                      ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                        plugin->getAuditSink(),
+                        ::fulla::common::observability::audit_events::kMfaDisabled,
+                        "success", req, userId, "user", userId);
                   }
                   Json::Value json;
                   json["message"] = "MFA disabled successfully";
@@ -667,7 +674,7 @@ void MfaController::disable(
         Mapper<drogon_model::fulla_db::Users>(db).findBy(
           Criteria(drogon_model::fulla_db::Users::Cols::_public_sub, CompareOperator::EQ, userId) &&
             Criteria(drogon_model::fulla_db::Users::Cols::_deleted_at, CompareOperator::IsNull),
-          [sharedCb, db, req](const std::vector<drogon_model::fulla_db::Users> &users) {
+          [sharedCb, db, req, userId](const std::vector<drogon_model::fulla_db::Users> &users) {
               if (users.empty())
               {
                   respondError(
@@ -683,7 +690,15 @@ void MfaController::disable(
               {
                   Mapper<drogon_model::fulla_db::Users>(db).update(
                     updated,
-                    [sharedCb](const size_t) {
+                    [sharedCb, req, userId](const size_t) {
+                        if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>();
+                            plugin != nullptr)
+                        {
+                            ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                              plugin->getAuditSink(),
+                              ::fulla::common::observability::audit_events::kMfaDisabled,
+                              "success", req, userId, "user", userId);
+                        }
                         Json::Value json;
                         json["message"] = "MFA disabled successfully";
                         auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);

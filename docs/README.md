@@ -28,11 +28,11 @@ translation mirrors it at `website/i18n/zh-CN/` and is served at
 
 ## Deep dives
 
-[Token Lifecycle](domains/token-lifecycle.md) · [Session Management](domains/session-management.md) · [Multi-Tenancy](domains/multi-tenancy.md) · [Data & Persistence](architecture/data-persistence.md)
+[Token Lifecycle](domains/token-lifecycle.md) · [Token Refresh & Revocation](domains/token-refresh-and-revocation.md) · [Session Management](domains/session-management.md) · [Multi-Tenancy](domains/multi-tenancy.md) · [Data & Persistence](architecture/data-persistence.md)
 
 ## Operate
 
-[Production Deployment](operate/deployment.md) · [Docker Deployment](operate/docker-deployment.md) ·
+[Production Deployment](operate/deployment.md) · [HA, Backup & Restore](operate/ha-backup-restore.md) · [Docker Deployment](operate/docker-deployment.md) ·
 [Windows / Docker Desktop](operate/deployment-windows-docker-desktop.md) ·
 [Configuration Guide](operate/configuration-guide.md) · [Observability](operate/observability.md) ·
 [Account Lockout](operate/account-lockout.md) · [PostgreSQL Major Upgrades](operate/postgresql-major-upgrade.md) ·

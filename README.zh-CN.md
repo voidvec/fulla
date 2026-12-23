@@ -7,6 +7,7 @@
 [![Release](https://img.shields.io/github/v/release/voidvec/fulla)](https://github.com/voidvec/fulla/releases/latest)
 [![PyPI](https://img.shields.io/pypi/v/fulla-oauth2.svg)](https://pypi.org/project/fulla-oauth2/)
 [![Go Reference](https://pkg.go.dev/badge/github.com/voidvec/fulla/clients/go.svg)](https://pkg.go.dev/github.com/voidvec/fulla/clients/go)
+[![npm](https://img.shields.io/npm/v/@fulla/client.svg)](https://www.npmjs.com/package/@fulla/client)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C.svg)
 ![Conan](https://img.shields.io/badge/Conan-2.x-6699CB.svg)
 ![License](https://img.shields.io/badge/license-AGPL_v3-blue.svg)
@@ -24,14 +25,14 @@ Fulla 是以 C++17 构建的**高性能开源身份与访问管理（IAM）核�
 
 | 领域 | 能力 | 深入文档 |
 |------|------|----------|
-| **认证** | 登录/注册、邮箱验证、密码重置、TOTP MFA、WebAuthn (FIDO2)、Google/微信社交登录、渐进式账户锁定 | [安全架构](https://fulla.dev/zh-CN/docs/architecture/security-architecture) |
-| **授权（OAuth2/OIDC）** | 授权码 + PKCE、client-credentials、刷新轮换、设备流、动态客户端注册、用户同意、内省、吊销、OIDC discovery/JWKS/UserInfo、含后向通道登出的 end-session | [架构总览](https://fulla.dev/zh-CN/docs/architecture/architecture-overview) |
-| **访问控制** | RBAC（内置 admin/user + 自定义角色）、细粒度 scope、DB 驱动的资源 scope 注册表、三重校验（客户端限制 + 角色 + 同意） | [RBAC 指南](https://fulla.dev/zh-CN/docs/domains/rbac-guide) |
-| **令牌生命周期** | 签发、TTL 约束保留、基于家族的刷新轮换、按令牌/客户端/用户吊销、延迟双删的缓存旁路失效 | [令牌生命周期](https://fulla.dev/zh-CN/docs/domains/token-lifecycle) |
+| **认证** | 登录/注册（支持邀请制）、邮箱验证、密码重置、TOTP MFA（静态 AES-256-GCM 加密与 HA 防重放）、WebAuthn (FIDO2)、GitHub/Google/微信与通用上游 OIDC 联邦（PKCE/nonce/JWKS）、渐进式账户锁定 | [安全架构](https://fulla.dev/zh-CN/docs/architecture/security-architecture) · [社交与上游登录](https://fulla.dev/zh-CN/docs/domains/social-login) |
+| **授权（OAuth2/OIDC）** | 授权码 + PKCE、client-credentials、刷新轮换与 `offline_access_policy`、设备流、PAR（RFC 9126）、`private_key_jwt`（RFC 7523）、Resource Indicators（RFC 8707）、Token Exchange（RFC 8693）、动态客户端注册、同意、内省、吊销、OIDC discovery/JWKS/UserInfo（GET/POST）、含后向通道登出的 end-session | [架构总览](https://fulla.dev/zh-CN/docs/architecture/architecture-overview) · [OIDC 指南](https://fulla.dev/zh-CN/docs/domains/oidc-guide) |
+| **访问控制** | RBAC（内置 admin/user + 自定义角色）、细粒度 scope、DB 驱动的资源 scope 注册表、三重校验（客户端限制 + 角色 + 同意）、SCIM 2.0 用户与组目录供给 | [RBAC 指南](https://fulla.dev/zh-CN/docs/domains/rbac-guide) · [SCIM 2.0](https://fulla.dev/zh-CN/docs/domains/scim) |
+| **令牌生命周期** | 签发、TTL 约束保留、基于家族的刷新轮换、按令牌/客户端/用户吊销、延迟双删的缓存旁路失效、JWK 热轮换（密钥目录 + Vault KV v2） | [令牌生命周期](https://fulla.dev/zh-CN/docs/domains/token-lifecycle) · [令牌刷新与撤销](https://fulla.dev/zh-CN/docs/domains/token-refresh-and-revocation) |
 | **多租户** | 组织、组织级客户端与用户、组织授权 + 授权申请工作流、负责人继任、`org_ctx` claims、租户感知的管理 | [多租户](https://fulla.dev/zh-CN/docs/domains/multi-tenancy) |
-| **可观测性** | Prometheus 指标、结构化审计日志（登录/令牌/密码事件）、健康探针（live/ready） | [可观测性](https://fulla.dev/zh-CN/docs/operate/observability) |
-| **运维** | Docker Compose / Helm 部署、cosign 签名多架构镜像、SBOM、配置文件 + 环境变量驱动配置 | [生产部署](https://fulla.dev/zh-CN/docs/operate/deployment) |
-| **会话管理** | 服务端 SSO 会话及其生命周期（与 API token 生命周期区分）；机器流量下的会话存储容量估算 | [会话管理](https://fulla.dev/zh-CN/docs/domains/session-management) |
+| **可观测性与审计** | Prometheus 有界指标、OpenTelemetry OTLP 追踪、结构化 JSON 日志、防篡改审计哈希链 + CSV/JSONL 导出 + RS256 检查点、审计 Webhook、健康探针（live/ready） | [可观测性](https://fulla.dev/zh-CN/docs/operate/observability) · [Webhooks](https://fulla.dev/zh-CN/docs/domains/webhooks) |
+| **运维** | Docker Compose（`prod` / `ha`）与 Helm 部署、高可用备份与恢复手册、cosign 签名多架构镜像、SBOM、配置文件 + 环境变量驱动配置 | [生产部署](https://fulla.dev/zh-CN/docs/operate/deployment) · [高可用与备份恢复](https://fulla.dev/zh-CN/docs/operate/ha-backup-restore) |
+| **会话与隐私** | 服务端 SSO 会话与活跃会话治理（`/api/me/sessions`）、GDPR Art. 20 自助数据导出（`/api/me/export`）、CSV 批量导入用户 | [会话管理](https://fulla.dev/zh-CN/docs/domains/session-management) |
 
 ## 模块地图（Module Map）
 
@@ -60,11 +61,13 @@ fulla/
 ├── libs/               # SDK 库包（fulla::common/oauth2/identity/storage-*/drogon）
 ├── frontends/admin/    # 管理后台前端（Vue 3 + TailwindCSS）
 ├── frontends/user/     # 用户端前端（Vue 3 + Pinia + TailwindCSS）
+├── clients/            # 生成 + 手写鉴权封装的多语言 SDK（Python、Go、TypeScript）
 ├── examples/           # SDK 消费示例（find_package 冒烟宿主）
-├── deploy/             # Docker Compose、Helm chart、nginx、可观测性
+├── deploy/             # Docker Compose（dev/prod/ha）、Helm chart、nginx、Grafana/Prometheus
 ├── tests/              # 后端测试套件（单元 / 集成 / 契约）
-├── scripts/            # 构建、测试、运维脚本
-└── docs/               # 项目文档
+├── scripts/            # 构建、测试、运维脚本（备份、审计哈希链离线校验）
+├── website/            # Docusaurus 文档站点（fulla.dev，中英双语）
+└── docs/               # 项目文档（英文权威源）
 ```
 
 ### SDK 分层架构

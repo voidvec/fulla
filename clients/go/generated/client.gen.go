@@ -378,6 +378,24 @@ func (e PutApiAdminClientsClientIdJSONBodyTokenEndpointAuthMethod) Valid() bool 
 	}
 }
 
+// Defines values for GetApiAdminLogsExportParamsFormat.
+const (
+	Csv   GetApiAdminLogsExportParamsFormat = "csv"
+	Jsonl GetApiAdminLogsExportParamsFormat = "jsonl"
+)
+
+// Valid indicates whether the value is a known member of the GetApiAdminLogsExportParamsFormat enum.
+func (e GetApiAdminLogsExportParamsFormat) Valid() bool {
+	switch e {
+	case Csv:
+		return true
+	case Jsonl:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetApiAdminLogsExportParamsAll.
 const (
 	GetApiAdminLogsExportParamsAllN1   GetApiAdminLogsExportParamsAll = "1"
@@ -1566,6 +1584,9 @@ type GetApiAdminLogsExportParams struct {
 	// From Window start (unix epoch seconds); required unless all=true
 	From *int64 `form:"from,omitempty" json:"from,omitempty"`
 
+	// Format Export format (`csv` default, or `jsonl` with tamper-evident hash-chain fields for verify-audit-chain.py)
+	Format *GetApiAdminLogsExportParamsFormat `form:"format,omitempty" json:"format,omitempty"`
+
 	// To Window end (unix epoch seconds); required unless all=true
 	To *int64 `form:"to,omitempty" json:"to,omitempty"`
 
@@ -1575,6 +1596,9 @@ type GetApiAdminLogsExportParams struct {
 	// Limit Max rows to export (may only lower audit.export_max_rows)
 	Limit *int64 `form:"limit,omitempty" json:"limit,omitempty"`
 }
+
+// GetApiAdminLogsExportParamsFormat defines parameters for GetApiAdminLogsExport.
+type GetApiAdminLogsExportParamsFormat string
 
 // GetApiAdminLogsExportParamsAll defines parameters for GetApiAdminLogsExport.
 type GetApiAdminLogsExportParamsAll string
@@ -10998,6 +11022,18 @@ func NewGetApiAdminLogsExportRequest(server string, params *GetApiAdminLogsExpor
 		if params.From != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Format != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "format", *params.Format, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

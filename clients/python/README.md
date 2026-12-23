@@ -8,7 +8,7 @@ C++ OAuth2/OIDC authorization server.
 - **Import name:** `fulla`
 - **API surface:** generated from the server's single-source OpenAPI spec
   (`apps/server/openapi.yaml`) with [openapi-python-client](https://github.com/openapi-generators/openapi-python-client)
-  0.29.0 — 78 operations, fully typed (`py.typed`), `attrs`-based models over `httpx`
+  0.29.0 — 178 operations, fully typed (`py.typed`), `attrs`-based models over `httpx`
 - **Auth layer:** handwritten (token lifecycle is too sensitive to template)
 
 ```bash

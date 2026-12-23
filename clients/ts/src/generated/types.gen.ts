@@ -2039,6 +2039,10 @@ export type GetApiAdminLogsExportData = {
          */
         from?: number;
         /**
+         * Export format (`csv` default, or `jsonl` with tamper-evident hash-chain fields for verify-audit-chain.py)
+         */
+        format?: 'csv' | 'jsonl';
+        /**
          * Window end (unix epoch seconds); required unless all=true
          */
         to?: number;

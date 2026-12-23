@@ -156,7 +156,7 @@ void HealthController::healthReady(
               // guard, so the single-answer invariant is structural.
               auto loop = ::drogon::app().getLoop();
               auto responded = std::make_shared<std::atomic<bool>>(false);
-              auto timerId = std::make_shared<::trantor::TimerId>();
+              auto timerId = std::make_shared<std::atomic<::trantor::TimerId>>(0);
               auto answer =
                 [sharedCb, responded, loop, timerId](bool redisOk, const char *redisState) {
                     bool expected = false;
@@ -166,7 +166,9 @@ void HealthController::healthReady(
                     // timer; the redis callbacks may fire on another IO
                     // thread. Cancelling an already-fired timer is a no-op.
                     loop->runInLoop([loop, timerId]() {
-                        loop->invalidateTimer(*timerId);
+                        const auto tid = timerId->load(std::memory_order_acquire);
+                        if (tid != 0)
+                            loop->invalidateTimer(tid);
                     });
                     Json::Value json;
                     json["status"] = redisOk ? "ok" : "degraded";
@@ -180,6 +182,12 @@ void HealthController::healthReady(
               try
               {
                   auto redis = ::drogon::app().getRedisClient("default");
+                  // Schedule timeout BEFORE dispatching Redis command so
+                  // answer() never reads an uninitialized timerId.
+                  timerId->store(
+                    loop->runAfter(2.0, [answer]() { answer(false, "timeout"); }),
+                    std::memory_order_release
+                  );
                   redis->execCommandAsync(
                     [answer](const ::drogon::nosql::RedisResult &) {
                         answer(true, "connected");
@@ -188,10 +196,6 @@ void HealthController::healthReady(
                         answer(false, "disconnected");
                     },
                     "PING"
-                  );
-                  *timerId = loop->runAfter(
-                    2.0,
-                    [answer]() { answer(false, "timeout"); }
                   );
               }
               catch (...)

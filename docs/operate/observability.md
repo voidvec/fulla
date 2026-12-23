@@ -76,6 +76,8 @@ Recommended panels (latency series appear lazily after observations from the act
 - **P99 Latency**: `histogram_quantile(0.99, sum by (le, operation, storage, status_class) (rate(oauth2_latency_seconds_bucket[1m])))`
 - **Business**: Active tokens trend.
 
+A ready-to-import Grafana dashboard covering QPS, latency percentiles, cache hit rate, and auth errors is shipped at `deploy/observability/grafana-dashboard.json`.
+
 Do not import the same observations again from `[METRIC]` logs into these native families; that would double-count them. Native export works with INFO disabled. PromExporter caches HTTP scrape responses for five seconds, so a scrape can briefly lag the collector snapshot.
 
 ### 1.4 Bounded Client Aggregates and Migration
@@ -116,21 +118,14 @@ By default (`legacy`), `OAuth2Plugin` continues emitting the four legacy `client
 
 The system uses context-aware structured logging that Splunk/ELK can easily collect and analyze.
 
-### 2.1 Audit Logs
+### 2.1 Audit Logs & Tamper-Evident Hash Chain
 
-Critical security operations (such as token issuance) emit logs tagged with `[AUDIT]`.
+Audit events are persisted asynchronously to PostgreSQL `audit_logs` (94 registered event constants in `AuditActions.h`) and also emitted as `[AUDIT]` console lines when no DB client is attached. Every row carries per-replica hash-chain metadata (`chain_stream_id`, `chain_sequence`, `chain_prev_hash`, `chain_event_hash`) computed via length-prefixed SHA-256.
 
-**Format**:
-`[AUDIT] Action={Action} User={UserId} Client={ClientId} Success={True/False} IP={RemoteAddr}`
+- **Export & offline verification**: `GET /api/admin/logs/export` supports `format=csv` (default, formula-injection hardened) and `format=jsonl` (NDJSON rows with hash-chain columns directly verifiable by `scripts/ops/verify-audit-chain.py`).
+- **Signed checkpoints**: configure `custom_config.audit.checkpoint_signing_key_file` (RSA PEM) to periodically sign and persist RS256 head anchors into `audit_chain_checkpoints`, enabling tail-truncation detection offline.
 
-**Example**:
-
-```
-2026-10-18 10:00:00 INFO [AUDIT] Action=IssueToken User=admin Client=fulla-portal Success=True
-2026-10-18 10:05:00 WARN [AUDIT] Action=ExchangeCode User=admin Client=fulla-portal Success=False Reason="Replay Detected"
-```
-
-Security-relevant policy denials and social-login issuance use stable action keywords:
+Key security event highlights:
 
 - `AUTH_LEGACY_HASH_REJECTED` — login denied because the stored password
   hash is legacy-format and `auth.allow_legacy_hash=false` (#103). WARN
@@ -146,21 +141,15 @@ Security-relevant policy denials and social-login issuance use stable action key
 - `webauthn_credential_deleted` — a passkey removed via
   `DELETE /api/me/webauthn/credentials/{credentialId}` (v1.5.0; the delete
   predicate binds ownership, so foreign and unknown ids answer the same 404).
+- `jwk_rotated` / `jwk_revoked`, `webhook_*`, `upstream_provider_*`, `par_submitted` / `par_rejected`, `mfa_disabled`, `user_roles_assigned`, `session_revoked` — full operational and security trail coverage (v1.9.0).
 
-Since v1.6.0 the audit trail is also exportable as CSV:
-`GET /api/admin/logs/export` (admin role + `audit:read` scope; same filters as
-the list endpoint plus a mandatory time window unless `all=true`; cells are
-formula-injection hardened; every export is itself audited as `audit_exported`).
-Retention and the export row cap are configurable — see
-[Configuration Guide §13](configuration-guide.md).
+Retention and the export row cap are configurable — see [Configuration Guide §13](configuration-guide.md).
 
-### 2.2 Contextual Logs
+### 2.2 Structured JSON Logging & OpenTelemetry Tracing
 
-Along the request-processing chain, every log line automatically carries a `RequestId` for correlation in distributed tracing.
-
-```cpp
-LOG_INFO << "Processing request"; // 输出: [ReqId: abc-123] Processing request
-```
+- **JSON logs (`FULLA_LOG_FORMAT=json`)**: emits single-line JSON entries preserving original Trantor severity levels (`TRACE`/`DEBUG`/`INFO`/`WARN`/`ERROR`/`FATAL`) with automatic redaction of passwords, tokens, secrets, and `Authorization` headers.
+- **Request correlation & W3C Trace Context**: every HTTP request resolves `X-Request-Id` and parses/propagates W3C `traceparent` headers.
+- **OTLP HTTP tracing (`FULLA_OTEL_ENABLED=true`)**: exports HTTP spans with low-cardinality normalized route names to `FULLA_OTEL_EXPORTER_ENDPOINT` (e.g. Tempo/Jaeger/OTel Collector) with configurable `FULLA_OTEL_SAMPLE_RATIO` and zero hot-path mutex contention.
 
 ## 3. Configuration and Integration
 

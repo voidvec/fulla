@@ -367,6 +367,8 @@ Full request/response schemas live in `apps/server/openapi.yaml`. Summary of end
 | **Identity Ops** | `POST /api/admin/users/import` (CSV bulk import), `GET/POST /api/admin/registration-invitations`, `DELETE /api/admin/registration-invitations/{id}`, `GET /api/register/info` | `users:write` (admin) / Public info | [Configuration Guide](../operate/configuration-guide.md) |
 | **PAR & `private_key_jwt`** | `POST /oauth2/par` (RFC 9126), `POST /oauth2/token` with `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` (RFC 7523) | Client authentication | [OIDC Guide](oidc-guide.md) |
 | **SCIM 2.0** | `GET /scim/v2/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas`; `GET/POST/PUT/PATCH/DELETE /scim/v2/Users[/{id}]` & `/scim/v2/Groups[/{id}]` | Public discovery; Bearer `scim:read` / `scim:write` | [SCIM 2.0](scim.md) |
+| **Token Exchange Policies (v1.8+)** | `GET/POST /api/admin/delegation-policies`, `GET/PUT/DELETE /api/admin/delegation-policies/{id}` | `clients:read` / `clients:write` | [OIDC Guide](oidc-guide.md) |
+| **GDPR Export & Open Platform (v1.8+)** | `GET /api/me/export` (GDPR Art. 20), `GET /api/me/applications/scopes`, `POST /oauth2/userinfo`, `GET /api/admin/logs/export?format=jsonl` | Authenticated user / `audit:read` | [Observability](../operate/observability.md) |
 
 ---
 

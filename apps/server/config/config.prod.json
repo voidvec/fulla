@@ -250,6 +250,9 @@
                     "access_token_ttl": 3600,
                     "refresh_token_ttl": 2592000
                 },
+                "metrics": {
+                    "client_counter_export": "bounded"
+                },
                 "cleanup_interval_seconds": 3600
             }
         }

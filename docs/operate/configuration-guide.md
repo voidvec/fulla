@@ -342,8 +342,10 @@ Semantics:
   `signing_key_path`, and a configured-but-broken directory is a **hard startup failure**
   (never a silent fallback to a different key source).
 
-**Rotation procedure** (JwkManager is init-once/read-only by design, so each step is a
-restart — three restarts per cycle):
+**Rotation procedure**:
+
+- **Zero-downtime automatic hot rotation (v1.8.0+)**: configure `oidc.key_rotation` (`enabled: true`, `source: "file"` or `"vault"` for HashiCorp Vault KV v2, `poll_interval_seconds`, `max_stale_seconds`). `KeyRotationCoordinator` polls the key source in the background and atomically swaps the `JwkManager` snapshot without restarting, emitting `jwk_rotated` and `jwk_revoked` audit events.
+- **Manual restart-based rotation (default when `oidc.key_rotation.enabled` is false)**: three restarts per cycle:
 
 1. **Publish**: drop the new `<kid>.pem` into the directory, restart. Both keys are now in
    the JWKS; the OLD key keeps signing. Wait at least the JWKS `Cache-Control` max-age
@@ -667,6 +669,20 @@ native Prometheus families are emitted alongside the bounded client aggregates:
   non-string value, or unknown value fails plugin startup with an
   `invalid_argument` diagnostic naming the config path (never logging secrets).
 - **Lifecycle**: immutable per `DrogonMetrics` instance (no hot reload); switch
-  or roll back by editing config and restarting the process. See
+  or roll back by editing config and restarting the process. `config.prod.json`
+  ships with `"bounded"` by default as of v1.9.0. See
   [Observability §1.4](observability.md#14-bounded-client-aggregates-and-migration)
   for the full consumer migration and rollback runbook.
+
+## 18. Enterprise Runtime, Compliance & Observability Controls (v1.8.0+)
+
+- **Audience & RFC 8707 Resource Indicators**: `auth.enforce_audience` (default `true` in production), `auth.resource_indicator`, and `auth.allow_insecure_resource_uri` (`false` in production).
+- **RFC 8693 Token Exchange**: `oauth2.token_exchange.enabled`, `max_ttl_seconds`, and per-client/resource policies managed via `/api/admin/delegation-policies`.
+- **High Availability (`ha`)**: `FULLA_HA_MODE=true` enforces `storage_type=postgres`, Redis shared state (`session`, `rate_limit`, `consent`, `par`, `jti`, HA TOTP replay claim), and fail-closed `/health/ready` when Redis is unreachable.
+- **Compliance Encryption & Blind Index**:
+  - `FULLA_DATA_ENCRYPTION_KEYS` (`kid1:hex64,kid2:hex64`) + `FULLA_DATA_ENCRYPTION_ACTIVE_KID`: AES-256-GCM at-rest encryption for `users.mfa_secret` (`enc:v1:<kid>:<b64url>`) with multi-key rotation. Malformed keys fail startup closed.
+  - `FULLA_EMAIL_BLIND_INDEX_KEY` (64 hex chars / 32 bytes): HMAC-SHA256 deterministic lookup index stored in `users.email_blind_index`.
+- **Observability & Audit Checkpoints**:
+  - `FULLA_OTEL_ENABLED`, `FULLA_OTEL_EXPORTER_ENDPOINT`, `FULLA_OTEL_SERVICE_NAME`, `FULLA_OTEL_SAMPLE_RATIO`: OTLP HTTP/JSON distributed tracing with W3C `traceparent` propagation.
+  - `FULLA_LOG_FORMAT=json`: structured JSON log output with secret/token redaction and preserved severity levels.
+  - `FULLA_AUDIT_CHAIN_STREAM_ID`: per-replica audit hash-chain stream prefix; set `custom_config.audit.checkpoint_signing_key_file` (RSA PEM) and optional `checkpoint_key_id` to periodically sign and persist RS256 checkpoints into `audit_chain_checkpoints`.

@@ -1856,6 +1856,16 @@ void UserAdminService::assignUserRoles(
                   {
                       // Last write done (nothing to re-insert): invalidate now.
                       invalidateCache();
+                      if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>();
+                          plugin != nullptr)
+                      {
+                          Json::Value details;
+                          details["roles"] = Json::Value(Json::arrayValue);
+                          ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                            plugin->getAuditSink(),
+                            ::fulla::common::observability::audit_events::kUserRolesAssigned,
+                            "success", req, "", "user", std::to_string(id), details);
+                      }
                       Json::Value json;
                       json["status"] = "success";
                       json["message"] = "User roles updated successfully";
@@ -1878,6 +1888,16 @@ void UserAdminService::assignUserRoles(
                                 // report success with empty assigned set (preserves
                                 // original "skip unknown role" behavior).
                                 invalidateCache();
+                                if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>();
+                                    plugin != nullptr)
+                                {
+                                    Json::Value details;
+                                    details["roles"] = Json::Value(Json::arrayValue);
+                                    ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                                      plugin->getAuditSink(),
+                                      ::fulla::common::observability::audit_events::kUserRolesAssigned,
+                                      "success", req, "", "user", std::to_string(id), details);
+                                }
                                 Json::Value json;
                                 json["status"] = "success";
                                 json["message"] = "User roles updated successfully";
@@ -1929,6 +1949,19 @@ void UserAdminService::assignUserRoles(
                                                   }
                                               }
                                               json["roles"] = rolesJson;
+                                              if (auto *plugin =
+                                                    ::drogon::app().getPlugin<::OAuth2Plugin>();
+                                                  plugin != nullptr)
+                                              {
+                                                  Json::Value details;
+                                                  details["roles"] = rolesJson;
+                                                  ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                                                    plugin->getAuditSink(),
+                                                    ::fulla::common::observability::audit_events::
+                                                      kUserRolesAssigned,
+                                                    "success", req, "", "user", std::to_string(id),
+                                                    details);
+                                              }
                                               (*cb)(::drogon::HttpResponse::newHttpJsonResponse(json));
                                           }
                                       },

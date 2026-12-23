@@ -991,13 +991,19 @@ embedded credentials.
 **Key rotation**: `oidc.signing_keystore_dir` loads multiple RSA keys at startup
 (#110; see [Configuration Guide §9](../operate/configuration-guide.md)).
 Each `<kid>.pem` is published in JWKS, `active_kid` selects the signing key,
-and verification uses the token's `kid`. This is init-once configuration, so
-changes require a restart. The manual publish → switch → retire procedure
-is not automated: publish the new key on every replica before switching
-signing, and retain the old key until all JWTs signed with it have expired,
-including clock skew and relying-party cache windows.
-`GET /api/admin/oidc/keys` reports the live key set. Rotate DB/SMTP/social
-credentials through environment configuration and a rolling restart.
+and verification uses the token's `kid`. With `oidc.key_rotation.enabled: true`
+(v1.8.0+), `KeyRotationCoordinator` polls either a keystore directory or
+HashiCorp Vault KV v2 and atomically swaps keys without restart (`jwk_rotated` /
+`jwk_revoked` audited). Without automatic rotation enabled, follow the manual
+publish → switch → retire procedure across replicas. `GET /api/admin/oidc/keys`
+reports the live key set. Rotate DB/SMTP/social credentials through environment
+configuration and a rolling restart.
+
+**Defense-in-Depth Controls (v1.8.0+)**:
+- **At-rest PII & MFA protection**: optional AES-256-GCM key ring (`FULLA_DATA_ENCRYPTION_KEYS`) encrypts `users.mfa_secret` (`enc:v1:<kid>:<b64url>`) with AAD binding; `FULLA_EMAIL_BLIND_INDEX_KEY` computes HMAC-SHA256 email blind indexes. Malformed keys fail startup closed.
+- **RFC 8707 audience & cross-RS isolation**: tokens bound to external resource URIs are rejected by default on AS endpoints; malformed audiences fail closed.
+- **Tamper-evident audit trail**: per-stream SHA-256 hash chain on `audit_logs` + optional RS256 signed checkpoints in `audit_chain_checkpoints`, verifiable offline via `scripts/ops/verify-audit-chain.py`.
+- **HA replay & SSRF defense**: Redis `SET NX` claims prevent cross-replica TOTP replay; outbound webhook, upstream OIDC, and Backchannel Logout requests enforce HTTPS + DNS/IP SSRF blocking in production.
 
 **Incident response**: suspected leak → immediately rotate the affected credentials → if
 historical commits are involved, rewrite them with `git filter-repo` (not the deprecated
@@ -1968,6 +1974,8 @@ Full request/response schemas live in `apps/server/openapi.yaml`. Summary of end
 | **Identity Ops** | `POST /api/admin/users/import` (CSV bulk import), `GET/POST /api/admin/registration-invitations`, `DELETE /api/admin/registration-invitations/{id}`, `GET /api/register/info` | `users:write` (admin) / Public info | [Configuration Guide](../operate/configuration-guide.md) |
 | **PAR & `private_key_jwt`** | `POST /oauth2/par` (RFC 9126), `POST /oauth2/token` with `client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer` (RFC 7523) | Client authentication | [OIDC Guide](oidc-guide.md) |
 | **SCIM 2.0** | `GET /scim/v2/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas`; `GET/POST/PUT/PATCH/DELETE /scim/v2/Users[/{id}]` & `/scim/v2/Groups[/{id}]` | Public discovery; Bearer `scim:read` / `scim:write` | [SCIM 2.0](scim.md) |
+| **Token Exchange Policies (v1.8+)** | `GET/POST /api/admin/delegation-policies`, `GET/PUT/DELETE /api/admin/delegation-policies/{id}` | `clients:read` / `clients:write` | [OIDC Guide](oidc-guide.md) |
+| **GDPR Export & Open Platform (v1.8+)** | `GET /api/me/export` (GDPR Art. 20), `GET /api/me/applications/scopes`, `POST /oauth2/userinfo`, `GET /api/admin/logs/export?format=jsonl` | Authenticated user / `audit:read` | [Observability](../operate/observability.md) |
 
 ---
 
@@ -2563,13 +2571,16 @@ Example response:
 {
   "issuer": "https://your-domain.com",
   "authorization_endpoint": "https://your-domain.com/oauth2/authorize",
+  "pushed_authorization_request_endpoint": "https://your-domain.com/oauth2/par",
   "token_endpoint": "https://your-domain.com/oauth2/token",
   "userinfo_endpoint": "https://your-domain.com/oauth2/userinfo",
   "jwks_uri": "https://your-domain.com/.well-known/jwks.json",
   "response_types_supported": ["code"],
+  "grant_types_supported": ["authorization_code", "client_credentials", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code", "urn:ietf:params:oauth:grant-type:token-exchange"],
+  "token_endpoint_auth_methods_supported": ["client_secret_basic", "client_secret_post", "private_key_jwt", "none"],
   "subject_types_supported": ["public"],
   "id_token_signing_alg_values_supported": ["RS256"],
-  "scopes_supported": ["openid", "profile", "email"]
+  "scopes_supported": ["openid", "profile", "email", "offline_access"]
 }
 ```
 
@@ -2759,6 +2770,15 @@ A: Yes. PKCE (RFC 7636) is implemented and enforced by default for all authoriza
 Send `scope` in the UTF-8 form body of `POST /oauth2/token` with `grant_type=refresh_token`. A nonempty value may contain the original scope set or a subset. Scope tokens are case sensitive, separated by one space, and limited to 256 decoded ASCII bytes. Malformed or excessive scope returns `invalid_scope` without consuming an unused refresh token. Duplicate scope parameters return `invalid_request`, including duplicates across query and form body. A single query scope remains supported as a compatibility extension; use the form body for standard OAuth clients.
 
 An explicit valid scope is sorted, deduplicated and echoed in the response. The access token and scope-dependent ID-token claims use that effective scope; persisted organization tenant binding (`token.orgId`) stays intact while the downstream `org_ctx` JWT claim remains gated by the narrowed effective scope. Removing `openid` omits the ID token for this refresh. The rotated refresh token retains the original grant, so the next refresh may request another subset of that original scope. Narrowing one access token does not permanently revoke the grant. Omitted or empty scope preserves the original scope bytes and the existing response without a scope echo. Client authentication, replay detection and family revocation remain in effect.
+
+## Advanced OAuth2/OIDC Extensions (v1.8.0+)
+
+- **Pushed Authorization Requests (RFC 9126)**: `POST /oauth2/par` issues short-lived `urn:ietf:params:oauth:request_uri:*` handles; clients can enforce PAR-only authorization with `require_par: true`.
+- **JWT Client Authentication (RFC 7523)**: `token_endpoint_auth_method: "private_key_jwt"` verifies RS256 (>= 2048-bit) / ES256 client assertions against registered `jwks` with single-use `jti` replay protection and strict `alg`/`key_ops`/`crit` validation.
+- **Resource Indicators (RFC 8707)**: pass `resource` on `/oauth2/authorize`, `/oauth2/par`, and `/oauth2/token` to bind narrow `aud` claims; default audience enforcement prevents cross-RS token replay.
+- **Token Exchange (RFC 8693)**: `grant_type=urn:ietf:params:oauth:grant-type:token-exchange` issues single-hop delegated tokens carrying the `act` claim governed by `/api/admin/delegation-policies`.
+- **`offline_access` Policy**: per-client `offline_access_policy` (`"legacy"` default vs `"strict"` requiring explicit `offline_access` scope to issue refresh tokens).
+- **UserInfo GET & POST (OIDC Core §5.3.1)**: `/oauth2/userinfo` accepts `GET` (Bearer header) and `POST` (Bearer header or `application/x-www-form-urlencoded` body `access_token`; URL query tokens are rejected per RFC 6750 §2.3).
 
 
 ---
@@ -4705,8 +4725,10 @@ Semantics:
   `signing_key_path`, and a configured-but-broken directory is a **hard startup failure**
   (never a silent fallback to a different key source).
 
-**Rotation procedure** (JwkManager is init-once/read-only by design, so each step is a
-restart — three restarts per cycle):
+**Rotation procedure**:
+
+- **Zero-downtime automatic hot rotation (v1.8.0+)**: configure `oidc.key_rotation` (`enabled: true`, `source: "file"` or `"vault"` for HashiCorp Vault KV v2, `poll_interval_seconds`, `max_stale_seconds`). `KeyRotationCoordinator` polls the key source in the background and atomically swaps the `JwkManager` snapshot without restarting, emitting `jwk_rotated` and `jwk_revoked` audit events.
+- **Manual restart-based rotation (default when `oidc.key_rotation.enabled` is false)**: three restarts per cycle:
 
 1. **Publish**: drop the new `<kid>.pem` into the directory, restart. Both keys are now in
    the JWKS; the OLD key keeps signing. Wait at least the JWKS `Cache-Control` max-age
@@ -5030,9 +5052,23 @@ native Prometheus families are emitted alongside the bounded client aggregates:
   non-string value, or unknown value fails plugin startup with an
   `invalid_argument` diagnostic naming the config path (never logging secrets).
 - **Lifecycle**: immutable per `DrogonMetrics` instance (no hot reload); switch
-  or roll back by editing config and restarting the process. See
+  or roll back by editing config and restarting the process. `config.prod.json`
+  ships with `"bounded"` by default as of v1.9.0. See
   [Observability §1.4](observability.md#14-bounded-client-aggregates-and-migration)
   for the full consumer migration and rollback runbook.
+
+## 18. Enterprise Runtime, Compliance & Observability Controls (v1.8.0+)
+
+- **Audience & RFC 8707 Resource Indicators**: `auth.enforce_audience` (default `true` in production), `auth.resource_indicator`, and `auth.allow_insecure_resource_uri` (`false` in production).
+- **RFC 8693 Token Exchange**: `oauth2.token_exchange.enabled`, `max_ttl_seconds`, and per-client/resource policies managed via `/api/admin/delegation-policies`.
+- **High Availability (`ha`)**: `FULLA_HA_MODE=true` enforces `storage_type=postgres`, Redis shared state (`session`, `rate_limit`, `consent`, `par`, `jti`, HA TOTP replay claim), and fail-closed `/health/ready` when Redis is unreachable.
+- **Compliance Encryption & Blind Index**:
+  - `FULLA_DATA_ENCRYPTION_KEYS` (`kid1:hex64,kid2:hex64`) + `FULLA_DATA_ENCRYPTION_ACTIVE_KID`: AES-256-GCM at-rest encryption for `users.mfa_secret` (`enc:v1:<kid>:<b64url>`) with multi-key rotation. Malformed keys fail startup closed.
+  - `FULLA_EMAIL_BLIND_INDEX_KEY` (64 hex chars / 32 bytes): HMAC-SHA256 deterministic lookup index stored in `users.email_blind_index`.
+- **Observability & Audit Checkpoints**:
+  - `FULLA_OTEL_ENABLED`, `FULLA_OTEL_EXPORTER_ENDPOINT`, `FULLA_OTEL_SERVICE_NAME`, `FULLA_OTEL_SAMPLE_RATIO`: OTLP HTTP/JSON distributed tracing with W3C `traceparent` propagation.
+  - `FULLA_LOG_FORMAT=json`: structured JSON log output with secret/token redaction and preserved severity levels.
+  - `FULLA_AUDIT_CHAIN_STREAM_ID`: per-replica audit hash-chain stream prefix; set `custom_config.audit.checkpoint_signing_key_file` (RSA PEM) and optional `checkpoint_key_id` to periodically sign and persist RS256 checkpoints into `audit_chain_checkpoints`.
 
 
 ---
@@ -7470,6 +7506,8 @@ Recommended panels (latency series appear lazily after observations from the act
 - **P99 Latency**: `histogram_quantile(0.99, sum by (le, operation, storage, status_class) (rate(oauth2_latency_seconds_bucket[1m])))`
 - **Business**: Active tokens trend.
 
+A ready-to-import Grafana dashboard covering QPS, latency percentiles, cache hit rate, and auth errors is shipped at `deploy/observability/grafana-dashboard.json`.
+
 Do not import the same observations again from `[METRIC]` logs into these native families; that would double-count them. Native export works with INFO disabled. PromExporter caches HTTP scrape responses for five seconds, so a scrape can briefly lag the collector snapshot.
 
 ### 1.4 Bounded Client Aggregates and Migration
@@ -7510,21 +7548,14 @@ By default (`legacy`), `OAuth2Plugin` continues emitting the four legacy `client
 
 The system uses context-aware structured logging that Splunk/ELK can easily collect and analyze.
 
-### 2.1 Audit Logs
+### 2.1 Audit Logs & Tamper-Evident Hash Chain
 
-Critical security operations (such as token issuance) emit logs tagged with `[AUDIT]`.
+Audit events are persisted asynchronously to PostgreSQL `audit_logs` (94 registered event constants in `AuditActions.h`) and also emitted as `[AUDIT]` console lines when no DB client is attached. Every row carries per-replica hash-chain metadata (`chain_stream_id`, `chain_sequence`, `chain_prev_hash`, `chain_event_hash`) computed via length-prefixed SHA-256.
 
-**Format**:
-`[AUDIT] Action={Action} User={UserId} Client={ClientId} Success={True/False} IP={RemoteAddr}`
+- **Export & offline verification**: `GET /api/admin/logs/export` supports `format=csv` (default, formula-injection hardened) and `format=jsonl` (NDJSON rows with hash-chain columns directly verifiable by `scripts/ops/verify-audit-chain.py`).
+- **Signed checkpoints**: configure `custom_config.audit.checkpoint_signing_key_file` (RSA PEM) to periodically sign and persist RS256 head anchors into `audit_chain_checkpoints`, enabling tail-truncation detection offline.
 
-**Example**:
-
-```
-2026-10-18 10:00:00 INFO [AUDIT] Action=IssueToken User=admin Client=fulla-portal Success=True
-2026-10-18 10:05:00 WARN [AUDIT] Action=ExchangeCode User=admin Client=fulla-portal Success=False Reason="Replay Detected"
-```
-
-Security-relevant policy denials and social-login issuance use stable action keywords:
+Key security event highlights:
 
 - `AUTH_LEGACY_HASH_REJECTED` — login denied because the stored password
   hash is legacy-format and `auth.allow_legacy_hash=false` (#103). WARN
@@ -7540,21 +7571,15 @@ Security-relevant policy denials and social-login issuance use stable action key
 - `webauthn_credential_deleted` — a passkey removed via
   `DELETE /api/me/webauthn/credentials/{credentialId}` (v1.5.0; the delete
   predicate binds ownership, so foreign and unknown ids answer the same 404).
+- `jwk_rotated` / `jwk_revoked`, `webhook_*`, `upstream_provider_*`, `par_submitted` / `par_rejected`, `mfa_disabled`, `user_roles_assigned`, `session_revoked` — full operational and security trail coverage (v1.9.0).
 
-Since v1.6.0 the audit trail is also exportable as CSV:
-`GET /api/admin/logs/export` (admin role + `audit:read` scope; same filters as
-the list endpoint plus a mandatory time window unless `all=true`; cells are
-formula-injection hardened; every export is itself audited as `audit_exported`).
-Retention and the export row cap are configurable — see
-[Configuration Guide §13](configuration-guide.md).
+Retention and the export row cap are configurable — see [Configuration Guide §13](configuration-guide.md).
 
-### 2.2 Contextual Logs
+### 2.2 Structured JSON Logging & OpenTelemetry Tracing
 
-Along the request-processing chain, every log line automatically carries a `RequestId` for correlation in distributed tracing.
-
-```cpp
-LOG_INFO << "Processing request"; // 输出: [ReqId: abc-123] Processing request
-```
+- **JSON logs (`FULLA_LOG_FORMAT=json`)**: emits single-line JSON entries preserving original Trantor severity levels (`TRACE`/`DEBUG`/`INFO`/`WARN`/`ERROR`/`FATAL`) with automatic redaction of passwords, tokens, secrets, and `Authorization` headers.
+- **Request correlation & W3C Trace Context**: every HTTP request resolves `X-Request-Id` and parses/propagates W3C `traceparent` headers.
+- **OTLP HTTP tracing (`FULLA_OTEL_ENABLED=true`)**: exports HTTP spans with low-cardinality normalized route names to `FULLA_OTEL_EXPORTER_ENDPOINT` (e.g. Tempo/Jaeger/OTel Collector) with configurable `FULLA_OTEL_SAMPLE_RATIO` and zero hot-path mutex contention.
 
 ## 3. Configuration and Integration
 

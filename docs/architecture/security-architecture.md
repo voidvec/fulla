@@ -185,13 +185,19 @@ embedded credentials.
 **Key rotation**: `oidc.signing_keystore_dir` loads multiple RSA keys at startup
 (#110; see [Configuration Guide §9](../operate/configuration-guide.md)).
 Each `<kid>.pem` is published in JWKS, `active_kid` selects the signing key,
-and verification uses the token's `kid`. This is init-once configuration, so
-changes require a restart. The manual publish → switch → retire procedure
-is not automated: publish the new key on every replica before switching
-signing, and retain the old key until all JWTs signed with it have expired,
-including clock skew and relying-party cache windows.
-`GET /api/admin/oidc/keys` reports the live key set. Rotate DB/SMTP/social
-credentials through environment configuration and a rolling restart.
+and verification uses the token's `kid`. With `oidc.key_rotation.enabled: true`
+(v1.8.0+), `KeyRotationCoordinator` polls either a keystore directory or
+HashiCorp Vault KV v2 and atomically swaps keys without restart (`jwk_rotated` /
+`jwk_revoked` audited). Without automatic rotation enabled, follow the manual
+publish → switch → retire procedure across replicas. `GET /api/admin/oidc/keys`
+reports the live key set. Rotate DB/SMTP/social credentials through environment
+configuration and a rolling restart.
+
+**Defense-in-Depth Controls (v1.8.0+)**:
+- **At-rest PII & MFA protection**: optional AES-256-GCM key ring (`FULLA_DATA_ENCRYPTION_KEYS`) encrypts `users.mfa_secret` (`enc:v1:<kid>:<b64url>`) with AAD binding; `FULLA_EMAIL_BLIND_INDEX_KEY` computes HMAC-SHA256 email blind indexes. Malformed keys fail startup closed.
+- **RFC 8707 audience & cross-RS isolation**: tokens bound to external resource URIs are rejected by default on AS endpoints; malformed audiences fail closed.
+- **Tamper-evident audit trail**: per-stream SHA-256 hash chain on `audit_logs` + optional RS256 signed checkpoints in `audit_chain_checkpoints`, verifiable offline via `scripts/ops/verify-audit-chain.py`.
+- **HA replay & SSRF defense**: Redis `SET NX` claims prevent cross-replica TOTP replay; outbound webhook, upstream OIDC, and Backchannel Logout requests enforce HTTPS + DNS/IP SSRF blocking in production.
 
 **Incident response**: suspected leak → immediately rotate the affected credentials → if
 historical commits are involved, rewrite them with `git filter-repo` (not the deprecated

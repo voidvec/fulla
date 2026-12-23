@@ -1,6 +1,8 @@
 #include <fulla/drogon/controllers/AuthorizationEndpointController.h>
 #include "../observability/ControllerLatency.h"
+#include <fulla/common/observability/AuditActions.h>
 #include <fulla/common/ports/IConsentChallengeStore.h>
+#include <fulla/drogon/adapters/DrogonAuditSink.h>
 #include <fulla/common/ports/IFailureRateLimiter.h>
 #include <fulla/common/utils/RateLimiter.h>
 #include <fulla/oauth2/access/ScopeDecision.h>
@@ -1635,7 +1637,7 @@ void AuthorizationEndpointController::pushedAuthorizationRequest(
        recordParFailure,
        recordParSuccess]() mutable {
           auto sendParErrorAndRecord =
-            [sendParError, recordParFailure](
+            [plugin, req, clientId, sendParError, recordParFailure](
               std::shared_ptr<std::function<void(const ::drogon::HttpResponsePtr &)>> cb,
               ::drogon::HttpStatusCode status,
               const std::string &error,
@@ -1644,6 +1646,17 @@ void AuthorizationEndpointController::pushedAuthorizationRequest(
             ) {
                 if (status == ::drogon::k401Unauthorized)
                     recordParFailure();
+                if (plugin)
+                {
+                    Json::Value details;
+                    details["error"] = error;
+                    details["http_status"] = static_cast<int>(status);
+                    ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                      plugin->getAuditSink(),
+                      ::fulla::common::observability::audit_events::kParRejected,
+                      "failure", req, clientId.empty() ? "anonymous" : clientId, "par",
+                      clientId.empty() ? "unknown" : clientId, details);
+                }
                 sendParError(std::move(cb), status, error, description, wwwAuth);
             };
 
@@ -1745,7 +1758,9 @@ void AuthorizationEndpointController::pushedAuthorizationRequest(
                 client,
                 requirePkce,
                 nowSecs,
-                [sharedCb, sendParError](fulla::oauth2::protocol::ParCreateResult res) {
+                [plugin, req, clientId = client.clientId, sharedCb, sendParError](
+                  fulla::oauth2::protocol::ParCreateResult res
+                ) {
                     if (!res.ok)
                     {
                         sendParError(
@@ -1757,6 +1772,13 @@ void AuthorizationEndpointController::pushedAuthorizationRequest(
                         return;
                     }
 
+                    if (plugin)
+                    {
+                        ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                          plugin->getAuditSink(),
+                          ::fulla::common::observability::audit_events::kParSubmitted,
+                          "success", req, clientId, "par", clientId);
+                    }
                     Json::Value body;
                     body["request_uri"] = res.requestUri;
                     body["expires_in"] = static_cast<Json::Int64>(res.expiresIn);
