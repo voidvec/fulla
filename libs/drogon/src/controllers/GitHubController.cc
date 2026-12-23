@@ -1,4 +1,6 @@
 #include <fulla/drogon/controllers/GitHubController.h>
+#include <fulla/common/config/ConfigManager.h>
+#include <fulla/common/crypto/DataEncryptor.h>
 #include <drogon/HttpClient.h>
 #include <drogon/drogon.h>
 #include <fulla/drogon/controllers/SocialTokenIssuer.h>
@@ -536,9 +538,24 @@ void GitHubController::createNewLinkedUser(
     // account takeover: the upsert returned the victim's id and the flow
     // issued tokens as the victim). A conflict now returns no row and the
     // login fails.
+    std::string emailBlindIndex;
+    if (!githubEmail.empty())
+    {
+        if (const char *rawBlindKey =
+              fulla::common::config::ConfigManager::getProcessEnv("FULLA_EMAIL_BLIND_INDEX_KEY");
+            rawBlindKey && *rawBlindKey != '\0')
+        {
+            if (auto key = fulla::common::crypto::decodeHexKey32(rawBlindKey))
+            {
+                if (auto idx = fulla::common::crypto::computeEmailBlindIndex(*key, githubEmail))
+                    emailBlindIndex = *idx;
+            }
+        }
+    }
+
     db->execSqlAsync(
-      "INSERT INTO users (username, password_hash, salt, email, email_verified) "
-      "VALUES ($1, $2, '', $3, true) "
+      "INSERT INTO users (username, password_hash, salt, email, email_blind_index, email_verified) "
+      "VALUES ($1, $2, '', $3, NULLIF($4, ''), true) "
       "ON CONFLICT (username) DO NOTHING "
       "RETURNING id, public_sub",
       [this, req, callbackPtr, db, provider, subject, username](const ::drogon::orm::Result &userResult) {
@@ -662,7 +679,8 @@ void GitHubController::createNewLinkedUser(
       },
       username,
       passwordHash,
-      githubEmail
+      githubEmail,
+      emailBlindIndex
     );
 }
 

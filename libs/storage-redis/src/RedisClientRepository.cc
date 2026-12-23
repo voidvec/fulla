@@ -60,7 +60,7 @@ void RedisClientRepository::getClient(const std::string &clientId, ClientCallbac
         cb(std::nullopt);
         return;
     }
-    std::string cmd = "HGETALL oauth2:client:" + clientId;
+    const std::string redisKey = "oauth2:client:" + clientId;
     redisClient_->execCommandAsync(
       [cb, clientId](const RedisResult &result) {
           if (result.type() == RedisResultType::kNil || result.type() != RedisResultType::kArray)
@@ -77,6 +77,8 @@ void RedisClientRepository::getClient(const std::string &clientId, ClientCallbac
 
           OAuth2Client client;
           client.clientId = clientId;
+          // Fail-closed default: absent client_type is treated as CONFIDENTIAL.
+          client.clientType = ::fulla::oauth2::model::ClientType::CONFIDENTIAL;
           for (size_t i = 0; i < arr.size(); i += 2)
           {
               if (i + 1 >= arr.size())
@@ -87,13 +89,58 @@ void RedisClientRepository::getClient(const std::string &clientId, ClientCallbac
                   client.clientSecretHash = val;
               else if (key == "salt")
                   client.salt = val;
+              else if (key == "client_type")
+              {
+                  client.clientType = (val == "PUBLIC")
+                                        ? ::fulla::oauth2::model::ClientType::PUBLIC
+                                        : ::fulla::oauth2::model::ClientType::CONFIDENTIAL;
+              }
               else if (key == "redirect_uris")
               {
                   auto json = parseJson(val);
                   if (json.isArray())
                   {
                       for (const auto &uri : json)
-                          client.redirectUris.push_back(uri.asString());
+                      {
+                          if (uri.isString())
+                              client.redirectUris.push_back(uri.asString());
+                      }
+                  }
+              }
+              else if (key == "post_logout_redirect_uris")
+              {
+                  auto json = parseJson(val);
+                  if (json.isArray())
+                  {
+                      for (const auto &uri : json)
+                      {
+                          if (uri.isString())
+                              client.postLogoutRedirectUris.push_back(uri.asString());
+                      }
+                  }
+              }
+              else if (key == "allowed_scopes")
+              {
+                  auto json = parseJson(val);
+                  if (json.isArray())
+                  {
+                      for (const auto &s : json)
+                      {
+                          if (s.isString())
+                              client.allowedScopes.push_back(s.asString());
+                      }
+                  }
+              }
+              else if (key == "allowed_grant_types")
+              {
+                  auto json = parseJson(val);
+                  if (json.isArray())
+                  {
+                      for (const auto &g : json)
+                      {
+                          if (g.isString())
+                              client.allowedGrantTypes.push_back(g.asString());
+                      }
                   }
               }
               else if (key == "allowed_resources")
@@ -113,6 +160,18 @@ void RedisClientRepository::getClient(const std::string &clientId, ClientCallbac
                   if (val == "legacy" || val == "strict")
                       client.offlineAccessPolicy = val;
               }
+              else if (key == "token_endpoint_auth_method")
+              {
+                  client.tokenEndpointAuthMethod = val;
+              }
+              else if (key == "jwks")
+              {
+                  client.jwksJson = val;
+              }
+              else if (key == "require_pushed_authorization_requests")
+              {
+                  client.requirePushedAuthorizationRequests = (val == "true" || val == "1");
+              }
           }
           cb(client);
       },
@@ -120,7 +179,8 @@ void RedisClientRepository::getClient(const std::string &clientId, ClientCallbac
           LOG_ERROR << "Redis getClient error: " << e.what();
           cb(std::nullopt);
       },
-      cmd.c_str()
+      "HGETALL %s",
+      redisKey.c_str()
     );
 }
 
@@ -137,21 +197,25 @@ void RedisClientRepository::validateClient(
         return;
     }
     LOG_DEBUG << "validateClient called for: " << clientId;
+    const std::string redisKey = "oauth2:client:" + clientId;
     if (clientSecret.empty())
     {
-        std::string cmd = "EXISTS oauth2:client:" + clientId;
+        // Only PUBLIC clients may authenticate with an empty client_secret;
+        // CONFIDENTIAL clients (or hashes omitting client_type) fail closed.
         redisClient_->execCommandAsync(
-          [cb](const RedisResult &result) { cb(result.asInteger() == 1); },
+          [cb](const RedisResult &result) {
+              cb(result.type() == RedisResultType::kString && result.asString() == "PUBLIC");
+          },
           [cb](const RedisException &e) {
-              LOG_ERROR << "Redis EXISTS error: " << e.what();
+              LOG_ERROR << "Redis HGET client_type error: " << e.what();
               cb(false);
           },
-          cmd.c_str()
+          "HGET %s client_type",
+          redisKey.c_str()
         );
     }
     else
     {
-        std::string cmd = "HMGET oauth2:client:" + clientId + " secret salt";
         redisClient_->execCommandAsync(
           [cb, inputSecret = clientSecret](const RedisResult &result) {
               LOG_DEBUG << "validateClient HMGET result received";
@@ -163,10 +227,17 @@ void RedisClientRepository::validateClient(
                   return;
               }
               auto arr = result.asArray();
-              if (
-                arr.size() < 2 || arr[0].type() == RedisResultType::kNil ||
-                arr[1].type() == RedisResultType::kNil
-              )
+              if (arr.size() < 3)
+              {
+                  cb(false);
+                  return;
+              }
+              if (arr[2].type() == RedisResultType::kString && arr[2].asString() == "PUBLIC")
+              {
+                  cb(true);
+                  return;
+              }
+              if (arr[0].type() == RedisResultType::kNil || arr[1].type() == RedisResultType::kNil)
               {
                   // HMGET returns an array of nil elements (not a top-level
                   // nil) when the hash key doesn't exist or the requested
@@ -208,7 +279,8 @@ void RedisClientRepository::validateClient(
               LOG_ERROR << "Redis validateClient HMGET error: " << e.what();
               cb(false);
           },
-          cmd.c_str()
+          "HMGET %s secret salt client_type",
+          redisKey.c_str()
         );
     }
 }

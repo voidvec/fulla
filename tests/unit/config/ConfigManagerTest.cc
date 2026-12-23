@@ -745,4 +745,54 @@ DROGON_TEST(Unit_P0_ConfigManager_P3_5_HaModeAndPoolSizeValidation)
         std::string err;
         CHECK(fulla::common::config::ConfigManager::validate(cfg, err));
     }
+
+    // 11. HA mode rejects standalone redis storage_type (must be postgres).
+    {
+        Json::Value cfg = makeValidHaConfig();
+        cfg["plugins"][0]["config"]["storage_type"] = "redis";
+        std::string err;
+        CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.find("redis") != std::string::npos);
+    }
+
+    // 12. Compliance encryption/blind-index keys fail closed when malformed.
+    {
+        ScopedEnvVar badEnc("FULLA_DATA_ENCRYPTION_KEYS", "k1:not-valid-hex");
+        Json::Value cfg = makeValidHaConfig();
+        std::string err;
+        CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.find("FULLA_DATA_ENCRYPTION_KEYS") != std::string::npos);
+    }
+    {
+        ScopedEnvVar goodEnc(
+          "FULLA_DATA_ENCRYPTION_KEYS",
+          "k1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        );
+        ScopedEnvVar wrongKid("FULLA_DATA_ENCRYPTION_ACTIVE_KID", "missing-kid");
+        Json::Value cfg = makeValidHaConfig();
+        std::string err;
+        CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.find("FULLA_DATA_ENCRYPTION_ACTIVE_KID") != std::string::npos);
+    }
+    {
+        ScopedEnvVar badBlind("FULLA_EMAIL_BLIND_INDEX_KEY", "short-hex");
+        Json::Value cfg = makeValidHaConfig();
+        std::string err;
+        CHECK(!fulla::common::config::ConfigManager::validate(cfg, err));
+        CHECK(err.find("FULLA_EMAIL_BLIND_INDEX_KEY") != std::string::npos);
+    }
+    {
+        ScopedEnvVar goodEnc(
+          "FULLA_DATA_ENCRYPTION_KEYS",
+          "k1:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        );
+        ScopedEnvVar goodKid("FULLA_DATA_ENCRYPTION_ACTIVE_KID", "k1");
+        ScopedEnvVar goodBlind(
+          "FULLA_EMAIL_BLIND_INDEX_KEY",
+          "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+        );
+        Json::Value cfg = makeValidHaConfig();
+        std::string err;
+        CHECK(fulla::common::config::ConfigManager::validate(cfg, err));
+    }
 }
