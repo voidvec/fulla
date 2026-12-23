@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import argparse
 import base64
+from datetime import datetime, timezone
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -64,13 +66,36 @@ def _canonicalize_details(entry: Dict[str, Any]) -> str:
     return text
 
 
+_PG_SHORT_TZ_RE = re.compile(r"([+-]\d{2})$")
+
+
+def _normalize_timestamp(raw: str) -> str:
+    """Normalize PostgreSQL / ISO-8601 timestamps to second-precision UTC Z."""
+    if not raw:
+        return ""
+    candidate = raw.strip()
+    if candidate.endswith("Z"):
+        candidate = candidate[:-1] + "+00:00"
+    else:
+        candidate = _PG_SHORT_TZ_RE.sub(r"\1:00", candidate)
+    try:
+        dt = datetime.fromisoformat(candidate)
+    except ValueError:
+        return raw
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    else:
+        dt = dt.astimezone(timezone.utc)
+    return dt.replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def compute_event_hash(entry: Dict[str, Any]) -> str:
     canonical = (
         _lp("fulla-audit-chain-v1")
         + _lp(_opt_str(entry, "chain_stream_id", "stream_id"))
         + _lp(_opt_str(entry, "chain_sequence", "sequence", default="0"))
         + _lp(_opt_str(entry, "request_id", "event_id"))
-        + _lp(_opt_str(entry, "timestamp", "timestamp_iso"))
+        + _lp(_normalize_timestamp(_opt_str(entry, "timestamp", "timestamp_iso")))
         + _lp(_opt_str(entry, "actor_id"))
         + _lp(_opt_str(entry, "action"))
         + _lp(_opt_str(entry, "target_type"))

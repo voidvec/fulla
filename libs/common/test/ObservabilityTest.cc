@@ -94,6 +94,18 @@ TEST(StructuredLoggerTest, SanitizesSecretsAndFormatsTrustedJsonEnvelope)
     EXPECT_EQ(parsed["http.status_code"].asString(), "200");
     EXPECT_EQ(parsed["message"].asString().find("tok-secret-999"), std::string::npos);
     EXPECT_FALSE(parsed["timestamp"].asString().empty());
+
+    // F-15: bootstrap password colon form, MFA secret, PKCE verifier, token-exchange
+    // tokens, and raw auth headers must all be redacted.
+    const std::string extraDirty =
+      "created admin with password: BootPass999! mfa_secret=JBSWY3DPEHPK3PXP "
+      "code_verifier=pkce-val-123 subject_token=subj-tok-456 Authorization: Basic abcdef";
+    const std::string extraClean = sanitizeLogMessage(extraDirty);
+    EXPECT_EQ(extraClean.find("BootPass999!"), std::string::npos);
+    EXPECT_EQ(extraClean.find("JBSWY3DPEHPK3PXP"), std::string::npos);
+    EXPECT_EQ(extraClean.find("pkce-val-123"), std::string::npos);
+    EXPECT_EQ(extraClean.find("subj-tok-456"), std::string::npos);
+    EXPECT_EQ(extraClean.find("abcdef"), std::string::npos);
 }
 
 }  // namespace

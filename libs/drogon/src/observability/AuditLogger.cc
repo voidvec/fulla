@@ -122,12 +122,17 @@ void AuditLogger::log(const fulla::common::observability::AuditEvent &event)
 
         Json::StreamWriterBuilder writer;
         writer["indentation"] = "";
+        writer["emitUTF8"] = true;
         std::string detailsStr =
           event.details.isNull() ? "{}" : Json::writeString(writer, event.details);
 
         // P3-8 C3 (V055): stamp tamper-evident per-stream hash chain metadata
         // under an in-process mutex (zero DB row-lock contention across HA replicas).
-        const auto nowDate = ::trantor::Date::now();
+        // Truncate to whole seconds so the persisted TIMESTAMPTZ matches the
+        // second-precision UTC ISO-8601 string hashed into chain_event_hash.
+        const auto nowRaw = ::trantor::Date::now();
+        const auto nowDate =
+          ::trantor::Date((nowRaw.microSecondsSinceEpoch() / 1000000LL) * 1000000LL);
         const std::string timestampIso = nowDate.toCustomFormattedString("%Y-%m-%dT%H:%M:%SZ");
         fulla::common::observability::AuditChainEntry stamped;
         {

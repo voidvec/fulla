@@ -611,10 +611,15 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
     /// P1-3 (#280): the cached enabled-mapping claim names for
     /// claims_supported (refreshed at startup and on admin mapping
     /// writes via refreshMappedClaimNames()).
+    /// Prefer getMappedClaimNamesSnapshot() from request threads.
     const std::vector<std::string> &getMappedClaimNames() const
     {
         return mappedClaimNames_;
     }
+
+    /// Thread-safe snapshot of enabled-mapping claim names for concurrent
+    /// discovery reads while refreshMappedClaimNames() updates asynchronously.
+    std::vector<std::string> getMappedClaimNamesSnapshot() const;
 
     /// P1-3 (#280): re-read the enabled mappings and update the cached
     /// claim-name list (fire-and-forget; the next discovery read sees
@@ -712,6 +717,7 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
     // invalidation (see refreshMappedClaimNames).
     std::shared_ptr<class fulla::drogon::adapters::CachedClaimMappingsProvider> claimMappingsCache_;
     // P1-3 (#280): cached enabled-mapping claim names (claims_supported).
+    mutable std::mutex mappedClaimNamesMutex_;
     std::vector<std::string> mappedClaimNames_;
 
     struct OwnerStatusMemo

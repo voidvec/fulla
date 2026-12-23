@@ -103,15 +103,29 @@ void setupObservability(const Json::Value &config)
     if (logFmt == fulla::common::observability::LogFormat::Json)
     {
         // Route all trantor LOG_* application logs through the sanitized
-        // structured JSON formatter with atomic per-line writes.
+        // structured JSON formatter with atomic per-line writes, preserving
+        // the real severity emitted in trantor's header prefix.
         trantor::Logger::setOutputFunction(
           [](const char *msg, const uint64_t len) {
               std::string raw(msg, static_cast<size_t>(len));
               while (!raw.empty() && (raw.back() == '\n' || raw.back() == '\r'))
                   raw.pop_back();
+              auto level = fulla::common::ports::LogLevel::Info;
+              const std::string_view head(raw.data(), std::min<size_t>(raw.size(), 64));
+              if (head.find(" FATAL ") != std::string_view::npos)
+                  level = fulla::common::ports::LogLevel::Fatal;
+              else if (head.find(" ERROR ") != std::string_view::npos)
+                  level = fulla::common::ports::LogLevel::Error;
+              else if (head.find(" WARN ") != std::string_view::npos ||
+                       head.find(" WARN  ") != std::string_view::npos)
+                  level = fulla::common::ports::LogLevel::Warn;
+              else if (head.find(" DEBUG ") != std::string_view::npos)
+                  level = fulla::common::ports::LogLevel::Debug;
+              else if (head.find(" TRACE ") != std::string_view::npos)
+                  level = fulla::common::ports::LogLevel::Trace;
               writeAtomicJsonLine(
                 fulla::common::observability::formatStructuredLogJson(
-                  fulla::common::ports::LogLevel::Info, "app", raw, nullptr, {}
+                  level, "app", raw, nullptr, {}
                 )
               );
           },

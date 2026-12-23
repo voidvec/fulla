@@ -460,7 +460,7 @@ void DiscoveryController::oidcDiscovery(
     // mapping writes) so this handler stays synchronous.
     if (auto *plugin = resolvePlugin(); plugin != nullptr)
     {
-        for (const auto &extra : plugin->getMappedClaimNames())
+        for (const auto &extra : plugin->getMappedClaimNamesSnapshot())
         {
             if (!extra.empty())
                 discovery["claims_supported"].append(extra);

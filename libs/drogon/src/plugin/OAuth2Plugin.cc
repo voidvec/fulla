@@ -1750,6 +1750,12 @@ void OAuth2Plugin::saveTokenPair(
         callback(false);
 }
 
+std::vector<std::string> OAuth2Plugin::getMappedClaimNamesSnapshot() const
+{
+    std::lock_guard<std::mutex> lock(mappedClaimNamesMutex_);
+    return mappedClaimNames_;
+}
+
 void OAuth2Plugin::refreshMappedClaimNames()
 {
     // P1-3 (#280): cache refresh for claims_supported. Fire-and-forget;
@@ -1772,6 +1778,7 @@ void OAuth2Plugin::refreshMappedClaimNames()
               names.push_back(m.claimName);
           std::sort(names.begin(), names.end());
           names.erase(std::unique(names.begin(), names.end()), names.end());
+          std::lock_guard<std::mutex> lock(mappedClaimNamesMutex_);
           mappedClaimNames_ = std::move(names);
       });
 }
@@ -1835,7 +1842,23 @@ void OAuth2Plugin::lookupOwnerStatusChecked(
               {
                   try
                   {
+                      constexpr size_t kMaxOwnerStatusCacheEntries = 4096;
                       std::lock_guard<std::mutex> cacheLock(memo->ownerStatusMutex_);
+                      if (memo->ownerStatusCache_.size() >= kMaxOwnerStatusCacheEntries &&
+                          memo->ownerStatusCache_.find(clientId) == memo->ownerStatusCache_.end())
+                      {
+                          const auto now = std::chrono::steady_clock::now();
+                          for (auto it = memo->ownerStatusCache_.begin();
+                               it != memo->ownerStatusCache_.end();)
+                          {
+                              if (now >= it->second.second)
+                                  it = memo->ownerStatusCache_.erase(it);
+                              else
+                                  ++it;
+                          }
+                          if (memo->ownerStatusCache_.size() >= kMaxOwnerStatusCacheEntries)
+                              memo->ownerStatusCache_.clear();
+                      }
                       memo->ownerStatusCache_[clientId] = {result.value, cacheUntil};
                   }
                   catch (const std::exception &)
