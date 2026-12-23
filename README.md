@@ -500,9 +500,9 @@ AGPL-3.0 — see [LICENSE](LICENSE). Prior releases (v1.0.0) remain MIT.
 
 fulla is dual-licensed: the open-source core — everything needed to run a complete IAM,
 including all protocol semantics (organization claims, admin consent, org-scoped tokens,
-federated login) — ships under AGPL-3.0; a commercial license is available for closed-source
+federated login, SCIM 2.0 directory provisioning) — ships under AGPL-3.0; a commercial license is available for closed-source
 integration or OEM redistribution that AGPL-3.0 does not permit. The planned enterprise
-subscription (directory sync, policy management, audit compliance, support) never gates
+subscription (policy management, audit compliance, support) never gates
 login protocols: core features will not move behind a paywall.
 
 The thin client SDKs ([`clients/python`](clients/python),

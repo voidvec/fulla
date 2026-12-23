@@ -142,7 +142,7 @@ volumes:
 > `/docker-entrypoint-initdb.d`, so these two mounts are **no-ops** for first-time
 > initialization; actual schema initialization is performed by the backend's `FULLA_AUTO_MIGRATE`.
 
-> **Volume rename since v1.8.1**: the dev data volumes are `fulla_postgres_dev`,
+> **Volume rename since v1.9.0**: the dev data volumes are `fulla_postgres_dev`,
 > `fulla_redis_dev` and `fulla_prometheus_dev` (previously `oauth2-plugin_*_prod`).
 > The rename does not migrate data: starting the renamed stack mounts empty volumes. The
 > schema and the clients come back on their own (see above), but the seeded `admin/admin`

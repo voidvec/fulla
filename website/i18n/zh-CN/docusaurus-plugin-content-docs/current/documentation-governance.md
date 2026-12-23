@@ -33,7 +33,7 @@
 | security-architecture.md | **REWRITE** | L36 secret 传输说法违反 F-017（默认 Basic 头）；威胁表未覆盖 PR#85 已修威胁（#78 伪造登出/#79 缓存竞态/#54 软删除绕过） |
 | testing-guide.md | **REWRITE** | L274 测试数 364+450（实为 501）；L86-119 四月快照；L195-263 四份"[DOC]（已归档）"悬空引用 |
 | data-consistency.md | **MERGE → data-persistence** | 窄而正确，但缺 #79 延迟双删这一最新一致性内容 |
-| docker-guide.md | **MERGE → docker-deployment** | 与后者六成重叠；L19 容器命名 `oauth2-{service}` 漏改（最后一处网关容器已在 v1.8.1 改名）；保留其独有：命名规范表/调试容器/full_test_docker 脚本 |
+| docker-guide.md | **MERGE → docker-deployment** | 与后者六成重叠；L19 容器命名 `oauth2-{service}` 漏改（最后一处网关容器已在 v1.9.0 改名）；保留其独有：命名规范表/调试容器/full_test_docker 脚本 |
 | google-guide.md + wechat-guide.md | **MERGE → social-login.md** | 同构孪生篇；google L45 无按钮 vs L53 点按钮自相矛盾；以 GitHub 已接线为主线索 |
 | plugin-integration.md | **MERGE → sdk-integration-guide** | 后者 §3 的 quickstart 子集 |
 | security-hardening.md | **MERGE → security-architecture** | 限流数字与 config.prod.json 全面不符（3/2/5 vs 文档 5/5/10）；四月快照与悬空引用删除；须注明 Hodor 仅 prod 启用 |

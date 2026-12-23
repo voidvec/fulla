@@ -107,7 +107,7 @@ services:
       fulla-postgres:
         condition: service_healthy
       fulla-redis:
-        condition: service_started
+        condition: service_healthy
     environment:
       - FULLA_ENV=${FULLA_ENV:-production}
       - FULLA_ISSUER=${FULLA_ISSUER}
@@ -139,7 +139,7 @@ services:
       - DETAILED_VALIDATION_ERRORS=${DETAILED_VALIDATION_ERRORS:-false}
       # Optional: set the bootstrap admin's initial password explicitly;
       # when empty AdminBootstrapper generates a random one and prints it
-      # ONCE to the container log (read it via `docker compose logs backend`).
+      # ONCE to the container log (read it via `docker compose logs fulla-backend`).
       - FULLA_BOOTSTRAP_ADMIN_PASSWORD=${FULLA_BOOTSTRAP_ADMIN_PASSWORD:-}
       # External auth (optional)
       - FULLA_GITHUB_CLIENT_ID=${FULLA_GITHUB_CLIENT_ID:-}
@@ -207,7 +207,7 @@ services:
       # migrations/seed are baked into the image (/app/sql/*) -- no volume
       # mounts, so the running container matches the released artifact.
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:5555/health"]
+      test: ["CMD", "curl", "-f", "http://localhost:5555/health/ready"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -285,6 +285,11 @@ services:
       - redisdata:/data
     networks:
       - fulla-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
   fulla-prometheus:
     image: prom/prometheus:latest

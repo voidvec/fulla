@@ -285,10 +285,16 @@ jobs:
           docker run -d --name "$REDIS_CONTAINER" \
             -p 56379:6379 redis:7-alpine --requirepass 123456
           for _ in $(seq 1 30); do
-            docker exec "$PG_CONTAINER" pg_isready -U fulla_user -d postgres >/dev/null 2>&1 && break
+            docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -U fulla_user -d "$PG_DATABASE" >/dev/null 2>&1 \
+              && docker exec "$PG_CONTAINER" psql -h 127.0.0.1 -U fulla_user -d "$PG_DATABASE" -c 'SELECT 1' >/dev/null 2>&1 \
+              && break
             sleep 1
           done
-          docker exec "$PG_CONTAINER" pg_isready -U fulla_user -d postgres
+          docker exec "$PG_CONTAINER" pg_isready -h 127.0.0.1 -U fulla_user -d "$PG_DATABASE"
+          for _ in $(seq 1 30); do
+            docker exec "$REDIS_CONTAINER" redis-cli -a 123456 -n "$REDIS_DB" ping >/dev/null 2>&1 && break
+            sleep 1
+          done
           docker exec "$REDIS_CONTAINER" redis-cli -a 123456 -n "$REDIS_DB" ping
 
       - name: Non-sticky 2-replica nginx E2E smoke

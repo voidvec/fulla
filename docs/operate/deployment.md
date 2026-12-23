@@ -668,7 +668,7 @@ The backend overrides configuration-file values with environment variables (prec
 >
 > **Read from the process environment only**: `FULLA_SIGNING_KEY`, `FULLA_JWT_KEY_PATH`, `FULLA_AUTO_MIGRATE`, `FULLA_BOOTSTRAP_ADMIN_PASSWORD`, `FULLA_BOOTSTRAP_ADMIN_EMAIL`, the `FULLA_SMTP_*` variables and `DETAILED_VALIDATION_ERRORS` are not read from a `.env` file. Pass them through the container / orchestrator environment (`env_file:` / `environment:`). A value that only sits in a mounted `.env` file is reported at startup and ignored — it used to be ignored silently. See the configuration guide, "`.env` file vs. process environment".
 >
-> **Not every variable reaches the compose backend**: `docker-compose.prod.yml` passes the variables listed in `deploy/env/docker.env.example`. The backend also reads a number of variables that no shipped deployment surface passes yet (pool sizes, the open-platform switches, Vault, OpenTelemetry); they are enumerated in `NOT_PASSED_BY_COMPOSE` in `tools/deploy/check_env_wiring.py` and tracked in #537.
+> **All documented backend variables are wired**: `docker-compose.prod.yml` and the Helm chart pass the full set of backend `FULLA_*` variables listed in `deploy/env/docker.env.example` (only deprecated pre-rename aliases and single-node topology variables stay waived in `tools/deploy/check_env_wiring.py`).
 
 ### Nginx configuration
 
@@ -731,7 +731,7 @@ echo "Save this password — you will need it to log in to the admin console."
 
 # Preferred: let the server bootstrap the admin on first start (random
 # PBKDF2 password printed ONCE to the container log):
-#   docker compose logs backend | grep Bootstrap
+#   docker compose logs fulla-backend | grep Bootstrap
 # Or set it explicitly before first start: FULLA_BOOTSTRAP_ADMIN_PASSWORD=...
 # Optionally also set a real mailbox for the admin:
 #   FULLA_BOOTSTRAP_ADMIN_EMAIL=admin@your-domain.com
@@ -929,7 +929,7 @@ dcp --profile migrate run --rm --build migrate
 dcp up -d --build
 ```
 
-> **Upgrades that change a Docker name need a maintenance window** (v1.8.1 is the first: the network key `oauth2-net` → `fulla-net`). With the compose file of the new version, `run --rm migrate` re-creates `fulla-postgres` on the new network *before* anything else happens, cutting the still-running old backend off from its database — its `/health` endpoint keeps reporting healthy while every DB-backed request fails. There is no in-place variant of this upgrade: `--no-deps` strands the migrate container on the new network where it cannot resolve `fulla-postgres`, and pinning the old network name only helps the migration step, not the switch. Use the stop-first sequence instead (outage from the `down` until the stack is back, data volumes untouched):
+> **Upgrades that change a Docker name need a maintenance window** (v1.9.0 is the first: the network key `oauth2-net` → `fulla-net`). With the compose file of the new version, `run --rm migrate` re-creates `fulla-postgres` on the new network *before* anything else happens, cutting the still-running old backend off from its database — its `/health` endpoint keeps reporting healthy while every DB-backed request fails. There is no in-place variant of this upgrade: `--no-deps` strands the migrate container on the new network where it cannot resolve `fulla-postgres`, and pinning the old network name only helps the migration step, not the switch. Use the stop-first sequence instead (outage from the `down` until the stack is back, data volumes untouched):
 >
 > ```bash
 > dcp down            # the OLD compose file, without -v
@@ -942,6 +942,18 @@ dcp up -d --build
 > ```
 >
 > Releases that change only the image tag keep the rolling sequence above. The upgrade notes of each release say which case applies.
+
+### Rollback
+
+Additive schema migrations in `v1.x` remain backwards-compatible with the previous minor release, so rolling back an image-only upgrade only requires pinning the previous `FULLA_VERSION` in `.env.docker` and restarting the stack:
+
+```bash
+# Edit .env.docker: FULLA_VERSION=<previous release>
+dcp pull
+dcp up -d
+```
+
+If rolling back across a compose network/container rename (e.g. `v1.9.0` → `v1.8.0`), follow the same stop-first sequence in reverse (`dcp down` with the new compose file without `-v`, restore the previous compose file and `FULLA_VERSION`, then `dcp up -d`). If a database backup must be restored, see [Database backup](#database-backup) below and [HA Backup & Restore](ha-backup-restore.md).
 
 ### Database backup
 
@@ -969,7 +981,7 @@ sudo systemctl start certbot.timer
 (crontab -l 2>/dev/null; echo "0 3 1 * * sudo certbot renew --quiet && sudo cp /etc/letsencrypt/live/your-domain.com/fullchain.pem /path/to/repo/deploy/nginx/ssl/ && sudo cp /etc/letsencrypt/live/your-domain.com/privkey.pem /path/to/repo/deploy/nginx/ssl/ && docker exec fulla-nginx nginx -s reload") | sudo crontab -
 ```
 
-> The cron job copies the renewed certs to the nginx SSL directory and reloads the gateway (since v1.8.1 the container is `fulla-nginx`; it was `oauth2-nginx` before). Adjust paths and the container name to match your deployment. `/etc/letsencrypt/live` is root-only, hence the `sudo cp`.
+> The cron job copies the renewed certs to the nginx SSL directory and reloads the gateway (since v1.9.0 the container is `fulla-nginx`; it was `oauth2-nginx` before). Adjust paths and the container name to match your deployment. `/etc/letsencrypt/live` is root-only, hence the `sudo cp`.
 
 ### Monitoring
 

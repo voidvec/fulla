@@ -133,7 +133,7 @@ volumes:
 
 > **WARNING** **注意**：postgres entrypoint **不会**递归进入 `/docker-entrypoint-initdb.d` 的子目录，因此这两个挂载对首次初始化是 **no-op**，真正的 schema 初始化由后端的 `FULLA_AUTO_MIGRATE` 完成。
 
-> **卷改名（v1.8.1 起）**：开发数据卷为 `fulla_postgres_dev`、`fulla_redis_dev`、`fulla_prometheus_dev`（旧名 `oauth2-plugin_*_prod`）。改名不迁移数据：用新名启动的开发栈会挂上空卷。schema 和客户端会自行回来（见上），但 seed 的 `admin/admin` 不会——用 `scripts/backend/setup-database.sh` 应用 `apps/server/seed/dev_admin_user.sql`，或从后端日志读随机生成的 bootstrap 密码。要保留现有开发数据，在首次启动前手动搬运：
+> **卷改名（v1.9.0 起）**：开发数据卷为 `fulla_postgres_dev`、`fulla_redis_dev`、`fulla_prometheus_dev`（旧名 `oauth2-plugin_*_prod`）。改名不迁移数据：用新名启动的开发栈会挂上空卷。schema 和客户端会自行回来（见上），但 seed 的 `admin/admin` 不会——用 `scripts/backend/setup-database.sh` 应用 `apps/server/seed/dev_admin_user.sql`，或从后端日志读随机生成的 bootstrap 密码。要保留现有开发数据，在首次启动前手动搬运：
 >
 > ```bash
 > docker volume rename oauth2-plugin_postgres_prod fulla_postgres_dev

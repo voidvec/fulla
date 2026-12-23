@@ -145,7 +145,7 @@ networks:
 
 volumes:
   # Explicit names so the dev data survives a project-directory rename.
-  # Renamed from oauth2-plugin_*_prod in v1.8.1; the rename does not migrate
+  # Renamed from oauth2-plugin_*_prod in v1.9.0; the rename does not migrate
   # data -- a stack started from these names mounts EMPTY volumes (schema and
   # the config.json-seeded clients come back on their own; the seeded
   # admin/admin does not, see docs/operate/docker-deployment.md §4). To keep
