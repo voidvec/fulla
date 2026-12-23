@@ -1497,11 +1497,19 @@ std::chrono::steady_clock::duration ttl = std::chrono::seconds(60)
 )
 : inner_(std::move(inner)), ttl_(ttl)
 ;
+~CachedClaimMappingsProvider() override
+;
 void getEnabledMappings(MappingsCallback &&cb) override
 ;
 void invalidate()
 ;
 private:
+struct LifeGuard
+{
+std::mutex mutex;
+bool alive = true;
+};
+std::shared_ptr<LifeGuard> lifeGuard_ = std::make_shared<LifeGuard>();
 std::shared_ptr<fulla::common::ports::IClaimMappingsProvider> inner_;
 const std::chrono::steady_clock::duration ttl_;
 std::mutex mutex_;
@@ -5547,6 +5555,7 @@ std::function<void(std::optional<std::string>)> &&cb
 );
 const std::vector<std::string> &getMappedClaimNames() const
 ;
+std::vector<std::string> getMappedClaimNamesSnapshot() const;
 void refreshMappedClaimNames();
 void lookupOwnerStatus(
 const std::string &clientId,
@@ -5589,6 +5598,7 @@ std::shared_ptr<fulla::drogon::adapters::StorageRoleProvider> roleProvider_;
 std::shared_ptr<fulla::drogon::authz::RolePermissionResolver> rolePermissionResolver_;
 std::shared_ptr<fulla::common::ports::IClaimMappingsProvider> claimMappingsProvider_;
 std::shared_ptr<class fulla::drogon::adapters::CachedClaimMappingsProvider> claimMappingsCache_;
+mutable std::mutex mappedClaimNamesMutex_;
 std::vector<std::string> mappedClaimNames_;
 struct OwnerStatusMemo
 {

@@ -36,6 +36,12 @@ class CachedClaimMappingsProvider : public fulla::common::ports::IClaimMappingsP
     {
     }
 
+    ~CachedClaimMappingsProvider() override
+    {
+        std::lock_guard<std::mutex> lock(lifeGuard_->mutex);
+        lifeGuard_->alive = false;
+    }
+
     void getEnabledMappings(MappingsCallback &&cb) override
     {
         std::optional<std::vector<fulla::common::ports::ClaimMappingEntry>> cached;
@@ -55,12 +61,16 @@ class CachedClaimMappingsProvider : public fulla::common::ports::IClaimMappingsP
             return;
         }
         inner_->getEnabledMappings(
-          [this, cb = std::make_shared<MappingsCallback>(std::move(cb))](
+          [this, life = lifeGuard_, cb = std::make_shared<MappingsCallback>(std::move(cb))](
             std::vector<fulla::common::ports::ClaimMappingEntry> entries) mutable {
               {
-                  std::lock_guard<std::mutex> lock(mutex_);
-                  cache_ = entries;
-                  cachedAt_ = std::chrono::steady_clock::now();
+                  std::lock_guard<std::mutex> lifeLock(life->mutex);
+                  if (life->alive)
+                  {
+                      std::lock_guard<std::mutex> lock(mutex_);
+                      cache_ = entries;
+                      cachedAt_ = std::chrono::steady_clock::now();
+                  }
               }
               (*cb)(std::move(entries));
           });
@@ -75,6 +85,13 @@ class CachedClaimMappingsProvider : public fulla::common::ports::IClaimMappingsP
     }
 
   private:
+    struct LifeGuard
+    {
+        std::mutex mutex;
+        bool alive = true;
+    };
+
+    std::shared_ptr<LifeGuard> lifeGuard_ = std::make_shared<LifeGuard>();
     std::shared_ptr<fulla::common::ports::IClaimMappingsProvider> inner_;
     const std::chrono::steady_clock::duration ttl_;
     std::mutex mutex_;

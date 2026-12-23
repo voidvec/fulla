@@ -161,4 +161,28 @@ TEST(AuditChainTest, DetectsTailTruncationAndForgedCheckpointSignature)
     EXPECT_NE(forgedRes.reason.find("signature"), std::string::npos);
 }
 
+TEST(AuditChainTest, NonAsciiUtf8DetailsRoundTripsDeterministically)
+{
+    AuditChainEntry draft;
+    draft.eventId = "req-utf8-1";
+    draft.timestampIso = "2026-12-23T02:22:29Z";
+    draft.actorId = "admin-1";
+    draft.action = "user_create";
+    draft.targetType = "user";
+    draft.targetId = "u-1";
+    draft.outcome = "success";
+    draft.detailsCanonicalJson = "{\"note\":\"\xe4\xb8\xad\xe6\x96\x87\xe5\xae\xa1\xe8\xae\xa1\"}";
+
+    auto stamped = appendToAuditChain("node-utf8", 0, kAuditChainGenesisHash, draft);
+    EXPECT_EQ(stamped.sequence, 1u);
+    EXPECT_EQ(stamped.eventHash.size(), 64u);
+    // Must match scripts/ops/verify-audit-chain.py compute_event_hash() byte-for-byte.
+    EXPECT_EQ(
+      stamped.eventHash,
+      "59e07b7bdee48fb6fc0f11e2dc2ece2b42e90fb12259ab33d235448b4a3f9f02"
+    );
+    auto res = verifyAuditChain({stamped});
+    EXPECT_TRUE(res.ok) << res.reason;
+}
+
 }  // namespace
