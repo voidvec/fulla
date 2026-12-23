@@ -187,10 +187,11 @@ void MfaService::verifyLoginCode(
     }
 
     auto clock = clock_;
+    auto crypto = crypto_;
     auto replayState = replayState_;
     mfaRepo_->getMfaData(
       userId,
-      [clock, replayState, userId, code, callback = std::move(callback)](
+      [clock, crypto, replayState, userId, code, callback = std::move(callback)](
         std::optional<MfaData> data
       ) {
           if (!data || !data->enabled || data->secret.empty())
@@ -226,7 +227,8 @@ void MfaService::verifyLoginCode(
           }
           if (sharedClaimForSecret)
           {
-              const std::string fp = crypto->sha256Hex(data->secret).substr(0, 16);
+              const std::string fp =
+                crypto ? crypto->sha256Hex(data->secret).substr(0, 16) : std::string();
               sharedClaimForSecret(userId, fp, *matchedStep, std::function<void(bool)>(callback));
               return;
           }
