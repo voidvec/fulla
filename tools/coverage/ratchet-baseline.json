@@ -1,39 +1,39 @@
 {
   "libs": {
     "common": {
-      "covered": 364,
-      "total": 490,
-      "pct": 74.3
+      "covered": 1259,
+      "total": 1528,
+      "pct": 82.4
     },
     "drogon": {
-      "covered": 6967,
-      "total": 12056,
-      "pct": 57.8
+      "covered": 17084,
+      "total": 25485,
+      "pct": 67.0
     },
     "identity": {
-      "covered": 1294,
-      "total": 1485,
-      "pct": 87.1
+      "covered": 4138,
+      "total": 4851,
+      "pct": 85.3
     },
     "oauth2": {
-      "covered": 936,
-      "total": 1054,
-      "pct": 88.8
+      "covered": 2526,
+      "total": 2828,
+      "pct": 89.3
     },
     "storage-memory": {
-      "covered": 421,
-      "total": 434,
-      "pct": 97.0
+      "covered": 620,
+      "total": 630,
+      "pct": 98.4
     },
     "storage-postgres": {
-      "covered": 1047,
-      "total": 1936,
-      "pct": 54.1
+      "covered": 3486,
+      "total": 6059,
+      "pct": 57.5
     },
     "storage-redis": {
-      "covered": 705,
-      "total": 1134,
-      "pct": 62.2
+      "covered": 963,
+      "total": 1577,
+      "pct": 61.1
     }
   }
 }
