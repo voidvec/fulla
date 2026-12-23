@@ -41,7 +41,7 @@ namespace
 
 std::string getGitHubConfig(const std::string &key)
 {
-    auto config = ::drogon::app().getCustomConfig();
+    const auto &config = ::drogon::app().getCustomConfig();
     if (config.isMember("external_auth") && config["external_auth"].isMember("github"))
     {
         return config["external_auth"]["github"].get(key, "").asString();

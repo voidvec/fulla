@@ -21,6 +21,30 @@
         "redisPoolSize": { "type": "integer", "minimum": 1, "maximum": 64 },
         "terminationGracePeriodSeconds": { "type": "integer", "minimum": 1, "maximum": 600 },
         "autoMigrate": { "type": "boolean" },
+        "logFormat": { "type": "string", "enum": ["", "text", "json"] },
+        "otelEnabled": { "type": ["boolean", "string"] },
+        "otelEndpoint": { "type": "string" },
+        "dataEncryptionActiveKid": { "type": "string" },
+        "auditChainStreamId": { "type": "string" },
+        "auditRetentionMonths": { "type": ["integer", "string"] },
+        "cleanupIntervalSeconds": { "type": ["integer", "string"] },
+        "openPlatform": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": ["boolean", "string"] },
+            "maxAppsPerUser": { "type": ["integer", "string"] }
+          }
+        },
+        "vault": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": ["boolean", "string"] },
+            "addr": { "type": "string" },
+            "mount": { "type": "string" },
+            "secretPath": { "type": "string" },
+            "roleId": { "type": "string" }
+          }
+        },
         "legacyAliasService": {
           "type": "object",
           "properties": {

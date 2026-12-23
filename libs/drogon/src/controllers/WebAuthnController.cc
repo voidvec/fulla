@@ -72,7 +72,7 @@ void respondWebAuthnUnavailable(
 // (same static-instance pattern as PasswordHasher).
 std::string getRpId()
 {
-    auto config = ::drogon::app().getCustomConfig();
+    const auto &config = ::drogon::app().getCustomConfig();
     if (config.isMember("webauthn") && config["webauthn"].isMember("rp_id"))
         return config["webauthn"]["rp_id"].asString();
     return "localhost";
@@ -80,7 +80,7 @@ std::string getRpId()
 
 std::string getRpName()
 {
-    auto config = ::drogon::app().getCustomConfig();
+    const auto &config = ::drogon::app().getCustomConfig();
     if (config.isMember("webauthn") && config["webauthn"].isMember("rp_name"))
         return config["webauthn"]["rp_name"].asString();
     return "Fulla";

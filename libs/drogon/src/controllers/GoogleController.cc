@@ -28,7 +28,7 @@ const std::string GOOGLE_CLIENT_SECRET_KEY = "client_secret";
 
 std::string getGoogleConfig(const std::string &key)
 {
-    auto config = ::drogon::app().getCustomConfig();
+    const auto &config = ::drogon::app().getCustomConfig();
     if (config.isMember("external_auth") && config["external_auth"].isMember("google"))
     {
         return config["external_auth"]["google"].get(key, "").asString();

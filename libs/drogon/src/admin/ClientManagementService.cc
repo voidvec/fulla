@@ -94,7 +94,7 @@ std::optional<std::string> validateRedirectUriList(const std::string &list)
 
 bool allowInsecureResourceUriFromConfig()
 {
-    auto cfg = ::drogon::app().getCustomConfig();
+    const auto &cfg = ::drogon::app().getCustomConfig();
     if (
       cfg.isMember("auth") &&
       cfg["auth"].isMember("allow_insecure_resource_uri") &&

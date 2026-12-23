@@ -299,7 +299,7 @@ void OAuth2Plugin::initAndStart(const Json::Value &config)
     // config value, same default, just read at a different (equally
     // startup-time) point.
     std::string issuer = "http://localhost:5555";
-    auto customConfig = drogon::app().getCustomConfig();
+    const auto &customConfig = drogon::app().getCustomConfig();
     if (customConfig.isMember("metadata") && customConfig["metadata"].isMember("issuer"))
     {
         issuer = customConfig["metadata"]["issuer"].asString();

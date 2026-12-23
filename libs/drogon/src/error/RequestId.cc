@@ -2,6 +2,8 @@
 #include <fulla/drogon/adapters/OpenSslUuidGenerator.h>
 #include <fulla/drogon/observability/RequestContextHelper.h>
 
+#include <array>
+#include <functional>
 #include <mutex>
 
 namespace fulla::common::error
@@ -42,13 +44,16 @@ std::string RequestId::generate()
 
 namespace
 {
-// Protects concurrent lazy cache reads/inserts on req->attributes() (a plain
-// std::map) when multiple async DB callbacks invoke RequestId::resolve() on
-// the same HttpRequest from different IO threads.
-std::mutex &requestIdAttrMutex()
+// Striped mutex table keyed by the HttpRequest Attributes pointer so concurrent
+// async callbacks on the SAME request are synchronized without serializing
+// unrelated requests behind a single global mutex (#564).
+constexpr size_t kAttrMutexStripes = 64;
+
+std::mutex &requestIdAttrMutexFor(const void *attrsPtr)
 {
-    static std::mutex m;
-    return m;
+    static std::array<std::mutex, kAttrMutexStripes> stripes;
+    const size_t idx = std::hash<const void *>{}(attrsPtr) & (kAttrMutexStripes - 1);
+    return stripes[idx];
 }
 }  // namespace
 
@@ -58,42 +63,46 @@ std::string RequestId::resolve(const ::drogon::HttpRequestPtr &req)
     {
         if (auto attrs = req->attributes())
         {
-            std::lock_guard<std::mutex> lock(requestIdAttrMutex());
-            try
+            auto &stripe = requestIdAttrMutexFor(attrs.get());
             {
-                if (attrs->find(fulla::drogon::observability::kAttrRequestId))
+                std::lock_guard<std::mutex> lock(stripe);
+                try
                 {
-                    const auto cached =
-                      attrs->get<std::string>(fulla::drogon::observability::kAttrRequestId);
-                    if (!cached.empty())
-                        return cached;
+                    if (attrs->find(fulla::drogon::observability::kAttrRequestId))
+                    {
+                        const auto cached =
+                          attrs->get<std::string>(fulla::drogon::observability::kAttrRequestId);
+                        if (!cached.empty())
+                            return cached;
+                    }
+                }
+                catch (...)
+                {
                 }
             }
-            catch (...)
+            const std::string header = req->getHeader(kHeader);
+            const std::string candidate = isValid(header) ? header : generate();
             {
+                std::lock_guard<std::mutex> lock(stripe);
+                try
+                {
+                    if (attrs->find(fulla::drogon::observability::kAttrRequestId))
+                    {
+                        const auto existing =
+                          attrs->get<std::string>(fulla::drogon::observability::kAttrRequestId);
+                        if (!existing.empty())
+                            return existing;
+                    }
+                }
+                catch (...)
+                {
+                }
+                attrs->insert(fulla::drogon::observability::kAttrRequestId, candidate);
             }
+            return candidate;
         }
         const std::string header = req->getHeader(kHeader);
-        const std::string candidate = isValid(header) ? header : generate();
-        if (auto attrs = req->attributes())
-        {
-            std::lock_guard<std::mutex> lock(requestIdAttrMutex());
-            try
-            {
-                if (attrs->find(fulla::drogon::observability::kAttrRequestId))
-                {
-                    const auto existing =
-                      attrs->get<std::string>(fulla::drogon::observability::kAttrRequestId);
-                    if (!existing.empty())
-                        return existing;
-                }
-            }
-            catch (...)
-            {
-            }
-            attrs->insert(fulla::drogon::observability::kAttrRequestId, candidate);
-        }
-        return candidate;
+        return isValid(header) ? header : generate();
     }
     return generate();
 }

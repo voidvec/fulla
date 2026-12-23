@@ -33,7 +33,7 @@ Result validateRedirectUriScheme(const std::string &uri)
         if (isLoopbackHost("http://127.0.0.1") || isLoopbackHost("http://[::1]"))
             return Result::success();
 
-        auto cfg = ::drogon::app().getCustomConfig();
+        const auto &cfg = ::drogon::app().getCustomConfig();
         if (
           cfg.isMember("auth") && cfg["auth"].isMember("allow_http_redirect_uri") &&
           cfg["auth"]["allow_http_redirect_uri"].asBool()

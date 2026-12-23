@@ -55,7 +55,7 @@ def extract_ps1_endpoints(filepath: Path) -> set:
         uri = match.group(1)
         method = match.group(2).upper()
         endpoint = normalize_endpoint(uri)
-        if endpoint and '/oauth2' in endpoint or '/api' in endpoint or '/health' in endpoint or '/.well-known' in endpoint:
+        if endpoint and ('/oauth2' in endpoint or '/api' in endpoint or '/scim' in endpoint or '/health' in endpoint or '/.well-known' in endpoint):
             endpoints.add((method, endpoint))
 
     return endpoints
@@ -70,7 +70,7 @@ def extract_sh_endpoints(filepath: Path) -> set:
         method = match.group(1).upper()
         uri = match.group(2)
         endpoint = normalize_endpoint(uri)
-        if endpoint and ('/oauth2' in endpoint or '/api' in endpoint or '/health' in endpoint or '/.well-known' in endpoint):
+        if endpoint and ('/oauth2' in endpoint or '/api' in endpoint or '/scim' in endpoint or '/health' in endpoint or '/.well-known' in endpoint):
             endpoints.add((method, endpoint))
 
     # Also find simple curl calls (GET by default)
@@ -80,7 +80,7 @@ def extract_sh_endpoints(filepath: Path) -> set:
             if match:
                 uri = match.group(1)
                 endpoint = normalize_endpoint(uri)
-                if endpoint and ('/oauth2' in endpoint or '/api' in endpoint or '/health' in endpoint or '/.well-known' in endpoint):
+                if endpoint and ('/oauth2' in endpoint or '/api' in endpoint or '/scim' in endpoint or '/health' in endpoint or '/.well-known' in endpoint):
                     endpoints.add(('GET', endpoint))
 
     return endpoints

@@ -1223,7 +1223,7 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
     // custom_config is read by both WebAuthn (rp_id/rp_name) and Social
     // (external_auth.*) config below; read it once here (only the
     // feature-specific sub-blocks are guarded).
-    auto customConfig = ::drogon::app().getCustomConfig();
+    const auto &customConfig = ::drogon::app().getCustomConfig();
 
     // Task 24 slice 5: WebAuthnService. rp_id/rp_name mirror
     // WebAuthnController.cc's own getRpId()/getRpName() config reads

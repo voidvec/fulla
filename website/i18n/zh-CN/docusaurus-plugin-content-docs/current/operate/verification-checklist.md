@@ -115,20 +115,11 @@ docker exec fulla-redis redis-cli -a redis_secret_pass INFO memory
 ### 1.3 网络连通性验证
 
 ```powershell
-# 从后端容器测试数据库连接
-docker exec fulla-backend ping -c 3 fulla-postgres
+# 最小化后端运行镜像仅包含 curl（不包含 ping/nslookup）。
+# 通过 /health/ready 验证 fulla-backend 到 PostgreSQL 与 Redis 的连通性：
+docker exec fulla-backend curl -sf http://localhost:5555/health/ready
 
-# 预期：3 packets transmitted, 3 received, 0% packet loss
-
-# 从后端容器测试 Redis 连接
-docker exec fulla-backend ping -c 3 fulla-redis
-
-# 预期：3 packets transmitted, 3 received, 0% packet loss
-
-# 检查 DNS 解析
-docker exec fulla-backend nslookup fulla-postgres
-
-# 预期：返回 fulla-postgres 的容器 IP 地址（如 172.x.x.x）
+# 预期：返回 HTTP 200 JSON，且 postgres 与 redis 探针均为健康状态
 ```
 
 ---

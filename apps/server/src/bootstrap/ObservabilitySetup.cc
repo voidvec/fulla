@@ -23,6 +23,10 @@ struct ObservabilityState
 {
     std::mutex mutex;
     std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> tracer;
+    // Non-owning atomic pointer valid from setupObservability() until
+    // shutdownObservability() (after drogon::app().run() exits), removing
+    // per-request mutex acquisitions in PreRouting/PostHandling (#564).
+    std::atomic<fulla::drogon::adapters::OtlpHttpTracer *> activeTracer{nullptr};
     std::atomic<int> logFormat{
       static_cast<int>(fulla::common::observability::LogFormat::Text)
     };
@@ -144,6 +148,7 @@ void setupObservability(const Json::Value &config)
     {
         std::lock_guard<std::mutex> lock(obsState().mutex);
         obsState().tracer = tracer;
+        obsState().activeTracer.store(tracer.get(), std::memory_order_release);
         obsState().logFormat.store(static_cast<int>(logFmt), std::memory_order_release);
         obsState().tracingEnabled.store(tcfg.enabled, std::memory_order_release);
     }
@@ -164,12 +169,8 @@ void setupObservability(const Json::Value &config)
         fulla::common::observability::RequestContext ctx;
         ctx.requestId = fulla::common::error::RequestId::resolve(req);
 
-        std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> activeTracer;
-        if (tracing)
-        {
-            std::lock_guard<std::mutex> lock(obsState().mutex);
-            activeTracer = obsState().tracer;
-        }
+        auto *activeTracer =
+          tracing ? obsState().activeTracer.load(std::memory_order_acquire) : nullptr;
         if (activeTracer)
         {
             const auto incoming =
@@ -211,12 +212,8 @@ void setupObservability(const Json::Value &config)
               resp->addHeader(kRequestIdHeader, ctx.requestId);
           }
 
-          std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> activeTracer;
-          if (tracing)
-          {
-              std::lock_guard<std::mutex> lock(obsState().mutex);
-              activeTracer = obsState().tracer;
-          }
+          auto *activeTracer =
+            tracing ? obsState().activeTracer.load(std::memory_order_acquire) : nullptr;
 
           const std::string route =
             fulla::common::observability::normalizeHttpRouteTemplate(req->path());
@@ -274,6 +271,7 @@ void shutdownObservability()
     std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> tracer;
     {
         std::lock_guard<std::mutex> lock(obsState().mutex);
+        obsState().activeTracer.store(nullptr, std::memory_order_release);
         tracer = std::move(obsState().tracer);
         obsState().tracingEnabled.store(false, std::memory_order_release);
     }

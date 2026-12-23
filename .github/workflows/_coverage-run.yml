@@ -188,13 +188,13 @@ jobs:
         # seeded an EMPTY baseline for exactly this reason before).
         working-directory: build/${{ env.PRESET }}
         run: |
-          gcda_count=$(find libs -name '*.gcda' | wc -l)
+          gcda_count=$(find libs apps -name '*.gcda' 2>/dev/null | wc -l)
           echo "Found $gcda_count .gcda files"
           if [ "$gcda_count" -eq 0 ]; then
             echo "::error::No coverage data produced (instrumentation or test run failed)"
             exit 1
           fi
-          find libs -name '*.gcda' -print0 | xargs -0 -n 32 gcov -j -p || true
+          find libs apps -name '*.gcda' -print0 2>/dev/null | xargs -0 -n 32 gcov -j -p || true
           repo_wide=$(find . -name '*.gcov.json.gz' | wc -l)
           echo "gcov produced $repo_wide report(s) repo-wide; relocating any left in the cwd into libs/"
           find . -maxdepth 1 -name '*.gcov.json.gz' -exec mv {} libs/ \; 2>/dev/null || true

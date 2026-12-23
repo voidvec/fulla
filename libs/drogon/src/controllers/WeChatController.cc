@@ -28,7 +28,7 @@ const std::string WECHAT_SECRET_KEY = "secret";
 
 std::string getWeChatConfig(const std::string &key)
 {
-    auto config = ::drogon::app().getCustomConfig();
+    const auto &config = ::drogon::app().getCustomConfig();
     if (config.isMember("external_auth") && config["external_auth"].isMember("wechat"))
     {
         return config["external_auth"]["wechat"].get(key, "").asString();
