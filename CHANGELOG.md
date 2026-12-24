@@ -11,6 +11,10 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Admin API no longer returns 500 on malformed admin request bodies** (#571, #572, #573): `PUT /api/admin/roles/{id}/permissions` crashed with an unhandled jsoncpp exception on a non-object body and failed with a database error (`IN ()` SQL) on an empty permissions array — an empty array now clears the role's permissions, and a non-object body is a 400; `POST /api/admin/clients` and `PUT /api/admin/clients/{id}` rejected a wrong-typed field (e.g. `redirect_uris` as an array) with an unhandled conversion exception — they now answer 400 naming the field. Covered by admin HTTP integration tests.
+
 ## [1.9.0] - 2026-12-23
 
 ### ⚠️ Breaking (deployment / operational)

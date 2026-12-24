@@ -442,7 +442,13 @@ void RoleScopeAdminService::putRolePermissions(
         return;
     }
     auto jsonBody = req->getJsonObject();
-    if (!jsonBody || !jsonBody->isMember("permissions") || !(*jsonBody)["permissions"].isArray())
+    // #571: the object check must come FIRST -- isMember() on a non-object
+    // body (e.g. a bare JSON array) throws inside jsoncpp ("find requires
+    // objectValue"), which used to escape as a 500.
+    if (
+      !jsonBody || !jsonBody->isObject() || !jsonBody->isMember("permissions") ||
+      !(*jsonBody)["permissions"].isArray()
+    )
     {
         respondError(
           req, cb, "VALIDATION_MISSING_REQUIRED_FIELD",
@@ -530,6 +536,23 @@ void RoleScopeAdminService::putRolePermissions(
                             req, cb, "DB_QUERY_ERROR",
                             "put role permissions (rolled back): " + what);
                       });
+                  // #572: an empty replacement clears the role's permissions.
+                  // Nothing to validate or insert, and an empty IN () list
+                  // builds malformed SQL, so run the mapping delete and go
+                  // straight to the commit path.
+                  if (requested.empty())
+                  {
+                      txn->execSqlAsync(
+                        "DELETE FROM role_permissions WHERE role_id = $1",
+                        [txn, respondCommitted, id](const Result &) {
+                            (*respondCommitted)();
+                        },
+                        [txnError](const DrogonDbException &e) {
+                            (*txnError)(e.base().what());
+                        },
+                        id);
+                      return;
+                  }
                   // Step 1: validate every requested permission name exists
                   // (fail the whole replace otherwise — no partial grants).
                   try
