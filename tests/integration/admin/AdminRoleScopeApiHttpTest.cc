@@ -272,3 +272,78 @@ DROGON_TEST(Integration_P2_AdminScope_OrgSeed_PlantedSelfService)
       });
     CHECK(selfService.get_future().get());
 }
+
+// ---------------------------------------------------------------------------
+// #571 regression: a non-object body (bare JSON array) used to escape as an
+// unhandled jsoncpp exception (500 INTERNAL_ERROR) because the isMember()
+// guard ran before any isObject() check. Must be a 400 validation error.
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P1_AdminRole_Permissions_ArrayBody_Returns400)
+{
+    ADMIN_ROLESCOPE_SKIP_GUARD;
+
+    auto token = loginAsAdmin();
+    REQUIRE(token.has_value());
+
+    Json::Value arrayBody = Json::Value(Json::arrayValue);
+    auto resp = sendPutJson("/api/admin/roles/1/permissions", arrayBody, *token);
+    REQUIRE(resp != nullptr);
+    CHECK(statusIs(resp, drogon::k400BadRequest));
+}
+
+// ---------------------------------------------------------------------------
+// #572 regression: an EMPTY permissions array is a valid full-replace (it
+// clears the role's permissions). It used to build malformed SQL ("IN ()")
+// and fail with 500 DB_QUERY_ERROR. Round-trip: create a role, grant one,
+// clear with [], read back empty, delete the role.
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P0_AdminRole_Permissions_EmptyArray_Clears)
+{
+    ADMIN_ROLESCOPE_SKIP_GUARD;
+
+    auto token = loginAsAdmin();
+    REQUIRE(token.has_value());
+
+    Json::Value createBody;
+    createBody["name"] = "test-perm-role-" + uniqueSuffix();
+    auto createResp = sendPostJson("/api/admin/roles", createBody, *token);
+    REQUIRE(createResp != nullptr);
+    REQUIRE(statusIs(createResp, drogon::k201Created));
+    Json::Value created;
+    REQUIRE(parseJsonBody(createResp, created));
+    REQUIRE(created.isMember("id"));
+    const int roleId = created["id"].asInt();
+
+    // Grant one permission, then clear with an empty array -> 200 (no 500).
+    Json::Value grantBody;
+    Json::Value one(Json::arrayValue);
+    one.append("users:read");
+    grantBody["permissions"] = one;
+    auto grantResp = sendPutJson(
+      "/api/admin/roles/" + std::to_string(roleId) + "/permissions", grantBody, *token);
+    REQUIRE(grantResp != nullptr);
+    CHECK(statusIs(grantResp, drogon::k200OK));
+
+    Json::Value clearBody;
+    Json::Value none(Json::arrayValue);
+    clearBody["permissions"] = none;
+    auto clearResp = sendPutJson(
+      "/api/admin/roles/" + std::to_string(roleId) + "/permissions", clearBody, *token);
+    REQUIRE(clearResp != nullptr);
+    CHECK(statusIs(clearResp, drogon::k200OK));
+
+    // Read-back: the permission set is empty after the clear.
+    auto listResp = sendGet(
+      "/api/admin/roles/" + std::to_string(roleId) + "/permissions", *token);
+    REQUIRE(listResp != nullptr);
+    CHECK(statusIs(listResp, drogon::k200OK));
+    Json::Value listed;
+    REQUIRE(parseJsonBody(listResp, listed));
+    const Json::Value &perms = listed.isMember("permissions") ? listed["permissions"]
+                                                              : listed["data"];
+    CHECK(perms.isArray() && perms.empty());
+
+    auto delResp = sendDelete("/api/admin/roles/" + std::to_string(roleId), *token);
+    REQUIRE(delResp != nullptr);
+    CHECK(statusIs(delResp, drogon::k200OK));
+}

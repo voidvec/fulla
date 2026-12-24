@@ -509,3 +509,33 @@ DROGON_TEST(Integration_P1_AdminClient_ListClients_Pagination)
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// #573 regression: redirect_uris sent as a JSON array (the API contract is a
+// comma-separated string) used to escape as an unhandled jsoncpp conversion
+// exception (500 INTERNAL_ERROR). Must be a 400 validation error naming the
+// field. Also covers the non-object body guard on the same handler.
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P1_AdminClient_Create_WrongTypedField_Returns400)
+{
+    ADMIN_CLIENT_SKIP_GUARD;
+
+    auto token = loginAsAdmin();
+    REQUIRE(token.has_value());
+
+    Json::Value badBody;
+    badBody["name"] = "test-array-uris-" + std::to_string(
+      std::chrono::high_resolution_clock::now().time_since_epoch().count() % 1000000);
+    Json::Value uris(Json::arrayValue);
+    uris.append("https://example.com/cb");
+    badBody["redirect_uris"] = uris;
+    auto resp = sendPostJson("/api/admin/clients", badBody, *token);
+    REQUIRE(resp != nullptr);
+    CHECK(statusIs(resp, drogon::k400BadRequest));
+
+    // A bare non-object body must also be a 400 (the isObject guard), not 500.
+    Json::Value arrayBody = Json::Value(Json::arrayValue);
+    auto resp2 = sendPostJson("/api/admin/clients", arrayBody, *token);
+    REQUIRE(resp2 != nullptr);
+    CHECK(statusIs(resp2, drogon::k400BadRequest));
+}

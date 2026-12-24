@@ -469,6 +469,23 @@ void ClientManagementService::listClients(const ::drogon::HttpRequestPtr &req, R
     }
 }
 
+// #573: name of the first listed field that is present but not a JSON
+// string, or "" when the body is well-typed. Guards the .asString()
+// conversions below against unhandled exceptions (a wrong-typed field used
+// to escape as a 500 instead of a 400).
+std::string firstNonStringField(
+  const Json::Value &body,
+  std::initializer_list<const char *> fields
+)
+{
+    for (const auto *field : fields)
+    {
+        if (body.isMember(field) && !body[field].isNull() && !body[field].isString())
+            return field;
+    }
+    return "";
+}
+
 // Validate comma-separated allowed_grant_types against known OAuth2 grants.
 bool validateAllowedGrantTypesCsv(const std::string &csv, std::string &errOut)
 {
@@ -510,8 +527,32 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
     std::string offlineAccessPolicy = fulla::oauth2::protocol::kOfflineAccessPolicyLegacy;
 
     auto jsonBody = req->getJsonObject();
+    if (jsonBody && !jsonBody->isObject())
+    {
+        // #573: get()/asString() on a non-object body throws inside jsoncpp.
+        respondError(
+          req, cb, "VALIDATION_INVALID_INPUT",
+          "createClient: JSON object body required");
+        return;
+    }
     if (jsonBody)
     {
+        if (const std::string bad = firstNonStringField(
+              *jsonBody,
+              {"name",
+               "redirect_uris",
+               "allowed_grant_types",
+               "client_type",
+               "token_endpoint_auth_method",
+               "backchannel_logout_uri",
+               "logo_uri"});
+            !bad.empty())
+        {
+            respondError(
+              req, cb, "VALIDATION_INVALID_INPUT",
+              "createClient: field '" + bad + "' must be a string");
+            return;
+        }
         name = jsonBody->get("name", "").asString();
         redirectUris = jsonBody->get("redirect_uris", "").asString();
         allowedGrantTypes = jsonBody->get("allowed_grant_types", "authorization_code").asString();
@@ -767,9 +808,25 @@ void ClientManagementService::updateClient(
     }
 
     auto jsonBody = req->getJsonObject();
-    if (!jsonBody)
+    if (!jsonBody || !jsonBody->isObject())
     {
+        // #573: isMember() below throws inside jsoncpp on a non-object body.
         respondError(req, cb, "VALIDATION_INVALID_INPUT", "Invalid JSON body");
+        return;
+    }
+    if (const std::string bad = firstNonStringField(
+          *jsonBody,
+          {"name",
+           "redirect_uris",
+           "allowed_grant_types",
+           "token_endpoint_auth_method",
+           "backchannel_logout_uri",
+           "logo_uri"});
+        !bad.empty())
+    {
+        respondError(
+          req, cb, "VALIDATION_INVALID_INPUT",
+          "updateClient: field '" + bad + "' must be a string");
         return;
     }
 
