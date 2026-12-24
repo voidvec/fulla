@@ -19,6 +19,7 @@
             "client_encoding": "",
             "number_of_connections": 4,
             "timeout": 60.0,
+            "reconnect_interval": 2.0,
             "auto_batch": true,
             "connect_options": {
                 "statement_timeout": "5s"

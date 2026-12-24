@@ -5071,6 +5071,11 @@ native Prometheus families are emitted alongside the bounded client aggregates:
   - `FULLA_LOG_FORMAT=json`: structured JSON log output with secret/token redaction and preserved severity levels.
   - `FULLA_AUDIT_CHAIN_STREAM_ID`: per-replica audit hash-chain stream prefix; set `custom_config.audit.checkpoint_signing_key_file` (RSA PEM) and optional `checkpoint_key_id` to periodically sign and persist RS256 checkpoints into `audit_chain_checkpoints`.
 
+## 19. Database Client Resilience (Drogon 1.9.14+)
+
+- **`db_clients[].reconnect_interval`** (seconds, Drogon 1.9.14 `#2611`, Drogon default `1.0`): interval between automatic PostgreSQL reconnect attempts when the database is unreachable. `config.prod.json` sets `2.0` to dampen reconnect storms and log volume during DB failovers.
+- **`db_clients[].timeout`** (seconds): maximum time a queued SQL request waits for a pool connection before failing fast. All shipped profiles now use finite bounds (`30.0` in `config.json` / `config.dev.json`, `60.0` in `config.bench.json` / `config.prod.json`) rather than `-1.0` (infinite wait), preventing silent request pileups under pool exhaustion.
+
 
 ---
 
