@@ -86,6 +86,11 @@ inline const std::vector<EnvOverride> FULLA_ENV_OVERRIDES =
    {"plugins[name=OAuth2Plugin].config.clients.fulla-portal.redirect_uri",
     "FULLA_VUE_REDIRECT_URI",
     false},
+   // Stage 2 (CR-2.3): runtime coroutine migration switch (1/0).
+   // Controls migrated inventory routes only; new coroutine-only handlers are unaffected.
+   {"custom_config.coroutines.migrated_routes_enabled",
+    "FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED",
+    true},
    {"custom_config.cors.allow_origins", "FULLA_CORS_ALLOW_ORIGINS", false, /*isStringList=*/true}};
 
 }  // namespace fulla::common::config

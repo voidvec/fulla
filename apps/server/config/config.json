@@ -207,6 +207,9 @@
         }
     ],
     "custom_config": {
+        "coroutines": {
+            "migrated_routes_enabled": true
+        },
         "mfa": {
             "totp_issuer": "Fulla"
         },
