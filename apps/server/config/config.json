@@ -18,7 +18,7 @@
             "is_fast": false,
             "client_encoding": "",
             "number_of_connections": 10,
-            "timeout": -1.0,
+            "timeout": 30.0,
             "auto_batch": true,
             "connect_options": {
                 "statement_timeout": "5s"

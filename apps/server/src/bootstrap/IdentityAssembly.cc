@@ -1119,21 +1119,15 @@ void wireIdentityServices([[maybe_unused]] const Json::Value &runtimeConfig)
         }
     }
 
-    // Memory-only config (e.g. config.ci.json: "storage_type":"memory",
-    // "db_clients":[]) has NO default DbClient. Drogon's
-    // DbClientManager::getDbClient() hits a hard `assert(dbClientsMap_.find(
-    // name) != dbClientsMap_.end())` -- a process-terminating assert, NOT a
-    // catchable throw -- so the `if (!dbClient)` check below would never be
-    // reached. Guard with the storage-type check BEFORE the getDbClient()
-    // call (same pattern as ContractFixtures.h::getPostgresClientOrNull()).
-    // SessionController/Mfa/WebAuthn/Social then stay on their legacy
-    // (non-injected) fallback paths, as already documented for the no-DB
-    // case. This also fixes a real memory-storage server startup crash, not
-    // just the test leg.
+    // Drogon 1.9.14 (#2547): query app().hasDbClient() directly before
+    // getDbClient() so configs without a default DbClient (e.g. memory-only
+    // CI configs) never hit DbClientManager's hard assert. Also respect
+    // explicit storage_type == "memory" so memory-mode servers stay on their
+    // non-Postgres paths even if db_clients is present.
     auto plugin = drogon::app().getPlugin<::OAuth2Plugin>();
-    if (plugin && plugin->getStorageType() == "memory")
+    if (!drogon::app().hasDbClient() || (plugin && plugin->getStorageType() == "memory"))
     {
-        LOG_WARN << "wireIdentityServices: memory storage (no DB client) -- "
+        LOG_WARN << "wireIdentityServices: no active DB client or memory storage -- "
                     "SessionController/Mfa/WebAuthn/Social stay on legacy paths";
         return;
     }
