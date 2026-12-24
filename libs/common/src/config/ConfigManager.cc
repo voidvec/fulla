@@ -440,7 +440,7 @@ bool ConfigManager::validate(const Json::Value &config, std::string &errorMessag
         }
     }
 
-    // #382: Drogon 1.9.13 registers no loop-quit guard for its session
+    // #382: Drogon <= 1.9.14 registers no loop-quit guard for its session
     // CacheMap when session_timeout == 0 (the noWheels_ branch), so
     // ~CacheMap() calls loop_->invalidateTimer() on an already-destroyed
     // trantor::EventLoop during static teardown (UB on shutdown). A zero
@@ -459,7 +459,7 @@ bool ConfigManager::validate(const Json::Value &config, std::string &errorMessag
         {
             errorMessage =
               "app.session_timeout must be > 0 when app.enable_session is true "
-              "(0 triggers a Drogon 1.9.13 shutdown crash and never expires sessions)";
+              "(0 triggers a Drogon <= 1.9.14 shutdown crash and never expires sessions)";
             return false;
         }
     }
