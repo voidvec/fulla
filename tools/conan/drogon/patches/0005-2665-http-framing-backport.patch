@@ -1,0 +1,494 @@
+diff --git a/lib/src/HttpClientImpl.cc b/lib/src/HttpClientImpl.cc
+index feb4556..71a5513 100644
+--- a/lib/src/HttpClientImpl.cc
++++ b/lib/src/HttpClientImpl.cc
+@@ -640,6 +640,13 @@ void HttpClientImpl::onRecvMessage(const trantor::TcpConnectionPtr &connPtr,
+             responseParser->reset();
+             bytesReceived_ += (msgSize - msg->readableBytes());
+             msgSize = msg->readableBytes();
++            const auto code = static_cast<int>(resp->statusCode());
++            if (code >= 100 && code < 200 && code != k101SwitchingProtocols)
++            {
++                // Informational response, not the final one. Keep waiting for
++                // the response that actually belongs to the request.
++                continue;
++            }
+             handleResponse(resp, std::move(firstReq), connPtr);
+         }
+         else
+diff --git a/lib/src/HttpRequestImpl.cc b/lib/src/HttpRequestImpl.cc
+index c0b7f64..ec1920a 100644
+--- a/lib/src/HttpRequestImpl.cc
++++ b/lib/src/HttpRequestImpl.cc
+@@ -15,6 +15,7 @@
+ #include "HttpRequestImpl.h"
+ #include "HttpFileUploadRequest.h"
+ #include "HttpAppFrameworkImpl.h"
++#include "HttpUtils.h"
+ 
+ #include <drogon/utils/Utilities.h>
+ #include <fstream>
+@@ -440,11 +441,18 @@ void HttpRequestImpl::appendToBuffer(trantor::MsgBuffer *output) const
+         output->append(cachedBody.data(), cachedBody.length());
+ }
+ 
+-void HttpRequestImpl::addHeader(const char *start,
++bool HttpRequestImpl::addHeader(const char *start,
+                                 const char *colon,
+                                 const char *end)
+ {
+-    std::string field(start, colon);
++    // RFC 9112 section 5.1: whitespace is not allowed between the field name
++    // and the colon, and a server must reject such a request. Intermediaries
++    // disagree on how to parse the line, which is a request smuggling vector.
++    std::string_view fieldView(start, colon - start);
++    if (fieldView.empty() ||
++        fieldView.find_first_of(" \t") != std::string_view::npos)
++        return false;
++    std::string field(fieldView);
+     // Field name is case-insensitive.so we transform it to lower;(rfc2616-4.2)
+     std::transform(field.begin(),
+                    field.end(),
+@@ -509,6 +517,22 @@ void HttpRequestImpl::addHeader(const char *start,
+             }
+         }
+     }
++    else if (field == "content-length")
++    {
++        // RFC 9110 section 8.6: Content-Length = 1*DIGIT. RFC 9112 section
++        // 6.3: an invalid value is an unrecoverable framing error, and a
++        // repeated field must be rejected or folded into a single value.
++        // Reject the repeat outright so requests and responses share one
++        // unambiguous policy.
++        size_t parsedLength = 0;
++        if (!parseContentLength(value, parsedLength))
++            return false;
++        if (headers_.find(field) != headers_.end())
++            return false;
++        contentLengthHeaderValue_ = parsedLength;
++        headers_.emplace(std::move(field), std::move(value));
++        return true;
++    }
+     else
+     {
+         switch (field.length())
+@@ -542,6 +566,7 @@ void HttpRequestImpl::addHeader(const char *start,
+         }
+         headers_.emplace(std::move(field), std::move(value));
+     }
++    return true;
+ }
+ 
+ HttpRequestPtr HttpRequest::newHttpRequest()
+diff --git a/lib/src/HttpRequestImpl.h b/lib/src/HttpRequestImpl.h
+index 0956e55..1a6ded5 100644
+--- a/lib/src/HttpRequestImpl.h
++++ b/lib/src/HttpRequestImpl.h
+@@ -340,7 +340,7 @@ class HttpRequestImpl : public HttpRequest
+         connPtr_ = ptr;
+     }
+ 
+-    void addHeader(const char *start, const char *colon, const char *end);
++    bool addHeader(const char *start, const char *colon, const char *end);
+ 
+     void removeHeader(std::string key) override
+     {
+diff --git a/lib/src/HttpRequestParser.cc b/lib/src/HttpRequestParser.cc
+index 2cc15bd..55bb675 100644
+--- a/lib/src/HttpRequestParser.cc
++++ b/lib/src/HttpRequestParser.cc
+@@ -19,7 +19,7 @@
+ #include <cerrno>
+ #include <cstdlib>
+ #include <iostream>
+-#include <limits>
++#include <string_view>
+ #include "HttpAppFrameworkImpl.h"
+ #include "HttpRequestImpl.h"
+ #include "HttpResponseImpl.h"
+@@ -209,11 +209,18 @@ int HttpRequestParser::parseRequest(MsgBuffer *buf)
+                     return 0;
+                 }
+ 
+-                const char *colon = std::find(buf->peek(), crlf, ':');
+-                // found colon
+-                if (colon != crlf)
++                const std::string_view line(buf->peek(), crlf - buf->peek());
++                if (!line.empty())
+                 {
+-                    request_->addHeader(buf->peek(), colon, crlf);
++                    const char *colon = std::find(buf->peek(), crlf, ':');
++                    if (colon == crlf)
++                    {
++                        return -k400BadRequest;
++                    }
++                    if (!request_->addHeader(buf->peek(), colon, crlf))
++                    {
++                        return -k400BadRequest;
++                    }
+                     buf->retrieveUntil(crlf + CRLF_LEN);
+                     continue;
+                 }
+@@ -238,19 +245,9 @@ int HttpRequestParser::parseRequest(MsgBuffer *buf)
+                 if (!len.empty())
+                 {
+                     size_t contentLength = 0;
+-                    for (const unsigned char ch : len)
++                    if (!parseContentLength(len, contentLength))
+                     {
+-                        if (ch < '0' || ch > '9')
+-                        {
+-                            return -k400BadRequest;
+-                        }
+-                        const size_t digit = ch - '0';
+-                        if (contentLength >
+-                            ((std::numeric_limits<size_t>::max)() - digit) / 10)
+-                        {
+-                            return -k400BadRequest;
+-                        }
+-                        contentLength = contentLength * 10 + digit;
++                        return -k400BadRequest;
+                     }
+                     remainContentLength_ = contentLength;
+                     request_->contentLengthHeaderValue_ = remainContentLength_;
+diff --git a/lib/src/HttpResponseImpl.cc b/lib/src/HttpResponseImpl.cc
+index e319319..40f76f2 100644
+--- a/lib/src/HttpResponseImpl.cc
++++ b/lib/src/HttpResponseImpl.cc
+@@ -974,7 +974,7 @@ std::shared_ptr<trantor::MsgBuffer> HttpResponseImpl::
+     return httpString;
+ }
+ 
+-void HttpResponseImpl::addHeader(const char *start,
++bool HttpResponseImpl::addHeader(const char *start,
+                                  const char *colon,
+                                  const char *end)
+ {
+@@ -1079,9 +1079,18 @@ void HttpResponseImpl::addHeader(const char *start,
+     else
+     {
+         if (!isValidHeader(field, value))
+-            return;
++            return true;
++        if (field == "content-length" && headers_.find(field) != headers_.end())
++        {
++            // RFC 9112 section 6.3 permits rejecting a repeated
++            // Content-Length outright. This map keeps only one value, so
++            // reject the repeat instead of letting the last one silently
++            // win, which is a response smuggling vector.
++            return false;
++        }
+         headers_[std::move(field)] = std::move(value);
+     }
++    return true;
+ }
+ 
+ // Every data member must be listed here, in declaration order. Leaving one out
+diff --git a/lib/src/HttpResponseImpl.h b/lib/src/HttpResponseImpl.h
+index 7fb275f..ca6ee0e 100644
+--- a/lib/src/HttpResponseImpl.h
++++ b/lib/src/HttpResponseImpl.h
+@@ -216,7 +216,7 @@ class DROGON_EXPORT HttpResponseImpl : public HttpResponse
+         headers_[std::move(field)] = std::move(value);
+     }
+ 
+-    void addHeader(const char *start, const char *colon, const char *end);
++    bool addHeader(const char *start, const char *colon, const char *end);
+ 
+     void addCookie(const std::string &key, const std::string &value) override
+     {
+diff --git a/lib/src/HttpResponseParser.cc b/lib/src/HttpResponseParser.cc
+index 0daff85..ab5dba1 100644
+--- a/lib/src/HttpResponseParser.cc
++++ b/lib/src/HttpResponseParser.cc
+@@ -14,15 +14,43 @@
+ 
+ #include "HttpResponseParser.h"
+ #include "HttpResponseImpl.h"
++#include "HttpUtils.h"
+ #include <trantor/utils/Logger.h>
+ #include <trantor/utils/MsgBuffer.h>
+ #include <algorithm>
++#include <cctype>
+ #include <cerrno>
+ #include <cstdlib>
++#include <string_view>
+ 
+ using namespace trantor;
+ using namespace drogon;
+ 
++static bool lastTransferCodingIsChunked(const std::string &value)
++{
++    // Transfer-Encoding is a comma-separated list of codings; the final one
++    // determines the framing. Coding names are case-insensitive tokens.
++    const auto lastEnd = value.find_last_not_of(" \t");
++    if (lastEnd == std::string::npos)
++        return false;
++    const auto comma = value.rfind(',', lastEnd);
++    auto begin = (comma == std::string::npos) ? 0 : comma + 1;
++    while (begin <= lastEnd && (value[begin] == ' ' || value[begin] == '\t'))
++        ++begin;
++    std::string coding(value, begin, lastEnd - begin + 1);
++    // Drop any transfer parameters, e.g. "chunked;foo=bar".
++    const auto semicolon = coding.find(';');
++    if (semicolon != std::string::npos)
++        coding.resize(semicolon);
++    while (!coding.empty() && (coding.back() == ' ' || coding.back() == '\t'))
++        coding.pop_back();
++    std::transform(coding.begin(),
++                   coding.end(),
++                   coding.begin(),
++                   [](unsigned char c) { return tolower(c); });
++    return coding == "chunked";
++}
++
+ void HttpResponseParser::reset()
+ {
+     status_ = HttpResponseParseStatus::kExpectResponseLine;
+@@ -119,75 +147,112 @@ bool HttpResponseParser::parseResponse(MsgBuffer *buf)
+             const char *crlf = buf->findCRLF();
+             if (crlf)
+             {
+-                const char *colon = std::find(buf->peek(), crlf, ':');
+-                if (colon != crlf)
++                const std::string_view line(buf->peek(), crlf - buf->peek());
++                if (!line.empty())
+                 {
+-                    responsePtr_->addHeader(buf->peek(), colon, crlf);
++                    const char *colon = std::find(buf->peek(), crlf, ':');
++                    if (colon == crlf ||
++                        !responsePtr_->addHeader(buf->peek(), colon, crlf))
++                    {
++                        // Invalid header section, e.g. missing colon or
++                        // repeated Content-Length field.
++                        return false;
++                    }
+                 }
+                 else
+                 {
+-                    const std::string &len =
+-                        responsePtr_->getHeaderBy("content-length");
+-                    // LOG_INFO << "content len=" << len;
+-                    if (!len.empty())
++                    // End of the header section. Decide how the body is
++                    // delimited (RFC 9112 section 6.3).
++                    const auto code =
++                        static_cast<int>(responsePtr_->statusCode());
++                    const auto &headers = responsePtr_->headers();
++                    const auto lenIt = headers.find("content-length");
++                    const auto encodeIt = headers.find("transfer-encoding");
++                    const bool hasLen = lenIt != headers.end();
++                    const bool hasEncode =
++                        encodeIt != headers.end() && !encodeIt->second.empty();
++
++                    if (parseResponseForHeadMethod_)
+                     {
+-                        try
++                        // A response to HEAD never has a body, regardless of
++                        // the framing fields it carries.
++                        leftBodyLength_ = 0;
++                        status_ = HttpResponseParseStatus::kGotAll;
++                        hasMore = false;
++                    }
++                    else if (code == k204NoContent || code == k304NotModified ||
++                             (code >= 100 && code < 200 &&
++                              code != k101SwitchingProtocols))
++                    {
++                        // RFC 9112 section 6.3: these responses are always
++                        // terminated by the empty line after the header
++                        // section. A Content-Length is allowed on 304 but
++                        // does not describe a body. Informational responses
++                        // are skipped by the caller.
++                        status_ = HttpResponseParseStatus::kGotAll;
++                        hasMore = false;
++                    }
++                    else if (code == k101SwitchingProtocols)
++                    {
++                        std::string upgradeValue =
++                            responsePtr_->getHeaderBy("upgrade");
++                        std::transform(upgradeValue.begin(),
++                                       upgradeValue.end(),
++                                       upgradeValue.begin(),
++                                       [](unsigned char c) {
++                                           return tolower(c);
++                                       });
++                        if (upgradeValue == "websocket")
+                         {
+-                            leftBodyLength_ =
+-                                static_cast<size_t>(std::stoull(len));
++                            // The Websocket response may not have a
++                            // content-length header.
++                            status_ = HttpResponseParseStatus::kGotAll;
++                            hasMore = false;
+                         }
+-                        catch (...)
++                        else
+                         {
+-                            // Malformed Content-Length from peer.
+-                            return false;
++                            status_ = HttpResponseParseStatus::kExpectClose;
++                            if (auto connPtr = conn_.lock())
++                                connPtr->shutdown();
+                         }
+-                        status_ = HttpResponseParseStatus::kExpectBody;
+                     }
+-                    else
++                    else if (hasLen && hasEncode)
++                    {
++                        // RFC 9112 section 6.3: Transfer-Encoding and
++                        // Content-Length together make the framing ambiguous,
++                        // which is a response smuggling vector. Reject rather
++                        // than trust one of them.
++                        return false;
++                    }
++                    else if (hasEncode)
+                     {
+-                        const std::string &encode =
+-                            responsePtr_->getHeaderBy("transfer-encoding");
+-                        if (encode == "chunked")
++                        if (lastTransferCodingIsChunked(encodeIt->second))
+                         {
+                             status_ = HttpResponseParseStatus::kExpectChunkLen;
+-                            hasMore = true;
+                         }
+                         else
+                         {
+-                            if (responsePtr_->statusCode() == k204NoContent ||
+-                                (responsePtr_->statusCode() ==
+-                                         k101SwitchingProtocols &&
+-                                     [this]() -> bool {
+-                                    std::string upgradeValue =
+-                                        responsePtr_->getHeaderBy("upgrade");
+-                                    std::transform(upgradeValue.begin(),
+-                                                   upgradeValue.end(),
+-                                                   upgradeValue.begin(),
+-                                                   [](unsigned char c) {
+-                                                       return tolower(c);
+-                                                   });
+-                                    return upgradeValue == "websocket";
+-                                }()))
+-                            {
+-                                // The Websocket response may not have a
+-                                // content-length header.
+-                                status_ = HttpResponseParseStatus::kGotAll;
+-                                hasMore = false;
+-                            }
+-                            else
+-                            {
+-                                status_ = HttpResponseParseStatus::kExpectClose;
+-                                auto connPtr = conn_.lock();
++                            // Unknown transfer coding: the body runs until
++                            // the connection is closed.
++                            status_ = HttpResponseParseStatus::kExpectClose;
++                            if (auto connPtr = conn_.lock())
+                                 connPtr->shutdown();
+-                                hasMore = true;
+-                            }
+                         }
+                     }
+-                    if (parseResponseForHeadMethod_)
++                    else if (hasLen)
+                     {
+-                        leftBodyLength_ = 0;
+-                        status_ = HttpResponseParseStatus::kGotAll;
+-                        hasMore = false;
++                        if (!parseContentLength(lenIt->second, leftBodyLength_))
++                        {
++                            // Malformed Content-Length from peer.
++                            return false;
++                        }
++                        status_ = HttpResponseParseStatus::kExpectBody;
++                    }
++                    else
++                    {
++                        status_ = HttpResponseParseStatus::kExpectClose;
++                        if (auto connPtr = conn_.lock())
++                            connPtr->shutdown();
+                     }
+                 }
+                 buf->retrieveUntil(crlf + 2);
+@@ -313,17 +378,24 @@ bool HttpResponseParser::parseResponse(MsgBuffer *buf)
+         }
+         else if (status_ == HttpResponseParseStatus::kExpectLastEmptyChunk)
+         {
+-            // last empty chunk
++            // The last chunk may be followed by a trailer section that is
++            // always terminated by an empty line (RFC 9112 section 7.1).
++            // Skip it line by line; consuming a single line would leave the
++            // rest in the buffer to be parsed as the next response.
+             const char *crlf = buf->findCRLF();
+             if (crlf)
+             {
++                const bool emptyLine = (crlf == buf->peek());
+                 buf->retrieveUntil(crlf + 2);
+-                status_ = HttpResponseParseStatus::kGotAll;
+-                responsePtr_->addHeader("content-length",
+-                                        std::to_string(
+-                                            responsePtr_->getBody().length()));
+-                responsePtr_->removeHeaderBy("transfer-encoding");
+-                break;
++                if (emptyLine)
++                {
++                    status_ = HttpResponseParseStatus::kGotAll;
++                    responsePtr_->addHeader(
++                        "content-length",
++                        std::to_string(responsePtr_->getBody().length()));
++                    responsePtr_->removeHeaderBy("transfer-encoding");
++                    break;
++                }
+             }
+             else
+             {
+diff --git a/lib/src/HttpUtils.cc b/lib/src/HttpUtils.cc
+index c95c797..00e9828 100644
+--- a/lib/src/HttpUtils.cc
++++ b/lib/src/HttpUtils.cc
+@@ -16,6 +16,7 @@
+ #include <drogon/utils/Utilities.h>
+ #include <drogon/Cookie.h>
+ #include <trantor/utils/Logger.h>
++#include <limits>
+ #include <map>
+ #include <unordered_map>
+ #include <mutex>
+@@ -757,6 +758,24 @@ bool isValidHeader(std::string_view field, std::string_view value)
+     return true;
+ }
+ 
++bool parseContentLength(std::string_view value, size_t &length)
++{
++    if (value.empty())
++        return false;
++    size_t result = 0;
++    for (const unsigned char ch : value)
++    {
++        if (ch < '0' || ch > '9')
++            return false;
++        const size_t digit = ch - '0';
++        if (result > ((std::numeric_limits<size_t>::max)() - digit) / 10)
++            return false;
++        result = result * 10 + digit;
++    }
++    length = result;
++    return true;
++}
++
+ bool isValidCookie(std::string_view key, std::string_view value)
+ {
+     if (containsCRLF(key) || containsCRLF(value))
+diff --git a/lib/src/HttpUtils.h b/lib/src/HttpUtils.h
+index a28a48d..5c474fc 100644
+--- a/lib/src/HttpUtils.h
++++ b/lib/src/HttpUtils.h
+@@ -58,6 +58,11 @@ bool isValidCookie(std::string_view key, std::string_view value);
+ /// contains a CR or LF character.
+ bool isValidCookie(const Cookie &cookie);
+ 
++/// Parse a Content-Length field value. RFC 9110 section 8.6 defines it as
++/// 1*DIGIT, so an empty value, a sign, embedded whitespace, trailing junk or
++/// an overflow makes the message framing unrecoverable.
++bool parseContentLength(std::string_view value, size_t &length);
++
+ /// Return true if the string contains a CR or LF character, which is not
+ /// allowed in HTTP field names or values (RFC 9110, section 5.5).
+ bool containsCRLF(std::string_view str);

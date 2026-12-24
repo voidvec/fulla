@@ -18,9 +18,21 @@ REM conan install has run once.
 where drogon_ctl >nul 2>&1
 if not errorlevel 1 goto have_drogon_ctl
 set "DROGON_BIN="
-for /d %%D in ("%USERPROFILE%\.conan2\p\b\drogo*") do (
-    if exist "%%D\p\bin\drogon_ctl.exe" set "DROGON_BIN=%%D\p\bin"
-    for /d %%P in ("%%D\p\*") do if exist "%%P\bin\drogon_ctl.exe" set "DROGON_BIN=%%P\bin"
+REM Prefer the exact drogon package resolved by the current build's Conan
+REM CMakeDeps (matches build.sh / _build-test.yml), avoiding stale versions
+REM in %USERPROFILE%\.conan2\p\b\drogo*.
+for %%F in ("%~dp0..\..\build\windows-msvc\Drogon-*-data.cmake" "%~dp0..\..\build\windows-msvc-debug\Drogon-*-data.cmake") do (
+    if exist "%%~F" (
+        for /f tokens^=2^ delims^=^" %%A in ('findstr /c:"drogon_PACKAGE_FOLDER_" "%%~F"') do (
+            if not defined DROGON_BIN if exist "%%A\bin\drogon_ctl.exe" set "DROGON_BIN=%%A\bin"
+        )
+    )
+)
+if not defined DROGON_BIN (
+    for /d %%D in ("%USERPROFILE%\.conan2\p\b\drogo*") do (
+        if exist "%%D\p\bin\drogon_ctl.exe" set "DROGON_BIN=%%D\p\bin"
+        for /d %%P in ("%%D\p\*") do if exist "%%P\bin\drogon_ctl.exe" set "DROGON_BIN=%%P\bin"
+    )
 )
 if not defined DROGON_BIN (
     echo [Error] drogon_ctl not found in PATH or Conan cache.

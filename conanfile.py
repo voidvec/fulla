@@ -56,12 +56,12 @@ class FullaConan(ConanFile):
             )
 
     def requirements(self):
-        self.requires("drogon/1.9.13")
+        self.requires("drogon/1.9.14@fulla/patched")
         self.requires("openssl/3.5.7", override=True)
         self.requires("jsoncpp/1.9.5")
         self.requires("hiredis/1.2.0")
         self.requires("libcurl/8.6.0")
-        self.requires("brotli/1.1.0")
+        self.requires("brotli/1.1.1")
         self.requires("zlib/1.3.1", override=True)
         # #142: real WebAuthn attestation/assertion verification. libcbor
         # backs the typed read-only CborReader in libs/identity/src/webauthn/.

@@ -31,7 +31,7 @@ RUN apt-get update && apt-get install -y \
 # externally managed; in a throwaway builder image installing into it is
 # the intended use (a venv + PATH dance would buy nothing here).
 RUN pip3 install --no-cache-dir --break-system-packages \
-    "conan>=2,<3" "cmake>=3.23" && conan profile detect --force
+    "conan==2.22.1" "cmake>=3.23" && conan profile detect --force
 
 # --- Stage 2: Backend Development (Target: backend-dev) ---
 FROM backend-base AS backend-dev

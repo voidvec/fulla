@@ -136,7 +136,7 @@ jobs:
       - name: Install Conan
         if: inputs.platform != 'macos'
         run: |
-          pip install conan
+          pip install "conan==2.22.1"
           conan profile detect --force
 
       - name: Install Conan (macOS)
@@ -146,7 +146,7 @@ jobs:
         # install. --break-system-packages is safe on an ephemeral CI VM.
         run: |
           brew install ccache
-          pip3 install --break-system-packages conan
+          pip3 install --break-system-packages "conan==2.22.1"
           conan profile detect --force
 
       # --- Conan dependency cache ---
@@ -192,6 +192,7 @@ jobs:
         # rm -rf guards against a stale output-folder from a restored cache.
         run: |
           rm -rf "$PRESET_DIR"
+          conan export tools/conan/drogon
           conan install . --output-folder="$PRESET_DIR" --build=missing -s build_type="$BUILD_TYPE" -s compiler.cppstd=17 ${{ inputs.conan_extra_settings }}
 
       - name: Add drogon_ctl (Conan package) to PATH

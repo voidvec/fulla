@@ -84,7 +84,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y uuid-dev redis-tools ninja-build ccache
-          pip install conan
+          pip install "conan==2.22.1"
           conan profile detect --force
       - name: Probe isolation and SDK cache regression
         run: python -m unittest discover -s tools/feature-matrix -p 'test_*.py' -v
