@@ -98,6 +98,9 @@ false},
 {"plugins[name=OAuth2Plugin].config.clients.fulla-portal.redirect_uri",
 "FULLA_VUE_REDIRECT_URI",
 false},
+{"custom_config.coroutines.migrated_routes_enabled",
+"FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED",
+true},
 {"custom_config.cors.allow_origins", "FULLA_CORS_ALLOW_ORIGINS", false, true}};
 }
 === libs/common/include/fulla/common/coro/Task.h
@@ -5012,6 +5015,76 @@ private:
 static void initApiDocsImpl();
 std::shared_ptr<fulla::identity::WebhookDeliveryService> service_;
 };
+}
+=== libs/drogon/include/fulla/drogon/coro/CoroSwitch.h
+#pragma once
+#include <atomic>
+namespace fulla::drogon::coro
+{
+class CoroSwitch
+{
+public:
+static void setMigratedRoutesEnabled(bool enabled) noexcept
+;
+static bool isMigratedRoutesEnabled() noexcept
+;
+private:
+inline static std::atomic<bool> enabled_{true};
+};
+}
+=== libs/drogon/include/fulla/drogon/coro/CoroTrampoline.h
+#pragma once
+#include <drogon/HttpAppFramework.h>
+#include <drogon/HttpRequest.h>
+#include <drogon/HttpResponse.h>
+#include <drogon/utils/coroutine.h>
+#include <trantor/utils/Logger.h>
+#include <atomic>
+#include <exception>
+#include <functional>
+#include <memory>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+namespace fulla::drogon::coro
+{
+using HttpCallback = std::function<void(const ::drogon::HttpResponsePtr &)>;
+class OnceResponse
+{
+public:
+explicit OnceResponse(HttpCallback &&cb) : cb_(std::move(cb))
+;
+bool respond(const ::drogon::HttpResponsePtr &resp)
+;
+bool hasResponded() const noexcept
+;
+private:
+std::atomic<bool> responded_{false};
+HttpCallback cb_;
+};
+namespace detail
+{
+inline ::drogon::HttpResponsePtr makeFallback500Response()
+;
+inline void handleCoroException(
+const std::exception &ex,
+const ::drogon::HttpRequestPtr &req,
+const std::shared_ptr<OnceResponse> &once
+)
+;
+}
+template <typename Ctrl, typename... MethodParams, typename... CallArgs>
+void dispatchCoro(
+const ::drogon::HttpRequestPtr &req,
+HttpCallback &&callback,
+::drogon::Task<::drogon::HttpResponsePtr> (Ctrl::*method)(
+const ::drogon::HttpRequestPtr &,
+MethodParams...
+),
+Ctrl *ctrl,
+CallArgs &&...args
+)
+;
 }
 === libs/drogon/include/fulla/drogon/error/ErrorHandler.h
 #pragma once

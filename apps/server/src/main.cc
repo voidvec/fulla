@@ -10,6 +10,7 @@
 #include <drogon/plugins/Hodor.h>
 #include <json/json.h>
 #include <fulla/common/config/ConfigManager.h>
+#include <fulla/drogon/coro/CoroSwitch.h>
 #include <fulla/common/error/ErrorCatalog.h>
 #include <fulla/drogon/error/ErrorResponder.h>
 #include <fulla/common/error/ErrorTypes.h>
@@ -312,6 +313,26 @@ int main(int argc, char *argv[])
     bootstrap::registerAllControllers();
 
     // 3. Wire cross-cutting concerns
+    // Stage 2 (CR-2.3): initialize runtime coroutine migration switch once at
+    // bootstrap from custom_config.coroutines.migrated_routes_enabled
+    // (env override: FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1/0).
+    // Never call asBool() on a string; accept native JSON bool or numeric 1/0.
+    {
+        bool coroMigratedEnabled = true;
+        const auto &coroCfg = config["custom_config"]["coroutines"];
+        if (coroCfg.isObject() && coroCfg.isMember("migrated_routes_enabled"))
+        {
+            const auto &val = coroCfg["migrated_routes_enabled"];
+            if (val.isBool())
+                coroMigratedEnabled = val.asBool();
+            else if (val.isIntegral())
+                coroMigratedEnabled = (val.asInt64() != 0);
+        }
+        fulla::drogon::coro::CoroSwitch::setMigratedRoutesEnabled(coroMigratedEnabled);
+        LOG_INFO << "Coroutines runtime switch: migrated_routes_enabled="
+                 << (coroMigratedEnabled ? "true" : "false");
+    }
+
     bootstrap::setupCors();
     bootstrap::setupSecurityHeaders();
     bootstrap::setupObservability(config);

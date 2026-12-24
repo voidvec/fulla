@@ -147,6 +147,9 @@
         }
     ],
     "custom_config": {
+        "coroutines": {
+            "migrated_routes_enabled": true
+        },
         "auth": {
             "require_pkce": true,
             "allow_http_redirect_uri": true,
