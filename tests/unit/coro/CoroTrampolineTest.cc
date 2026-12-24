@@ -1,0 +1,214 @@
+// CR-2.3: Runtime coroutine switch (coroutines.migrated_routes_enabled /
+// FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED) and unified dispatchCoro
+// trampoline contract tests.
+
+#include <fulla/common/config/ConfigManager.h>
+#include <fulla/common/config/ConfigTypes.h>
+#include <fulla/drogon/coro/CoroSwitch.h>
+#include <fulla/drogon/coro/CoroTrampoline.h>
+
+#include <drogon/drogon.h>
+#include <drogon/drogon_test.h>
+#include <drogon/utils/coroutine.h>
+
+#include <atomic>
+#include <chrono>
+#include <future>
+#include <stdexcept>
+#include <string>
+
+namespace
+{
+
+using fulla::drogon::coro::CoroSwitch;
+using fulla::drogon::coro::dispatchCoro;
+using fulla::drogon::coro::OnceResponse;
+
+struct FakeCoroController
+{
+    drogon::Task<drogon::HttpResponsePtr> echoAfterSuspend(
+      const drogon::HttpRequestPtr & /*req*/,
+      std::string tenantId,
+      std::string userId
+    )
+    {
+        auto *loop = drogon::app().getIOLoop(0);
+        co_await drogon::sleepCoro(loop, std::chrono::milliseconds(10));
+        Json::Value out;
+        out["tenant"] = tenantId;
+        out["user"] = userId;
+        auto resp = drogon::HttpResponse::newHttpJsonResponse(out);
+        resp->setStatusCode(drogon::k200OK);
+        co_return resp;
+    }
+
+    drogon::Task<drogon::HttpResponsePtr> throwStd(const drogon::HttpRequestPtr & /*req*/)
+    {
+        auto *loop = drogon::app().getIOLoop(0);
+        co_await drogon::sleepCoro(loop, std::chrono::milliseconds(5));
+        throw std::runtime_error("trampoline-std-boom");
+        co_return nullptr;
+    }
+
+    drogon::Task<drogon::HttpResponsePtr> throwNonStd(const drogon::HttpRequestPtr & /*req*/)
+    {
+        auto *loop = drogon::app().getIOLoop(0);
+        co_await drogon::sleepCoro(loop, std::chrono::milliseconds(5));
+        throw 12345;
+        co_return nullptr;
+    }
+
+    drogon::Task<drogon::HttpResponsePtr> returnNull(const drogon::HttpRequestPtr & /*req*/)
+    {
+        co_return nullptr;
+    }
+};
+
+}  // namespace
+
+DROGON_TEST(Unit_P0_CoroSwitch_EnvRuleRegisteredAndToggleWorks)
+{
+    // Verify FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED is registered as isNumeric=true
+    bool foundRule = false;
+    bool isNumeric = false;
+    for (const auto &rule : fulla::common::config::FULLA_ENV_OVERRIDES)
+    {
+        if (std::string(rule.envVar) == "FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED")
+        {
+            foundRule = true;
+            isNumeric = rule.isNumeric;
+            CHECK(rule.configPath == "custom_config.coroutines.migrated_routes_enabled");
+            break;
+        }
+    }
+    CHECK(foundRule);
+    CHECK(isNumeric);
+
+    // Verify atomic runtime toggle semantics
+    const bool prev = CoroSwitch::isMigratedRoutesEnabled();
+    CoroSwitch::setMigratedRoutesEnabled(false);
+    CHECK(CoroSwitch::isMigratedRoutesEnabled() == false);
+    CoroSwitch::setMigratedRoutesEnabled(true);
+    CHECK(CoroSwitch::isMigratedRoutesEnabled() == true);
+    CoroSwitch::setMigratedRoutesEnabled(prev);
+}
+
+DROGON_TEST(Unit_P0_CoroTrampoline_DispatchesMemberAndCopiesPathArgsAcrossSuspend)
+{
+    FakeCoroController ctrl;
+    auto req = drogon::HttpRequest::newHttpRequest();
+    req->setPath("/test/trampoline/echo");
+
+    auto callCount = std::make_shared<std::atomic<int>>(0);
+    auto prom = std::make_shared<std::promise<drogon::HttpResponsePtr>>();
+    auto fut = prom->get_future();
+
+    {
+        // Local strings destroyed immediately after dispatchCoro returns;
+        // trampoline must have copied them by value into the coroutine frame.
+        std::string ephemeralTenant = "tenant-alpha";
+        std::string ephemeralUser = "user-42";
+        dispatchCoro(
+          req,
+          [callCount, prom](const drogon::HttpResponsePtr &resp) {
+              if (callCount->fetch_add(1) == 0)
+                  prom->set_value(resp);
+          },
+          &FakeCoroController::echoAfterSuspend,
+          &ctrl,
+          ephemeralTenant,
+          ephemeralUser
+        );
+    }
+
+    REQUIRE(fut.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+    auto resp = fut.get();
+    REQUIRE(resp != nullptr);
+    CHECK(callCount->load() == 1);
+    CHECK(resp->getStatusCode() == drogon::k200OK);
+    auto json = resp->getJsonObject();
+    REQUIRE(json != nullptr);
+    CHECK((*json)["tenant"].asString() == "tenant-alpha");
+    CHECK((*json)["user"].asString() == "user-42");
+}
+
+DROGON_TEST(Unit_P0_CoroTrampoline_HandlesStdNonStdAndNullExceptionsOnce)
+{
+    FakeCoroController ctrl;
+
+    // 1. OnceResponse delivers at most once
+    std::atomic<int> onceHits{0};
+    OnceResponse once([&onceHits](const drogon::HttpResponsePtr &) { onceHits.fetch_add(1); });
+    CHECK(once.respond(drogon::HttpResponse::newHttpResponse()) == true);
+    CHECK(once.respond(drogon::HttpResponse::newHttpResponse()) == false);
+    CHECK(onceHits.load() == 1);
+
+    // 2. std::exception -> 500 fallback, single callback
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setPath("/test/trampoline/std-ex");
+        auto hits = std::make_shared<std::atomic<int>>(0);
+        auto prom = std::make_shared<std::promise<drogon::HttpResponsePtr>>();
+        auto fut = prom->get_future();
+        dispatchCoro(
+          req,
+          [hits, prom](const drogon::HttpResponsePtr &resp) {
+              if (hits->fetch_add(1) == 0)
+                  prom->set_value(resp);
+          },
+          &FakeCoroController::throwStd,
+          &ctrl
+        );
+        REQUIRE(fut.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+        auto resp = fut.get();
+        REQUIRE(resp != nullptr);
+        CHECK(hits->load() == 1);
+        CHECK(resp->getStatusCode() == drogon::k500InternalServerError);
+    }
+
+    // 3. non-std exception -> 500 fallback, single callback
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setPath("/test/trampoline/nonstd-ex");
+        auto hits = std::make_shared<std::atomic<int>>(0);
+        auto prom = std::make_shared<std::promise<drogon::HttpResponsePtr>>();
+        auto fut = prom->get_future();
+        dispatchCoro(
+          req,
+          [hits, prom](const drogon::HttpResponsePtr &resp) {
+              if (hits->fetch_add(1) == 0)
+                  prom->set_value(resp);
+          },
+          &FakeCoroController::throwNonStd,
+          &ctrl
+        );
+        REQUIRE(fut.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+        auto resp = fut.get();
+        REQUIRE(resp != nullptr);
+        CHECK(hits->load() == 1);
+        CHECK(resp->getStatusCode() == drogon::k500InternalServerError);
+    }
+
+    // 4. nullptr response -> 500 fallback, single callback
+    {
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setPath("/test/trampoline/null");
+        auto hits = std::make_shared<std::atomic<int>>(0);
+        auto prom = std::make_shared<std::promise<drogon::HttpResponsePtr>>();
+        auto fut = prom->get_future();
+        dispatchCoro(
+          req,
+          [hits, prom](const drogon::HttpResponsePtr &resp) {
+              if (hits->fetch_add(1) == 0)
+                  prom->set_value(resp);
+          },
+          &FakeCoroController::returnNull,
+          &ctrl
+        );
+        REQUIRE(fut.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+        auto resp = fut.get();
+        REQUIRE(resp != nullptr);
+        CHECK(hits->load() == 1);
+        CHECK(resp->getStatusCode() == drogon::k500InternalServerError);
+    }
+}
