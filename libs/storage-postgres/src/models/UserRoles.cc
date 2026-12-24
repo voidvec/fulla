@@ -1,3 +1,4 @@
+
 /**
  *
  *  UserRoles.cc
@@ -6,26 +7,41 @@
  */
 
 #include "UserRoles.h"
+
 #include "Roles.h"
+
 #include "Users.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string UserRoles::Cols::_user_id = "\"user_id\"";
+
 const std::string UserRoles::Cols::_role_id = "\"role_id\"";
+
 const std::string UserRoles::Cols::_assigned_at = "\"assigned_at\"";
+
+
 const std::vector<std::string> UserRoles::primaryKeyName = {"user_id","role_id"};
+
+
 const bool UserRoles::hasPrimaryKey = true;
+
 const std::string UserRoles::tableName = "\"user_roles\"";
 
 const std::vector<typename UserRoles::MetaData> UserRoles::metaData_={
 {"user_id","int32_t","integer",4,0,1,1},
 {"role_id","int32_t","integer",4,0,1,1},
 {"assigned_at","::trantor::Date","timestamp with time zone",0,0,0,0}
+
 };
 const std::string &UserRoles::getColumnName(size_t index) noexcept(false)
 {
@@ -36,19 +52,27 @@ UserRoles::UserRoles(const Row &r, const ssize_t indexOffset) noexcept
 {
     if(indexOffset < 0)
     {
+
         if(!r["user_id"].isNull())
         {
+
             userId_=std::make_shared<int32_t>(r["user_id"].as<int32_t>());
+
         }
+
         if(!r["role_id"].isNull())
         {
+
             roleId_=std::make_shared<int32_t>(r["role_id"].as<int32_t>());
+
         }
+
         if(!r["assigned_at"].isNull())
         {
             auto timeStr = r["assigned_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -66,6 +90,7 @@ UserRoles::UserRoles(const Row &r, const ssize_t indexOffset) noexcept
                 assignedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
     else
     {
@@ -76,22 +101,30 @@ UserRoles::UserRoles(const Row &r, const ssize_t indexOffset) noexcept
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             userId_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             roleId_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -109,6 +142,7 @@ UserRoles::UserRoles(const Row &r, const ssize_t indexOffset) noexcept
                 assignedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
 
 }
@@ -120,6 +154,7 @@ UserRoles::UserRoles(const Json::Value &pJson, const std::vector<std::string> &p
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -128,6 +163,7 @@ UserRoles::UserRoles(const Json::Value &pJson, const std::vector<std::string> &p
             userId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -136,6 +172,7 @@ UserRoles::UserRoles(const Json::Value &pJson, const std::vector<std::string> &p
             roleId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[1]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -144,6 +181,7 @@ UserRoles::UserRoles(const Json::Value &pJson, const std::vector<std::string> &p
             auto timeStr = pJson[pMasqueradingVector[2]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -162,10 +200,12 @@ UserRoles::UserRoles(const Json::Value &pJson, const std::vector<std::string> &p
             }
         }
     }
+
 }
 
 UserRoles::UserRoles(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("user_id"))
     {
         dirtyFlag_[0]=true;
@@ -174,6 +214,7 @@ UserRoles::UserRoles(const Json::Value &pJson) noexcept(false)
             userId_=std::make_shared<int32_t>((int32_t)pJson["user_id"].asInt64());
         }
     }
+
     if(pJson.isMember("role_id"))
     {
         dirtyFlag_[1]=true;
@@ -182,6 +223,7 @@ UserRoles::UserRoles(const Json::Value &pJson) noexcept(false)
             roleId_=std::make_shared<int32_t>((int32_t)pJson["role_id"].asInt64());
         }
     }
+
     if(pJson.isMember("assigned_at"))
     {
         dirtyFlag_[2]=true;
@@ -190,6 +232,7 @@ UserRoles::UserRoles(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["assigned_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -208,6 +251,7 @@ UserRoles::UserRoles(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
 }
 
 void UserRoles::updateByMasqueradedJson(const Json::Value &pJson,
@@ -218,6 +262,7 @@ void UserRoles::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -225,6 +270,7 @@ void UserRoles::updateByMasqueradedJson(const Json::Value &pJson,
             userId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         if(!pJson[pMasqueradingVector[1]].isNull())
@@ -232,6 +278,7 @@ void UserRoles::updateByMasqueradedJson(const Json::Value &pJson,
             roleId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[1]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -240,6 +287,7 @@ void UserRoles::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[2]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -258,10 +306,12 @@ void UserRoles::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
 }
 
 void UserRoles::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("user_id"))
     {
         if(!pJson["user_id"].isNull())
@@ -269,6 +319,7 @@ void UserRoles::updateByJson(const Json::Value &pJson) noexcept(false)
             userId_=std::make_shared<int32_t>((int32_t)pJson["user_id"].asInt64());
         }
     }
+
     if(pJson.isMember("role_id"))
     {
         if(!pJson["role_id"].isNull())
@@ -276,6 +327,7 @@ void UserRoles::updateByJson(const Json::Value &pJson) noexcept(false)
             roleId_=std::make_shared<int32_t>((int32_t)pJson["role_id"].asInt64());
         }
     }
+
     if(pJson.isMember("assigned_at"))
     {
         dirtyFlag_[2] = true;
@@ -284,6 +336,7 @@ void UserRoles::updateByJson(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["assigned_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -302,6 +355,7 @@ void UserRoles::updateByJson(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
 }
 
 const int32_t &UserRoles::getValueOfUserId() const noexcept
@@ -368,18 +422,21 @@ typename UserRoles::PrimaryKeyType UserRoles::getPrimaryKey() const
     return std::make_tuple(*userId_,*roleId_);
 }
 
+
 const std::vector<std::string> &UserRoles::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
         "user_id",
         "role_id",
         "assigned_at"
+
     };
     return inCols;
 }
 
 void UserRoles::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[0])
     {
         if(getUserId())
@@ -391,6 +448,7 @@ void UserRoles::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[1])
     {
         if(getRoleId())
@@ -402,6 +460,7 @@ void UserRoles::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getAssignedAt())
@@ -413,28 +472,34 @@ void UserRoles::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> UserRoles::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[0])
     {
         ret.push_back(getColumnName(0));
     }
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     return ret;
 }
 
 void UserRoles::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[0])
     {
         if(getUserId())
@@ -446,6 +511,7 @@ void UserRoles::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[1])
     {
         if(getRoleId())
@@ -457,6 +523,7 @@ void UserRoles::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getAssignedAt())
@@ -468,34 +535,45 @@ void UserRoles::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
 }
 Json::Value UserRoles::toJson() const
 {
     Json::Value ret;
+
     if(getUserId())
     {
+
         ret["user_id"]=getValueOfUserId();
+
     }
     else
     {
         ret["user_id"]=Json::Value();
     }
+
     if(getRoleId())
     {
+
         ret["role_id"]=getValueOfRoleId();
+
     }
     else
     {
         ret["role_id"]=Json::Value();
     }
+
     if(getAssignedAt())
     {
+
         ret["assigned_at"]=getAssignedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["assigned_at"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -510,96 +588,122 @@ Json::Value UserRoles::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 3)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getUserId())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfUserId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getRoleId())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfRoleId();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getAssignedAt())
             {
+
                 ret[pMasqueradingVector[2]]=getAssignedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getUserId())
     {
+
         ret["user_id"]=getValueOfUserId();
+
     }
     else
     {
         ret["user_id"]=Json::Value();
     }
+
     if(getRoleId())
     {
+
         ret["role_id"]=getValueOfRoleId();
+
     }
     else
     {
         ret["role_id"]=Json::Value();
     }
+
     if(getAssignedAt())
     {
+
         ret["assigned_at"]=getAssignedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["assigned_at"]=Json::Value();
     }
+
     return ret;
 }
 
 bool UserRoles::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("user_id"))
     {
         if(!validJsonOfField(0, "user_id", pJson["user_id"], err, true))
             return false;
     }
+
     else
     {
         err="The user_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("role_id"))
     {
         if(!validJsonOfField(1, "role_id", pJson["role_id"], err, true))
             return false;
     }
+
     else
     {
         err="The role_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("assigned_at"))
     {
         if(!validJsonOfField(2, "assigned_at", pJson["assigned_at"], err, true))
             return false;
     }
+
     return true;
 }
 bool UserRoles::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -612,6 +716,7 @@ bool UserRoles::validateMasqueradedJsonForCreation(const Json::Value &pJson,
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -619,12 +724,15 @@ bool UserRoles::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[0] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -632,12 +740,15 @@ bool UserRoles::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -645,7 +756,9 @@ bool UserRoles::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -656,31 +769,37 @@ bool UserRoles::validateMasqueradedJsonForCreation(const Json::Value &pJson,
 }
 bool UserRoles::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("user_id"))
     {
         if(!validJsonOfField(0, "user_id", pJson["user_id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("role_id"))
     {
         if(!validJsonOfField(1, "role_id", pJson["role_id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("assigned_at"))
     {
         if(!validJsonOfField(2, "assigned_at", pJson["assigned_at"], err, false))
             return false;
     }
+
     return true;
 }
 bool UserRoles::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -693,31 +812,37 @@ bool UserRoles::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -734,47 +859,61 @@ bool UserRoles::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+
 Users UserRoles::getUsers(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from users where id = $1";
     Result r(nullptr);
@@ -818,6 +957,7 @@ void UserRoles::getUsers(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+
 Roles UserRoles::getRoles(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from roles where id = $1";
     Result r(nullptr);
@@ -861,3 +1001,4 @@ void UserRoles::getRoles(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+

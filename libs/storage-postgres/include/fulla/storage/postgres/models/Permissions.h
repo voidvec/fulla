@@ -1,3 +1,4 @@
+
 /**
  *
  *  Permissions.h
@@ -38,8 +39,12 @@ namespace drogon_model
 {
 namespace fulla_db
 {
+
+
 class RolePermissions;
+
 class Roles;
+
 
 class Permissions
 {
@@ -50,14 +55,19 @@ class Permissions
         static const std::string _name;
         static const std::string _description;
         static const std::string _created_at;
+
     };
 
     static const int primaryKeyNumber;
     static const std::string tableName;
     static const bool hasPrimaryKey;
+
     static const std::string primaryKeyName;
+
     using PrimaryKeyType = int32_t;
     const PrimaryKeyType &getPrimaryKey() const;
+
+
 
     /**
      * @brief constructor
@@ -138,6 +148,7 @@ class Permissions
     void setCreatedAtToNull() noexcept;
 
 
+
     static size_t getColumnNumber() noexcept {  return 4;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
@@ -145,10 +156,12 @@ class Permissions
     std::string toString() const;
     Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
     /// Relationship interfaces
+
     std::vector<std::pair<Roles,RolePermissions>> getRole(const drogon::orm::DbClientPtr &clientPtr) const;
     void getRole(const drogon::orm::DbClientPtr &clientPtr,
                  const std::function<void(std::vector<std::pair<Roles,RolePermissions>>)> &rcb,
                  const drogon::orm::ExceptionCallback &ecb) const;
+
   private:
     friend drogon::orm::Mapper<Permissions>;
     friend drogon::orm::BaseBuilder<Permissions, true, true>;
@@ -168,6 +181,7 @@ class Permissions
     std::shared_ptr<std::string> name_;
     std::shared_ptr<std::string> description_;
     std::shared_ptr<::trantor::Date> createdAt_;
+
     struct MetaData
     {
         const std::string colName_;
@@ -183,13 +197,19 @@ class Permissions
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
+
         static const std::string sql="select * from " + tableName + " where id = $1";
+
+
         return sql;
     }
 
     static const std::string &sqlForDeletingByPrimaryKey()
     {
+
         static const std::string sql="delete from " + tableName + " where id = $1";
+
+
         return sql;
     }
     std::string sqlForInserting(bool &needSelection) const
@@ -199,11 +219,13 @@ class Permissions
         needSelection = false;
             sql += "id,";
             ++parametersCount;
+
         if(dirtyFlag_[1])
         {
             sql += "name,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[2])
         {
             sql += "description,";
@@ -211,11 +233,13 @@ class Permissions
         }
         sql += "created_at,";
         ++parametersCount;
+
         if(!dirtyFlag_[3])
         {
             needSelection=true;
         }
         needSelection=true;
+
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -224,33 +248,47 @@ class Permissions
         else
             sql += ") values (";
 
+
         int placeholder=1;
         char placeholderStr[64];
         size_t n=0;
+
         sql +="default,";
+
         if(dirtyFlag_[1])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[2])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[3])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(parametersCount > 0)
         {
             sql.resize(sql.length() - 1);
         }
+
         if(needSelection)
         {
             sql.append(") returning *");
@@ -259,9 +297,11 @@ class Permissions
         {
             sql.append(1, ')');
         }
+
         LOG_TRACE << sql;
         return sql;
     }
 };
 } // namespace fulla_db
+
 } // namespace drogon_model

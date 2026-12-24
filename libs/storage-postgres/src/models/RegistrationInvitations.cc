@@ -1,3 +1,4 @@
+
 /**
  *
  *  RegistrationInvitations.cc
@@ -6,27 +7,48 @@
  */
 
 #include "RegistrationInvitations.h"
+
 #include "Users.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string RegistrationInvitations::Cols::_id = "\"id\"";
+
 const std::string RegistrationInvitations::Cols::_code_hash = "\"code_hash\"";
+
 const std::string RegistrationInvitations::Cols::_created_by = "\"created_by\"";
+
 const std::string RegistrationInvitations::Cols::_email = "\"email\"";
+
 const std::string RegistrationInvitations::Cols::_max_uses = "\"max_uses\"";
+
 const std::string RegistrationInvitations::Cols::_used_count = "\"used_count\"";
+
 const std::string RegistrationInvitations::Cols::_expires_at = "\"expires_at\"";
+
 const std::string RegistrationInvitations::Cols::_revoked_at = "\"revoked_at\"";
+
 const std::string RegistrationInvitations::Cols::_used_at = "\"used_at\"";
+
 const std::string RegistrationInvitations::Cols::_last_used_by = "\"last_used_by\"";
+
 const std::string RegistrationInvitations::Cols::_created_at = "\"created_at\"";
+
+
 const std::string RegistrationInvitations::primaryKeyName = "id";
+
+
 const bool RegistrationInvitations::hasPrimaryKey = true;
+
 const std::string RegistrationInvitations::tableName = "\"registration_invitations\"";
 
 const std::vector<typename RegistrationInvitations::MetaData> RegistrationInvitations::metaData_={
@@ -41,6 +63,7 @@ const std::vector<typename RegistrationInvitations::MetaData> RegistrationInvita
 {"used_at","::trantor::Date","timestamp with time zone",0,0,0,0},
 {"last_used_by","int32_t","integer",4,0,0,0},
 {"created_at","::trantor::Date","timestamp with time zone",0,0,0,1}
+
 };
 const std::string &RegistrationInvitations::getColumnName(size_t index) noexcept(false)
 {
@@ -51,35 +74,55 @@ RegistrationInvitations::RegistrationInvitations(const Row &r, const ssize_t ind
 {
     if(indexOffset < 0)
     {
+
         if(!r["id"].isNull())
         {
+
             id_=std::make_shared<int32_t>(r["id"].as<int32_t>());
+
         }
+
         if(!r["code_hash"].isNull())
         {
+
             codeHash_=std::make_shared<std::string>(r["code_hash"].as<std::string>());
+
         }
+
         if(!r["created_by"].isNull())
         {
+
             createdBy_=std::make_shared<int32_t>(r["created_by"].as<int32_t>());
+
         }
+
         if(!r["email"].isNull())
         {
+
             email_=std::make_shared<std::string>(r["email"].as<std::string>());
+
         }
+
         if(!r["max_uses"].isNull())
         {
+
             maxUses_=std::make_shared<int32_t>(r["max_uses"].as<int32_t>());
+
         }
+
         if(!r["used_count"].isNull())
         {
+
             usedCount_=std::make_shared<int32_t>(r["used_count"].as<int32_t>());
+
         }
+
         if(!r["expires_at"].isNull())
         {
             auto timeStr = r["expires_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -97,11 +140,13 @@ RegistrationInvitations::RegistrationInvitations(const Row &r, const ssize_t ind
                 expiresAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         if(!r["revoked_at"].isNull())
         {
             auto timeStr = r["revoked_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -119,11 +164,13 @@ RegistrationInvitations::RegistrationInvitations(const Row &r, const ssize_t ind
                 revokedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         if(!r["used_at"].isNull())
         {
             auto timeStr = r["used_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -141,15 +188,20 @@ RegistrationInvitations::RegistrationInvitations(const Row &r, const ssize_t ind
                 usedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         if(!r["last_used_by"].isNull())
         {
+
             lastUsedBy_=std::make_shared<int32_t>(r["last_used_by"].as<int32_t>());
+
         }
+
         if(!r["created_at"].isNull())
         {
             auto timeStr = r["created_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -167,6 +219,7 @@ RegistrationInvitations::RegistrationInvitations(const Row &r, const ssize_t ind
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
     else
     {
@@ -177,42 +230,62 @@ RegistrationInvitations::RegistrationInvitations(const Row &r, const ssize_t ind
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             id_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             codeHash_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             createdBy_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             email_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
+
             maxUses_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 5;
         if(!r[index].isNull())
         {
+
             usedCount_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 6;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -230,12 +303,14 @@ RegistrationInvitations::RegistrationInvitations(const Row &r, const ssize_t ind
                 expiresAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         index = offset + 7;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -253,12 +328,14 @@ RegistrationInvitations::RegistrationInvitations(const Row &r, const ssize_t ind
                 revokedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         index = offset + 8;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -276,17 +353,22 @@ RegistrationInvitations::RegistrationInvitations(const Row &r, const ssize_t ind
                 usedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         index = offset + 9;
         if(!r[index].isNull())
         {
+
             lastUsedBy_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 10;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -304,6 +386,7 @@ RegistrationInvitations::RegistrationInvitations(const Row &r, const ssize_t ind
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
 
 }
@@ -315,6 +398,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -323,6 +407,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -331,6 +416,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             codeHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -339,6 +425,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             createdBy_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[2]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -347,6 +434,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             email_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -355,6 +443,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             maxUses_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[4]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -363,6 +452,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             usedCount_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[5]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -371,6 +461,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             auto timeStr = pJson[pMasqueradingVector[6]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -389,6 +480,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             }
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -397,6 +489,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             auto timeStr = pJson[pMasqueradingVector[7]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -415,6 +508,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             }
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -423,6 +517,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             auto timeStr = pJson[pMasqueradingVector[8]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -441,6 +536,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             }
         }
     }
+
     if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
     {
         dirtyFlag_[9] = true;
@@ -449,6 +545,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             lastUsedBy_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[9]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
     {
         dirtyFlag_[10] = true;
@@ -457,6 +554,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             auto timeStr = pJson[pMasqueradingVector[10]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -475,10 +573,12 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson, const
             }
         }
     }
+
 }
 
 RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         dirtyFlag_[0]=true;
@@ -487,6 +587,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("code_hash"))
     {
         dirtyFlag_[1]=true;
@@ -495,6 +596,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             codeHash_=std::make_shared<std::string>(pJson["code_hash"].asString());
         }
     }
+
     if(pJson.isMember("created_by"))
     {
         dirtyFlag_[2]=true;
@@ -503,6 +605,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             createdBy_=std::make_shared<int32_t>((int32_t)pJson["created_by"].asInt64());
         }
     }
+
     if(pJson.isMember("email"))
     {
         dirtyFlag_[3]=true;
@@ -511,6 +614,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             email_=std::make_shared<std::string>(pJson["email"].asString());
         }
     }
+
     if(pJson.isMember("max_uses"))
     {
         dirtyFlag_[4]=true;
@@ -519,6 +623,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             maxUses_=std::make_shared<int32_t>((int32_t)pJson["max_uses"].asInt64());
         }
     }
+
     if(pJson.isMember("used_count"))
     {
         dirtyFlag_[5]=true;
@@ -527,6 +632,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             usedCount_=std::make_shared<int32_t>((int32_t)pJson["used_count"].asInt64());
         }
     }
+
     if(pJson.isMember("expires_at"))
     {
         dirtyFlag_[6]=true;
@@ -535,6 +641,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             auto timeStr = pJson["expires_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -553,6 +660,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             }
         }
     }
+
     if(pJson.isMember("revoked_at"))
     {
         dirtyFlag_[7]=true;
@@ -561,6 +669,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             auto timeStr = pJson["revoked_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -579,6 +688,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             }
         }
     }
+
     if(pJson.isMember("used_at"))
     {
         dirtyFlag_[8]=true;
@@ -587,6 +697,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             auto timeStr = pJson["used_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -605,6 +716,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             }
         }
     }
+
     if(pJson.isMember("last_used_by"))
     {
         dirtyFlag_[9]=true;
@@ -613,6 +725,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             lastUsedBy_=std::make_shared<int32_t>((int32_t)pJson["last_used_by"].asInt64());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[10]=true;
@@ -621,6 +734,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -639,6 +753,7 @@ RegistrationInvitations::RegistrationInvitations(const Json::Value &pJson) noexc
             }
         }
     }
+
 }
 
 void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
@@ -649,6 +764,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -656,6 +772,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -664,6 +781,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             codeHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -672,6 +790,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             createdBy_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[2]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -680,6 +799,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             email_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -688,6 +808,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             maxUses_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[4]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -696,6 +817,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             usedCount_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[5]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -704,6 +826,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[6]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -722,6 +845,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -730,6 +854,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[7]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -748,6 +873,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -756,6 +882,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[8]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -774,6 +901,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
     if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
     {
         dirtyFlag_[9] = true;
@@ -782,6 +910,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             lastUsedBy_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[9]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
     {
         dirtyFlag_[10] = true;
@@ -790,6 +919,7 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[10]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -808,10 +938,12 @@ void RegistrationInvitations::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
 }
 
 void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         if(!pJson["id"].isNull())
@@ -819,6 +951,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("code_hash"))
     {
         dirtyFlag_[1] = true;
@@ -827,6 +960,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             codeHash_=std::make_shared<std::string>(pJson["code_hash"].asString());
         }
     }
+
     if(pJson.isMember("created_by"))
     {
         dirtyFlag_[2] = true;
@@ -835,6 +969,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             createdBy_=std::make_shared<int32_t>((int32_t)pJson["created_by"].asInt64());
         }
     }
+
     if(pJson.isMember("email"))
     {
         dirtyFlag_[3] = true;
@@ -843,6 +978,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             email_=std::make_shared<std::string>(pJson["email"].asString());
         }
     }
+
     if(pJson.isMember("max_uses"))
     {
         dirtyFlag_[4] = true;
@@ -851,6 +987,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             maxUses_=std::make_shared<int32_t>((int32_t)pJson["max_uses"].asInt64());
         }
     }
+
     if(pJson.isMember("used_count"))
     {
         dirtyFlag_[5] = true;
@@ -859,6 +996,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             usedCount_=std::make_shared<int32_t>((int32_t)pJson["used_count"].asInt64());
         }
     }
+
     if(pJson.isMember("expires_at"))
     {
         dirtyFlag_[6] = true;
@@ -867,6 +1005,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             auto timeStr = pJson["expires_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -885,6 +1024,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             }
         }
     }
+
     if(pJson.isMember("revoked_at"))
     {
         dirtyFlag_[7] = true;
@@ -893,6 +1033,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             auto timeStr = pJson["revoked_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -911,6 +1052,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             }
         }
     }
+
     if(pJson.isMember("used_at"))
     {
         dirtyFlag_[8] = true;
@@ -919,6 +1061,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             auto timeStr = pJson["used_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -937,6 +1080,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             }
         }
     }
+
     if(pJson.isMember("last_used_by"))
     {
         dirtyFlag_[9] = true;
@@ -945,6 +1089,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             lastUsedBy_=std::make_shared<int32_t>((int32_t)pJson["last_used_by"].asInt64());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[10] = true;
@@ -953,6 +1098,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -971,6 +1117,7 @@ void RegistrationInvitations::updateByJson(const Json::Value &pJson) noexcept(fa
             }
         }
     }
+
 }
 
 const int32_t &RegistrationInvitations::getValueOfId() const noexcept
@@ -1199,6 +1346,7 @@ void RegistrationInvitations::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &RegistrationInvitations::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -1212,12 +1360,14 @@ const std::vector<std::string> &RegistrationInvitations::insertColumns() noexcep
         "used_at",
         "last_used_by",
         "created_at"
+
     };
     return inCols;
 }
 
 void RegistrationInvitations::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getCodeHash())
@@ -1229,6 +1379,7 @@ void RegistrationInvitations::outputArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getCreatedBy())
@@ -1240,6 +1391,7 @@ void RegistrationInvitations::outputArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getEmail())
@@ -1251,6 +1403,7 @@ void RegistrationInvitations::outputArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getMaxUses())
@@ -1262,6 +1415,7 @@ void RegistrationInvitations::outputArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getUsedCount())
@@ -1273,6 +1427,7 @@ void RegistrationInvitations::outputArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getExpiresAt())
@@ -1284,6 +1439,7 @@ void RegistrationInvitations::outputArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getRevokedAt())
@@ -1295,6 +1451,7 @@ void RegistrationInvitations::outputArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getUsedAt())
@@ -1306,6 +1463,7 @@ void RegistrationInvitations::outputArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[9])
     {
         if(getLastUsedBy())
@@ -1317,6 +1475,7 @@ void RegistrationInvitations::outputArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[10])
     {
         if(getCreatedAt())
@@ -1328,56 +1487,69 @@ void RegistrationInvitations::outputArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> RegistrationInvitations::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     if(dirtyFlag_[5])
     {
         ret.push_back(getColumnName(5));
     }
+
     if(dirtyFlag_[6])
     {
         ret.push_back(getColumnName(6));
     }
+
     if(dirtyFlag_[7])
     {
         ret.push_back(getColumnName(7));
     }
+
     if(dirtyFlag_[8])
     {
         ret.push_back(getColumnName(8));
     }
+
     if(dirtyFlag_[9])
     {
         ret.push_back(getColumnName(9));
     }
+
     if(dirtyFlag_[10])
     {
         ret.push_back(getColumnName(10));
     }
+
     return ret;
 }
 
 void RegistrationInvitations::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getCodeHash())
@@ -1389,6 +1561,7 @@ void RegistrationInvitations::updateArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getCreatedBy())
@@ -1400,6 +1573,7 @@ void RegistrationInvitations::updateArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getEmail())
@@ -1411,6 +1585,7 @@ void RegistrationInvitations::updateArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getMaxUses())
@@ -1422,6 +1597,7 @@ void RegistrationInvitations::updateArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getUsedCount())
@@ -1433,6 +1609,7 @@ void RegistrationInvitations::updateArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getExpiresAt())
@@ -1444,6 +1621,7 @@ void RegistrationInvitations::updateArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getRevokedAt())
@@ -1455,6 +1633,7 @@ void RegistrationInvitations::updateArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getUsedAt())
@@ -1466,6 +1645,7 @@ void RegistrationInvitations::updateArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[9])
     {
         if(getLastUsedBy())
@@ -1477,6 +1657,7 @@ void RegistrationInvitations::updateArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[10])
     {
         if(getCreatedAt())
@@ -1488,98 +1669,133 @@ void RegistrationInvitations::updateArgs(drogon::orm::internal::SqlBinder &binde
             binder << nullptr;
         }
     }
+
 }
 Json::Value RegistrationInvitations::toJson() const
 {
     Json::Value ret;
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getCodeHash())
     {
+
         ret["code_hash"]=getValueOfCodeHash();
+
     }
     else
     {
         ret["code_hash"]=Json::Value();
     }
+
     if(getCreatedBy())
     {
+
         ret["created_by"]=getValueOfCreatedBy();
+
     }
     else
     {
         ret["created_by"]=Json::Value();
     }
+
     if(getEmail())
     {
+
         ret["email"]=getValueOfEmail();
+
     }
     else
     {
         ret["email"]=Json::Value();
     }
+
     if(getMaxUses())
     {
+
         ret["max_uses"]=getValueOfMaxUses();
+
     }
     else
     {
         ret["max_uses"]=Json::Value();
     }
+
     if(getUsedCount())
     {
+
         ret["used_count"]=getValueOfUsedCount();
+
     }
     else
     {
         ret["used_count"]=Json::Value();
     }
+
     if(getExpiresAt())
     {
+
         ret["expires_at"]=getExpiresAt()->toDbStringLocal();
+
     }
     else
     {
         ret["expires_at"]=Json::Value();
     }
+
     if(getRevokedAt())
     {
+
         ret["revoked_at"]=getRevokedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["revoked_at"]=Json::Value();
     }
+
     if(getUsedAt())
     {
+
         ret["used_at"]=getUsedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["used_at"]=Json::Value();
     }
+
     if(getLastUsedBy())
     {
+
         ret["last_used_by"]=getValueOfLastUsedBy();
+
     }
     else
     {
         ret["last_used_by"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -1594,293 +1810,376 @@ Json::Value RegistrationInvitations::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 11)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getId())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getCodeHash())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfCodeHash();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getCreatedBy())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfCreatedBy();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getEmail())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfEmail();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getMaxUses())
             {
+
                 ret[pMasqueradingVector[4]]=getValueOfMaxUses();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[5].empty())
         {
             if(getUsedCount())
             {
+
                 ret[pMasqueradingVector[5]]=getValueOfUsedCount();
+
             }
             else
             {
                 ret[pMasqueradingVector[5]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[6].empty())
         {
             if(getExpiresAt())
             {
+
                 ret[pMasqueradingVector[6]]=getExpiresAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[6]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[7].empty())
         {
             if(getRevokedAt())
             {
+
                 ret[pMasqueradingVector[7]]=getRevokedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[7]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[8].empty())
         {
             if(getUsedAt())
             {
+
                 ret[pMasqueradingVector[8]]=getUsedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[8]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[9].empty())
         {
             if(getLastUsedBy())
             {
+
                 ret[pMasqueradingVector[9]]=getValueOfLastUsedBy();
+
             }
             else
             {
                 ret[pMasqueradingVector[9]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[10].empty())
         {
             if(getCreatedAt())
             {
+
                 ret[pMasqueradingVector[10]]=getCreatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[10]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getCodeHash())
     {
+
         ret["code_hash"]=getValueOfCodeHash();
+
     }
     else
     {
         ret["code_hash"]=Json::Value();
     }
+
     if(getCreatedBy())
     {
+
         ret["created_by"]=getValueOfCreatedBy();
+
     }
     else
     {
         ret["created_by"]=Json::Value();
     }
+
     if(getEmail())
     {
+
         ret["email"]=getValueOfEmail();
+
     }
     else
     {
         ret["email"]=Json::Value();
     }
+
     if(getMaxUses())
     {
+
         ret["max_uses"]=getValueOfMaxUses();
+
     }
     else
     {
         ret["max_uses"]=Json::Value();
     }
+
     if(getUsedCount())
     {
+
         ret["used_count"]=getValueOfUsedCount();
+
     }
     else
     {
         ret["used_count"]=Json::Value();
     }
+
     if(getExpiresAt())
     {
+
         ret["expires_at"]=getExpiresAt()->toDbStringLocal();
+
     }
     else
     {
         ret["expires_at"]=Json::Value();
     }
+
     if(getRevokedAt())
     {
+
         ret["revoked_at"]=getRevokedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["revoked_at"]=Json::Value();
     }
+
     if(getUsedAt())
     {
+
         ret["used_at"]=getUsedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["used_at"]=Json::Value();
     }
+
     if(getLastUsedBy())
     {
+
         ret["last_used_by"]=getValueOfLastUsedBy();
+
     }
     else
     {
         ret["last_used_by"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     return ret;
 }
 
 bool RegistrationInvitations::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, true))
             return false;
     }
+
     if(pJson.isMember("code_hash"))
     {
         if(!validJsonOfField(1, "code_hash", pJson["code_hash"], err, true))
             return false;
     }
+
     else
     {
         err="The code_hash column cannot be null";
         return false;
     }
+
     if(pJson.isMember("created_by"))
     {
         if(!validJsonOfField(2, "created_by", pJson["created_by"], err, true))
             return false;
     }
+
     else
     {
         err="The created_by column cannot be null";
         return false;
     }
+
     if(pJson.isMember("email"))
     {
         if(!validJsonOfField(3, "email", pJson["email"], err, true))
             return false;
     }
+
     if(pJson.isMember("max_uses"))
     {
         if(!validJsonOfField(4, "max_uses", pJson["max_uses"], err, true))
             return false;
     }
+
     if(pJson.isMember("used_count"))
     {
         if(!validJsonOfField(5, "used_count", pJson["used_count"], err, true))
             return false;
     }
+
     if(pJson.isMember("expires_at"))
     {
         if(!validJsonOfField(6, "expires_at", pJson["expires_at"], err, true))
             return false;
     }
+
     else
     {
         err="The expires_at column cannot be null";
         return false;
     }
+
     if(pJson.isMember("revoked_at"))
     {
         if(!validJsonOfField(7, "revoked_at", pJson["revoked_at"], err, true))
             return false;
     }
+
     if(pJson.isMember("used_at"))
     {
         if(!validJsonOfField(8, "used_at", pJson["used_at"], err, true))
             return false;
     }
+
     if(pJson.isMember("last_used_by"))
     {
         if(!validJsonOfField(9, "last_used_by", pJson["last_used_by"], err, true))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(10, "created_at", pJson["created_at"], err, true))
             return false;
     }
+
     return true;
 }
 bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -1893,6 +2192,7 @@ bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Val
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -1900,7 +2200,9 @@ bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Val
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -1908,12 +2210,15 @@ bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Val
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -1921,12 +2226,15 @@ bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Val
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[2] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -1934,7 +2242,9 @@ bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Val
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -1942,7 +2252,9 @@ bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Val
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[5].empty())
       {
           if(pJson.isMember(pMasqueradingVector[5]))
@@ -1950,7 +2262,9 @@ bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Val
               if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[6].empty())
       {
           if(pJson.isMember(pMasqueradingVector[6]))
@@ -1958,12 +2272,15 @@ bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Val
               if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[6] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[7].empty())
       {
           if(pJson.isMember(pMasqueradingVector[7]))
@@ -1971,7 +2288,9 @@ bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Val
               if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[8].empty())
       {
           if(pJson.isMember(pMasqueradingVector[8]))
@@ -1979,7 +2298,9 @@ bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Val
               if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[9].empty())
       {
           if(pJson.isMember(pMasqueradingVector[9]))
@@ -1987,7 +2308,9 @@ bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Val
               if(!validJsonOfField(9, pMasqueradingVector[9], pJson[pMasqueradingVector[9]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[10].empty())
       {
           if(pJson.isMember(pMasqueradingVector[10]))
@@ -1995,7 +2318,9 @@ bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Val
               if(!validJsonOfField(10, pMasqueradingVector[10], pJson[pMasqueradingVector[10]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -2006,66 +2331,79 @@ bool RegistrationInvitations::validateMasqueradedJsonForCreation(const Json::Val
 }
 bool RegistrationInvitations::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("code_hash"))
     {
         if(!validJsonOfField(1, "code_hash", pJson["code_hash"], err, false))
             return false;
     }
+
     if(pJson.isMember("created_by"))
     {
         if(!validJsonOfField(2, "created_by", pJson["created_by"], err, false))
             return false;
     }
+
     if(pJson.isMember("email"))
     {
         if(!validJsonOfField(3, "email", pJson["email"], err, false))
             return false;
     }
+
     if(pJson.isMember("max_uses"))
     {
         if(!validJsonOfField(4, "max_uses", pJson["max_uses"], err, false))
             return false;
     }
+
     if(pJson.isMember("used_count"))
     {
         if(!validJsonOfField(5, "used_count", pJson["used_count"], err, false))
             return false;
     }
+
     if(pJson.isMember("expires_at"))
     {
         if(!validJsonOfField(6, "expires_at", pJson["expires_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("revoked_at"))
     {
         if(!validJsonOfField(7, "revoked_at", pJson["revoked_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("used_at"))
     {
         if(!validJsonOfField(8, "used_at", pJson["used_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("last_used_by"))
     {
         if(!validJsonOfField(9, "last_used_by", pJson["last_used_by"], err, false))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(10, "created_at", pJson["created_at"], err, false))
             return false;
     }
+
     return true;
 }
 bool RegistrationInvitations::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -2078,66 +2416,79 @@ bool RegistrationInvitations::validateMasqueradedJsonForUpdate(const Json::Value
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
       {
           if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
       {
           if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
       {
           if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
       {
           if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
       {
           if(!validJsonOfField(9, pMasqueradingVector[9], pJson[pMasqueradingVector[9]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
       {
           if(!validJsonOfField(10, pMasqueradingVector[10], pJson[pMasqueradingVector[10]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -2154,161 +2505,208 @@ bool RegistrationInvitations::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(isForCreation)
             {
                 err="The automatic primary key cannot be set";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 64)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 64)";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 254)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 254)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 254)";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 5:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 6:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 7:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 8:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 9:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 10:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+
 Users RegistrationInvitations::getUsers(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from users where id = $1";
     Result r(nullptr);
@@ -2352,3 +2750,4 @@ void RegistrationInvitations::getUsers(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+

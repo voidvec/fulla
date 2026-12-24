@@ -1,3 +1,4 @@
+
 /**
  *
  *  Oauth2SubjectMappings.cc
@@ -6,22 +7,38 @@
  */
 
 #include "Oauth2SubjectMappings.h"
+
 #include "Users.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string Oauth2SubjectMappings::Cols::_id = "\"id\"";
+
 const std::string Oauth2SubjectMappings::Cols::_subject = "\"subject\"";
+
 const std::string Oauth2SubjectMappings::Cols::_internal_user_id = "\"internal_user_id\"";
+
 const std::string Oauth2SubjectMappings::Cols::_provider = "\"provider\"";
+
 const std::string Oauth2SubjectMappings::Cols::_created_at = "\"created_at\"";
+
 const std::string Oauth2SubjectMappings::Cols::_updated_at = "\"updated_at\"";
+
+
 const std::string Oauth2SubjectMappings::primaryKeyName = "id";
+
+
 const bool Oauth2SubjectMappings::hasPrimaryKey = true;
+
 const std::string Oauth2SubjectMappings::tableName = "\"oauth2_subject_mappings\"";
 
 const std::vector<typename Oauth2SubjectMappings::MetaData> Oauth2SubjectMappings::metaData_={
@@ -31,6 +48,7 @@ const std::vector<typename Oauth2SubjectMappings::MetaData> Oauth2SubjectMapping
 {"provider","std::string","character varying",100,0,0,0},
 {"created_at","::trantor::Date","timestamp without time zone",0,0,0,0},
 {"updated_at","::trantor::Date","timestamp without time zone",0,0,0,0}
+
 };
 const std::string &Oauth2SubjectMappings::getColumnName(size_t index) noexcept(false)
 {
@@ -41,27 +59,41 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Row &r, const ssize_t indexOf
 {
     if(indexOffset < 0)
     {
+
         if(!r["id"].isNull())
         {
+
             id_=std::make_shared<int32_t>(r["id"].as<int32_t>());
+
         }
+
         if(!r["subject"].isNull())
         {
+
             subject_=std::make_shared<std::string>(r["subject"].as<std::string>());
+
         }
+
         if(!r["internal_user_id"].isNull())
         {
+
             internalUserId_=std::make_shared<int32_t>(r["internal_user_id"].as<int32_t>());
+
         }
+
         if(!r["provider"].isNull())
         {
+
             provider_=std::make_shared<std::string>(r["provider"].as<std::string>());
+
         }
+
         if(!r["created_at"].isNull())
         {
             auto timeStr = r["created_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -79,11 +111,13 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Row &r, const ssize_t indexOf
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         if(!r["updated_at"].isNull())
         {
             auto timeStr = r["updated_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -101,6 +135,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Row &r, const ssize_t indexOf
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
     else
     {
@@ -111,32 +146,46 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Row &r, const ssize_t indexOf
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             id_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             subject_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             internalUserId_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             provider_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -154,12 +203,14 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Row &r, const ssize_t indexOf
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         index = offset + 5;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -177,6 +228,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Row &r, const ssize_t indexOf
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
 
 }
@@ -188,6 +240,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson, const std
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -196,6 +249,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson, const std
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -204,6 +258,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson, const std
             subject_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -212,6 +267,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson, const std
             internalUserId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[2]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -220,6 +276,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson, const std
             provider_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -228,6 +285,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson, const std
             auto timeStr = pJson[pMasqueradingVector[4]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -246,6 +304,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson, const std
             }
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -254,6 +313,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson, const std
             auto timeStr = pJson[pMasqueradingVector[5]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -272,10 +332,12 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson, const std
             }
         }
     }
+
 }
 
 Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         dirtyFlag_[0]=true;
@@ -284,6 +346,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson) noexcept(
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("subject"))
     {
         dirtyFlag_[1]=true;
@@ -292,6 +355,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson) noexcept(
             subject_=std::make_shared<std::string>(pJson["subject"].asString());
         }
     }
+
     if(pJson.isMember("internal_user_id"))
     {
         dirtyFlag_[2]=true;
@@ -300,6 +364,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson) noexcept(
             internalUserId_=std::make_shared<int32_t>((int32_t)pJson["internal_user_id"].asInt64());
         }
     }
+
     if(pJson.isMember("provider"))
     {
         dirtyFlag_[3]=true;
@@ -308,6 +373,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson) noexcept(
             provider_=std::make_shared<std::string>(pJson["provider"].asString());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[4]=true;
@@ -316,6 +382,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson) noexcept(
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -334,6 +401,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson) noexcept(
             }
         }
     }
+
     if(pJson.isMember("updated_at"))
     {
         dirtyFlag_[5]=true;
@@ -342,6 +410,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson) noexcept(
             auto timeStr = pJson["updated_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -360,6 +429,7 @@ Oauth2SubjectMappings::Oauth2SubjectMappings(const Json::Value &pJson) noexcept(
             }
         }
     }
+
 }
 
 void Oauth2SubjectMappings::updateByMasqueradedJson(const Json::Value &pJson,
@@ -370,6 +440,7 @@ void Oauth2SubjectMappings::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -377,6 +448,7 @@ void Oauth2SubjectMappings::updateByMasqueradedJson(const Json::Value &pJson,
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -385,6 +457,7 @@ void Oauth2SubjectMappings::updateByMasqueradedJson(const Json::Value &pJson,
             subject_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -393,6 +466,7 @@ void Oauth2SubjectMappings::updateByMasqueradedJson(const Json::Value &pJson,
             internalUserId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[2]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -401,6 +475,7 @@ void Oauth2SubjectMappings::updateByMasqueradedJson(const Json::Value &pJson,
             provider_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -409,6 +484,7 @@ void Oauth2SubjectMappings::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[4]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -427,6 +503,7 @@ void Oauth2SubjectMappings::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -435,6 +512,7 @@ void Oauth2SubjectMappings::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[5]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -453,10 +531,12 @@ void Oauth2SubjectMappings::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
 }
 
 void Oauth2SubjectMappings::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         if(!pJson["id"].isNull())
@@ -464,6 +544,7 @@ void Oauth2SubjectMappings::updateByJson(const Json::Value &pJson) noexcept(fals
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("subject"))
     {
         dirtyFlag_[1] = true;
@@ -472,6 +553,7 @@ void Oauth2SubjectMappings::updateByJson(const Json::Value &pJson) noexcept(fals
             subject_=std::make_shared<std::string>(pJson["subject"].asString());
         }
     }
+
     if(pJson.isMember("internal_user_id"))
     {
         dirtyFlag_[2] = true;
@@ -480,6 +562,7 @@ void Oauth2SubjectMappings::updateByJson(const Json::Value &pJson) noexcept(fals
             internalUserId_=std::make_shared<int32_t>((int32_t)pJson["internal_user_id"].asInt64());
         }
     }
+
     if(pJson.isMember("provider"))
     {
         dirtyFlag_[3] = true;
@@ -488,6 +571,7 @@ void Oauth2SubjectMappings::updateByJson(const Json::Value &pJson) noexcept(fals
             provider_=std::make_shared<std::string>(pJson["provider"].asString());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[4] = true;
@@ -496,6 +580,7 @@ void Oauth2SubjectMappings::updateByJson(const Json::Value &pJson) noexcept(fals
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -514,6 +599,7 @@ void Oauth2SubjectMappings::updateByJson(const Json::Value &pJson) noexcept(fals
             }
         }
     }
+
     if(pJson.isMember("updated_at"))
     {
         dirtyFlag_[5] = true;
@@ -522,6 +608,7 @@ void Oauth2SubjectMappings::updateByJson(const Json::Value &pJson) noexcept(fals
             auto timeStr = pJson["updated_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -540,6 +627,7 @@ void Oauth2SubjectMappings::updateByJson(const Json::Value &pJson) noexcept(fals
             }
         }
     }
+
 }
 
 const int32_t &Oauth2SubjectMappings::getValueOfId() const noexcept
@@ -678,6 +766,7 @@ void Oauth2SubjectMappings::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &Oauth2SubjectMappings::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -686,12 +775,14 @@ const std::vector<std::string> &Oauth2SubjectMappings::insertColumns() noexcept
         "provider",
         "created_at",
         "updated_at"
+
     };
     return inCols;
 }
 
 void Oauth2SubjectMappings::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getSubject())
@@ -703,6 +794,7 @@ void Oauth2SubjectMappings::outputArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getInternalUserId())
@@ -714,6 +806,7 @@ void Oauth2SubjectMappings::outputArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getProvider())
@@ -725,6 +818,7 @@ void Oauth2SubjectMappings::outputArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getCreatedAt())
@@ -736,6 +830,7 @@ void Oauth2SubjectMappings::outputArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getUpdatedAt())
@@ -747,36 +842,44 @@ void Oauth2SubjectMappings::outputArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> Oauth2SubjectMappings::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     if(dirtyFlag_[5])
     {
         ret.push_back(getColumnName(5));
     }
+
     return ret;
 }
 
 void Oauth2SubjectMappings::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getSubject())
@@ -788,6 +891,7 @@ void Oauth2SubjectMappings::updateArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getInternalUserId())
@@ -799,6 +903,7 @@ void Oauth2SubjectMappings::updateArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getProvider())
@@ -810,6 +915,7 @@ void Oauth2SubjectMappings::updateArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getCreatedAt())
@@ -821,6 +927,7 @@ void Oauth2SubjectMappings::updateArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getUpdatedAt())
@@ -832,58 +939,78 @@ void Oauth2SubjectMappings::updateArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
 }
 Json::Value Oauth2SubjectMappings::toJson() const
 {
     Json::Value ret;
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getSubject())
     {
+
         ret["subject"]=getValueOfSubject();
+
     }
     else
     {
         ret["subject"]=Json::Value();
     }
+
     if(getInternalUserId())
     {
+
         ret["internal_user_id"]=getValueOfInternalUserId();
+
     }
     else
     {
         ret["internal_user_id"]=Json::Value();
     }
+
     if(getProvider())
     {
+
         ret["provider"]=getValueOfProvider();
+
     }
     else
     {
         ret["provider"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     if(getUpdatedAt())
     {
+
         ret["updated_at"]=getUpdatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["updated_at"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -898,168 +1025,215 @@ Json::Value Oauth2SubjectMappings::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 6)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getId())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getSubject())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfSubject();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getInternalUserId())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfInternalUserId();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getProvider())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfProvider();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getCreatedAt())
             {
+
                 ret[pMasqueradingVector[4]]=getCreatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[5].empty())
         {
             if(getUpdatedAt())
             {
+
                 ret[pMasqueradingVector[5]]=getUpdatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[5]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getSubject())
     {
+
         ret["subject"]=getValueOfSubject();
+
     }
     else
     {
         ret["subject"]=Json::Value();
     }
+
     if(getInternalUserId())
     {
+
         ret["internal_user_id"]=getValueOfInternalUserId();
+
     }
     else
     {
         ret["internal_user_id"]=Json::Value();
     }
+
     if(getProvider())
     {
+
         ret["provider"]=getValueOfProvider();
+
     }
     else
     {
         ret["provider"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     if(getUpdatedAt())
     {
+
         ret["updated_at"]=getUpdatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["updated_at"]=Json::Value();
     }
+
     return ret;
 }
 
 bool Oauth2SubjectMappings::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, true))
             return false;
     }
+
     if(pJson.isMember("subject"))
     {
         if(!validJsonOfField(1, "subject", pJson["subject"], err, true))
             return false;
     }
+
     else
     {
         err="The subject column cannot be null";
         return false;
     }
+
     if(pJson.isMember("internal_user_id"))
     {
         if(!validJsonOfField(2, "internal_user_id", pJson["internal_user_id"], err, true))
             return false;
     }
+
     else
     {
         err="The internal_user_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("provider"))
     {
         if(!validJsonOfField(3, "provider", pJson["provider"], err, true))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(4, "created_at", pJson["created_at"], err, true))
             return false;
     }
+
     if(pJson.isMember("updated_at"))
     {
         if(!validJsonOfField(5, "updated_at", pJson["updated_at"], err, true))
             return false;
     }
+
     return true;
 }
 bool Oauth2SubjectMappings::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -1072,6 +1246,7 @@ bool Oauth2SubjectMappings::validateMasqueradedJsonForCreation(const Json::Value
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -1079,7 +1254,9 @@ bool Oauth2SubjectMappings::validateMasqueradedJsonForCreation(const Json::Value
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -1087,12 +1264,15 @@ bool Oauth2SubjectMappings::validateMasqueradedJsonForCreation(const Json::Value
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -1100,12 +1280,15 @@ bool Oauth2SubjectMappings::validateMasqueradedJsonForCreation(const Json::Value
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[2] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -1113,7 +1296,9 @@ bool Oauth2SubjectMappings::validateMasqueradedJsonForCreation(const Json::Value
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -1121,7 +1306,9 @@ bool Oauth2SubjectMappings::validateMasqueradedJsonForCreation(const Json::Value
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[5].empty())
       {
           if(pJson.isMember(pMasqueradingVector[5]))
@@ -1129,7 +1316,9 @@ bool Oauth2SubjectMappings::validateMasqueradedJsonForCreation(const Json::Value
               if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1140,41 +1329,49 @@ bool Oauth2SubjectMappings::validateMasqueradedJsonForCreation(const Json::Value
 }
 bool Oauth2SubjectMappings::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("subject"))
     {
         if(!validJsonOfField(1, "subject", pJson["subject"], err, false))
             return false;
     }
+
     if(pJson.isMember("internal_user_id"))
     {
         if(!validJsonOfField(2, "internal_user_id", pJson["internal_user_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("provider"))
     {
         if(!validJsonOfField(3, "provider", pJson["provider"], err, false))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(4, "created_at", pJson["created_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("updated_at"))
     {
         if(!validJsonOfField(5, "updated_at", pJson["updated_at"], err, false))
             return false;
     }
+
     return true;
 }
 bool Oauth2SubjectMappings::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -1187,41 +1384,49 @@ bool Oauth2SubjectMappings::validateMasqueradedJsonForUpdate(const Json::Value &
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
       {
           if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1238,102 +1443,129 @@ bool Oauth2SubjectMappings::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(isForCreation)
             {
                 err="The automatic primary key cannot be set";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 128)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 128)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 128)";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 100)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 100)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 100)";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 5:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+
 Users Oauth2SubjectMappings::getUsers(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from users where id = $1";
     Result r(nullptr);
@@ -1377,3 +1609,4 @@ void Oauth2SubjectMappings::getUsers(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+

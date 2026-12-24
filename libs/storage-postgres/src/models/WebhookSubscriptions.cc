@@ -1,3 +1,4 @@
+
 /**
  *
  *  WebhookSubscriptions.cc
@@ -6,23 +7,40 @@
  */
 
 #include "WebhookSubscriptions.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string WebhookSubscriptions::Cols::_id = "\"id\"";
+
 const std::string WebhookSubscriptions::Cols::_endpoint_url = "\"endpoint_url\"";
+
 const std::string WebhookSubscriptions::Cols::_secret = "\"secret\"";
+
 const std::string WebhookSubscriptions::Cols::_events = "\"events\"";
+
 const std::string WebhookSubscriptions::Cols::_description = "\"description\"";
+
 const std::string WebhookSubscriptions::Cols::_enabled = "\"enabled\"";
+
 const std::string WebhookSubscriptions::Cols::_created_at = "\"created_at\"";
+
 const std::string WebhookSubscriptions::Cols::_updated_at = "\"updated_at\"";
+
+
 const std::string WebhookSubscriptions::primaryKeyName = "id";
+
+
 const bool WebhookSubscriptions::hasPrimaryKey = true;
+
 const std::string WebhookSubscriptions::tableName = "\"webhook_subscriptions\"";
 
 const std::vector<typename WebhookSubscriptions::MetaData> WebhookSubscriptions::metaData_={
@@ -34,6 +52,7 @@ const std::vector<typename WebhookSubscriptions::MetaData> WebhookSubscriptions:
 {"enabled","bool","boolean",1,0,0,1},
 {"created_at","::trantor::Date","timestamp with time zone",0,0,0,1},
 {"updated_at","::trantor::Date","timestamp with time zone",0,0,0,1}
+
 };
 const std::string &WebhookSubscriptions::getColumnName(size_t index) noexcept(false)
 {
@@ -44,35 +63,55 @@ WebhookSubscriptions::WebhookSubscriptions(const Row &r, const ssize_t indexOffs
 {
     if(indexOffset < 0)
     {
+
         if(!r["id"].isNull())
         {
+
             id_=std::make_shared<int32_t>(r["id"].as<int32_t>());
+
         }
+
         if(!r["endpoint_url"].isNull())
         {
+
             endpointUrl_=std::make_shared<std::string>(r["endpoint_url"].as<std::string>());
+
         }
+
         if(!r["secret"].isNull())
         {
+
             secret_=std::make_shared<std::string>(r["secret"].as<std::string>());
+
         }
+
         if(!r["events"].isNull())
         {
+
             events_=std::make_shared<std::string>(r["events"].as<std::string>());
+
         }
+
         if(!r["description"].isNull())
         {
+
             description_=std::make_shared<std::string>(r["description"].as<std::string>());
+
         }
+
         if(!r["enabled"].isNull())
         {
+
             enabled_=std::make_shared<bool>(r["enabled"].as<bool>());
+
         }
+
         if(!r["created_at"].isNull())
         {
             auto timeStr = r["created_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -90,11 +129,13 @@ WebhookSubscriptions::WebhookSubscriptions(const Row &r, const ssize_t indexOffs
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         if(!r["updated_at"].isNull())
         {
             auto timeStr = r["updated_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -112,6 +153,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Row &r, const ssize_t indexOffs
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
     else
     {
@@ -122,42 +164,62 @@ WebhookSubscriptions::WebhookSubscriptions(const Row &r, const ssize_t indexOffs
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             id_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             endpointUrl_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             secret_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             events_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
+
             description_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 5;
         if(!r[index].isNull())
         {
+
             enabled_=std::make_shared<bool>(r[index].as<bool>());
+
         }
+
         index = offset + 6;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -175,12 +237,14 @@ WebhookSubscriptions::WebhookSubscriptions(const Row &r, const ssize_t indexOffs
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         index = offset + 7;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -198,6 +262,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Row &r, const ssize_t indexOffs
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
 
 }
@@ -209,6 +274,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson, const std::
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -217,6 +283,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson, const std::
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -225,6 +292,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson, const std::
             endpointUrl_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -233,6 +301,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson, const std::
             secret_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -241,6 +310,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson, const std::
             events_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -249,6 +319,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson, const std::
             description_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -257,6 +328,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson, const std::
             enabled_=std::make_shared<bool>(pJson[pMasqueradingVector[5]].asBool());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -265,6 +337,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson, const std::
             auto timeStr = pJson[pMasqueradingVector[6]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -283,6 +356,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson, const std::
             }
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -291,6 +365,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson, const std::
             auto timeStr = pJson[pMasqueradingVector[7]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -309,10 +384,12 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson, const std::
             }
         }
     }
+
 }
 
 WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         dirtyFlag_[0]=true;
@@ -321,6 +398,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson) noexcept(fa
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("endpoint_url"))
     {
         dirtyFlag_[1]=true;
@@ -329,6 +407,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson) noexcept(fa
             endpointUrl_=std::make_shared<std::string>(pJson["endpoint_url"].asString());
         }
     }
+
     if(pJson.isMember("secret"))
     {
         dirtyFlag_[2]=true;
@@ -337,6 +416,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson) noexcept(fa
             secret_=std::make_shared<std::string>(pJson["secret"].asString());
         }
     }
+
     if(pJson.isMember("events"))
     {
         dirtyFlag_[3]=true;
@@ -345,6 +425,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson) noexcept(fa
             events_=std::make_shared<std::string>(pJson["events"].asString());
         }
     }
+
     if(pJson.isMember("description"))
     {
         dirtyFlag_[4]=true;
@@ -353,6 +434,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson) noexcept(fa
             description_=std::make_shared<std::string>(pJson["description"].asString());
         }
     }
+
     if(pJson.isMember("enabled"))
     {
         dirtyFlag_[5]=true;
@@ -361,6 +443,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson) noexcept(fa
             enabled_=std::make_shared<bool>(pJson["enabled"].asBool());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[6]=true;
@@ -369,6 +452,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson) noexcept(fa
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -387,6 +471,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson) noexcept(fa
             }
         }
     }
+
     if(pJson.isMember("updated_at"))
     {
         dirtyFlag_[7]=true;
@@ -395,6 +480,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson) noexcept(fa
             auto timeStr = pJson["updated_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -413,6 +499,7 @@ WebhookSubscriptions::WebhookSubscriptions(const Json::Value &pJson) noexcept(fa
             }
         }
     }
+
 }
 
 void WebhookSubscriptions::updateByMasqueradedJson(const Json::Value &pJson,
@@ -423,6 +510,7 @@ void WebhookSubscriptions::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -430,6 +518,7 @@ void WebhookSubscriptions::updateByMasqueradedJson(const Json::Value &pJson,
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -438,6 +527,7 @@ void WebhookSubscriptions::updateByMasqueradedJson(const Json::Value &pJson,
             endpointUrl_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -446,6 +536,7 @@ void WebhookSubscriptions::updateByMasqueradedJson(const Json::Value &pJson,
             secret_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -454,6 +545,7 @@ void WebhookSubscriptions::updateByMasqueradedJson(const Json::Value &pJson,
             events_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -462,6 +554,7 @@ void WebhookSubscriptions::updateByMasqueradedJson(const Json::Value &pJson,
             description_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -470,6 +563,7 @@ void WebhookSubscriptions::updateByMasqueradedJson(const Json::Value &pJson,
             enabled_=std::make_shared<bool>(pJson[pMasqueradingVector[5]].asBool());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -478,6 +572,7 @@ void WebhookSubscriptions::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[6]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -496,6 +591,7 @@ void WebhookSubscriptions::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -504,6 +600,7 @@ void WebhookSubscriptions::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[7]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -522,10 +619,12 @@ void WebhookSubscriptions::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
 }
 
 void WebhookSubscriptions::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         if(!pJson["id"].isNull())
@@ -533,6 +632,7 @@ void WebhookSubscriptions::updateByJson(const Json::Value &pJson) noexcept(false
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("endpoint_url"))
     {
         dirtyFlag_[1] = true;
@@ -541,6 +641,7 @@ void WebhookSubscriptions::updateByJson(const Json::Value &pJson) noexcept(false
             endpointUrl_=std::make_shared<std::string>(pJson["endpoint_url"].asString());
         }
     }
+
     if(pJson.isMember("secret"))
     {
         dirtyFlag_[2] = true;
@@ -549,6 +650,7 @@ void WebhookSubscriptions::updateByJson(const Json::Value &pJson) noexcept(false
             secret_=std::make_shared<std::string>(pJson["secret"].asString());
         }
     }
+
     if(pJson.isMember("events"))
     {
         dirtyFlag_[3] = true;
@@ -557,6 +659,7 @@ void WebhookSubscriptions::updateByJson(const Json::Value &pJson) noexcept(false
             events_=std::make_shared<std::string>(pJson["events"].asString());
         }
     }
+
     if(pJson.isMember("description"))
     {
         dirtyFlag_[4] = true;
@@ -565,6 +668,7 @@ void WebhookSubscriptions::updateByJson(const Json::Value &pJson) noexcept(false
             description_=std::make_shared<std::string>(pJson["description"].asString());
         }
     }
+
     if(pJson.isMember("enabled"))
     {
         dirtyFlag_[5] = true;
@@ -573,6 +677,7 @@ void WebhookSubscriptions::updateByJson(const Json::Value &pJson) noexcept(false
             enabled_=std::make_shared<bool>(pJson["enabled"].asBool());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[6] = true;
@@ -581,6 +686,7 @@ void WebhookSubscriptions::updateByJson(const Json::Value &pJson) noexcept(false
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -599,6 +705,7 @@ void WebhookSubscriptions::updateByJson(const Json::Value &pJson) noexcept(false
             }
         }
     }
+
     if(pJson.isMember("updated_at"))
     {
         dirtyFlag_[7] = true;
@@ -607,6 +714,7 @@ void WebhookSubscriptions::updateByJson(const Json::Value &pJson) noexcept(false
             auto timeStr = pJson["updated_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -625,6 +733,7 @@ void WebhookSubscriptions::updateByJson(const Json::Value &pJson) noexcept(false
             }
         }
     }
+
 }
 
 const int32_t &WebhookSubscriptions::getValueOfId() const noexcept
@@ -792,6 +901,7 @@ void WebhookSubscriptions::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &WebhookSubscriptions::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -802,12 +912,14 @@ const std::vector<std::string> &WebhookSubscriptions::insertColumns() noexcept
         "enabled",
         "created_at",
         "updated_at"
+
     };
     return inCols;
 }
 
 void WebhookSubscriptions::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getEndpointUrl())
@@ -819,6 +931,7 @@ void WebhookSubscriptions::outputArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getSecret())
@@ -830,6 +943,7 @@ void WebhookSubscriptions::outputArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getEvents())
@@ -841,6 +955,7 @@ void WebhookSubscriptions::outputArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getDescription())
@@ -852,6 +967,7 @@ void WebhookSubscriptions::outputArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getEnabled())
@@ -863,6 +979,7 @@ void WebhookSubscriptions::outputArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getCreatedAt())
@@ -874,6 +991,7 @@ void WebhookSubscriptions::outputArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getUpdatedAt())
@@ -885,44 +1003,54 @@ void WebhookSubscriptions::outputArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> WebhookSubscriptions::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     if(dirtyFlag_[5])
     {
         ret.push_back(getColumnName(5));
     }
+
     if(dirtyFlag_[6])
     {
         ret.push_back(getColumnName(6));
     }
+
     if(dirtyFlag_[7])
     {
         ret.push_back(getColumnName(7));
     }
+
     return ret;
 }
 
 void WebhookSubscriptions::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getEndpointUrl())
@@ -934,6 +1062,7 @@ void WebhookSubscriptions::updateArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getSecret())
@@ -945,6 +1074,7 @@ void WebhookSubscriptions::updateArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getEvents())
@@ -956,6 +1086,7 @@ void WebhookSubscriptions::updateArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getDescription())
@@ -967,6 +1098,7 @@ void WebhookSubscriptions::updateArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getEnabled())
@@ -978,6 +1110,7 @@ void WebhookSubscriptions::updateArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getCreatedAt())
@@ -989,6 +1122,7 @@ void WebhookSubscriptions::updateArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getUpdatedAt())
@@ -1000,74 +1134,100 @@ void WebhookSubscriptions::updateArgs(drogon::orm::internal::SqlBinder &binder) 
             binder << nullptr;
         }
     }
+
 }
 Json::Value WebhookSubscriptions::toJson() const
 {
     Json::Value ret;
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getEndpointUrl())
     {
+
         ret["endpoint_url"]=getValueOfEndpointUrl();
+
     }
     else
     {
         ret["endpoint_url"]=Json::Value();
     }
+
     if(getSecret())
     {
+
         ret["secret"]=getValueOfSecret();
+
     }
     else
     {
         ret["secret"]=Json::Value();
     }
+
     if(getEvents())
     {
+
         ret["events"]=getValueOfEvents();
+
     }
     else
     {
         ret["events"]=Json::Value();
     }
+
     if(getDescription())
     {
+
         ret["description"]=getValueOfDescription();
+
     }
     else
     {
         ret["description"]=Json::Value();
     }
+
     if(getEnabled())
     {
+
         ret["enabled"]=getValueOfEnabled();
+
     }
     else
     {
         ret["enabled"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     if(getUpdatedAt())
     {
+
         ret["updated_at"]=getUpdatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["updated_at"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -1082,216 +1242,277 @@ Json::Value WebhookSubscriptions::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 8)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getId())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getEndpointUrl())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfEndpointUrl();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getSecret())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfSecret();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getEvents())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfEvents();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getDescription())
             {
+
                 ret[pMasqueradingVector[4]]=getValueOfDescription();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[5].empty())
         {
             if(getEnabled())
             {
+
                 ret[pMasqueradingVector[5]]=getValueOfEnabled();
+
             }
             else
             {
                 ret[pMasqueradingVector[5]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[6].empty())
         {
             if(getCreatedAt())
             {
+
                 ret[pMasqueradingVector[6]]=getCreatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[6]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[7].empty())
         {
             if(getUpdatedAt())
             {
+
                 ret[pMasqueradingVector[7]]=getUpdatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[7]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getEndpointUrl())
     {
+
         ret["endpoint_url"]=getValueOfEndpointUrl();
+
     }
     else
     {
         ret["endpoint_url"]=Json::Value();
     }
+
     if(getSecret())
     {
+
         ret["secret"]=getValueOfSecret();
+
     }
     else
     {
         ret["secret"]=Json::Value();
     }
+
     if(getEvents())
     {
+
         ret["events"]=getValueOfEvents();
+
     }
     else
     {
         ret["events"]=Json::Value();
     }
+
     if(getDescription())
     {
+
         ret["description"]=getValueOfDescription();
+
     }
     else
     {
         ret["description"]=Json::Value();
     }
+
     if(getEnabled())
     {
+
         ret["enabled"]=getValueOfEnabled();
+
     }
     else
     {
         ret["enabled"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     if(getUpdatedAt())
     {
+
         ret["updated_at"]=getUpdatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["updated_at"]=Json::Value();
     }
+
     return ret;
 }
 
 bool WebhookSubscriptions::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, true))
             return false;
     }
+
     if(pJson.isMember("endpoint_url"))
     {
         if(!validJsonOfField(1, "endpoint_url", pJson["endpoint_url"], err, true))
             return false;
     }
+
     else
     {
         err="The endpoint_url column cannot be null";
         return false;
     }
+
     if(pJson.isMember("secret"))
     {
         if(!validJsonOfField(2, "secret", pJson["secret"], err, true))
             return false;
     }
+
     else
     {
         err="The secret column cannot be null";
         return false;
     }
+
     if(pJson.isMember("events"))
     {
         if(!validJsonOfField(3, "events", pJson["events"], err, true))
             return false;
     }
+
     if(pJson.isMember("description"))
     {
         if(!validJsonOfField(4, "description", pJson["description"], err, true))
             return false;
     }
+
     if(pJson.isMember("enabled"))
     {
         if(!validJsonOfField(5, "enabled", pJson["enabled"], err, true))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(6, "created_at", pJson["created_at"], err, true))
             return false;
     }
+
     if(pJson.isMember("updated_at"))
     {
         if(!validJsonOfField(7, "updated_at", pJson["updated_at"], err, true))
             return false;
     }
+
     return true;
 }
 bool WebhookSubscriptions::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -1304,6 +1525,7 @@ bool WebhookSubscriptions::validateMasqueradedJsonForCreation(const Json::Value 
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -1311,7 +1533,9 @@ bool WebhookSubscriptions::validateMasqueradedJsonForCreation(const Json::Value 
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -1319,12 +1543,15 @@ bool WebhookSubscriptions::validateMasqueradedJsonForCreation(const Json::Value 
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -1332,12 +1559,15 @@ bool WebhookSubscriptions::validateMasqueradedJsonForCreation(const Json::Value 
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[2] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -1345,7 +1575,9 @@ bool WebhookSubscriptions::validateMasqueradedJsonForCreation(const Json::Value 
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -1353,7 +1585,9 @@ bool WebhookSubscriptions::validateMasqueradedJsonForCreation(const Json::Value 
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[5].empty())
       {
           if(pJson.isMember(pMasqueradingVector[5]))
@@ -1361,7 +1595,9 @@ bool WebhookSubscriptions::validateMasqueradedJsonForCreation(const Json::Value 
               if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[6].empty())
       {
           if(pJson.isMember(pMasqueradingVector[6]))
@@ -1369,7 +1605,9 @@ bool WebhookSubscriptions::validateMasqueradedJsonForCreation(const Json::Value 
               if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[7].empty())
       {
           if(pJson.isMember(pMasqueradingVector[7]))
@@ -1377,7 +1615,9 @@ bool WebhookSubscriptions::validateMasqueradedJsonForCreation(const Json::Value 
               if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1388,51 +1628,61 @@ bool WebhookSubscriptions::validateMasqueradedJsonForCreation(const Json::Value 
 }
 bool WebhookSubscriptions::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("endpoint_url"))
     {
         if(!validJsonOfField(1, "endpoint_url", pJson["endpoint_url"], err, false))
             return false;
     }
+
     if(pJson.isMember("secret"))
     {
         if(!validJsonOfField(2, "secret", pJson["secret"], err, false))
             return false;
     }
+
     if(pJson.isMember("events"))
     {
         if(!validJsonOfField(3, "events", pJson["events"], err, false))
             return false;
     }
+
     if(pJson.isMember("description"))
     {
         if(!validJsonOfField(4, "description", pJson["description"], err, false))
             return false;
     }
+
     if(pJson.isMember("enabled"))
     {
         if(!validJsonOfField(5, "enabled", pJson["enabled"], err, false))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(6, "created_at", pJson["created_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("updated_at"))
     {
         if(!validJsonOfField(7, "updated_at", pJson["updated_at"], err, false))
             return false;
     }
+
     return true;
 }
 bool WebhookSubscriptions::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -1445,51 +1695,61 @@ bool WebhookSubscriptions::validateMasqueradedJsonForUpdate(const Json::Value &p
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
       {
           if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
       {
           if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
       {
           if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1506,134 +1766,169 @@ bool WebhookSubscriptions::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(isForCreation)
             {
                 err="The automatic primary key cannot be set";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 1024)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 1024)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 1024)";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 128)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 128)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 128)";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 256)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 256)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 256)";
                 return false;
             }
+
             break;
+
         case 5:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isBool())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 6:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 7:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+

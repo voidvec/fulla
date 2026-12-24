@@ -1,3 +1,4 @@
+
 /**
  *
  *  ScimGroups.h
@@ -38,7 +39,10 @@ namespace drogon_model
 {
 namespace fulla_db
 {
+
+
 class Organizations;
+
 
 class ScimGroups
 {
@@ -52,14 +56,19 @@ class ScimGroups
         static const std::string _org_id;
         static const std::string _created_at;
         static const std::string _updated_at;
+
     };
 
     static const int primaryKeyNumber;
     static const std::string tableName;
     static const bool hasPrimaryKey;
+
     static const std::string primaryKeyName;
+
     using PrimaryKeyType = int32_t;
     const PrimaryKeyType &getPrimaryKey() const;
+
+
 
     /**
      * @brief constructor
@@ -165,6 +174,7 @@ class ScimGroups
     void setUpdatedAt(const ::trantor::Date &pUpdatedAt) noexcept;
 
 
+
     static size_t getColumnNumber() noexcept {  return 7;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
@@ -172,10 +182,12 @@ class ScimGroups
     std::string toString() const;
     Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
     /// Relationship interfaces
+
     Organizations getOrganizations(const drogon::orm::DbClientPtr &clientPtr) const;
     void getOrganizations(const drogon::orm::DbClientPtr &clientPtr,
                           const std::function<void(Organizations)> &rcb,
                           const drogon::orm::ExceptionCallback &ecb) const;
+
   private:
     friend drogon::orm::Mapper<ScimGroups>;
     friend drogon::orm::BaseBuilder<ScimGroups, true, true>;
@@ -198,6 +210,7 @@ class ScimGroups
     std::shared_ptr<int32_t> orgId_;
     std::shared_ptr<::trantor::Date> createdAt_;
     std::shared_ptr<::trantor::Date> updatedAt_;
+
     struct MetaData
     {
         const std::string colName_;
@@ -213,13 +226,19 @@ class ScimGroups
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
+
         static const std::string sql="select * from " + tableName + " where id = $1";
+
+
         return sql;
     }
 
     static const std::string &sqlForDeletingByPrimaryKey()
     {
+
         static const std::string sql="delete from " + tableName + " where id = $1";
+
+
         return sql;
     }
     std::string sqlForInserting(bool &needSelection) const
@@ -229,21 +248,25 @@ class ScimGroups
         needSelection = false;
             sql += "id,";
             ++parametersCount;
+
         if(dirtyFlag_[1])
         {
             sql += "public_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[2])
         {
             sql += "display_name,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[3])
         {
             sql += "external_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[4])
         {
             sql += "org_id,";
@@ -251,17 +274,20 @@ class ScimGroups
         }
         sql += "created_at,";
         ++parametersCount;
+
         if(!dirtyFlag_[5])
         {
             needSelection=true;
         }
         sql += "updated_at,";
         ++parametersCount;
+
         if(!dirtyFlag_[6])
         {
             needSelection=true;
         }
         needSelection=true;
+
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -270,52 +296,76 @@ class ScimGroups
         else
             sql += ") values (";
 
+
         int placeholder=1;
         char placeholderStr[64];
         size_t n=0;
+
         sql +="default,";
+
         if(dirtyFlag_[1])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[2])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[3])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[4])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[5])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[6])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(parametersCount > 0)
         {
             sql.resize(sql.length() - 1);
         }
+
         if(needSelection)
         {
             sql.append(") returning *");
@@ -324,9 +374,11 @@ class ScimGroups
         {
             sql.append(1, ')');
         }
+
         LOG_TRACE << sql;
         return sql;
     }
 };
 } // namespace fulla_db
+
 } // namespace drogon_model

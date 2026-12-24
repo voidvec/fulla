@@ -1,3 +1,4 @@
+
 /**
  *
  *  Oauth2DeviceCodes.cc
@@ -6,27 +7,48 @@
  */
 
 #include "Oauth2DeviceCodes.h"
+
 #include "Oauth2Clients.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string Oauth2DeviceCodes::Cols::_device_code_hash = "\"device_code_hash\"";
+
 const std::string Oauth2DeviceCodes::Cols::_user_code = "\"user_code\"";
+
 const std::string Oauth2DeviceCodes::Cols::_client_id = "\"client_id\"";
+
 const std::string Oauth2DeviceCodes::Cols::_scope = "\"scope\"";
+
 const std::string Oauth2DeviceCodes::Cols::_status = "\"status\"";
+
 const std::string Oauth2DeviceCodes::Cols::_user_id = "\"user_id\"";
+
 const std::string Oauth2DeviceCodes::Cols::_expires_at = "\"expires_at\"";
+
 const std::string Oauth2DeviceCodes::Cols::_interval_seconds = "\"interval_seconds\"";
+
 const std::string Oauth2DeviceCodes::Cols::_last_polled_at = "\"last_polled_at\"";
+
 const std::string Oauth2DeviceCodes::Cols::_created_at = "\"created_at\"";
+
 const std::string Oauth2DeviceCodes::Cols::_approved_resources = "\"approved_resources\"";
+
+
 const std::string Oauth2DeviceCodes::primaryKeyName = "device_code_hash";
+
+
 const bool Oauth2DeviceCodes::hasPrimaryKey = true;
+
 const std::string Oauth2DeviceCodes::tableName = "\"oauth2_device_codes\"";
 
 const std::vector<typename Oauth2DeviceCodes::MetaData> Oauth2DeviceCodes::metaData_={
@@ -41,6 +63,7 @@ const std::vector<typename Oauth2DeviceCodes::MetaData> Oauth2DeviceCodes::metaD
 {"last_polled_at","int64_t","bigint",8,0,0,0},
 {"created_at","::trantor::Date","timestamp without time zone",0,0,0,0},
 {"approved_resources","std::string","jsonb",0,0,0,0}
+
 };
 const std::string &Oauth2DeviceCodes::getColumnName(size_t index) noexcept(false)
 {
@@ -51,47 +74,76 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Row &r, const ssize_t indexOffset) no
 {
     if(indexOffset < 0)
     {
+
         if(!r["device_code_hash"].isNull())
         {
+
             deviceCodeHash_=std::make_shared<std::string>(r["device_code_hash"].as<std::string>());
+
         }
+
         if(!r["user_code"].isNull())
         {
+
             userCode_=std::make_shared<std::string>(r["user_code"].as<std::string>());
+
         }
+
         if(!r["client_id"].isNull())
         {
+
             clientId_=std::make_shared<std::string>(r["client_id"].as<std::string>());
+
         }
+
         if(!r["scope"].isNull())
         {
+
             scope_=std::make_shared<std::string>(r["scope"].as<std::string>());
+
         }
+
         if(!r["status"].isNull())
         {
+
             status_=std::make_shared<std::string>(r["status"].as<std::string>());
+
         }
+
         if(!r["user_id"].isNull())
         {
+
             userId_=std::make_shared<std::string>(r["user_id"].as<std::string>());
+
         }
+
         if(!r["expires_at"].isNull())
         {
+
             expiresAt_=std::make_shared<int64_t>(r["expires_at"].as<int64_t>());
+
         }
+
         if(!r["interval_seconds"].isNull())
         {
+
             intervalSeconds_=std::make_shared<int32_t>(r["interval_seconds"].as<int32_t>());
+
         }
+
         if(!r["last_polled_at"].isNull())
         {
+
             lastPolledAt_=std::make_shared<int64_t>(r["last_polled_at"].as<int64_t>());
+
         }
+
         if(!r["created_at"].isNull())
         {
             auto timeStr = r["created_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -109,10 +161,14 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Row &r, const ssize_t indexOffset) no
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         if(!r["approved_resources"].isNull())
         {
+
             approvedResources_=std::make_shared<std::string>(r["approved_resources"].as<std::string>());
+
         }
+
     }
     else
     {
@@ -123,57 +179,86 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Row &r, const ssize_t indexOffset) no
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             deviceCodeHash_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             userCode_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             clientId_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             scope_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
+
             status_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 5;
         if(!r[index].isNull())
         {
+
             userId_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 6;
         if(!r[index].isNull())
         {
+
             expiresAt_=std::make_shared<int64_t>(r[index].as<int64_t>());
+
         }
+
         index = offset + 7;
         if(!r[index].isNull())
         {
+
             intervalSeconds_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 8;
         if(!r[index].isNull())
         {
+
             lastPolledAt_=std::make_shared<int64_t>(r[index].as<int64_t>());
+
         }
+
         index = offset + 9;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -191,11 +276,15 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Row &r, const ssize_t indexOffset) no
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         index = offset + 10;
         if(!r[index].isNull())
         {
+
             approvedResources_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
     }
 
 }
@@ -207,6 +296,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -215,6 +305,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
             deviceCodeHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[0]].asString());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -223,6 +314,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
             userCode_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -231,6 +323,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
             clientId_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -239,6 +332,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
             scope_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -247,6 +341,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
             status_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -255,6 +350,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
             userId_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -263,6 +359,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
             expiresAt_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[6]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -271,6 +368,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
             intervalSeconds_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[7]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -279,6 +377,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
             lastPolledAt_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[8]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
     {
         dirtyFlag_[9] = true;
@@ -287,6 +386,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
             auto timeStr = pJson[pMasqueradingVector[9]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -305,6 +405,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
             }
         }
     }
+
     if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
     {
         dirtyFlag_[10] = true;
@@ -313,10 +414,12 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson, const std::vector
             approvedResources_=std::make_shared<std::string>(pJson[pMasqueradingVector[10]].asString());
         }
     }
+
 }
 
 Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("device_code_hash"))
     {
         dirtyFlag_[0]=true;
@@ -325,6 +428,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
             deviceCodeHash_=std::make_shared<std::string>(pJson["device_code_hash"].asString());
         }
     }
+
     if(pJson.isMember("user_code"))
     {
         dirtyFlag_[1]=true;
@@ -333,6 +437,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
             userCode_=std::make_shared<std::string>(pJson["user_code"].asString());
         }
     }
+
     if(pJson.isMember("client_id"))
     {
         dirtyFlag_[2]=true;
@@ -341,6 +446,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
             clientId_=std::make_shared<std::string>(pJson["client_id"].asString());
         }
     }
+
     if(pJson.isMember("scope"))
     {
         dirtyFlag_[3]=true;
@@ -349,6 +455,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
             scope_=std::make_shared<std::string>(pJson["scope"].asString());
         }
     }
+
     if(pJson.isMember("status"))
     {
         dirtyFlag_[4]=true;
@@ -357,6 +464,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
             status_=std::make_shared<std::string>(pJson["status"].asString());
         }
     }
+
     if(pJson.isMember("user_id"))
     {
         dirtyFlag_[5]=true;
@@ -365,6 +473,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
             userId_=std::make_shared<std::string>(pJson["user_id"].asString());
         }
     }
+
     if(pJson.isMember("expires_at"))
     {
         dirtyFlag_[6]=true;
@@ -373,6 +482,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
             expiresAt_=std::make_shared<int64_t>((int64_t)pJson["expires_at"].asInt64());
         }
     }
+
     if(pJson.isMember("interval_seconds"))
     {
         dirtyFlag_[7]=true;
@@ -381,6 +491,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
             intervalSeconds_=std::make_shared<int32_t>((int32_t)pJson["interval_seconds"].asInt64());
         }
     }
+
     if(pJson.isMember("last_polled_at"))
     {
         dirtyFlag_[8]=true;
@@ -389,6 +500,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
             lastPolledAt_=std::make_shared<int64_t>((int64_t)pJson["last_polled_at"].asInt64());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[9]=true;
@@ -397,6 +509,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -415,6 +528,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
     if(pJson.isMember("approved_resources"))
     {
         dirtyFlag_[10]=true;
@@ -423,6 +537,7 @@ Oauth2DeviceCodes::Oauth2DeviceCodes(const Json::Value &pJson) noexcept(false)
             approvedResources_=std::make_shared<std::string>(pJson["approved_resources"].asString());
         }
     }
+
 }
 
 void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
@@ -433,6 +548,7 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -440,6 +556,7 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
             deviceCodeHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[0]].asString());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -448,6 +565,7 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
             userCode_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -456,6 +574,7 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
             clientId_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -464,6 +583,7 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
             scope_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -472,6 +592,7 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
             status_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -480,6 +601,7 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
             userId_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -488,6 +610,7 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
             expiresAt_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[6]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -496,6 +619,7 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
             intervalSeconds_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[7]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -504,6 +628,7 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
             lastPolledAt_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[8]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
     {
         dirtyFlag_[9] = true;
@@ -512,6 +637,7 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[9]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -530,6 +656,7 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
     if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
     {
         dirtyFlag_[10] = true;
@@ -538,10 +665,12 @@ void Oauth2DeviceCodes::updateByMasqueradedJson(const Json::Value &pJson,
             approvedResources_=std::make_shared<std::string>(pJson[pMasqueradingVector[10]].asString());
         }
     }
+
 }
 
 void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("device_code_hash"))
     {
         if(!pJson["device_code_hash"].isNull())
@@ -549,6 +678,7 @@ void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
             deviceCodeHash_=std::make_shared<std::string>(pJson["device_code_hash"].asString());
         }
     }
+
     if(pJson.isMember("user_code"))
     {
         dirtyFlag_[1] = true;
@@ -557,6 +687,7 @@ void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
             userCode_=std::make_shared<std::string>(pJson["user_code"].asString());
         }
     }
+
     if(pJson.isMember("client_id"))
     {
         dirtyFlag_[2] = true;
@@ -565,6 +696,7 @@ void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
             clientId_=std::make_shared<std::string>(pJson["client_id"].asString());
         }
     }
+
     if(pJson.isMember("scope"))
     {
         dirtyFlag_[3] = true;
@@ -573,6 +705,7 @@ void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
             scope_=std::make_shared<std::string>(pJson["scope"].asString());
         }
     }
+
     if(pJson.isMember("status"))
     {
         dirtyFlag_[4] = true;
@@ -581,6 +714,7 @@ void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
             status_=std::make_shared<std::string>(pJson["status"].asString());
         }
     }
+
     if(pJson.isMember("user_id"))
     {
         dirtyFlag_[5] = true;
@@ -589,6 +723,7 @@ void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
             userId_=std::make_shared<std::string>(pJson["user_id"].asString());
         }
     }
+
     if(pJson.isMember("expires_at"))
     {
         dirtyFlag_[6] = true;
@@ -597,6 +732,7 @@ void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
             expiresAt_=std::make_shared<int64_t>((int64_t)pJson["expires_at"].asInt64());
         }
     }
+
     if(pJson.isMember("interval_seconds"))
     {
         dirtyFlag_[7] = true;
@@ -605,6 +741,7 @@ void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
             intervalSeconds_=std::make_shared<int32_t>((int32_t)pJson["interval_seconds"].asInt64());
         }
     }
+
     if(pJson.isMember("last_polled_at"))
     {
         dirtyFlag_[8] = true;
@@ -613,6 +750,7 @@ void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
             lastPolledAt_=std::make_shared<int64_t>((int64_t)pJson["last_polled_at"].asInt64());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[9] = true;
@@ -621,6 +759,7 @@ void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -639,6 +778,7 @@ void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
     if(pJson.isMember("approved_resources"))
     {
         dirtyFlag_[10] = true;
@@ -647,6 +787,7 @@ void Oauth2DeviceCodes::updateByJson(const Json::Value &pJson) noexcept(false)
             approvedResources_=std::make_shared<std::string>(pJson["approved_resources"].asString());
         }
     }
+
 }
 
 const std::string &Oauth2DeviceCodes::getValueOfDeviceCodeHash() const noexcept
@@ -915,6 +1056,7 @@ void Oauth2DeviceCodes::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &Oauth2DeviceCodes::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -929,12 +1071,14 @@ const std::vector<std::string> &Oauth2DeviceCodes::insertColumns() noexcept
         "last_polled_at",
         "created_at",
         "approved_resources"
+
     };
     return inCols;
 }
 
 void Oauth2DeviceCodes::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[0])
     {
         if(getDeviceCodeHash())
@@ -946,6 +1090,7 @@ void Oauth2DeviceCodes::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[1])
     {
         if(getUserCode())
@@ -957,6 +1102,7 @@ void Oauth2DeviceCodes::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getClientId())
@@ -968,6 +1114,7 @@ void Oauth2DeviceCodes::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getScope())
@@ -979,6 +1126,7 @@ void Oauth2DeviceCodes::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getStatus())
@@ -990,6 +1138,7 @@ void Oauth2DeviceCodes::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getUserId())
@@ -1001,6 +1150,7 @@ void Oauth2DeviceCodes::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getExpiresAt())
@@ -1012,6 +1162,7 @@ void Oauth2DeviceCodes::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getIntervalSeconds())
@@ -1023,6 +1174,7 @@ void Oauth2DeviceCodes::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getLastPolledAt())
@@ -1034,6 +1186,7 @@ void Oauth2DeviceCodes::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[9])
     {
         if(getCreatedAt())
@@ -1045,6 +1198,7 @@ void Oauth2DeviceCodes::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[10])
     {
         if(getApprovedResources())
@@ -1056,60 +1210,74 @@ void Oauth2DeviceCodes::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> Oauth2DeviceCodes::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[0])
     {
         ret.push_back(getColumnName(0));
     }
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     if(dirtyFlag_[5])
     {
         ret.push_back(getColumnName(5));
     }
+
     if(dirtyFlag_[6])
     {
         ret.push_back(getColumnName(6));
     }
+
     if(dirtyFlag_[7])
     {
         ret.push_back(getColumnName(7));
     }
+
     if(dirtyFlag_[8])
     {
         ret.push_back(getColumnName(8));
     }
+
     if(dirtyFlag_[9])
     {
         ret.push_back(getColumnName(9));
     }
+
     if(dirtyFlag_[10])
     {
         ret.push_back(getColumnName(10));
     }
+
     return ret;
 }
 
 void Oauth2DeviceCodes::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[0])
     {
         if(getDeviceCodeHash())
@@ -1121,6 +1289,7 @@ void Oauth2DeviceCodes::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[1])
     {
         if(getUserCode())
@@ -1132,6 +1301,7 @@ void Oauth2DeviceCodes::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getClientId())
@@ -1143,6 +1313,7 @@ void Oauth2DeviceCodes::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getScope())
@@ -1154,6 +1325,7 @@ void Oauth2DeviceCodes::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getStatus())
@@ -1165,6 +1337,7 @@ void Oauth2DeviceCodes::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getUserId())
@@ -1176,6 +1349,7 @@ void Oauth2DeviceCodes::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getExpiresAt())
@@ -1187,6 +1361,7 @@ void Oauth2DeviceCodes::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getIntervalSeconds())
@@ -1198,6 +1373,7 @@ void Oauth2DeviceCodes::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getLastPolledAt())
@@ -1209,6 +1385,7 @@ void Oauth2DeviceCodes::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[9])
     {
         if(getCreatedAt())
@@ -1220,6 +1397,7 @@ void Oauth2DeviceCodes::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[10])
     {
         if(getApprovedResources())
@@ -1231,98 +1409,133 @@ void Oauth2DeviceCodes::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
 }
 Json::Value Oauth2DeviceCodes::toJson() const
 {
     Json::Value ret;
+
     if(getDeviceCodeHash())
     {
+
         ret["device_code_hash"]=getValueOfDeviceCodeHash();
+
     }
     else
     {
         ret["device_code_hash"]=Json::Value();
     }
+
     if(getUserCode())
     {
+
         ret["user_code"]=getValueOfUserCode();
+
     }
     else
     {
         ret["user_code"]=Json::Value();
     }
+
     if(getClientId())
     {
+
         ret["client_id"]=getValueOfClientId();
+
     }
     else
     {
         ret["client_id"]=Json::Value();
     }
+
     if(getScope())
     {
+
         ret["scope"]=getValueOfScope();
+
     }
     else
     {
         ret["scope"]=Json::Value();
     }
+
     if(getStatus())
     {
+
         ret["status"]=getValueOfStatus();
+
     }
     else
     {
         ret["status"]=Json::Value();
     }
+
     if(getUserId())
     {
+
         ret["user_id"]=getValueOfUserId();
+
     }
     else
     {
         ret["user_id"]=Json::Value();
     }
+
     if(getExpiresAt())
     {
+
         ret["expires_at"]=(Json::Int64)getValueOfExpiresAt();
+
     }
     else
     {
         ret["expires_at"]=Json::Value();
     }
+
     if(getIntervalSeconds())
     {
+
         ret["interval_seconds"]=getValueOfIntervalSeconds();
+
     }
     else
     {
         ret["interval_seconds"]=Json::Value();
     }
+
     if(getLastPolledAt())
     {
+
         ret["last_polled_at"]=(Json::Int64)getValueOfLastPolledAt();
+
     }
     else
     {
         ret["last_polled_at"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     if(getApprovedResources())
     {
+
         ret["approved_resources"]=getValueOfApprovedResources();
+
     }
     else
     {
         ret["approved_resources"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -1337,298 +1550,382 @@ Json::Value Oauth2DeviceCodes::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 11)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getDeviceCodeHash())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfDeviceCodeHash();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getUserCode())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfUserCode();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getClientId())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfClientId();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getScope())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfScope();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getStatus())
             {
+
                 ret[pMasqueradingVector[4]]=getValueOfStatus();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[5].empty())
         {
             if(getUserId())
             {
+
                 ret[pMasqueradingVector[5]]=getValueOfUserId();
+
             }
             else
             {
                 ret[pMasqueradingVector[5]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[6].empty())
         {
             if(getExpiresAt())
             {
+
                 ret[pMasqueradingVector[6]]=(Json::Int64)getValueOfExpiresAt();
+
             }
             else
             {
                 ret[pMasqueradingVector[6]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[7].empty())
         {
             if(getIntervalSeconds())
             {
+
                 ret[pMasqueradingVector[7]]=getValueOfIntervalSeconds();
+
             }
             else
             {
                 ret[pMasqueradingVector[7]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[8].empty())
         {
             if(getLastPolledAt())
             {
+
                 ret[pMasqueradingVector[8]]=(Json::Int64)getValueOfLastPolledAt();
+
             }
             else
             {
                 ret[pMasqueradingVector[8]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[9].empty())
         {
             if(getCreatedAt())
             {
+
                 ret[pMasqueradingVector[9]]=getCreatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[9]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[10].empty())
         {
             if(getApprovedResources())
             {
+
                 ret[pMasqueradingVector[10]]=getValueOfApprovedResources();
+
             }
             else
             {
                 ret[pMasqueradingVector[10]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getDeviceCodeHash())
     {
+
         ret["device_code_hash"]=getValueOfDeviceCodeHash();
+
     }
     else
     {
         ret["device_code_hash"]=Json::Value();
     }
+
     if(getUserCode())
     {
+
         ret["user_code"]=getValueOfUserCode();
+
     }
     else
     {
         ret["user_code"]=Json::Value();
     }
+
     if(getClientId())
     {
+
         ret["client_id"]=getValueOfClientId();
+
     }
     else
     {
         ret["client_id"]=Json::Value();
     }
+
     if(getScope())
     {
+
         ret["scope"]=getValueOfScope();
+
     }
     else
     {
         ret["scope"]=Json::Value();
     }
+
     if(getStatus())
     {
+
         ret["status"]=getValueOfStatus();
+
     }
     else
     {
         ret["status"]=Json::Value();
     }
+
     if(getUserId())
     {
+
         ret["user_id"]=getValueOfUserId();
+
     }
     else
     {
         ret["user_id"]=Json::Value();
     }
+
     if(getExpiresAt())
     {
+
         ret["expires_at"]=(Json::Int64)getValueOfExpiresAt();
+
     }
     else
     {
         ret["expires_at"]=Json::Value();
     }
+
     if(getIntervalSeconds())
     {
+
         ret["interval_seconds"]=getValueOfIntervalSeconds();
+
     }
     else
     {
         ret["interval_seconds"]=Json::Value();
     }
+
     if(getLastPolledAt())
     {
+
         ret["last_polled_at"]=(Json::Int64)getValueOfLastPolledAt();
+
     }
     else
     {
         ret["last_polled_at"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     if(getApprovedResources())
     {
+
         ret["approved_resources"]=getValueOfApprovedResources();
+
     }
     else
     {
         ret["approved_resources"]=Json::Value();
     }
+
     return ret;
 }
 
 bool Oauth2DeviceCodes::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("device_code_hash"))
     {
         if(!validJsonOfField(0, "device_code_hash", pJson["device_code_hash"], err, true))
             return false;
     }
+
     else
     {
         err="The device_code_hash column cannot be null";
         return false;
     }
+
     if(pJson.isMember("user_code"))
     {
         if(!validJsonOfField(1, "user_code", pJson["user_code"], err, true))
             return false;
     }
+
     else
     {
         err="The user_code column cannot be null";
         return false;
     }
+
     if(pJson.isMember("client_id"))
     {
         if(!validJsonOfField(2, "client_id", pJson["client_id"], err, true))
             return false;
     }
+
     else
     {
         err="The client_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("scope"))
     {
         if(!validJsonOfField(3, "scope", pJson["scope"], err, true))
             return false;
     }
+
     if(pJson.isMember("status"))
     {
         if(!validJsonOfField(4, "status", pJson["status"], err, true))
             return false;
     }
+
     if(pJson.isMember("user_id"))
     {
         if(!validJsonOfField(5, "user_id", pJson["user_id"], err, true))
             return false;
     }
+
     if(pJson.isMember("expires_at"))
     {
         if(!validJsonOfField(6, "expires_at", pJson["expires_at"], err, true))
             return false;
     }
+
     else
     {
         err="The expires_at column cannot be null";
         return false;
     }
+
     if(pJson.isMember("interval_seconds"))
     {
         if(!validJsonOfField(7, "interval_seconds", pJson["interval_seconds"], err, true))
             return false;
     }
+
     if(pJson.isMember("last_polled_at"))
     {
         if(!validJsonOfField(8, "last_polled_at", pJson["last_polled_at"], err, true))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(9, "created_at", pJson["created_at"], err, true))
             return false;
     }
+
     if(pJson.isMember("approved_resources"))
     {
         if(!validJsonOfField(10, "approved_resources", pJson["approved_resources"], err, true))
             return false;
     }
+
     return true;
 }
 bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -1641,6 +1938,7 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -1648,12 +1946,15 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[0] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -1661,12 +1962,15 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -1674,12 +1978,15 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[2] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -1687,7 +1994,9 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -1695,7 +2004,9 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[5].empty())
       {
           if(pJson.isMember(pMasqueradingVector[5]))
@@ -1703,7 +2014,9 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[6].empty())
       {
           if(pJson.isMember(pMasqueradingVector[6]))
@@ -1711,12 +2024,15 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[6] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[7].empty())
       {
           if(pJson.isMember(pMasqueradingVector[7]))
@@ -1724,7 +2040,9 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[8].empty())
       {
           if(pJson.isMember(pMasqueradingVector[8]))
@@ -1732,7 +2050,9 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[9].empty())
       {
           if(pJson.isMember(pMasqueradingVector[9]))
@@ -1740,7 +2060,9 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(9, pMasqueradingVector[9], pJson[pMasqueradingVector[9]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[10].empty())
       {
           if(pJson.isMember(pMasqueradingVector[10]))
@@ -1748,7 +2070,9 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(10, pMasqueradingVector[10], pJson[pMasqueradingVector[10]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1759,66 +2083,79 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForCreation(const Json::Value &pJ
 }
 bool Oauth2DeviceCodes::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("device_code_hash"))
     {
         if(!validJsonOfField(0, "device_code_hash", pJson["device_code_hash"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("user_code"))
     {
         if(!validJsonOfField(1, "user_code", pJson["user_code"], err, false))
             return false;
     }
+
     if(pJson.isMember("client_id"))
     {
         if(!validJsonOfField(2, "client_id", pJson["client_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("scope"))
     {
         if(!validJsonOfField(3, "scope", pJson["scope"], err, false))
             return false;
     }
+
     if(pJson.isMember("status"))
     {
         if(!validJsonOfField(4, "status", pJson["status"], err, false))
             return false;
     }
+
     if(pJson.isMember("user_id"))
     {
         if(!validJsonOfField(5, "user_id", pJson["user_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("expires_at"))
     {
         if(!validJsonOfField(6, "expires_at", pJson["expires_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("interval_seconds"))
     {
         if(!validJsonOfField(7, "interval_seconds", pJson["interval_seconds"], err, false))
             return false;
     }
+
     if(pJson.isMember("last_polled_at"))
     {
         if(!validJsonOfField(8, "last_polled_at", pJson["last_polled_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(9, "created_at", pJson["created_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("approved_resources"))
     {
         if(!validJsonOfField(10, "approved_resources", pJson["approved_resources"], err, false))
             return false;
     }
+
     return true;
 }
 bool Oauth2DeviceCodes::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -1831,66 +2168,79 @@ bool Oauth2DeviceCodes::validateMasqueradedJsonForUpdate(const Json::Value &pJso
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
       {
           if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
       {
           if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
       {
           if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
       {
           if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
       {
           if(!validJsonOfField(9, pMasqueradingVector[9], pJson[pMasqueradingVector[9]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
       {
           if(!validJsonOfField(10, pMasqueradingVector[10], pJson[pMasqueradingVector[10]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1907,177 +2257,223 @@ bool Oauth2DeviceCodes::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 64)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 64)";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 8)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 8)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 8)";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 50)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 50)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 50)";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 20)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 20)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 20)";
                 return false;
             }
+
             break;
+
         case 5:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 50)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 50)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 50)";
                 return false;
             }
+
             break;
+
         case 6:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt64())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 7:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 8:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isInt64())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 9:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 10:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+
 Oauth2Clients Oauth2DeviceCodes::getOauth2Clients(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from oauth2_clients where client_id = $1";
     Result r(nullptr);
@@ -2121,3 +2517,4 @@ void Oauth2DeviceCodes::getOauth2Clients(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+

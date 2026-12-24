@@ -1,3 +1,4 @@
+
 /**
  *
  *  Oauth2Scopes.cc
@@ -6,25 +7,44 @@
  */
 
 #include "Oauth2Scopes.h"
+
 #include "Oauth2ClientScopes.h"
+
 #include "Oauth2Clients.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string Oauth2Scopes::Cols::_id = "\"id\"";
+
 const std::string Oauth2Scopes::Cols::_name = "\"name\"";
+
 const std::string Oauth2Scopes::Cols::_description = "\"description\"";
+
 const std::string Oauth2Scopes::Cols::_mapped_role = "\"mapped_role\"";
+
 const std::string Oauth2Scopes::Cols::_is_default = "\"is_default\"";
+
 const std::string Oauth2Scopes::Cols::_requires_admin_role = "\"requires_admin_role\"";
+
 const std::string Oauth2Scopes::Cols::_self_service = "\"self_service\"";
+
 const std::string Oauth2Scopes::Cols::_description_zh = "\"description_zh\"";
+
+
 const std::string Oauth2Scopes::primaryKeyName = "id";
+
+
 const bool Oauth2Scopes::hasPrimaryKey = true;
+
 const std::string Oauth2Scopes::tableName = "\"oauth2_scopes\"";
 
 const std::vector<typename Oauth2Scopes::MetaData> Oauth2Scopes::metaData_={
@@ -36,6 +56,7 @@ const std::vector<typename Oauth2Scopes::MetaData> Oauth2Scopes::metaData_={
 {"requires_admin_role","bool","boolean",1,0,0,0},
 {"self_service","bool","boolean",1,0,0,1},
 {"description_zh","std::string","character varying",512,0,0,0}
+
 };
 const std::string &Oauth2Scopes::getColumnName(size_t index) noexcept(false)
 {
@@ -46,38 +67,63 @@ Oauth2Scopes::Oauth2Scopes(const Row &r, const ssize_t indexOffset) noexcept
 {
     if(indexOffset < 0)
     {
+
         if(!r["id"].isNull())
         {
+
             id_=std::make_shared<int32_t>(r["id"].as<int32_t>());
+
         }
+
         if(!r["name"].isNull())
         {
+
             name_=std::make_shared<std::string>(r["name"].as<std::string>());
+
         }
+
         if(!r["description"].isNull())
         {
+
             description_=std::make_shared<std::string>(r["description"].as<std::string>());
+
         }
+
         if(!r["mapped_role"].isNull())
         {
+
             mappedRole_=std::make_shared<std::string>(r["mapped_role"].as<std::string>());
+
         }
+
         if(!r["is_default"].isNull())
         {
+
             isDefault_=std::make_shared<bool>(r["is_default"].as<bool>());
+
         }
+
         if(!r["requires_admin_role"].isNull())
         {
+
             requiresAdminRole_=std::make_shared<bool>(r["requires_admin_role"].as<bool>());
+
         }
+
         if(!r["self_service"].isNull())
         {
+
             selfService_=std::make_shared<bool>(r["self_service"].as<bool>());
+
         }
+
         if(!r["description_zh"].isNull())
         {
+
             descriptionZh_=std::make_shared<std::string>(r["description_zh"].as<std::string>());
+
         }
+
     }
     else
     {
@@ -88,46 +134,71 @@ Oauth2Scopes::Oauth2Scopes(const Row &r, const ssize_t indexOffset) noexcept
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             id_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             name_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             description_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             mappedRole_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
+
             isDefault_=std::make_shared<bool>(r[index].as<bool>());
+
         }
+
         index = offset + 5;
         if(!r[index].isNull())
         {
+
             requiresAdminRole_=std::make_shared<bool>(r[index].as<bool>());
+
         }
+
         index = offset + 6;
         if(!r[index].isNull())
         {
+
             selfService_=std::make_shared<bool>(r[index].as<bool>());
+
         }
+
         index = offset + 7;
         if(!r[index].isNull())
         {
+
             descriptionZh_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
     }
 
 }
@@ -139,6 +210,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson, const std::vector<std::stri
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -147,6 +219,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson, const std::vector<std::stri
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -155,6 +228,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson, const std::vector<std::stri
             name_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -163,6 +237,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson, const std::vector<std::stri
             description_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -171,6 +246,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson, const std::vector<std::stri
             mappedRole_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -179,6 +255,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson, const std::vector<std::stri
             isDefault_=std::make_shared<bool>(pJson[pMasqueradingVector[4]].asBool());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -187,6 +264,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson, const std::vector<std::stri
             requiresAdminRole_=std::make_shared<bool>(pJson[pMasqueradingVector[5]].asBool());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -195,6 +273,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson, const std::vector<std::stri
             selfService_=std::make_shared<bool>(pJson[pMasqueradingVector[6]].asBool());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -203,10 +282,12 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson, const std::vector<std::stri
             descriptionZh_=std::make_shared<std::string>(pJson[pMasqueradingVector[7]].asString());
         }
     }
+
 }
 
 Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         dirtyFlag_[0]=true;
@@ -215,6 +296,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson) noexcept(false)
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("name"))
     {
         dirtyFlag_[1]=true;
@@ -223,6 +305,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson) noexcept(false)
             name_=std::make_shared<std::string>(pJson["name"].asString());
         }
     }
+
     if(pJson.isMember("description"))
     {
         dirtyFlag_[2]=true;
@@ -231,6 +314,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson) noexcept(false)
             description_=std::make_shared<std::string>(pJson["description"].asString());
         }
     }
+
     if(pJson.isMember("mapped_role"))
     {
         dirtyFlag_[3]=true;
@@ -239,6 +323,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson) noexcept(false)
             mappedRole_=std::make_shared<std::string>(pJson["mapped_role"].asString());
         }
     }
+
     if(pJson.isMember("is_default"))
     {
         dirtyFlag_[4]=true;
@@ -247,6 +332,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson) noexcept(false)
             isDefault_=std::make_shared<bool>(pJson["is_default"].asBool());
         }
     }
+
     if(pJson.isMember("requires_admin_role"))
     {
         dirtyFlag_[5]=true;
@@ -255,6 +341,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson) noexcept(false)
             requiresAdminRole_=std::make_shared<bool>(pJson["requires_admin_role"].asBool());
         }
     }
+
     if(pJson.isMember("self_service"))
     {
         dirtyFlag_[6]=true;
@@ -263,6 +350,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson) noexcept(false)
             selfService_=std::make_shared<bool>(pJson["self_service"].asBool());
         }
     }
+
     if(pJson.isMember("description_zh"))
     {
         dirtyFlag_[7]=true;
@@ -271,6 +359,7 @@ Oauth2Scopes::Oauth2Scopes(const Json::Value &pJson) noexcept(false)
             descriptionZh_=std::make_shared<std::string>(pJson["description_zh"].asString());
         }
     }
+
 }
 
 void Oauth2Scopes::updateByMasqueradedJson(const Json::Value &pJson,
@@ -281,6 +370,7 @@ void Oauth2Scopes::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -288,6 +378,7 @@ void Oauth2Scopes::updateByMasqueradedJson(const Json::Value &pJson,
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -296,6 +387,7 @@ void Oauth2Scopes::updateByMasqueradedJson(const Json::Value &pJson,
             name_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -304,6 +396,7 @@ void Oauth2Scopes::updateByMasqueradedJson(const Json::Value &pJson,
             description_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -312,6 +405,7 @@ void Oauth2Scopes::updateByMasqueradedJson(const Json::Value &pJson,
             mappedRole_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -320,6 +414,7 @@ void Oauth2Scopes::updateByMasqueradedJson(const Json::Value &pJson,
             isDefault_=std::make_shared<bool>(pJson[pMasqueradingVector[4]].asBool());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -328,6 +423,7 @@ void Oauth2Scopes::updateByMasqueradedJson(const Json::Value &pJson,
             requiresAdminRole_=std::make_shared<bool>(pJson[pMasqueradingVector[5]].asBool());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -336,6 +432,7 @@ void Oauth2Scopes::updateByMasqueradedJson(const Json::Value &pJson,
             selfService_=std::make_shared<bool>(pJson[pMasqueradingVector[6]].asBool());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -344,10 +441,12 @@ void Oauth2Scopes::updateByMasqueradedJson(const Json::Value &pJson,
             descriptionZh_=std::make_shared<std::string>(pJson[pMasqueradingVector[7]].asString());
         }
     }
+
 }
 
 void Oauth2Scopes::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         if(!pJson["id"].isNull())
@@ -355,6 +454,7 @@ void Oauth2Scopes::updateByJson(const Json::Value &pJson) noexcept(false)
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("name"))
     {
         dirtyFlag_[1] = true;
@@ -363,6 +463,7 @@ void Oauth2Scopes::updateByJson(const Json::Value &pJson) noexcept(false)
             name_=std::make_shared<std::string>(pJson["name"].asString());
         }
     }
+
     if(pJson.isMember("description"))
     {
         dirtyFlag_[2] = true;
@@ -371,6 +472,7 @@ void Oauth2Scopes::updateByJson(const Json::Value &pJson) noexcept(false)
             description_=std::make_shared<std::string>(pJson["description"].asString());
         }
     }
+
     if(pJson.isMember("mapped_role"))
     {
         dirtyFlag_[3] = true;
@@ -379,6 +481,7 @@ void Oauth2Scopes::updateByJson(const Json::Value &pJson) noexcept(false)
             mappedRole_=std::make_shared<std::string>(pJson["mapped_role"].asString());
         }
     }
+
     if(pJson.isMember("is_default"))
     {
         dirtyFlag_[4] = true;
@@ -387,6 +490,7 @@ void Oauth2Scopes::updateByJson(const Json::Value &pJson) noexcept(false)
             isDefault_=std::make_shared<bool>(pJson["is_default"].asBool());
         }
     }
+
     if(pJson.isMember("requires_admin_role"))
     {
         dirtyFlag_[5] = true;
@@ -395,6 +499,7 @@ void Oauth2Scopes::updateByJson(const Json::Value &pJson) noexcept(false)
             requiresAdminRole_=std::make_shared<bool>(pJson["requires_admin_role"].asBool());
         }
     }
+
     if(pJson.isMember("self_service"))
     {
         dirtyFlag_[6] = true;
@@ -403,6 +508,7 @@ void Oauth2Scopes::updateByJson(const Json::Value &pJson) noexcept(false)
             selfService_=std::make_shared<bool>(pJson["self_service"].asBool());
         }
     }
+
     if(pJson.isMember("description_zh"))
     {
         dirtyFlag_[7] = true;
@@ -411,6 +517,7 @@ void Oauth2Scopes::updateByJson(const Json::Value &pJson) noexcept(false)
             descriptionZh_=std::make_shared<std::string>(pJson["description_zh"].asString());
         }
     }
+
 }
 
 const int32_t &Oauth2Scopes::getValueOfId() const noexcept
@@ -603,6 +710,7 @@ void Oauth2Scopes::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &Oauth2Scopes::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -613,12 +721,14 @@ const std::vector<std::string> &Oauth2Scopes::insertColumns() noexcept
         "requires_admin_role",
         "self_service",
         "description_zh"
+
     };
     return inCols;
 }
 
 void Oauth2Scopes::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getName())
@@ -630,6 +740,7 @@ void Oauth2Scopes::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getDescription())
@@ -641,6 +752,7 @@ void Oauth2Scopes::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getMappedRole())
@@ -652,6 +764,7 @@ void Oauth2Scopes::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getIsDefault())
@@ -663,6 +776,7 @@ void Oauth2Scopes::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getRequiresAdminRole())
@@ -674,6 +788,7 @@ void Oauth2Scopes::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getSelfService())
@@ -685,6 +800,7 @@ void Oauth2Scopes::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getDescriptionZh())
@@ -696,44 +812,54 @@ void Oauth2Scopes::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> Oauth2Scopes::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     if(dirtyFlag_[5])
     {
         ret.push_back(getColumnName(5));
     }
+
     if(dirtyFlag_[6])
     {
         ret.push_back(getColumnName(6));
     }
+
     if(dirtyFlag_[7])
     {
         ret.push_back(getColumnName(7));
     }
+
     return ret;
 }
 
 void Oauth2Scopes::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getName())
@@ -745,6 +871,7 @@ void Oauth2Scopes::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getDescription())
@@ -756,6 +883,7 @@ void Oauth2Scopes::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getMappedRole())
@@ -767,6 +895,7 @@ void Oauth2Scopes::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getIsDefault())
@@ -778,6 +907,7 @@ void Oauth2Scopes::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getRequiresAdminRole())
@@ -789,6 +919,7 @@ void Oauth2Scopes::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getSelfService())
@@ -800,6 +931,7 @@ void Oauth2Scopes::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getDescriptionZh())
@@ -811,74 +943,100 @@ void Oauth2Scopes::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
 }
 Json::Value Oauth2Scopes::toJson() const
 {
     Json::Value ret;
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getName())
     {
+
         ret["name"]=getValueOfName();
+
     }
     else
     {
         ret["name"]=Json::Value();
     }
+
     if(getDescription())
     {
+
         ret["description"]=getValueOfDescription();
+
     }
     else
     {
         ret["description"]=Json::Value();
     }
+
     if(getMappedRole())
     {
+
         ret["mapped_role"]=getValueOfMappedRole();
+
     }
     else
     {
         ret["mapped_role"]=Json::Value();
     }
+
     if(getIsDefault())
     {
+
         ret["is_default"]=getValueOfIsDefault();
+
     }
     else
     {
         ret["is_default"]=Json::Value();
     }
+
     if(getRequiresAdminRole())
     {
+
         ret["requires_admin_role"]=getValueOfRequiresAdminRole();
+
     }
     else
     {
         ret["requires_admin_role"]=Json::Value();
     }
+
     if(getSelfService())
     {
+
         ret["self_service"]=getValueOfSelfService();
+
     }
     else
     {
         ret["self_service"]=Json::Value();
     }
+
     if(getDescriptionZh())
     {
+
         ret["description_zh"]=getValueOfDescriptionZh();
+
     }
     else
     {
         ret["description_zh"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -893,211 +1051,271 @@ Json::Value Oauth2Scopes::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 8)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getId())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getName())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfName();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getDescription())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfDescription();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getMappedRole())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfMappedRole();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getIsDefault())
             {
+
                 ret[pMasqueradingVector[4]]=getValueOfIsDefault();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[5].empty())
         {
             if(getRequiresAdminRole())
             {
+
                 ret[pMasqueradingVector[5]]=getValueOfRequiresAdminRole();
+
             }
             else
             {
                 ret[pMasqueradingVector[5]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[6].empty())
         {
             if(getSelfService())
             {
+
                 ret[pMasqueradingVector[6]]=getValueOfSelfService();
+
             }
             else
             {
                 ret[pMasqueradingVector[6]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[7].empty())
         {
             if(getDescriptionZh())
             {
+
                 ret[pMasqueradingVector[7]]=getValueOfDescriptionZh();
+
             }
             else
             {
                 ret[pMasqueradingVector[7]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getName())
     {
+
         ret["name"]=getValueOfName();
+
     }
     else
     {
         ret["name"]=Json::Value();
     }
+
     if(getDescription())
     {
+
         ret["description"]=getValueOfDescription();
+
     }
     else
     {
         ret["description"]=Json::Value();
     }
+
     if(getMappedRole())
     {
+
         ret["mapped_role"]=getValueOfMappedRole();
+
     }
     else
     {
         ret["mapped_role"]=Json::Value();
     }
+
     if(getIsDefault())
     {
+
         ret["is_default"]=getValueOfIsDefault();
+
     }
     else
     {
         ret["is_default"]=Json::Value();
     }
+
     if(getRequiresAdminRole())
     {
+
         ret["requires_admin_role"]=getValueOfRequiresAdminRole();
+
     }
     else
     {
         ret["requires_admin_role"]=Json::Value();
     }
+
     if(getSelfService())
     {
+
         ret["self_service"]=getValueOfSelfService();
+
     }
     else
     {
         ret["self_service"]=Json::Value();
     }
+
     if(getDescriptionZh())
     {
+
         ret["description_zh"]=getValueOfDescriptionZh();
+
     }
     else
     {
         ret["description_zh"]=Json::Value();
     }
+
     return ret;
 }
 
 bool Oauth2Scopes::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, true))
             return false;
     }
+
     if(pJson.isMember("name"))
     {
         if(!validJsonOfField(1, "name", pJson["name"], err, true))
             return false;
     }
+
     else
     {
         err="The name column cannot be null";
         return false;
     }
+
     if(pJson.isMember("description"))
     {
         if(!validJsonOfField(2, "description", pJson["description"], err, true))
             return false;
     }
+
     if(pJson.isMember("mapped_role"))
     {
         if(!validJsonOfField(3, "mapped_role", pJson["mapped_role"], err, true))
             return false;
     }
+
     if(pJson.isMember("is_default"))
     {
         if(!validJsonOfField(4, "is_default", pJson["is_default"], err, true))
             return false;
     }
+
     if(pJson.isMember("requires_admin_role"))
     {
         if(!validJsonOfField(5, "requires_admin_role", pJson["requires_admin_role"], err, true))
             return false;
     }
+
     if(pJson.isMember("self_service"))
     {
         if(!validJsonOfField(6, "self_service", pJson["self_service"], err, true))
             return false;
     }
+
     if(pJson.isMember("description_zh"))
     {
         if(!validJsonOfField(7, "description_zh", pJson["description_zh"], err, true))
             return false;
     }
+
     return true;
 }
 bool Oauth2Scopes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -1110,6 +1328,7 @@ bool Oauth2Scopes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -1117,7 +1336,9 @@ bool Oauth2Scopes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -1125,12 +1346,15 @@ bool Oauth2Scopes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -1138,7 +1362,9 @@ bool Oauth2Scopes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -1146,7 +1372,9 @@ bool Oauth2Scopes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -1154,7 +1382,9 @@ bool Oauth2Scopes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[5].empty())
       {
           if(pJson.isMember(pMasqueradingVector[5]))
@@ -1162,7 +1392,9 @@ bool Oauth2Scopes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[6].empty())
       {
           if(pJson.isMember(pMasqueradingVector[6]))
@@ -1170,7 +1402,9 @@ bool Oauth2Scopes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[7].empty())
       {
           if(pJson.isMember(pMasqueradingVector[7]))
@@ -1178,7 +1412,9 @@ bool Oauth2Scopes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1189,51 +1425,61 @@ bool Oauth2Scopes::validateMasqueradedJsonForCreation(const Json::Value &pJson,
 }
 bool Oauth2Scopes::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("name"))
     {
         if(!validJsonOfField(1, "name", pJson["name"], err, false))
             return false;
     }
+
     if(pJson.isMember("description"))
     {
         if(!validJsonOfField(2, "description", pJson["description"], err, false))
             return false;
     }
+
     if(pJson.isMember("mapped_role"))
     {
         if(!validJsonOfField(3, "mapped_role", pJson["mapped_role"], err, false))
             return false;
     }
+
     if(pJson.isMember("is_default"))
     {
         if(!validJsonOfField(4, "is_default", pJson["is_default"], err, false))
             return false;
     }
+
     if(pJson.isMember("requires_admin_role"))
     {
         if(!validJsonOfField(5, "requires_admin_role", pJson["requires_admin_role"], err, false))
             return false;
     }
+
     if(pJson.isMember("self_service"))
     {
         if(!validJsonOfField(6, "self_service", pJson["self_service"], err, false))
             return false;
     }
+
     if(pJson.isMember("description_zh"))
     {
         if(!validJsonOfField(7, "description_zh", pJson["description_zh"], err, false))
             return false;
     }
+
     return true;
 }
 bool Oauth2Scopes::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -1246,51 +1492,61 @@ bool Oauth2Scopes::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
       {
           if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
       {
           if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
       {
           if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1307,132 +1563,167 @@ bool Oauth2Scopes::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(isForCreation)
             {
                 err="The automatic primary key cannot be set";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 100)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 100)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 100)";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 50)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 50)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 50)";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isBool())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 5:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isBool())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 6:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isBool())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 7:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 512)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 512)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 512)";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+
 std::vector<std::pair<Oauth2Clients,Oauth2ClientScopes>> Oauth2Scopes::getClient(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from oauth2_clients,oauth2_client_scopes where oauth2_client_scopes.scope_name = $1 and oauth2_client_scopes.client_id = oauth2_clients.client_id";
     Result r(nullptr);
@@ -1471,3 +1762,4 @@ void Oauth2Scopes::getClient(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+
