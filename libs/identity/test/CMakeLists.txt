@@ -1,9 +1,9 @@
 cmake_minimum_required(VERSION 3.16)
 
 # libs/identity/test -- pure unit tests, no DB/no Drogon (mirrors
-# libs/common/test's and libs/oauth2/test's rationale: design.md §6 keeps
+# libs/common/test's and libs/oauth2/test's rationale: design.md 搂6 keeps
 # Domain-layer tests on gtest, not DROGON_TEST, since DROGON_TEST requires
-# linking Drogon, which this target must not depend on per design.md §4.1
+# linking Drogon, which this target must not depend on per design.md 搂4.1
 # rule 1).
 
 find_package(GTest CONFIG REQUIRED)
@@ -37,7 +37,7 @@ if(WITH_WEBAUTHN)
     target_link_libraries(fulla-identity-test PRIVATE libcbor::libcbor)
 endif()
 
-set_target_properties(fulla-identity-test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+set_target_properties(fulla-identity-test PROPERTIES CXX_STANDARD ${CMAKE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)
 
 oauth2_apply_compat(fulla-identity-test)
 oauth2_apply_gcov(fulla-identity-test)
