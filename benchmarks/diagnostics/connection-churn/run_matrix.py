@@ -220,7 +220,7 @@ def cell(args, directory, threads, reuse, mode):
                 raise RuntimeError(f"effective configuration mismatch: {ready}")
             time.sleep(args.warmup)
             baseline = collect("baseline", deep=True)
-            # Drogon 1.9.13's Linux ListenerManager creates one listener per
+            # Drogon <= 1.9.14's Linux ListenerManager creates one listener per
             # IO loop even when app.reuse_port=false (that option controls the
             # startup port-availability check, not SO_REUSEPORT on these sockets).
             expected_listeners = threads
