@@ -234,6 +234,7 @@ FULLA_VAULT_SECRET_ID_FILE: {{ .Values.backend.vault.secretIdFile | quote }}
 FULLA_LOG_FORMAT: {{ .Values.backend.observability.logFormat | quote }}
 FULLA_OTEL_ENABLED: {{ .Values.backend.observability.otelEnabled | quote }}
 FULLA_OTEL_ENDPOINT: {{ .Values.backend.observability.otelEndpoint | quote }}
+FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED: {{ ternary 1 0 .Values.backend.coroutines.migratedRoutesEnabled | toString | quote }}
 {{- end }}
 
 {{/*

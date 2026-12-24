@@ -131,6 +131,9 @@ backend:
   jwtKey:
     existingSecret: ""
     keyName: signing.pem
+  # Coroutines transition switch (ADR-0017, numeric 1/0, default true -> "1")
+  coroutines:
+    migratedRoutesEnabled: true
   podAnnotations: {}
   resources:
     requests:
