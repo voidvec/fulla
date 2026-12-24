@@ -1,4 +1,4 @@
-# Fulla — 高性能开源 IAM 核心（C++17）
+# Fulla — 高性能开源 IAM 核心（C++20）
 
 [English](README.md)
 
@@ -8,12 +8,12 @@
 [![PyPI](https://img.shields.io/pypi/v/fulla-oauth2.svg)](https://pypi.org/project/fulla-oauth2/)
 [![Go Reference](https://pkg.go.dev/badge/github.com/voidvec/fulla/clients/go.svg)](https://pkg.go.dev/github.com/voidvec/fulla/clients/go)
 [![npm](https://img.shields.io/npm/v/@fulla/client.svg)](https://www.npmjs.com/package/@fulla/client)
-![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C.svg)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)
 ![Conan](https://img.shields.io/badge/Conan-2.x-6699CB.svg)
 ![License](https://img.shields.io/badge/license-AGPL_v3-blue.svg)
 [![Benchmark](https://img.shields.io/badge/benchmark-5%2F5%20scenarios%20lead-brightgreen)](benchmarks/competitors/results/COMPARISON.md)
 
-Fulla 是以 C++17 构建的**高性能开源身份与访问管理（IAM）核心**：生产级 OAuth2.0/OIDC 授权服务器（RFC 6749/7662/7009/8414），完整覆盖用户认证、MFA、WebAuthn、RBAC 与多租户——既可作为**开箱即用的产品**（Docker/Helm）部署，也可作为**可嵌入的 C++ SDK**（`find_package(fulla-*)`）集成。包含管理后台、用户前端与完整的测试体系。
+Fulla 是以 C++20 构建的**高性能开源身份与访问管理（IAM）核心**：生产级 OAuth2.0/OIDC 授权服务器（RFC 6749/7662/7009/8414），完整覆盖用户认证、MFA、WebAuthn、RBAC 与多租户——既可作为**开箱即用的产品**（Docker/Helm）部署，也可作为**可嵌入的 C++ SDK**（`find_package(fulla-*)`）集成。包含管理后台、用户前端与完整的测试体系。
 
 > **路线图 · 开源核心：** 开源核心是可选商业增强模块（企业集成与支持服务，规划中）的底座。运行一套完整 IAM 所需的一切，现在且永远以 AGPL-3.0 许可开源——企业路线图与开源核心承诺见[商业授权页](https://fulla.dev/zh-CN/commercial)。
 
@@ -96,7 +96,7 @@ Conan/CMake 选项 `with_social` / `with_webauthn` 裁剪对应编译面；`with
 
 | 层级 | 技术 |
 |------|------|
-| 后端框架 | Drogon (C++17) |
+| 后端框架 | Drogon (C++20) |
 | 数据库 | PostgreSQL 14+ |
 | 缓存 | Redis 7+ |
 | 管理后台 | Vue 3 + Vite + Pinia + TailwindCSS |
@@ -253,7 +253,7 @@ dcp up -d
 ```bash
 # 1. 解析锁定的依赖（将 toolchain 写入 preset 对应的构建目录）
 conan install . --output-folder=build/linux-release --build=missing \
-  -s build_type=Release -s compiler.cppstd=17
+  -s build_type=Release -s compiler.cppstd=20
 
 # 2. 配置 + 构建
 #    可用 preset：linux-release / windows-msvc / macos-arm64（另有 -debug / -asan / -tsan 变体）
@@ -441,7 +441,7 @@ ctest --output-on-failure
 
 | 组件 | 最低版本 |
 |------|----------|
-| C++ 编译器 | C++17 (MSVC 2019+ / GCC 9+ / Clang 10+) |
+| C++ 编译器 | C++20 (MSVC 2022 19.29+ / GCC 11+ / Clang 15+) |
 | CMake | 3.21+ |
 | PostgreSQL | 14+ |
 | Redis | 7+ |
