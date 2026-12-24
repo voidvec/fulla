@@ -124,6 +124,16 @@ bool isAllowedOutboundUrl(const std::string &url)
     return hasPublic && !sawPrivate;
 }
 
+::drogon::HttpClientPtr makeOAuthHttpClient(const std::string &origin)
+{
+    auto client = ::drogon::HttpClient::newHttpClient(origin);
+    // Drogon 1.9.14 (#2594): attach client-level default headers once instead
+    // of duplicating Accept / User-Agent on every outbound OAuth request.
+    client->addHeader("Accept", "application/json");
+    client->addHeader("User-Agent", "fulla-server");
+    return client;
+}
+
 }  // namespace
 
 void DrogonOAuthHttpClient::postForm(
@@ -142,18 +152,13 @@ void DrogonOAuthHttpClient::postForm(
     try
     {
         auto [origin, path] = splitUrl(url);
-        auto client = ::drogon::HttpClient::newHttpClient(origin);
+        auto client = makeOAuthHttpClient(origin);
         auto req = ::drogon::HttpRequest::newHttpRequest();
         req->setMethod(::drogon::Post);
         req->setPath(path);
-        // GitHub's token endpoint answers form-encoded unless the request
-        // asks for JSON (the fallback path in GitHubController::exchangeCodeForToken
-        // sends the same header); getJsonObject() below cannot parse the
-        // form-encoded default. GitHub's REST API also rejects requests
-        // without a User-Agent.
+        // GitHub's token endpoint answers form-encoded unless Accept:
+        // application/json is sent (set as client default in makeOAuthHttpClient).
         req->setContentTypeCode(::drogon::CT_APPLICATION_X_FORM);
-        req->addHeader("Accept", "application/json");
-        req->addHeader("User-Agent", "fulla-server");
         for (const auto &[key, value] : params)
             req->setParameter(key, value);
 
@@ -204,13 +209,11 @@ void DrogonOAuthHttpClient::getWithBearerToken(
     try
     {
         auto [origin, path] = splitUrl(url);
-        auto client = ::drogon::HttpClient::newHttpClient(origin);
+        auto client = makeOAuthHttpClient(origin);
         auto req = ::drogon::HttpRequest::newHttpRequest();
         req->setPath(path);
         if (!bearerToken.empty())
             req->addHeader("Authorization", "Bearer " + bearerToken);
-        req->addHeader("Accept", "application/json");
-        req->addHeader("User-Agent", "fulla-server");
 
         // Enforce a bounded outbound timeout (10s) to prevent slow-peer hangs.
         client->sendRequest(
