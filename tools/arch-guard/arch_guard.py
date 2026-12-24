@@ -34,6 +34,11 @@ of the rules the refactor established:
       others. ``libs/common/src/config/ConfigManager.cc`` implements the
       accessors and is the single exempt file. R5 scans every ``libs/*/include``
       and ``libs/*/src`` tree plus ``apps/server/src``.
+  R6  (CR-2.4) Domain code (libs/common, libs/oauth2, libs/identity) must NOT
+      reference Drogon coroutine types (``drogon::Task``, ``drogon::AsyncTask``,
+      ``drogon::orm::CoroMapper``) or declare ``namespace drogon``.
+  R7  (CR-2.4) Any Domain file using ``co_await`` must include the framework-
+      neutral coroutine header ``<fulla/common/coro/Task.h>``.
   R8  (AR-1, v1.10.0) No new HTTP-coupled pseudo-services: ``*Service.h``
       headers under ``libs/drogon/include/**/admin/``,
       ``libs/drogon/include/**/services/``, and ``apps/server/src/`` must NOT
@@ -101,6 +106,13 @@ R4B_DROGON_MAPPER_BASELINE = 202
 RE_EXEC_SQL_ASYNC = re.compile(r'\bexecSqlAsync\s*\(')
 R4C_DROGON_EXEC_SQL_BASELINE = 36
 R4C_SERVER_EXEC_SQL_BASELINE = 12
+
+# R6 / R7 (CR-2.4): Domain coroutine isolation rules.
+RE_DROGON_CORO_OR_NS = re.compile(
+    r'\bnamespace\s+drogon\b|\bdrogon::(?:Task|AsyncTask|CallbackAwaiter|when_all|sync_wait|async_run)\b|\bCoroMapper\s*<'
+)
+RE_CO_AWAIT = re.compile(r'\bco_await\b')
+RE_NEUTRAL_TASK_INCLUDE = re.compile(r'#\s*include\s*[<"]fulla/common/coro/Task\.h[>"]')
 
 # R8 (AR-1): prohibit new HTTP-coupled *Service.h pseudo-services.
 RE_HTTP_PTR = re.compile(r'\bHttp(?:Request|Response)Ptr\b')
@@ -287,15 +299,30 @@ def scan_file(lib: str, path: Path, root: Path) -> List[Violation]:
     cleaned = strip_comments(raw)
     rel = path.relative_to(root).as_posix()
     violations: List[Violation] = []
+    has_co_await = False
+    has_neutral_task_include = bool(RE_NEUTRAL_TASK_INCLUDE.search(cleaned))
     for lineno, line in enumerate(cleaned.splitlines(), start=1):
         if RE_DROGON_INCLUDE.search(line):
             violations.append(Violation("R1 (no <drogon/...> include)", Path(rel), lineno, line.strip()))
         if RE_DROGON_ORM.search(line):
             violations.append(Violation("R3 (no drogon::orm)", Path(rel), lineno, line.strip()))
+        if RE_DROGON_CORO_OR_NS.search(line):
+            violations.append(Violation("R6 (no Drogon coroutine types or namespace drogon in Domain)", Path(rel), lineno, line.strip()))
+        if RE_CO_AWAIT.search(line):
+            has_co_await = True
         if lib == "oauth2" and RE_INCLUDE_IDENTITY.search(line):
             violations.append(Violation("R2 (oauth2 must not include identity)", Path(rel), lineno, line.strip()))
         if lib == "identity" and RE_INCLUDE_OAUTH2.search(line):
             violations.append(Violation("R2 (identity must not include oauth2)", Path(rel), lineno, line.strip()))
+    if has_co_await and not has_neutral_task_include and rel != "libs/common/include/fulla/common/coro/Task.h":
+        violations.append(
+            Violation(
+                "R7 (Domain files using co_await must include <fulla/common/coro/Task.h>)",
+                Path(rel),
+                1,
+                "missing #include <fulla/common/coro/Task.h>",
+            )
+        )
     return violations
 
 
@@ -400,7 +427,24 @@ def run_selftest() -> int:
         r8_v = scan_pseudo_services(root)
         assert len(r8_v) == 1 and "NewBadService.h" in r8_v[0].path.as_posix(), r8_v
 
-    print("arch_guard.py --selftest: OK (R4b, R4c, R8 verified)")
+        # R6 / R7 Domain coroutine isolation tests
+        oauth2_src = root / "libs" / "oauth2" / "src"
+        oauth2_src.mkdir(parents=True)
+        bad_r6 = oauth2_src / "BadR6.cc"
+        bad_r6.write_text("namespace drogon { template<typename T> class Task; }\n", encoding="utf-8")
+        v_r6 = scan_file("oauth2", bad_r6, root)
+        assert any(v.rule.startswith("R6") for v in v_r6), v_r6
+
+        bad_r7 = oauth2_src / "BadR7.cc"
+        bad_r7.write_text("int f() { co_await work(); }\n", encoding="utf-8")
+        v_r7 = scan_file("oauth2", bad_r7, root)
+        assert any(v.rule.startswith("R7") for v in v_r7), v_r7
+
+        good_r7 = oauth2_src / "GoodR7.cc"
+        good_r7.write_text("#include <fulla/common/coro/Task.h>\nint f() { co_await work(); }\n", encoding="utf-8")
+        assert scan_file("oauth2", good_r7, root) == []
+
+    print("arch_guard.py --selftest: OK (R4b, R4c, R6, R7, R8 verified)")
     return 0
 
 
