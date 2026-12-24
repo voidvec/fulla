@@ -183,6 +183,8 @@ services:
       # HA shared-state sub-selectors (empty inherits FULLA_SHARED_STATE_BACKEND)
       - FULLA_RATE_LIMIT_BACKEND=${FULLA_RATE_LIMIT_BACKEND:-}
       - FULLA_CONSENT_CHALLENGE_BACKEND=${FULLA_CONSENT_CHALLENGE_BACKEND:-}
+      # Coroutines transition switch (ADR-0017, numeric 1/0, default 1)
+      - FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=${FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED:-1}
       - FULLA_SESSION_STATE_BACKEND=${FULLA_SESSION_STATE_BACKEND:-}
       - FULLA_WEBAUTHN_CHALLENGE_BACKEND=${FULLA_WEBAUTHN_CHALLENGE_BACKEND:-}
       # Open platform self-service registration (numeric overrides matching config.prod.json)
