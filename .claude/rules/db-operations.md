@@ -10,12 +10,17 @@ Every database operation in this codebase MUST be the **async callback + Mapper
 
 ## The combo (all three, every query)
 
-1. **Async callback** — prefer `Mapper::findOne` / `execSqlAsync` with a moved
-   `std::function<...> &&callback` (last param). Synchronous
-   `Mapper::findBy`-with-future is RESTRICTED, only when a sync result is truly
-   needed. `CoroMapper` is FORBIDDEN. Never move one callback into two sibling
-   lambdas of the same call (empty-function abort, A-2) — CI enforces it via
-   `tools/arch-guard/double_move_guard.py` (#183).
+1. **Async callback (storage core) / C++20 coroutines (ADR-0017)** — storage
+   repositories keep `Mapper::findOne` / `execSqlAsync` async callbacks as the
+   core. C++20 coroutines (`fulla::common::coro::Task<T>` in Domain,
+   `fulla::drogon::coro::dispatchCoro` trampoline in Adapter/Controllers) are
+   permitted per `docs/adr/ADR-0017.md` and enforced by
+   `tools/coro-guard/coro_guard.py` and `tools/arch-guard/arch_guard.py` (R6/R7).
+   Synchronous `Mapper::findBy`-with-future is RESTRICTED, only when a sync
+   result is truly needed. `CoroMapper` remains FORBIDDEN (ADR-0017 D3). Never
+   move one callback into two sibling lambdas of the same call (empty-function
+   abort, A-2) — CI enforces it via `tools/arch-guard/double_move_guard.py`
+   (#183).
 2. **Mapper API** — SELECT via `Mapper::findBy` / `findOne`, INSERT via
    `Mapper::insert`, UPDATE via `Mapper::update`. No hand-rolled SQL for CRUD.
 3. **Criteria** — build WHERE conditions with `Criteria`, never by concatenating

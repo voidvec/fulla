@@ -90,7 +90,7 @@ Automatically after changes to auth flow code (controllers, filters, token handl
 
 ## Context
 
-- Drogon C++17 OAuth2 provider
+- Drogon C++20 OAuth2 provider
 - PostgreSQL + Redis storage
 - Supports WeChat/Google external providers
 - RBAC permission system with Redis cache

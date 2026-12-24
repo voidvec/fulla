@@ -250,7 +250,7 @@ CI 在 Linux 矩阵腿中用 Docker 容器启动 Postgres 和 Redis，并通过�
 
 | 缓存 | 缓存键 | 内容 |
 |---|---|---|
-| **Conan 依赖缓存** | `conan-{OS}-v1-cpp17-{conanfile.py + conan.lock hash}` | `~/.conan2` 目录（第三方依赖，含 Drogon）|
+| **Conan 依赖缓存** | `conan-{OS}-v1-cpp20-{conanfile.py + conan.lock hash}` | `~/.conan2` 目录（第三方依赖，含 Drogon）|
 
 初次构建约需 **15-20 分钟**；缓存命中后降至 **3-5 分钟**。
 

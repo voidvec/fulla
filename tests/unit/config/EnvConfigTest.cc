@@ -4,6 +4,7 @@
 #include <fstream>
 #include <json/json.h>
 #include <fulla/common/config/ConfigManager.h>
+#include <fulla/common/config/ConfigTypes.h>
 #include <cstdlib>
 #include <sstream>
 
@@ -122,4 +123,20 @@ DROGON_TEST(Unit_P1_Config_EnvInjection_Works)
         }
         CHECK(found == true);
     }
+}
+
+DROGON_TEST(Unit_P1_Config_CoroSwitchRuleRegistered)
+{
+    bool found = false;
+    for (const auto &rule : fulla::common::config::FULLA_ENV_OVERRIDES)
+    {
+        if (std::string(rule.envVar) == "FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED")
+        {
+            CHECK(rule.configPath == "custom_config.coroutines.migrated_routes_enabled");
+            CHECK(rule.isNumeric == true);
+            found = true;
+            break;
+        }
+    }
+    CHECK(found == true);
 }

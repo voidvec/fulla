@@ -18,9 +18,10 @@ until the new inspect/atomic-rotation/checked-revocation ports are implemented.
 - Read-only singletons (e.g. `JwkManager`) follow **init-once-then-read-only**: a one-shot `init()` completes before the service starts accepting requests; the object is then published as `shared_ptr<const T>` and never mutated afterwards. Concurrent reads by consumers are safe once SDK assembly is complete.
 - Service objects hold `shared_ptr` repository handles to guarantee lifetimes; async continuations always capture `auto self = shared_from_this()` — `[this]` / `[&]` are forbidden.
 
-## 2. ABI Stability
+## 2. ABI & Toolchain Stability
 
-- v1.x **supports `find_package` source integration only and makes no binary-ABI commitment**.
+- **Minimum toolchain (v2.0.0 MAJOR, [ADR-0017](../adr/ADR-0017.md))**: fulla requires **C++20** unconditionally (`CMAKE_CXX_STANDARD 20`, Conan `-s compiler.cppstd=20`, enforced against stale `cppstd=17` framework packages by `tools/conan/check_cppstd_abi.py`). Starting from Stage 3 W4, public Domain SDK headers expose `<coroutine>` via `fulla::common::coro::Task<T>` (`libs/common/include/fulla/common/coro/Task.h`), which remains framework-neutral with zero Drogon dependency.
+- v1.x / v2.0 **support `find_package` source integration only and make no binary-ABI commitment**.
 - Semantic versioning covers the **source-level API** only: public headers under `include/fulla/**` follow SemVer, and breaking changes require a major-version bump (enforced in CI by the api-diff tool).
 - Mixing precompiled binaries across compilers / STLs is out of scope; a dedicated ABI policy will be defined separately once the project moves to Conan binary-package distribution.
 - Deprecation process: `[[deprecated]]` annotation + at least one minor-cycle transition period before removal.

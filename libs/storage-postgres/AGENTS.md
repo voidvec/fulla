@@ -79,7 +79,7 @@
   4. 更新 Repository 代码适配新字段
 
 ### 2. DB 操作规则（详见 `.claude/rules/db-operations.md`）
-- **接口选择**：async callback（首选）→ `Mapper::findBy`-with-future（受限）→ `CoroMapper`（禁止）
+- **接口选择**：存储层以 async callback 为核（Adapter 层通过协程薄壳适配，见 `docs/adr/ADR-0017.md`）→ `Mapper::findBy`-with-future（受限）→ `CoroMapper`（禁止）
 - **Callback 生命周期**：`std::make_shared<CallbackType>(std::move(cb))`，按值捕获进每层 lambda
 - **Mapper 构造异常防护**：每个 `Mapper<...>(dbClient)` 构造都要独立 `try/catch`，包括嵌套在异步回调内的
 - **JOIN 禁用**：拆成多个查询，或用 `Criteria::In(...)`
