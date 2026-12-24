@@ -1,3 +1,4 @@
+
 /**
  *
  *  Oauth2Scopes.h
@@ -38,8 +39,12 @@ namespace drogon_model
 {
 namespace fulla_db
 {
+
+
 class Oauth2ClientScopes;
+
 class Oauth2Clients;
+
 
 class Oauth2Scopes
 {
@@ -54,14 +59,19 @@ class Oauth2Scopes
         static const std::string _requires_admin_role;
         static const std::string _self_service;
         static const std::string _description_zh;
+
     };
 
     static const int primaryKeyNumber;
     static const std::string tableName;
     static const bool hasPrimaryKey;
+
     static const std::string primaryKeyName;
+
     using PrimaryKeyType = int32_t;
     const PrimaryKeyType &getPrimaryKey() const;
+
+
 
     /**
      * @brief constructor
@@ -179,6 +189,7 @@ class Oauth2Scopes
     void setDescriptionZhToNull() noexcept;
 
 
+
     static size_t getColumnNumber() noexcept {  return 8;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
@@ -186,10 +197,12 @@ class Oauth2Scopes
     std::string toString() const;
     Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
     /// Relationship interfaces
+
     std::vector<std::pair<Oauth2Clients,Oauth2ClientScopes>> getClient(const drogon::orm::DbClientPtr &clientPtr) const;
     void getClient(const drogon::orm::DbClientPtr &clientPtr,
                    const std::function<void(std::vector<std::pair<Oauth2Clients,Oauth2ClientScopes>>)> &rcb,
                    const drogon::orm::ExceptionCallback &ecb) const;
+
   private:
     friend drogon::orm::Mapper<Oauth2Scopes>;
     friend drogon::orm::BaseBuilder<Oauth2Scopes, true, true>;
@@ -213,6 +226,7 @@ class Oauth2Scopes
     std::shared_ptr<bool> requiresAdminRole_;
     std::shared_ptr<bool> selfService_;
     std::shared_ptr<std::string> descriptionZh_;
+
     struct MetaData
     {
         const std::string colName_;
@@ -228,13 +242,19 @@ class Oauth2Scopes
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
+
         static const std::string sql="select * from " + tableName + " where id = $1";
+
+
         return sql;
     }
 
     static const std::string &sqlForDeletingByPrimaryKey()
     {
+
         static const std::string sql="delete from " + tableName + " where id = $1";
+
+
         return sql;
     }
     std::string sqlForInserting(bool &needSelection) const
@@ -244,16 +264,19 @@ class Oauth2Scopes
         needSelection = false;
             sql += "id,";
             ++parametersCount;
+
         if(dirtyFlag_[1])
         {
             sql += "name,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[2])
         {
             sql += "description,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[3])
         {
             sql += "mapped_role,";
@@ -261,28 +284,33 @@ class Oauth2Scopes
         }
         sql += "is_default,";
         ++parametersCount;
+
         if(!dirtyFlag_[4])
         {
             needSelection=true;
         }
         sql += "requires_admin_role,";
         ++parametersCount;
+
         if(!dirtyFlag_[5])
         {
             needSelection=true;
         }
         sql += "self_service,";
         ++parametersCount;
+
         if(!dirtyFlag_[6])
         {
             needSelection=true;
         }
+
         if(dirtyFlag_[7])
         {
             sql += "description_zh,";
             ++parametersCount;
         }
         needSelection=true;
+
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -291,61 +319,89 @@ class Oauth2Scopes
         else
             sql += ") values (";
 
+
         int placeholder=1;
         char placeholderStr[64];
         size_t n=0;
+
         sql +="default,";
+
         if(dirtyFlag_[1])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[2])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[3])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[4])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[5])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[6])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[7])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(parametersCount > 0)
         {
             sql.resize(sql.length() - 1);
         }
+
         if(needSelection)
         {
             sql.append(") returning *");
@@ -354,9 +410,11 @@ class Oauth2Scopes
         {
             sql.append(1, ')');
         }
+
         LOG_TRACE << sql;
         return sql;
     }
 };
 } // namespace fulla_db
+
 } // namespace drogon_model

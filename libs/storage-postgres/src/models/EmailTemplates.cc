@@ -1,3 +1,4 @@
+
 /**
  *
  *  EmailTemplates.cc
@@ -6,22 +7,38 @@
  */
 
 #include "EmailTemplates.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string EmailTemplates::Cols::_id = "\"id\"";
+
 const std::string EmailTemplates::Cols::_template_key = "\"template_key\"";
+
 const std::string EmailTemplates::Cols::_locale = "\"locale\"";
+
 const std::string EmailTemplates::Cols::_subject = "\"subject\"";
+
 const std::string EmailTemplates::Cols::_body_html = "\"body_html\"";
+
 const std::string EmailTemplates::Cols::_body_text = "\"body_text\"";
+
 const std::string EmailTemplates::Cols::_updated_at = "\"updated_at\"";
+
+
 const std::string EmailTemplates::primaryKeyName = "id";
+
+
 const bool EmailTemplates::hasPrimaryKey = true;
+
 const std::string EmailTemplates::tableName = "\"email_templates\"";
 
 const std::vector<typename EmailTemplates::MetaData> EmailTemplates::metaData_={
@@ -32,6 +49,7 @@ const std::vector<typename EmailTemplates::MetaData> EmailTemplates::metaData_={
 {"body_html","std::string","text",0,0,0,1},
 {"body_text","std::string","text",0,0,0,0},
 {"updated_at","::trantor::Date","timestamp with time zone",0,0,0,1}
+
 };
 const std::string &EmailTemplates::getColumnName(size_t index) noexcept(false)
 {
@@ -42,35 +60,55 @@ EmailTemplates::EmailTemplates(const Row &r, const ssize_t indexOffset) noexcept
 {
     if(indexOffset < 0)
     {
+
         if(!r["id"].isNull())
         {
+
             id_=std::make_shared<int32_t>(r["id"].as<int32_t>());
+
         }
+
         if(!r["template_key"].isNull())
         {
+
             templateKey_=std::make_shared<std::string>(r["template_key"].as<std::string>());
+
         }
+
         if(!r["locale"].isNull())
         {
+
             locale_=std::make_shared<std::string>(r["locale"].as<std::string>());
+
         }
+
         if(!r["subject"].isNull())
         {
+
             subject_=std::make_shared<std::string>(r["subject"].as<std::string>());
+
         }
+
         if(!r["body_html"].isNull())
         {
+
             bodyHtml_=std::make_shared<std::string>(r["body_html"].as<std::string>());
+
         }
+
         if(!r["body_text"].isNull())
         {
+
             bodyText_=std::make_shared<std::string>(r["body_text"].as<std::string>());
+
         }
+
         if(!r["updated_at"].isNull())
         {
             auto timeStr = r["updated_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -88,6 +126,7 @@ EmailTemplates::EmailTemplates(const Row &r, const ssize_t indexOffset) noexcept
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
     else
     {
@@ -98,42 +137,62 @@ EmailTemplates::EmailTemplates(const Row &r, const ssize_t indexOffset) noexcept
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             id_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             templateKey_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             locale_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             subject_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
+
             bodyHtml_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 5;
         if(!r[index].isNull())
         {
+
             bodyText_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 6;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -151,6 +210,7 @@ EmailTemplates::EmailTemplates(const Row &r, const ssize_t indexOffset) noexcept
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
 
 }
@@ -162,6 +222,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson, const std::vector<std::
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -170,6 +231,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson, const std::vector<std::
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -178,6 +240,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson, const std::vector<std::
             templateKey_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -186,6 +249,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson, const std::vector<std::
             locale_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -194,6 +258,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson, const std::vector<std::
             subject_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -202,6 +267,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson, const std::vector<std::
             bodyHtml_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -210,6 +276,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson, const std::vector<std::
             bodyText_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -218,6 +285,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson, const std::vector<std::
             auto timeStr = pJson[pMasqueradingVector[6]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -236,10 +304,12 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson, const std::vector<std::
             }
         }
     }
+
 }
 
 EmailTemplates::EmailTemplates(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         dirtyFlag_[0]=true;
@@ -248,6 +318,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson) noexcept(false)
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("template_key"))
     {
         dirtyFlag_[1]=true;
@@ -256,6 +327,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson) noexcept(false)
             templateKey_=std::make_shared<std::string>(pJson["template_key"].asString());
         }
     }
+
     if(pJson.isMember("locale"))
     {
         dirtyFlag_[2]=true;
@@ -264,6 +336,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson) noexcept(false)
             locale_=std::make_shared<std::string>(pJson["locale"].asString());
         }
     }
+
     if(pJson.isMember("subject"))
     {
         dirtyFlag_[3]=true;
@@ -272,6 +345,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson) noexcept(false)
             subject_=std::make_shared<std::string>(pJson["subject"].asString());
         }
     }
+
     if(pJson.isMember("body_html"))
     {
         dirtyFlag_[4]=true;
@@ -280,6 +354,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson) noexcept(false)
             bodyHtml_=std::make_shared<std::string>(pJson["body_html"].asString());
         }
     }
+
     if(pJson.isMember("body_text"))
     {
         dirtyFlag_[5]=true;
@@ -288,6 +363,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson) noexcept(false)
             bodyText_=std::make_shared<std::string>(pJson["body_text"].asString());
         }
     }
+
     if(pJson.isMember("updated_at"))
     {
         dirtyFlag_[6]=true;
@@ -296,6 +372,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["updated_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -314,6 +391,7 @@ EmailTemplates::EmailTemplates(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
 }
 
 void EmailTemplates::updateByMasqueradedJson(const Json::Value &pJson,
@@ -324,6 +402,7 @@ void EmailTemplates::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -331,6 +410,7 @@ void EmailTemplates::updateByMasqueradedJson(const Json::Value &pJson,
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -339,6 +419,7 @@ void EmailTemplates::updateByMasqueradedJson(const Json::Value &pJson,
             templateKey_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -347,6 +428,7 @@ void EmailTemplates::updateByMasqueradedJson(const Json::Value &pJson,
             locale_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -355,6 +437,7 @@ void EmailTemplates::updateByMasqueradedJson(const Json::Value &pJson,
             subject_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -363,6 +446,7 @@ void EmailTemplates::updateByMasqueradedJson(const Json::Value &pJson,
             bodyHtml_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -371,6 +455,7 @@ void EmailTemplates::updateByMasqueradedJson(const Json::Value &pJson,
             bodyText_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -379,6 +464,7 @@ void EmailTemplates::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[6]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -397,10 +483,12 @@ void EmailTemplates::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
 }
 
 void EmailTemplates::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         if(!pJson["id"].isNull())
@@ -408,6 +496,7 @@ void EmailTemplates::updateByJson(const Json::Value &pJson) noexcept(false)
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("template_key"))
     {
         dirtyFlag_[1] = true;
@@ -416,6 +505,7 @@ void EmailTemplates::updateByJson(const Json::Value &pJson) noexcept(false)
             templateKey_=std::make_shared<std::string>(pJson["template_key"].asString());
         }
     }
+
     if(pJson.isMember("locale"))
     {
         dirtyFlag_[2] = true;
@@ -424,6 +514,7 @@ void EmailTemplates::updateByJson(const Json::Value &pJson) noexcept(false)
             locale_=std::make_shared<std::string>(pJson["locale"].asString());
         }
     }
+
     if(pJson.isMember("subject"))
     {
         dirtyFlag_[3] = true;
@@ -432,6 +523,7 @@ void EmailTemplates::updateByJson(const Json::Value &pJson) noexcept(false)
             subject_=std::make_shared<std::string>(pJson["subject"].asString());
         }
     }
+
     if(pJson.isMember("body_html"))
     {
         dirtyFlag_[4] = true;
@@ -440,6 +532,7 @@ void EmailTemplates::updateByJson(const Json::Value &pJson) noexcept(false)
             bodyHtml_=std::make_shared<std::string>(pJson["body_html"].asString());
         }
     }
+
     if(pJson.isMember("body_text"))
     {
         dirtyFlag_[5] = true;
@@ -448,6 +541,7 @@ void EmailTemplates::updateByJson(const Json::Value &pJson) noexcept(false)
             bodyText_=std::make_shared<std::string>(pJson["body_text"].asString());
         }
     }
+
     if(pJson.isMember("updated_at"))
     {
         dirtyFlag_[6] = true;
@@ -456,6 +550,7 @@ void EmailTemplates::updateByJson(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["updated_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -474,6 +569,7 @@ void EmailTemplates::updateByJson(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
 }
 
 const int32_t &EmailTemplates::getValueOfId() const noexcept
@@ -634,6 +730,7 @@ void EmailTemplates::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &EmailTemplates::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -643,12 +740,14 @@ const std::vector<std::string> &EmailTemplates::insertColumns() noexcept
         "body_html",
         "body_text",
         "updated_at"
+
     };
     return inCols;
 }
 
 void EmailTemplates::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getTemplateKey())
@@ -660,6 +759,7 @@ void EmailTemplates::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getLocale())
@@ -671,6 +771,7 @@ void EmailTemplates::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getSubject())
@@ -682,6 +783,7 @@ void EmailTemplates::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getBodyHtml())
@@ -693,6 +795,7 @@ void EmailTemplates::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getBodyText())
@@ -704,6 +807,7 @@ void EmailTemplates::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getUpdatedAt())
@@ -715,40 +819,49 @@ void EmailTemplates::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> EmailTemplates::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     if(dirtyFlag_[5])
     {
         ret.push_back(getColumnName(5));
     }
+
     if(dirtyFlag_[6])
     {
         ret.push_back(getColumnName(6));
     }
+
     return ret;
 }
 
 void EmailTemplates::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getTemplateKey())
@@ -760,6 +873,7 @@ void EmailTemplates::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getLocale())
@@ -771,6 +885,7 @@ void EmailTemplates::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getSubject())
@@ -782,6 +897,7 @@ void EmailTemplates::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getBodyHtml())
@@ -793,6 +909,7 @@ void EmailTemplates::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getBodyText())
@@ -804,6 +921,7 @@ void EmailTemplates::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getUpdatedAt())
@@ -815,66 +933,89 @@ void EmailTemplates::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
 }
 Json::Value EmailTemplates::toJson() const
 {
     Json::Value ret;
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getTemplateKey())
     {
+
         ret["template_key"]=getValueOfTemplateKey();
+
     }
     else
     {
         ret["template_key"]=Json::Value();
     }
+
     if(getLocale())
     {
+
         ret["locale"]=getValueOfLocale();
+
     }
     else
     {
         ret["locale"]=Json::Value();
     }
+
     if(getSubject())
     {
+
         ret["subject"]=getValueOfSubject();
+
     }
     else
     {
         ret["subject"]=Json::Value();
     }
+
     if(getBodyHtml())
     {
+
         ret["body_html"]=getValueOfBodyHtml();
+
     }
     else
     {
         ret["body_html"]=Json::Value();
     }
+
     if(getBodyText())
     {
+
         ret["body_text"]=getValueOfBodyText();
+
     }
     else
     {
         ret["body_text"]=Json::Value();
     }
+
     if(getUpdatedAt())
     {
+
         ret["updated_at"]=getUpdatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["updated_at"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -889,197 +1030,252 @@ Json::Value EmailTemplates::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 7)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getId())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getTemplateKey())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfTemplateKey();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getLocale())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfLocale();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getSubject())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfSubject();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getBodyHtml())
             {
+
                 ret[pMasqueradingVector[4]]=getValueOfBodyHtml();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[5].empty())
         {
             if(getBodyText())
             {
+
                 ret[pMasqueradingVector[5]]=getValueOfBodyText();
+
             }
             else
             {
                 ret[pMasqueradingVector[5]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[6].empty())
         {
             if(getUpdatedAt())
             {
+
                 ret[pMasqueradingVector[6]]=getUpdatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[6]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getTemplateKey())
     {
+
         ret["template_key"]=getValueOfTemplateKey();
+
     }
     else
     {
         ret["template_key"]=Json::Value();
     }
+
     if(getLocale())
     {
+
         ret["locale"]=getValueOfLocale();
+
     }
     else
     {
         ret["locale"]=Json::Value();
     }
+
     if(getSubject())
     {
+
         ret["subject"]=getValueOfSubject();
+
     }
     else
     {
         ret["subject"]=Json::Value();
     }
+
     if(getBodyHtml())
     {
+
         ret["body_html"]=getValueOfBodyHtml();
+
     }
     else
     {
         ret["body_html"]=Json::Value();
     }
+
     if(getBodyText())
     {
+
         ret["body_text"]=getValueOfBodyText();
+
     }
     else
     {
         ret["body_text"]=Json::Value();
     }
+
     if(getUpdatedAt())
     {
+
         ret["updated_at"]=getUpdatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["updated_at"]=Json::Value();
     }
+
     return ret;
 }
 
 bool EmailTemplates::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, true))
             return false;
     }
+
     if(pJson.isMember("template_key"))
     {
         if(!validJsonOfField(1, "template_key", pJson["template_key"], err, true))
             return false;
     }
+
     else
     {
         err="The template_key column cannot be null";
         return false;
     }
+
     if(pJson.isMember("locale"))
     {
         if(!validJsonOfField(2, "locale", pJson["locale"], err, true))
             return false;
     }
+
     if(pJson.isMember("subject"))
     {
         if(!validJsonOfField(3, "subject", pJson["subject"], err, true))
             return false;
     }
+
     else
     {
         err="The subject column cannot be null";
         return false;
     }
+
     if(pJson.isMember("body_html"))
     {
         if(!validJsonOfField(4, "body_html", pJson["body_html"], err, true))
             return false;
     }
+
     else
     {
         err="The body_html column cannot be null";
         return false;
     }
+
     if(pJson.isMember("body_text"))
     {
         if(!validJsonOfField(5, "body_text", pJson["body_text"], err, true))
             return false;
     }
+
     if(pJson.isMember("updated_at"))
     {
         if(!validJsonOfField(6, "updated_at", pJson["updated_at"], err, true))
             return false;
     }
+
     return true;
 }
 bool EmailTemplates::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -1092,6 +1288,7 @@ bool EmailTemplates::validateMasqueradedJsonForCreation(const Json::Value &pJson
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -1099,7 +1296,9 @@ bool EmailTemplates::validateMasqueradedJsonForCreation(const Json::Value &pJson
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -1107,12 +1306,15 @@ bool EmailTemplates::validateMasqueradedJsonForCreation(const Json::Value &pJson
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -1120,7 +1322,9 @@ bool EmailTemplates::validateMasqueradedJsonForCreation(const Json::Value &pJson
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -1128,12 +1332,15 @@ bool EmailTemplates::validateMasqueradedJsonForCreation(const Json::Value &pJson
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[3] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -1141,12 +1348,15 @@ bool EmailTemplates::validateMasqueradedJsonForCreation(const Json::Value &pJson
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[4] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[5].empty())
       {
           if(pJson.isMember(pMasqueradingVector[5]))
@@ -1154,7 +1364,9 @@ bool EmailTemplates::validateMasqueradedJsonForCreation(const Json::Value &pJson
               if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[6].empty())
       {
           if(pJson.isMember(pMasqueradingVector[6]))
@@ -1162,7 +1374,9 @@ bool EmailTemplates::validateMasqueradedJsonForCreation(const Json::Value &pJson
               if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1173,46 +1387,55 @@ bool EmailTemplates::validateMasqueradedJsonForCreation(const Json::Value &pJson
 }
 bool EmailTemplates::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("template_key"))
     {
         if(!validJsonOfField(1, "template_key", pJson["template_key"], err, false))
             return false;
     }
+
     if(pJson.isMember("locale"))
     {
         if(!validJsonOfField(2, "locale", pJson["locale"], err, false))
             return false;
     }
+
     if(pJson.isMember("subject"))
     {
         if(!validJsonOfField(3, "subject", pJson["subject"], err, false))
             return false;
     }
+
     if(pJson.isMember("body_html"))
     {
         if(!validJsonOfField(4, "body_html", pJson["body_html"], err, false))
             return false;
     }
+
     if(pJson.isMember("body_text"))
     {
         if(!validJsonOfField(5, "body_text", pJson["body_text"], err, false))
             return false;
     }
+
     if(pJson.isMember("updated_at"))
     {
         if(!validJsonOfField(6, "updated_at", pJson["updated_at"], err, false))
             return false;
     }
+
     return true;
 }
 bool EmailTemplates::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -1225,46 +1448,55 @@ bool EmailTemplates::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
       {
           if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
       {
           if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1281,113 +1513,144 @@ bool EmailTemplates::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(isForCreation)
             {
                 err="The automatic primary key cannot be set";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 64)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 64)";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 8)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 8)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 8)";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 5:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 6:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+

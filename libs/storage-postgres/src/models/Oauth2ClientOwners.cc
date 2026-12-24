@@ -1,3 +1,4 @@
+
 /**
  *
  *  Oauth2ClientOwners.cc
@@ -6,23 +7,40 @@
  */
 
 #include "Oauth2ClientOwners.h"
+
 #include "Oauth2Clients.h"
+
 #include "Organizations.h"
+
 #include "Users.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string Oauth2ClientOwners::Cols::_client_id = "\"client_id\"";
+
 const std::string Oauth2ClientOwners::Cols::_creator_user_id = "\"creator_user_id\"";
+
 const std::string Oauth2ClientOwners::Cols::_org_id = "\"org_id\"";
+
 const std::string Oauth2ClientOwners::Cols::_status = "\"status\"";
+
 const std::string Oauth2ClientOwners::Cols::_created_at = "\"created_at\"";
+
+
 const std::string Oauth2ClientOwners::primaryKeyName = "client_id";
+
+
 const bool Oauth2ClientOwners::hasPrimaryKey = true;
+
 const std::string Oauth2ClientOwners::tableName = "\"oauth2_client_owners\"";
 
 const std::vector<typename Oauth2ClientOwners::MetaData> Oauth2ClientOwners::metaData_={
@@ -31,6 +49,7 @@ const std::vector<typename Oauth2ClientOwners::MetaData> Oauth2ClientOwners::met
 {"org_id","int32_t","integer",4,0,0,0},
 {"status","std::string","character varying",20,0,0,1},
 {"created_at","::trantor::Date","timestamp with time zone",0,0,0,0}
+
 };
 const std::string &Oauth2ClientOwners::getColumnName(size_t index) noexcept(false)
 {
@@ -41,27 +60,41 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Row &r, const ssize_t indexOffset) 
 {
     if(indexOffset < 0)
     {
+
         if(!r["client_id"].isNull())
         {
+
             clientId_=std::make_shared<std::string>(r["client_id"].as<std::string>());
+
         }
+
         if(!r["creator_user_id"].isNull())
         {
+
             creatorUserId_=std::make_shared<int32_t>(r["creator_user_id"].as<int32_t>());
+
         }
+
         if(!r["org_id"].isNull())
         {
+
             orgId_=std::make_shared<int32_t>(r["org_id"].as<int32_t>());
+
         }
+
         if(!r["status"].isNull())
         {
+
             status_=std::make_shared<std::string>(r["status"].as<std::string>());
+
         }
+
         if(!r["created_at"].isNull())
         {
             auto timeStr = r["created_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -79,6 +112,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Row &r, const ssize_t indexOffset) 
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
     else
     {
@@ -89,32 +123,46 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Row &r, const ssize_t indexOffset) 
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             clientId_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             creatorUserId_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             orgId_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             status_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -132,6 +180,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Row &r, const ssize_t indexOffset) 
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
 
 }
@@ -143,6 +192,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson, const std::vect
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -151,6 +201,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson, const std::vect
             clientId_=std::make_shared<std::string>(pJson[pMasqueradingVector[0]].asString());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -159,6 +210,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson, const std::vect
             creatorUserId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[1]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -167,6 +219,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson, const std::vect
             orgId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[2]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -175,6 +228,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson, const std::vect
             status_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -183,6 +237,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson, const std::vect
             auto timeStr = pJson[pMasqueradingVector[4]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -201,10 +256,12 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson, const std::vect
             }
         }
     }
+
 }
 
 Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("client_id"))
     {
         dirtyFlag_[0]=true;
@@ -213,6 +270,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson) noexcept(false)
             clientId_=std::make_shared<std::string>(pJson["client_id"].asString());
         }
     }
+
     if(pJson.isMember("creator_user_id"))
     {
         dirtyFlag_[1]=true;
@@ -221,6 +279,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson) noexcept(false)
             creatorUserId_=std::make_shared<int32_t>((int32_t)pJson["creator_user_id"].asInt64());
         }
     }
+
     if(pJson.isMember("org_id"))
     {
         dirtyFlag_[2]=true;
@@ -229,6 +288,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson) noexcept(false)
             orgId_=std::make_shared<int32_t>((int32_t)pJson["org_id"].asInt64());
         }
     }
+
     if(pJson.isMember("status"))
     {
         dirtyFlag_[3]=true;
@@ -237,6 +297,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson) noexcept(false)
             status_=std::make_shared<std::string>(pJson["status"].asString());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[4]=true;
@@ -245,6 +306,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -263,6 +325,7 @@ Oauth2ClientOwners::Oauth2ClientOwners(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
 }
 
 void Oauth2ClientOwners::updateByMasqueradedJson(const Json::Value &pJson,
@@ -273,6 +336,7 @@ void Oauth2ClientOwners::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -280,6 +344,7 @@ void Oauth2ClientOwners::updateByMasqueradedJson(const Json::Value &pJson,
             clientId_=std::make_shared<std::string>(pJson[pMasqueradingVector[0]].asString());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -288,6 +353,7 @@ void Oauth2ClientOwners::updateByMasqueradedJson(const Json::Value &pJson,
             creatorUserId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[1]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -296,6 +362,7 @@ void Oauth2ClientOwners::updateByMasqueradedJson(const Json::Value &pJson,
             orgId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[2]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -304,6 +371,7 @@ void Oauth2ClientOwners::updateByMasqueradedJson(const Json::Value &pJson,
             status_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -312,6 +380,7 @@ void Oauth2ClientOwners::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[4]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -330,10 +399,12 @@ void Oauth2ClientOwners::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
 }
 
 void Oauth2ClientOwners::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("client_id"))
     {
         if(!pJson["client_id"].isNull())
@@ -341,6 +412,7 @@ void Oauth2ClientOwners::updateByJson(const Json::Value &pJson) noexcept(false)
             clientId_=std::make_shared<std::string>(pJson["client_id"].asString());
         }
     }
+
     if(pJson.isMember("creator_user_id"))
     {
         dirtyFlag_[1] = true;
@@ -349,6 +421,7 @@ void Oauth2ClientOwners::updateByJson(const Json::Value &pJson) noexcept(false)
             creatorUserId_=std::make_shared<int32_t>((int32_t)pJson["creator_user_id"].asInt64());
         }
     }
+
     if(pJson.isMember("org_id"))
     {
         dirtyFlag_[2] = true;
@@ -357,6 +430,7 @@ void Oauth2ClientOwners::updateByJson(const Json::Value &pJson) noexcept(false)
             orgId_=std::make_shared<int32_t>((int32_t)pJson["org_id"].asInt64());
         }
     }
+
     if(pJson.isMember("status"))
     {
         dirtyFlag_[3] = true;
@@ -365,6 +439,7 @@ void Oauth2ClientOwners::updateByJson(const Json::Value &pJson) noexcept(false)
             status_=std::make_shared<std::string>(pJson["status"].asString());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[4] = true;
@@ -373,6 +448,7 @@ void Oauth2ClientOwners::updateByJson(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -391,6 +467,7 @@ void Oauth2ClientOwners::updateByJson(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
 }
 
 const std::string &Oauth2ClientOwners::getValueOfClientId() const noexcept
@@ -507,6 +584,7 @@ void Oauth2ClientOwners::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &Oauth2ClientOwners::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -515,12 +593,14 @@ const std::vector<std::string> &Oauth2ClientOwners::insertColumns() noexcept
         "org_id",
         "status",
         "created_at"
+
     };
     return inCols;
 }
 
 void Oauth2ClientOwners::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[0])
     {
         if(getClientId())
@@ -532,6 +612,7 @@ void Oauth2ClientOwners::outputArgs(drogon::orm::internal::SqlBinder &binder) co
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[1])
     {
         if(getCreatorUserId())
@@ -543,6 +624,7 @@ void Oauth2ClientOwners::outputArgs(drogon::orm::internal::SqlBinder &binder) co
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getOrgId())
@@ -554,6 +636,7 @@ void Oauth2ClientOwners::outputArgs(drogon::orm::internal::SqlBinder &binder) co
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getStatus())
@@ -565,6 +648,7 @@ void Oauth2ClientOwners::outputArgs(drogon::orm::internal::SqlBinder &binder) co
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getCreatedAt())
@@ -576,36 +660,44 @@ void Oauth2ClientOwners::outputArgs(drogon::orm::internal::SqlBinder &binder) co
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> Oauth2ClientOwners::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[0])
     {
         ret.push_back(getColumnName(0));
     }
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     return ret;
 }
 
 void Oauth2ClientOwners::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[0])
     {
         if(getClientId())
@@ -617,6 +709,7 @@ void Oauth2ClientOwners::updateArgs(drogon::orm::internal::SqlBinder &binder) co
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[1])
     {
         if(getCreatorUserId())
@@ -628,6 +721,7 @@ void Oauth2ClientOwners::updateArgs(drogon::orm::internal::SqlBinder &binder) co
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getOrgId())
@@ -639,6 +733,7 @@ void Oauth2ClientOwners::updateArgs(drogon::orm::internal::SqlBinder &binder) co
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getStatus())
@@ -650,6 +745,7 @@ void Oauth2ClientOwners::updateArgs(drogon::orm::internal::SqlBinder &binder) co
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getCreatedAt())
@@ -661,50 +757,67 @@ void Oauth2ClientOwners::updateArgs(drogon::orm::internal::SqlBinder &binder) co
             binder << nullptr;
         }
     }
+
 }
 Json::Value Oauth2ClientOwners::toJson() const
 {
     Json::Value ret;
+
     if(getClientId())
     {
+
         ret["client_id"]=getValueOfClientId();
+
     }
     else
     {
         ret["client_id"]=Json::Value();
     }
+
     if(getCreatorUserId())
     {
+
         ret["creator_user_id"]=getValueOfCreatorUserId();
+
     }
     else
     {
         ret["creator_user_id"]=Json::Value();
     }
+
     if(getOrgId())
     {
+
         ret["org_id"]=getValueOfOrgId();
+
     }
     else
     {
         ret["org_id"]=Json::Value();
     }
+
     if(getStatus())
     {
+
         ret["status"]=getValueOfStatus();
+
     }
     else
     {
         ret["status"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -719,144 +832,184 @@ Json::Value Oauth2ClientOwners::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 5)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getClientId())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfClientId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getCreatorUserId())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfCreatorUserId();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getOrgId())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfOrgId();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getStatus())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfStatus();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getCreatedAt())
             {
+
                 ret[pMasqueradingVector[4]]=getCreatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getClientId())
     {
+
         ret["client_id"]=getValueOfClientId();
+
     }
     else
     {
         ret["client_id"]=Json::Value();
     }
+
     if(getCreatorUserId())
     {
+
         ret["creator_user_id"]=getValueOfCreatorUserId();
+
     }
     else
     {
         ret["creator_user_id"]=Json::Value();
     }
+
     if(getOrgId())
     {
+
         ret["org_id"]=getValueOfOrgId();
+
     }
     else
     {
         ret["org_id"]=Json::Value();
     }
+
     if(getStatus())
     {
+
         ret["status"]=getValueOfStatus();
+
     }
     else
     {
         ret["status"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     return ret;
 }
 
 bool Oauth2ClientOwners::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("client_id"))
     {
         if(!validJsonOfField(0, "client_id", pJson["client_id"], err, true))
             return false;
     }
+
     else
     {
         err="The client_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("creator_user_id"))
     {
         if(!validJsonOfField(1, "creator_user_id", pJson["creator_user_id"], err, true))
             return false;
     }
+
     else
     {
         err="The creator_user_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("org_id"))
     {
         if(!validJsonOfField(2, "org_id", pJson["org_id"], err, true))
             return false;
     }
+
     if(pJson.isMember("status"))
     {
         if(!validJsonOfField(3, "status", pJson["status"], err, true))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(4, "created_at", pJson["created_at"], err, true))
             return false;
     }
+
     return true;
 }
 bool Oauth2ClientOwners::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -869,6 +1022,7 @@ bool Oauth2ClientOwners::validateMasqueradedJsonForCreation(const Json::Value &p
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -876,12 +1030,15 @@ bool Oauth2ClientOwners::validateMasqueradedJsonForCreation(const Json::Value &p
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[0] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -889,12 +1046,15 @@ bool Oauth2ClientOwners::validateMasqueradedJsonForCreation(const Json::Value &p
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -902,7 +1062,9 @@ bool Oauth2ClientOwners::validateMasqueradedJsonForCreation(const Json::Value &p
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -910,7 +1072,9 @@ bool Oauth2ClientOwners::validateMasqueradedJsonForCreation(const Json::Value &p
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -918,7 +1082,9 @@ bool Oauth2ClientOwners::validateMasqueradedJsonForCreation(const Json::Value &p
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -929,36 +1095,43 @@ bool Oauth2ClientOwners::validateMasqueradedJsonForCreation(const Json::Value &p
 }
 bool Oauth2ClientOwners::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("client_id"))
     {
         if(!validJsonOfField(0, "client_id", pJson["client_id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("creator_user_id"))
     {
         if(!validJsonOfField(1, "creator_user_id", pJson["creator_user_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("org_id"))
     {
         if(!validJsonOfField(2, "org_id", pJson["org_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("status"))
     {
         if(!validJsonOfField(3, "status", pJson["status"], err, false))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(4, "created_at", pJson["created_at"], err, false))
             return false;
     }
+
     return true;
 }
 bool Oauth2ClientOwners::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -971,36 +1144,43 @@ bool Oauth2ClientOwners::validateMasqueradedJsonForUpdate(const Json::Value &pJs
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1017,86 +1197,108 @@ bool Oauth2ClientOwners::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 50)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 50)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 50)";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 20)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 20)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 20)";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+
 Oauth2Clients Oauth2ClientOwners::getOauth2Clients(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from oauth2_clients where client_id = $1";
     Result r(nullptr);
@@ -1140,6 +1342,7 @@ void Oauth2ClientOwners::getOauth2Clients(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+
 Users Oauth2ClientOwners::getUsers(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from users where id = $1";
     Result r(nullptr);
@@ -1183,6 +1386,7 @@ void Oauth2ClientOwners::getUsers(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+
 Organizations Oauth2ClientOwners::getOrganizations(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from organizations where id = $1";
     Result r(nullptr);
@@ -1226,3 +1430,4 @@ void Oauth2ClientOwners::getOrganizations(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+

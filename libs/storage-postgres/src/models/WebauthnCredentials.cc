@@ -1,3 +1,4 @@
+
 /**
  *
  *  WebauthnCredentials.cc
@@ -6,25 +7,44 @@
  */
 
 #include "WebauthnCredentials.h"
+
 #include "Users.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string WebauthnCredentials::Cols::_id = "\"id\"";
+
 const std::string WebauthnCredentials::Cols::_user_id = "\"user_id\"";
+
 const std::string WebauthnCredentials::Cols::_credential_id = "\"credential_id\"";
+
 const std::string WebauthnCredentials::Cols::_public_key = "\"public_key\"";
+
 const std::string WebauthnCredentials::Cols::_sign_count = "\"sign_count\"";
+
 const std::string WebauthnCredentials::Cols::_transports = "\"transports\"";
+
 const std::string WebauthnCredentials::Cols::_name = "\"name\"";
+
 const std::string WebauthnCredentials::Cols::_created_at = "\"created_at\"";
+
 const std::string WebauthnCredentials::Cols::_last_used_at = "\"last_used_at\"";
+
+
 const std::string WebauthnCredentials::primaryKeyName = "id";
+
+
 const bool WebauthnCredentials::hasPrimaryKey = true;
+
 const std::string WebauthnCredentials::tableName = "\"webauthn_credentials\"";
 
 const std::vector<typename WebauthnCredentials::MetaData> WebauthnCredentials::metaData_={
@@ -37,6 +57,7 @@ const std::vector<typename WebauthnCredentials::MetaData> WebauthnCredentials::m
 {"name","std::string","character varying",100,0,0,0},
 {"created_at","::trantor::Date","timestamp without time zone",0,0,0,0},
 {"last_used_at","::trantor::Date","timestamp without time zone",0,0,0,0}
+
 };
 const std::string &WebauthnCredentials::getColumnName(size_t index) noexcept(false)
 {
@@ -47,39 +68,62 @@ WebauthnCredentials::WebauthnCredentials(const Row &r, const ssize_t indexOffset
 {
     if(indexOffset < 0)
     {
+
         if(!r["id"].isNull())
         {
+
             id_=std::make_shared<int32_t>(r["id"].as<int32_t>());
+
         }
+
         if(!r["user_id"].isNull())
         {
+
             userId_=std::make_shared<int32_t>(r["user_id"].as<int32_t>());
+
         }
+
         if(!r["credential_id"].isNull())
         {
+
             credentialId_=std::make_shared<std::string>(r["credential_id"].as<std::string>());
+
         }
+
         if(!r["public_key"].isNull())
         {
+
             publicKey_=std::make_shared<std::string>(r["public_key"].as<std::string>());
+
         }
+
         if(!r["sign_count"].isNull())
         {
+
             signCount_=std::make_shared<int32_t>(r["sign_count"].as<int32_t>());
+
         }
+
         if(!r["transports"].isNull())
         {
+
             transports_=std::make_shared<std::string>(r["transports"].as<std::string>());
+
         }
+
         if(!r["name"].isNull())
         {
+
             name_=std::make_shared<std::string>(r["name"].as<std::string>());
+
         }
+
         if(!r["created_at"].isNull())
         {
             auto timeStr = r["created_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -97,11 +141,13 @@ WebauthnCredentials::WebauthnCredentials(const Row &r, const ssize_t indexOffset
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         if(!r["last_used_at"].isNull())
         {
             auto timeStr = r["last_used_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -119,6 +165,7 @@ WebauthnCredentials::WebauthnCredentials(const Row &r, const ssize_t indexOffset
                 lastUsedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
     else
     {
@@ -129,47 +176,70 @@ WebauthnCredentials::WebauthnCredentials(const Row &r, const ssize_t indexOffset
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             id_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             userId_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             credentialId_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             publicKey_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
+
             signCount_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 5;
         if(!r[index].isNull())
         {
+
             transports_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 6;
         if(!r[index].isNull())
         {
+
             name_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 7;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -187,12 +257,14 @@ WebauthnCredentials::WebauthnCredentials(const Row &r, const ssize_t indexOffset
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         index = offset + 8;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -210,6 +282,7 @@ WebauthnCredentials::WebauthnCredentials(const Row &r, const ssize_t indexOffset
                 lastUsedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
 
 }
@@ -221,6 +294,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson, const std::ve
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -229,6 +303,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson, const std::ve
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -237,6 +312,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson, const std::ve
             userId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[1]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -245,6 +321,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson, const std::ve
             credentialId_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -253,6 +330,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson, const std::ve
             publicKey_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -261,6 +339,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson, const std::ve
             signCount_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[4]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -269,6 +348,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson, const std::ve
             transports_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -277,6 +357,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson, const std::ve
             name_=std::make_shared<std::string>(pJson[pMasqueradingVector[6]].asString());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -285,6 +366,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson, const std::ve
             auto timeStr = pJson[pMasqueradingVector[7]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -303,6 +385,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson, const std::ve
             }
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -311,6 +394,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson, const std::ve
             auto timeStr = pJson[pMasqueradingVector[8]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -329,10 +413,12 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson, const std::ve
             }
         }
     }
+
 }
 
 WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         dirtyFlag_[0]=true;
@@ -341,6 +427,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson) noexcept(fals
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("user_id"))
     {
         dirtyFlag_[1]=true;
@@ -349,6 +436,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson) noexcept(fals
             userId_=std::make_shared<int32_t>((int32_t)pJson["user_id"].asInt64());
         }
     }
+
     if(pJson.isMember("credential_id"))
     {
         dirtyFlag_[2]=true;
@@ -357,6 +445,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson) noexcept(fals
             credentialId_=std::make_shared<std::string>(pJson["credential_id"].asString());
         }
     }
+
     if(pJson.isMember("public_key"))
     {
         dirtyFlag_[3]=true;
@@ -365,6 +454,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson) noexcept(fals
             publicKey_=std::make_shared<std::string>(pJson["public_key"].asString());
         }
     }
+
     if(pJson.isMember("sign_count"))
     {
         dirtyFlag_[4]=true;
@@ -373,6 +463,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson) noexcept(fals
             signCount_=std::make_shared<int32_t>((int32_t)pJson["sign_count"].asInt64());
         }
     }
+
     if(pJson.isMember("transports"))
     {
         dirtyFlag_[5]=true;
@@ -381,6 +472,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson) noexcept(fals
             transports_=std::make_shared<std::string>(pJson["transports"].asString());
         }
     }
+
     if(pJson.isMember("name"))
     {
         dirtyFlag_[6]=true;
@@ -389,6 +481,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson) noexcept(fals
             name_=std::make_shared<std::string>(pJson["name"].asString());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[7]=true;
@@ -397,6 +490,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson) noexcept(fals
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -415,6 +509,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson) noexcept(fals
             }
         }
     }
+
     if(pJson.isMember("last_used_at"))
     {
         dirtyFlag_[8]=true;
@@ -423,6 +518,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson) noexcept(fals
             auto timeStr = pJson["last_used_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -441,6 +537,7 @@ WebauthnCredentials::WebauthnCredentials(const Json::Value &pJson) noexcept(fals
             }
         }
     }
+
 }
 
 void WebauthnCredentials::updateByMasqueradedJson(const Json::Value &pJson,
@@ -451,6 +548,7 @@ void WebauthnCredentials::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -458,6 +556,7 @@ void WebauthnCredentials::updateByMasqueradedJson(const Json::Value &pJson,
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -466,6 +565,7 @@ void WebauthnCredentials::updateByMasqueradedJson(const Json::Value &pJson,
             userId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[1]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -474,6 +574,7 @@ void WebauthnCredentials::updateByMasqueradedJson(const Json::Value &pJson,
             credentialId_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -482,6 +583,7 @@ void WebauthnCredentials::updateByMasqueradedJson(const Json::Value &pJson,
             publicKey_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -490,6 +592,7 @@ void WebauthnCredentials::updateByMasqueradedJson(const Json::Value &pJson,
             signCount_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[4]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -498,6 +601,7 @@ void WebauthnCredentials::updateByMasqueradedJson(const Json::Value &pJson,
             transports_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -506,6 +610,7 @@ void WebauthnCredentials::updateByMasqueradedJson(const Json::Value &pJson,
             name_=std::make_shared<std::string>(pJson[pMasqueradingVector[6]].asString());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -514,6 +619,7 @@ void WebauthnCredentials::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[7]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -532,6 +638,7 @@ void WebauthnCredentials::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -540,6 +647,7 @@ void WebauthnCredentials::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[8]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -558,10 +666,12 @@ void WebauthnCredentials::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
 }
 
 void WebauthnCredentials::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         if(!pJson["id"].isNull())
@@ -569,6 +679,7 @@ void WebauthnCredentials::updateByJson(const Json::Value &pJson) noexcept(false)
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("user_id"))
     {
         dirtyFlag_[1] = true;
@@ -577,6 +688,7 @@ void WebauthnCredentials::updateByJson(const Json::Value &pJson) noexcept(false)
             userId_=std::make_shared<int32_t>((int32_t)pJson["user_id"].asInt64());
         }
     }
+
     if(pJson.isMember("credential_id"))
     {
         dirtyFlag_[2] = true;
@@ -585,6 +697,7 @@ void WebauthnCredentials::updateByJson(const Json::Value &pJson) noexcept(false)
             credentialId_=std::make_shared<std::string>(pJson["credential_id"].asString());
         }
     }
+
     if(pJson.isMember("public_key"))
     {
         dirtyFlag_[3] = true;
@@ -593,6 +706,7 @@ void WebauthnCredentials::updateByJson(const Json::Value &pJson) noexcept(false)
             publicKey_=std::make_shared<std::string>(pJson["public_key"].asString());
         }
     }
+
     if(pJson.isMember("sign_count"))
     {
         dirtyFlag_[4] = true;
@@ -601,6 +715,7 @@ void WebauthnCredentials::updateByJson(const Json::Value &pJson) noexcept(false)
             signCount_=std::make_shared<int32_t>((int32_t)pJson["sign_count"].asInt64());
         }
     }
+
     if(pJson.isMember("transports"))
     {
         dirtyFlag_[5] = true;
@@ -609,6 +724,7 @@ void WebauthnCredentials::updateByJson(const Json::Value &pJson) noexcept(false)
             transports_=std::make_shared<std::string>(pJson["transports"].asString());
         }
     }
+
     if(pJson.isMember("name"))
     {
         dirtyFlag_[6] = true;
@@ -617,6 +733,7 @@ void WebauthnCredentials::updateByJson(const Json::Value &pJson) noexcept(false)
             name_=std::make_shared<std::string>(pJson["name"].asString());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[7] = true;
@@ -625,6 +742,7 @@ void WebauthnCredentials::updateByJson(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -643,6 +761,7 @@ void WebauthnCredentials::updateByJson(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
     if(pJson.isMember("last_used_at"))
     {
         dirtyFlag_[8] = true;
@@ -651,6 +770,7 @@ void WebauthnCredentials::updateByJson(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["last_used_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -669,6 +789,7 @@ void WebauthnCredentials::updateByJson(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
 }
 
 const int32_t &WebauthnCredentials::getValueOfId() const noexcept
@@ -878,6 +999,7 @@ void WebauthnCredentials::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &WebauthnCredentials::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -889,12 +1011,14 @@ const std::vector<std::string> &WebauthnCredentials::insertColumns() noexcept
         "name",
         "created_at",
         "last_used_at"
+
     };
     return inCols;
 }
 
 void WebauthnCredentials::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getUserId())
@@ -906,6 +1030,7 @@ void WebauthnCredentials::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getCredentialId())
@@ -917,6 +1042,7 @@ void WebauthnCredentials::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getPublicKey())
@@ -928,6 +1054,7 @@ void WebauthnCredentials::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getSignCount())
@@ -939,6 +1066,7 @@ void WebauthnCredentials::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getTransports())
@@ -950,6 +1078,7 @@ void WebauthnCredentials::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getName())
@@ -961,6 +1090,7 @@ void WebauthnCredentials::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getCreatedAt())
@@ -972,6 +1102,7 @@ void WebauthnCredentials::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getLastUsedAt())
@@ -983,48 +1114,59 @@ void WebauthnCredentials::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> WebauthnCredentials::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     if(dirtyFlag_[5])
     {
         ret.push_back(getColumnName(5));
     }
+
     if(dirtyFlag_[6])
     {
         ret.push_back(getColumnName(6));
     }
+
     if(dirtyFlag_[7])
     {
         ret.push_back(getColumnName(7));
     }
+
     if(dirtyFlag_[8])
     {
         ret.push_back(getColumnName(8));
     }
+
     return ret;
 }
 
 void WebauthnCredentials::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getUserId())
@@ -1036,6 +1178,7 @@ void WebauthnCredentials::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getCredentialId())
@@ -1047,6 +1190,7 @@ void WebauthnCredentials::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getPublicKey())
@@ -1058,6 +1202,7 @@ void WebauthnCredentials::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getSignCount())
@@ -1069,6 +1214,7 @@ void WebauthnCredentials::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getTransports())
@@ -1080,6 +1226,7 @@ void WebauthnCredentials::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getName())
@@ -1091,6 +1238,7 @@ void WebauthnCredentials::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getCreatedAt())
@@ -1102,6 +1250,7 @@ void WebauthnCredentials::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getLastUsedAt())
@@ -1113,82 +1262,111 @@ void WebauthnCredentials::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
 }
 Json::Value WebauthnCredentials::toJson() const
 {
     Json::Value ret;
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getUserId())
     {
+
         ret["user_id"]=getValueOfUserId();
+
     }
     else
     {
         ret["user_id"]=Json::Value();
     }
+
     if(getCredentialId())
     {
+
         ret["credential_id"]=getValueOfCredentialId();
+
     }
     else
     {
         ret["credential_id"]=Json::Value();
     }
+
     if(getPublicKey())
     {
+
         ret["public_key"]=getValueOfPublicKey();
+
     }
     else
     {
         ret["public_key"]=Json::Value();
     }
+
     if(getSignCount())
     {
+
         ret["sign_count"]=getValueOfSignCount();
+
     }
     else
     {
         ret["sign_count"]=Json::Value();
     }
+
     if(getTransports())
     {
+
         ret["transports"]=getValueOfTransports();
+
     }
     else
     {
         ret["transports"]=Json::Value();
     }
+
     if(getName())
     {
+
         ret["name"]=getValueOfName();
+
     }
     else
     {
         ret["name"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     if(getLastUsedAt())
     {
+
         ret["last_used_at"]=getLastUsedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["last_used_at"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -1203,245 +1381,314 @@ Json::Value WebauthnCredentials::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 9)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getId())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getUserId())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfUserId();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getCredentialId())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfCredentialId();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getPublicKey())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfPublicKey();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getSignCount())
             {
+
                 ret[pMasqueradingVector[4]]=getValueOfSignCount();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[5].empty())
         {
             if(getTransports())
             {
+
                 ret[pMasqueradingVector[5]]=getValueOfTransports();
+
             }
             else
             {
                 ret[pMasqueradingVector[5]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[6].empty())
         {
             if(getName())
             {
+
                 ret[pMasqueradingVector[6]]=getValueOfName();
+
             }
             else
             {
                 ret[pMasqueradingVector[6]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[7].empty())
         {
             if(getCreatedAt())
             {
+
                 ret[pMasqueradingVector[7]]=getCreatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[7]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[8].empty())
         {
             if(getLastUsedAt())
             {
+
                 ret[pMasqueradingVector[8]]=getLastUsedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[8]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getUserId())
     {
+
         ret["user_id"]=getValueOfUserId();
+
     }
     else
     {
         ret["user_id"]=Json::Value();
     }
+
     if(getCredentialId())
     {
+
         ret["credential_id"]=getValueOfCredentialId();
+
     }
     else
     {
         ret["credential_id"]=Json::Value();
     }
+
     if(getPublicKey())
     {
+
         ret["public_key"]=getValueOfPublicKey();
+
     }
     else
     {
         ret["public_key"]=Json::Value();
     }
+
     if(getSignCount())
     {
+
         ret["sign_count"]=getValueOfSignCount();
+
     }
     else
     {
         ret["sign_count"]=Json::Value();
     }
+
     if(getTransports())
     {
+
         ret["transports"]=getValueOfTransports();
+
     }
     else
     {
         ret["transports"]=Json::Value();
     }
+
     if(getName())
     {
+
         ret["name"]=getValueOfName();
+
     }
     else
     {
         ret["name"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     if(getLastUsedAt())
     {
+
         ret["last_used_at"]=getLastUsedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["last_used_at"]=Json::Value();
     }
+
     return ret;
 }
 
 bool WebauthnCredentials::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, true))
             return false;
     }
+
     if(pJson.isMember("user_id"))
     {
         if(!validJsonOfField(1, "user_id", pJson["user_id"], err, true))
             return false;
     }
+
     else
     {
         err="The user_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("credential_id"))
     {
         if(!validJsonOfField(2, "credential_id", pJson["credential_id"], err, true))
             return false;
     }
+
     else
     {
         err="The credential_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("public_key"))
     {
         if(!validJsonOfField(3, "public_key", pJson["public_key"], err, true))
             return false;
     }
+
     else
     {
         err="The public_key column cannot be null";
         return false;
     }
+
     if(pJson.isMember("sign_count"))
     {
         if(!validJsonOfField(4, "sign_count", pJson["sign_count"], err, true))
             return false;
     }
+
     if(pJson.isMember("transports"))
     {
         if(!validJsonOfField(5, "transports", pJson["transports"], err, true))
             return false;
     }
+
     if(pJson.isMember("name"))
     {
         if(!validJsonOfField(6, "name", pJson["name"], err, true))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(7, "created_at", pJson["created_at"], err, true))
             return false;
     }
+
     if(pJson.isMember("last_used_at"))
     {
         if(!validJsonOfField(8, "last_used_at", pJson["last_used_at"], err, true))
             return false;
     }
+
     return true;
 }
 bool WebauthnCredentials::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -1454,6 +1701,7 @@ bool WebauthnCredentials::validateMasqueradedJsonForCreation(const Json::Value &
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -1461,7 +1709,9 @@ bool WebauthnCredentials::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -1469,12 +1719,15 @@ bool WebauthnCredentials::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -1482,12 +1735,15 @@ bool WebauthnCredentials::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[2] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -1495,12 +1751,15 @@ bool WebauthnCredentials::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[3] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -1508,7 +1767,9 @@ bool WebauthnCredentials::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[5].empty())
       {
           if(pJson.isMember(pMasqueradingVector[5]))
@@ -1516,7 +1777,9 @@ bool WebauthnCredentials::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[6].empty())
       {
           if(pJson.isMember(pMasqueradingVector[6]))
@@ -1524,7 +1787,9 @@ bool WebauthnCredentials::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[7].empty())
       {
           if(pJson.isMember(pMasqueradingVector[7]))
@@ -1532,7 +1797,9 @@ bool WebauthnCredentials::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[8].empty())
       {
           if(pJson.isMember(pMasqueradingVector[8]))
@@ -1540,7 +1807,9 @@ bool WebauthnCredentials::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1551,56 +1820,67 @@ bool WebauthnCredentials::validateMasqueradedJsonForCreation(const Json::Value &
 }
 bool WebauthnCredentials::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("user_id"))
     {
         if(!validJsonOfField(1, "user_id", pJson["user_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("credential_id"))
     {
         if(!validJsonOfField(2, "credential_id", pJson["credential_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("public_key"))
     {
         if(!validJsonOfField(3, "public_key", pJson["public_key"], err, false))
             return false;
     }
+
     if(pJson.isMember("sign_count"))
     {
         if(!validJsonOfField(4, "sign_count", pJson["sign_count"], err, false))
             return false;
     }
+
     if(pJson.isMember("transports"))
     {
         if(!validJsonOfField(5, "transports", pJson["transports"], err, false))
             return false;
     }
+
     if(pJson.isMember("name"))
     {
         if(!validJsonOfField(6, "name", pJson["name"], err, false))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(7, "created_at", pJson["created_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("last_used_at"))
     {
         if(!validJsonOfField(8, "last_used_at", pJson["last_used_at"], err, false))
             return false;
     }
+
     return true;
 }
 bool WebauthnCredentials::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -1613,56 +1893,67 @@ bool WebauthnCredentials::validateMasqueradedJsonForUpdate(const Json::Value &pJ
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
       {
           if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
       {
           if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
       {
           if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
       {
           if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1679,128 +1970,167 @@ bool WebauthnCredentials::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(isForCreation)
             {
                 err="The automatic primary key cannot be set";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 5:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 6:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 100)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 100)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 100)";
                 return false;
             }
+
             break;
+
         case 7:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 8:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+
 Users WebauthnCredentials::getUsers(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from users where id = $1";
     Result r(nullptr);
@@ -1844,3 +2174,4 @@ void WebauthnCredentials::getUsers(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+

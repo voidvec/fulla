@@ -1,3 +1,4 @@
+
 /**
  *
  *  Oauth2DelegationPolicies.cc
@@ -6,29 +7,52 @@
  */
 
 #include "Oauth2DelegationPolicies.h"
+
 #include "Oauth2Clients.h"
+
 #include "Organizations.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string Oauth2DelegationPolicies::Cols::_id = "\"id\"";
+
 const std::string Oauth2DelegationPolicies::Cols::_actor_client_id = "\"actor_client_id\"";
+
 const std::string Oauth2DelegationPolicies::Cols::_allowed_subject_audiences = "\"allowed_subject_audiences\"";
+
 const std::string Oauth2DelegationPolicies::Cols::_allowed_target_resources = "\"allowed_target_resources\"";
+
 const std::string Oauth2DelegationPolicies::Cols::_allowed_scopes = "\"allowed_scopes\"";
+
 const std::string Oauth2DelegationPolicies::Cols::_max_ttl_seconds = "\"max_ttl_seconds\"";
+
 const std::string Oauth2DelegationPolicies::Cols::_org_id = "\"org_id\"";
+
 const std::string Oauth2DelegationPolicies::Cols::_delegation_mode = "\"delegation_mode\"";
+
 const std::string Oauth2DelegationPolicies::Cols::_enabled = "\"enabled\"";
+
 const std::string Oauth2DelegationPolicies::Cols::_description = "\"description\"";
+
 const std::string Oauth2DelegationPolicies::Cols::_created_at = "\"created_at\"";
+
 const std::string Oauth2DelegationPolicies::Cols::_updated_at = "\"updated_at\"";
+
+
 const std::string Oauth2DelegationPolicies::primaryKeyName = "id";
+
+
 const bool Oauth2DelegationPolicies::hasPrimaryKey = true;
+
 const std::string Oauth2DelegationPolicies::tableName = "\"oauth2_delegation_policies\"";
 
 const std::vector<typename Oauth2DelegationPolicies::MetaData> Oauth2DelegationPolicies::metaData_={
@@ -44,6 +68,7 @@ const std::vector<typename Oauth2DelegationPolicies::MetaData> Oauth2DelegationP
 {"description","std::string","text",0,0,0,1},
 {"created_at","::trantor::Date","timestamp with time zone",0,0,0,1},
 {"updated_at","::trantor::Date","timestamp with time zone",0,0,0,1}
+
 };
 const std::string &Oauth2DelegationPolicies::getColumnName(size_t index) noexcept(false)
 {
@@ -54,51 +79,83 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Row &r, const ssize_t i
 {
     if(indexOffset < 0)
     {
+
         if(!r["id"].isNull())
         {
+
             id_=std::make_shared<int64_t>(r["id"].as<int64_t>());
+
         }
+
         if(!r["actor_client_id"].isNull())
         {
+
             actorClientId_=std::make_shared<std::string>(r["actor_client_id"].as<std::string>());
+
         }
+
         if(!r["allowed_subject_audiences"].isNull())
         {
+
             allowedSubjectAudiences_=std::make_shared<std::string>(r["allowed_subject_audiences"].as<std::string>());
+
         }
+
         if(!r["allowed_target_resources"].isNull())
         {
+
             allowedTargetResources_=std::make_shared<std::string>(r["allowed_target_resources"].as<std::string>());
+
         }
+
         if(!r["allowed_scopes"].isNull())
         {
+
             allowedScopes_=std::make_shared<std::string>(r["allowed_scopes"].as<std::string>());
+
         }
+
         if(!r["max_ttl_seconds"].isNull())
         {
+
             maxTtlSeconds_=std::make_shared<int32_t>(r["max_ttl_seconds"].as<int32_t>());
+
         }
+
         if(!r["org_id"].isNull())
         {
+
             orgId_=std::make_shared<int32_t>(r["org_id"].as<int32_t>());
+
         }
+
         if(!r["delegation_mode"].isNull())
         {
+
             delegationMode_=std::make_shared<std::string>(r["delegation_mode"].as<std::string>());
+
         }
+
         if(!r["enabled"].isNull())
         {
+
             enabled_=std::make_shared<bool>(r["enabled"].as<bool>());
+
         }
+
         if(!r["description"].isNull())
         {
+
             description_=std::make_shared<std::string>(r["description"].as<std::string>());
+
         }
+
         if(!r["created_at"].isNull())
         {
             auto timeStr = r["created_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -116,11 +173,13 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Row &r, const ssize_t i
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         if(!r["updated_at"].isNull())
         {
             auto timeStr = r["updated_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -138,6 +197,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Row &r, const ssize_t i
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
     else
     {
@@ -148,62 +208,94 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Row &r, const ssize_t i
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             id_=std::make_shared<int64_t>(r[index].as<int64_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             actorClientId_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             allowedSubjectAudiences_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             allowedTargetResources_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
+
             allowedScopes_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 5;
         if(!r[index].isNull())
         {
+
             maxTtlSeconds_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 6;
         if(!r[index].isNull())
         {
+
             orgId_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 7;
         if(!r[index].isNull())
         {
+
             delegationMode_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 8;
         if(!r[index].isNull())
         {
+
             enabled_=std::make_shared<bool>(r[index].as<bool>());
+
         }
+
         index = offset + 9;
         if(!r[index].isNull())
         {
+
             description_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 10;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -221,12 +313,14 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Row &r, const ssize_t i
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         index = offset + 11;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -244,6 +338,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Row &r, const ssize_t i
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
 
 }
@@ -255,6 +350,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -263,6 +359,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             id_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -271,6 +368,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             actorClientId_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -279,6 +377,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             allowedSubjectAudiences_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -287,6 +386,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             allowedTargetResources_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -295,6 +395,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             allowedScopes_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -303,6 +404,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             maxTtlSeconds_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[5]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -311,6 +413,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             orgId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[6]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -319,6 +422,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             delegationMode_=std::make_shared<std::string>(pJson[pMasqueradingVector[7]].asString());
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -327,6 +431,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             enabled_=std::make_shared<bool>(pJson[pMasqueradingVector[8]].asBool());
         }
     }
+
     if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
     {
         dirtyFlag_[9] = true;
@@ -335,6 +440,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             description_=std::make_shared<std::string>(pJson[pMasqueradingVector[9]].asString());
         }
     }
+
     if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
     {
         dirtyFlag_[10] = true;
@@ -343,6 +449,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             auto timeStr = pJson[pMasqueradingVector[10]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -361,6 +468,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             }
         }
     }
+
     if(!pMasqueradingVector[11].empty() && pJson.isMember(pMasqueradingVector[11]))
     {
         dirtyFlag_[11] = true;
@@ -369,6 +477,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             auto timeStr = pJson[pMasqueradingVector[11]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -387,10 +496,12 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson, con
             }
         }
     }
+
 }
 
 Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         dirtyFlag_[0]=true;
@@ -399,6 +510,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             id_=std::make_shared<int64_t>((int64_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("actor_client_id"))
     {
         dirtyFlag_[1]=true;
@@ -407,6 +519,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             actorClientId_=std::make_shared<std::string>(pJson["actor_client_id"].asString());
         }
     }
+
     if(pJson.isMember("allowed_subject_audiences"))
     {
         dirtyFlag_[2]=true;
@@ -415,6 +528,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             allowedSubjectAudiences_=std::make_shared<std::string>(pJson["allowed_subject_audiences"].asString());
         }
     }
+
     if(pJson.isMember("allowed_target_resources"))
     {
         dirtyFlag_[3]=true;
@@ -423,6 +537,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             allowedTargetResources_=std::make_shared<std::string>(pJson["allowed_target_resources"].asString());
         }
     }
+
     if(pJson.isMember("allowed_scopes"))
     {
         dirtyFlag_[4]=true;
@@ -431,6 +546,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             allowedScopes_=std::make_shared<std::string>(pJson["allowed_scopes"].asString());
         }
     }
+
     if(pJson.isMember("max_ttl_seconds"))
     {
         dirtyFlag_[5]=true;
@@ -439,6 +555,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             maxTtlSeconds_=std::make_shared<int32_t>((int32_t)pJson["max_ttl_seconds"].asInt64());
         }
     }
+
     if(pJson.isMember("org_id"))
     {
         dirtyFlag_[6]=true;
@@ -447,6 +564,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             orgId_=std::make_shared<int32_t>((int32_t)pJson["org_id"].asInt64());
         }
     }
+
     if(pJson.isMember("delegation_mode"))
     {
         dirtyFlag_[7]=true;
@@ -455,6 +573,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             delegationMode_=std::make_shared<std::string>(pJson["delegation_mode"].asString());
         }
     }
+
     if(pJson.isMember("enabled"))
     {
         dirtyFlag_[8]=true;
@@ -463,6 +582,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             enabled_=std::make_shared<bool>(pJson["enabled"].asBool());
         }
     }
+
     if(pJson.isMember("description"))
     {
         dirtyFlag_[9]=true;
@@ -471,6 +591,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             description_=std::make_shared<std::string>(pJson["description"].asString());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[10]=true;
@@ -479,6 +600,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -497,6 +619,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             }
         }
     }
+
     if(pJson.isMember("updated_at"))
     {
         dirtyFlag_[11]=true;
@@ -505,6 +628,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             auto timeStr = pJson["updated_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -523,6 +647,7 @@ Oauth2DelegationPolicies::Oauth2DelegationPolicies(const Json::Value &pJson) noe
             }
         }
     }
+
 }
 
 void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
@@ -533,6 +658,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -540,6 +666,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             id_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -548,6 +675,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             actorClientId_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -556,6 +684,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             allowedSubjectAudiences_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -564,6 +693,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             allowedTargetResources_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -572,6 +702,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             allowedScopes_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -580,6 +711,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             maxTtlSeconds_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[5]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -588,6 +720,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             orgId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[6]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -596,6 +729,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             delegationMode_=std::make_shared<std::string>(pJson[pMasqueradingVector[7]].asString());
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -604,6 +738,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             enabled_=std::make_shared<bool>(pJson[pMasqueradingVector[8]].asBool());
         }
     }
+
     if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
     {
         dirtyFlag_[9] = true;
@@ -612,6 +747,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             description_=std::make_shared<std::string>(pJson[pMasqueradingVector[9]].asString());
         }
     }
+
     if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
     {
         dirtyFlag_[10] = true;
@@ -620,6 +756,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[10]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -638,6 +775,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
     if(!pMasqueradingVector[11].empty() && pJson.isMember(pMasqueradingVector[11]))
     {
         dirtyFlag_[11] = true;
@@ -646,6 +784,7 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[11]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -664,10 +803,12 @@ void Oauth2DelegationPolicies::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
 }
 
 void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         if(!pJson["id"].isNull())
@@ -675,6 +816,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             id_=std::make_shared<int64_t>((int64_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("actor_client_id"))
     {
         dirtyFlag_[1] = true;
@@ -683,6 +825,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             actorClientId_=std::make_shared<std::string>(pJson["actor_client_id"].asString());
         }
     }
+
     if(pJson.isMember("allowed_subject_audiences"))
     {
         dirtyFlag_[2] = true;
@@ -691,6 +834,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             allowedSubjectAudiences_=std::make_shared<std::string>(pJson["allowed_subject_audiences"].asString());
         }
     }
+
     if(pJson.isMember("allowed_target_resources"))
     {
         dirtyFlag_[3] = true;
@@ -699,6 +843,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             allowedTargetResources_=std::make_shared<std::string>(pJson["allowed_target_resources"].asString());
         }
     }
+
     if(pJson.isMember("allowed_scopes"))
     {
         dirtyFlag_[4] = true;
@@ -707,6 +852,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             allowedScopes_=std::make_shared<std::string>(pJson["allowed_scopes"].asString());
         }
     }
+
     if(pJson.isMember("max_ttl_seconds"))
     {
         dirtyFlag_[5] = true;
@@ -715,6 +861,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             maxTtlSeconds_=std::make_shared<int32_t>((int32_t)pJson["max_ttl_seconds"].asInt64());
         }
     }
+
     if(pJson.isMember("org_id"))
     {
         dirtyFlag_[6] = true;
@@ -723,6 +870,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             orgId_=std::make_shared<int32_t>((int32_t)pJson["org_id"].asInt64());
         }
     }
+
     if(pJson.isMember("delegation_mode"))
     {
         dirtyFlag_[7] = true;
@@ -731,6 +879,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             delegationMode_=std::make_shared<std::string>(pJson["delegation_mode"].asString());
         }
     }
+
     if(pJson.isMember("enabled"))
     {
         dirtyFlag_[8] = true;
@@ -739,6 +888,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             enabled_=std::make_shared<bool>(pJson["enabled"].asBool());
         }
     }
+
     if(pJson.isMember("description"))
     {
         dirtyFlag_[9] = true;
@@ -747,6 +897,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             description_=std::make_shared<std::string>(pJson["description"].asString());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[10] = true;
@@ -755,6 +906,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -773,6 +925,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             }
         }
     }
+
     if(pJson.isMember("updated_at"))
     {
         dirtyFlag_[11] = true;
@@ -781,6 +934,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             auto timeStr = pJson["updated_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -799,6 +953,7 @@ void Oauth2DelegationPolicies::updateByJson(const Json::Value &pJson) noexcept(f
             }
         }
     }
+
 }
 
 const int64_t &Oauth2DelegationPolicies::getValueOfId() const noexcept
@@ -1049,6 +1204,7 @@ void Oauth2DelegationPolicies::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &Oauth2DelegationPolicies::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -1063,12 +1219,14 @@ const std::vector<std::string> &Oauth2DelegationPolicies::insertColumns() noexce
         "description",
         "created_at",
         "updated_at"
+
     };
     return inCols;
 }
 
 void Oauth2DelegationPolicies::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getActorClientId())
@@ -1080,6 +1238,7 @@ void Oauth2DelegationPolicies::outputArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getAllowedSubjectAudiences())
@@ -1091,6 +1250,7 @@ void Oauth2DelegationPolicies::outputArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getAllowedTargetResources())
@@ -1102,6 +1262,7 @@ void Oauth2DelegationPolicies::outputArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getAllowedScopes())
@@ -1113,6 +1274,7 @@ void Oauth2DelegationPolicies::outputArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getMaxTtlSeconds())
@@ -1124,6 +1286,7 @@ void Oauth2DelegationPolicies::outputArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getOrgId())
@@ -1135,6 +1298,7 @@ void Oauth2DelegationPolicies::outputArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getDelegationMode())
@@ -1146,6 +1310,7 @@ void Oauth2DelegationPolicies::outputArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getEnabled())
@@ -1157,6 +1322,7 @@ void Oauth2DelegationPolicies::outputArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[9])
     {
         if(getDescription())
@@ -1168,6 +1334,7 @@ void Oauth2DelegationPolicies::outputArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[10])
     {
         if(getCreatedAt())
@@ -1179,6 +1346,7 @@ void Oauth2DelegationPolicies::outputArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[11])
     {
         if(getUpdatedAt())
@@ -1190,60 +1358,74 @@ void Oauth2DelegationPolicies::outputArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> Oauth2DelegationPolicies::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     if(dirtyFlag_[5])
     {
         ret.push_back(getColumnName(5));
     }
+
     if(dirtyFlag_[6])
     {
         ret.push_back(getColumnName(6));
     }
+
     if(dirtyFlag_[7])
     {
         ret.push_back(getColumnName(7));
     }
+
     if(dirtyFlag_[8])
     {
         ret.push_back(getColumnName(8));
     }
+
     if(dirtyFlag_[9])
     {
         ret.push_back(getColumnName(9));
     }
+
     if(dirtyFlag_[10])
     {
         ret.push_back(getColumnName(10));
     }
+
     if(dirtyFlag_[11])
     {
         ret.push_back(getColumnName(11));
     }
+
     return ret;
 }
 
 void Oauth2DelegationPolicies::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getActorClientId())
@@ -1255,6 +1437,7 @@ void Oauth2DelegationPolicies::updateArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getAllowedSubjectAudiences())
@@ -1266,6 +1449,7 @@ void Oauth2DelegationPolicies::updateArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getAllowedTargetResources())
@@ -1277,6 +1461,7 @@ void Oauth2DelegationPolicies::updateArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getAllowedScopes())
@@ -1288,6 +1473,7 @@ void Oauth2DelegationPolicies::updateArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getMaxTtlSeconds())
@@ -1299,6 +1485,7 @@ void Oauth2DelegationPolicies::updateArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getOrgId())
@@ -1310,6 +1497,7 @@ void Oauth2DelegationPolicies::updateArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getDelegationMode())
@@ -1321,6 +1509,7 @@ void Oauth2DelegationPolicies::updateArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getEnabled())
@@ -1332,6 +1521,7 @@ void Oauth2DelegationPolicies::updateArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[9])
     {
         if(getDescription())
@@ -1343,6 +1533,7 @@ void Oauth2DelegationPolicies::updateArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[10])
     {
         if(getCreatedAt())
@@ -1354,6 +1545,7 @@ void Oauth2DelegationPolicies::updateArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[11])
     {
         if(getUpdatedAt())
@@ -1365,106 +1557,144 @@ void Oauth2DelegationPolicies::updateArgs(drogon::orm::internal::SqlBinder &bind
             binder << nullptr;
         }
     }
+
 }
 Json::Value Oauth2DelegationPolicies::toJson() const
 {
     Json::Value ret;
+
     if(getId())
     {
+
         ret["id"]=(Json::Int64)getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getActorClientId())
     {
+
         ret["actor_client_id"]=getValueOfActorClientId();
+
     }
     else
     {
         ret["actor_client_id"]=Json::Value();
     }
+
     if(getAllowedSubjectAudiences())
     {
+
         ret["allowed_subject_audiences"]=getValueOfAllowedSubjectAudiences();
+
     }
     else
     {
         ret["allowed_subject_audiences"]=Json::Value();
     }
+
     if(getAllowedTargetResources())
     {
+
         ret["allowed_target_resources"]=getValueOfAllowedTargetResources();
+
     }
     else
     {
         ret["allowed_target_resources"]=Json::Value();
     }
+
     if(getAllowedScopes())
     {
+
         ret["allowed_scopes"]=getValueOfAllowedScopes();
+
     }
     else
     {
         ret["allowed_scopes"]=Json::Value();
     }
+
     if(getMaxTtlSeconds())
     {
+
         ret["max_ttl_seconds"]=getValueOfMaxTtlSeconds();
+
     }
     else
     {
         ret["max_ttl_seconds"]=Json::Value();
     }
+
     if(getOrgId())
     {
+
         ret["org_id"]=getValueOfOrgId();
+
     }
     else
     {
         ret["org_id"]=Json::Value();
     }
+
     if(getDelegationMode())
     {
+
         ret["delegation_mode"]=getValueOfDelegationMode();
+
     }
     else
     {
         ret["delegation_mode"]=Json::Value();
     }
+
     if(getEnabled())
     {
+
         ret["enabled"]=getValueOfEnabled();
+
     }
     else
     {
         ret["enabled"]=Json::Value();
     }
+
     if(getDescription())
     {
+
         ret["description"]=getValueOfDescription();
+
     }
     else
     {
         ret["description"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     if(getUpdatedAt())
     {
+
         ret["updated_at"]=getUpdatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["updated_at"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -1479,307 +1709,395 @@ Json::Value Oauth2DelegationPolicies::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 12)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getId())
             {
+
                 ret[pMasqueradingVector[0]]=(Json::Int64)getValueOfId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getActorClientId())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfActorClientId();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getAllowedSubjectAudiences())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfAllowedSubjectAudiences();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getAllowedTargetResources())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfAllowedTargetResources();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getAllowedScopes())
             {
+
                 ret[pMasqueradingVector[4]]=getValueOfAllowedScopes();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[5].empty())
         {
             if(getMaxTtlSeconds())
             {
+
                 ret[pMasqueradingVector[5]]=getValueOfMaxTtlSeconds();
+
             }
             else
             {
                 ret[pMasqueradingVector[5]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[6].empty())
         {
             if(getOrgId())
             {
+
                 ret[pMasqueradingVector[6]]=getValueOfOrgId();
+
             }
             else
             {
                 ret[pMasqueradingVector[6]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[7].empty())
         {
             if(getDelegationMode())
             {
+
                 ret[pMasqueradingVector[7]]=getValueOfDelegationMode();
+
             }
             else
             {
                 ret[pMasqueradingVector[7]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[8].empty())
         {
             if(getEnabled())
             {
+
                 ret[pMasqueradingVector[8]]=getValueOfEnabled();
+
             }
             else
             {
                 ret[pMasqueradingVector[8]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[9].empty())
         {
             if(getDescription())
             {
+
                 ret[pMasqueradingVector[9]]=getValueOfDescription();
+
             }
             else
             {
                 ret[pMasqueradingVector[9]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[10].empty())
         {
             if(getCreatedAt())
             {
+
                 ret[pMasqueradingVector[10]]=getCreatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[10]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[11].empty())
         {
             if(getUpdatedAt())
             {
+
                 ret[pMasqueradingVector[11]]=getUpdatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[11]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getId())
     {
+
         ret["id"]=(Json::Int64)getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getActorClientId())
     {
+
         ret["actor_client_id"]=getValueOfActorClientId();
+
     }
     else
     {
         ret["actor_client_id"]=Json::Value();
     }
+
     if(getAllowedSubjectAudiences())
     {
+
         ret["allowed_subject_audiences"]=getValueOfAllowedSubjectAudiences();
+
     }
     else
     {
         ret["allowed_subject_audiences"]=Json::Value();
     }
+
     if(getAllowedTargetResources())
     {
+
         ret["allowed_target_resources"]=getValueOfAllowedTargetResources();
+
     }
     else
     {
         ret["allowed_target_resources"]=Json::Value();
     }
+
     if(getAllowedScopes())
     {
+
         ret["allowed_scopes"]=getValueOfAllowedScopes();
+
     }
     else
     {
         ret["allowed_scopes"]=Json::Value();
     }
+
     if(getMaxTtlSeconds())
     {
+
         ret["max_ttl_seconds"]=getValueOfMaxTtlSeconds();
+
     }
     else
     {
         ret["max_ttl_seconds"]=Json::Value();
     }
+
     if(getOrgId())
     {
+
         ret["org_id"]=getValueOfOrgId();
+
     }
     else
     {
         ret["org_id"]=Json::Value();
     }
+
     if(getDelegationMode())
     {
+
         ret["delegation_mode"]=getValueOfDelegationMode();
+
     }
     else
     {
         ret["delegation_mode"]=Json::Value();
     }
+
     if(getEnabled())
     {
+
         ret["enabled"]=getValueOfEnabled();
+
     }
     else
     {
         ret["enabled"]=Json::Value();
     }
+
     if(getDescription())
     {
+
         ret["description"]=getValueOfDescription();
+
     }
     else
     {
         ret["description"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     if(getUpdatedAt())
     {
+
         ret["updated_at"]=getUpdatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["updated_at"]=Json::Value();
     }
+
     return ret;
 }
 
 bool Oauth2DelegationPolicies::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, true))
             return false;
     }
+
     if(pJson.isMember("actor_client_id"))
     {
         if(!validJsonOfField(1, "actor_client_id", pJson["actor_client_id"], err, true))
             return false;
     }
+
     else
     {
         err="The actor_client_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("allowed_subject_audiences"))
     {
         if(!validJsonOfField(2, "allowed_subject_audiences", pJson["allowed_subject_audiences"], err, true))
             return false;
     }
+
     if(pJson.isMember("allowed_target_resources"))
     {
         if(!validJsonOfField(3, "allowed_target_resources", pJson["allowed_target_resources"], err, true))
             return false;
     }
+
     if(pJson.isMember("allowed_scopes"))
     {
         if(!validJsonOfField(4, "allowed_scopes", pJson["allowed_scopes"], err, true))
             return false;
     }
+
     if(pJson.isMember("max_ttl_seconds"))
     {
         if(!validJsonOfField(5, "max_ttl_seconds", pJson["max_ttl_seconds"], err, true))
             return false;
     }
+
     if(pJson.isMember("org_id"))
     {
         if(!validJsonOfField(6, "org_id", pJson["org_id"], err, true))
             return false;
     }
+
     if(pJson.isMember("delegation_mode"))
     {
         if(!validJsonOfField(7, "delegation_mode", pJson["delegation_mode"], err, true))
             return false;
     }
+
     if(pJson.isMember("enabled"))
     {
         if(!validJsonOfField(8, "enabled", pJson["enabled"], err, true))
             return false;
     }
+
     if(pJson.isMember("description"))
     {
         if(!validJsonOfField(9, "description", pJson["description"], err, true))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(10, "created_at", pJson["created_at"], err, true))
             return false;
     }
+
     if(pJson.isMember("updated_at"))
     {
         if(!validJsonOfField(11, "updated_at", pJson["updated_at"], err, true))
             return false;
     }
+
     return true;
 }
 bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -1792,6 +2110,7 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -1799,7 +2118,9 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -1807,12 +2128,15 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -1820,7 +2144,9 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -1828,7 +2154,9 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -1836,7 +2164,9 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[5].empty())
       {
           if(pJson.isMember(pMasqueradingVector[5]))
@@ -1844,7 +2174,9 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
               if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[6].empty())
       {
           if(pJson.isMember(pMasqueradingVector[6]))
@@ -1852,7 +2184,9 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
               if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[7].empty())
       {
           if(pJson.isMember(pMasqueradingVector[7]))
@@ -1860,7 +2194,9 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
               if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[8].empty())
       {
           if(pJson.isMember(pMasqueradingVector[8]))
@@ -1868,7 +2204,9 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
               if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[9].empty())
       {
           if(pJson.isMember(pMasqueradingVector[9]))
@@ -1876,7 +2214,9 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
               if(!validJsonOfField(9, pMasqueradingVector[9], pJson[pMasqueradingVector[9]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[10].empty())
       {
           if(pJson.isMember(pMasqueradingVector[10]))
@@ -1884,7 +2224,9 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
               if(!validJsonOfField(10, pMasqueradingVector[10], pJson[pMasqueradingVector[10]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[11].empty())
       {
           if(pJson.isMember(pMasqueradingVector[11]))
@@ -1892,7 +2234,9 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
               if(!validJsonOfField(11, pMasqueradingVector[11], pJson[pMasqueradingVector[11]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1903,71 +2247,85 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForCreation(const Json::Va
 }
 bool Oauth2DelegationPolicies::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("actor_client_id"))
     {
         if(!validJsonOfField(1, "actor_client_id", pJson["actor_client_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("allowed_subject_audiences"))
     {
         if(!validJsonOfField(2, "allowed_subject_audiences", pJson["allowed_subject_audiences"], err, false))
             return false;
     }
+
     if(pJson.isMember("allowed_target_resources"))
     {
         if(!validJsonOfField(3, "allowed_target_resources", pJson["allowed_target_resources"], err, false))
             return false;
     }
+
     if(pJson.isMember("allowed_scopes"))
     {
         if(!validJsonOfField(4, "allowed_scopes", pJson["allowed_scopes"], err, false))
             return false;
     }
+
     if(pJson.isMember("max_ttl_seconds"))
     {
         if(!validJsonOfField(5, "max_ttl_seconds", pJson["max_ttl_seconds"], err, false))
             return false;
     }
+
     if(pJson.isMember("org_id"))
     {
         if(!validJsonOfField(6, "org_id", pJson["org_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("delegation_mode"))
     {
         if(!validJsonOfField(7, "delegation_mode", pJson["delegation_mode"], err, false))
             return false;
     }
+
     if(pJson.isMember("enabled"))
     {
         if(!validJsonOfField(8, "enabled", pJson["enabled"], err, false))
             return false;
     }
+
     if(pJson.isMember("description"))
     {
         if(!validJsonOfField(9, "description", pJson["description"], err, false))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(10, "created_at", pJson["created_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("updated_at"))
     {
         if(!validJsonOfField(11, "updated_at", pJson["updated_at"], err, false))
             return false;
     }
+
     return true;
 }
 bool Oauth2DelegationPolicies::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -1980,71 +2338,85 @@ bool Oauth2DelegationPolicies::validateMasqueradedJsonForUpdate(const Json::Valu
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
       {
           if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
       {
           if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
       {
           if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
       {
           if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
       {
           if(!validJsonOfField(9, pMasqueradingVector[9], pJson[pMasqueradingVector[9]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
       {
           if(!validJsonOfField(10, pMasqueradingVector[10], pJson[pMasqueradingVector[10]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[11].empty() && pJson.isMember(pMasqueradingVector[11]))
       {
           if(!validJsonOfField(11, pMasqueradingVector[11], pJson[pMasqueradingVector[11]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -2061,176 +2433,227 @@ bool Oauth2DelegationPolicies::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(isForCreation)
             {
                 err="The automatic primary key cannot be set";
                 return false;
             }
+
             if(!pJson.isInt64())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 255)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 255)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 255)";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 5:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 6:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 7:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 32)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 32)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 32)";
                 return false;
             }
+
             break;
+
         case 8:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isBool())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 9:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 10:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 11:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+
 Oauth2Clients Oauth2DelegationPolicies::getOauth2Clients(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from oauth2_clients where client_id = $1";
     Result r(nullptr);
@@ -2274,6 +2697,7 @@ void Oauth2DelegationPolicies::getOauth2Clients(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+
 Organizations Oauth2DelegationPolicies::getOrganizations(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from organizations where id = $1";
     Result r(nullptr);
@@ -2317,3 +2741,4 @@ void Oauth2DelegationPolicies::getOrganizations(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+
