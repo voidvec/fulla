@@ -1,17 +1,17 @@
 cmake_minimum_required(VERSION 3.16)
 
 # libs/drogon (fulla::drogon) -- M3 Task 20, fulla-sdk-refactor
-# (design.md §6 "libs/drogon # fulla::drogon [drogon 绑定] ...
-# 插件(装配器)/controllers/filters/views"; §5.5 "Drogon 绑定 |
-# fulla::drogon | libs/drogon | 是 | Drogon 插件（DI 装配器）、
-# controller、filter、view；含 Drogon 自注册符号，消费者链接须
+# (design.md 搂6 "libs/drogon # fulla::drogon [drogon 缁戝畾] ...
+# 鎻掍欢(瑁呴厤鍣?/controllers/filters/views"; 搂5.5 "Drogon 缁戝畾 |
+# fulla::drogon | libs/drogon | 鏄?| Drogon 鎻掍欢锛圖I 瑁呴厤鍣級銆?
+# controller銆乫ilter銆乿iew锛涘惈 Drogon 鑷敞鍐岀鍙凤紝娑堣垂鑰呴摼鎺ラ』
 # whole-archive").
 #
 # This is the Adapter-layer package that holds Drogon-coupled code (the
 # plugin degraded to a thin assembler, controllers, filters, views) that
 # libs/common/libs/oauth2/libs/identity (the Domain layer) are forbidden
 # from depending on. Unlike those three, THIS package is explicitly
-# ALLOWED to depend on Drogon (design.md §4.1 rule 1 only forbids Drogon
+# ALLOWED to depend on Drogon (design.md 搂4.1 rule 1 only forbids Drogon
 # in the Domain layer; libs/drogon and libs/storage-* are the designated
 # Adapter-layer homes for it).
 #
@@ -27,7 +27,7 @@ cmake_minimum_required(VERSION 3.16)
 # (de-singletonization) so the migration order doesn't create a
 # circular/premature dependency on work those tasks haven't done yet.
 #
-# Namespace: fulla::drogon::validation (design.md §6 namespace sync).
+# Namespace: fulla::drogon::validation (design.md 搂6 namespace sync).
 # The old oauth2::validation:: location becomes a compatibility shim (same
 # pattern as libs/oauth2's JwkManager.h shim from Task 17 slice 10) so
 # existing call sites (RequestValidationFilter, OAuth2StandardController,
@@ -154,7 +154,7 @@ if(WIN32)
     target_compile_definitions(${PROJECT_NAME} PUBLIC CURL_STATICLIB)
 endif()
 
-set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD ${CMAKE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)
 
 oauth2_apply_compat(${PROJECT_NAME})
 oauth2_apply_warnings(${PROJECT_NAME})

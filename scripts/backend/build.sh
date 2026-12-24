@@ -137,7 +137,7 @@ fi
 
 conan export "$PROJECT_DIR/tools/conan/drogon"
 
-CONAN_ARGS=(install . --output-folder="build/$PRESET" -s build_type="$BUILD_TYPE" -s compiler.cppstd=17 --build=missing --lockfile-partial)
+CONAN_ARGS=(install . --output-folder="build/$PRESET" -s build_type="$BUILD_TYPE" -s compiler.cppstd=20 --build=missing --lockfile-partial)
 if [[ "$OSTYPE" == "darwin"* ]]; then
     CONAN_ARGS+=(-s arch=armv8)
 fi

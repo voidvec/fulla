@@ -73,7 +73,7 @@ def main() -> None:
         run("conan-export-drogon", ["conan", "export", str(repo / "tools" / "conan" / "drogon")])
         graph = evidence / "conan-graph.json"
         install = ["conan", "install", str(repo), "--output-folder=" + str(build),
-                   "-s", "build_type=Release", "-s", "compiler.cppstd=17",
+                   "-s", "build_type=Release", "-s", "compiler.cppstd=20",
                    "-o", f"&:with_social={args.social}", "-o", f"&:with_webauthn={args.webauthn}",
                    "--lockfile=" + str(repo / "conan.lock"), "--format=json",
                    "--build=never" if args.offline else "--build=missing"]
