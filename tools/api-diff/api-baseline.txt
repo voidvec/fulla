@@ -100,6 +100,146 @@ false},
 false},
 {"custom_config.cors.allow_origins", "FULLA_CORS_ALLOW_ORIGINS", false, true}};
 }
+=== libs/common/include/fulla/common/coro/Task.h
+#pragma once
+#include <coroutine>
+#include <exception>
+#include <optional>
+#include <type_traits>
+#include <utility>
+namespace fulla::common::coro
+{
+template <typename T = void>
+class [[nodiscard]] Task
+{
+static_assert(!std::is_reference_v<T>,
+"fulla::common::coro::Task<T&> is forbidden; return by value or pointer");
+public:
+struct promise_type
+{
+std::optional<T> value_;
+std::exception_ptr exception_;
+std::coroutine_handle<> continuation_{std::noop_coroutine()};
+Task get_return_object() noexcept
+;
+std::suspend_always initial_suspend() noexcept
+;
+struct FinalAwaiter
+{
+bool await_ready() const noexcept
+;
+std::coroutine_handle<> await_suspend(
+std::coroutine_handle<promise_type> h
+) noexcept
+;
+void await_resume() const noexcept
+;
+};
+FinalAwaiter final_suspend() noexcept
+;
+template <typename U>
+void return_value(U &&val) noexcept(std::is_nothrow_constructible_v<T, U &&>)
+;
+void unhandled_exception() noexcept
+;
+};
+using handle_type = std::coroutine_handle<promise_type>;
+Task() noexcept = default;
+explicit Task(handle_type h) noexcept : handle_(h)
+;
+Task(Task &&other) noexcept : handle_(std::exchange(other.handle_, nullptr))
+;
+Task &operator=(Task &&other) noexcept
+;
+Task(const Task &) = delete;
+Task &operator=(const Task &) = delete;
+~Task()
+;
+bool valid() const noexcept
+;
+bool done() const noexcept
+;
+struct Awaiter
+{
+handle_type handle_;
+bool await_ready() const noexcept
+;
+std::coroutine_handle<> await_suspend(std::coroutine_handle<> awaiting) noexcept
+;
+T await_resume()
+;
+};
+Awaiter operator co_await() && noexcept
+;
+Awaiter operator co_await() & noexcept
+;
+private:
+handle_type handle_{nullptr};
+};
+template <>
+class [[nodiscard]] Task<void>
+{
+public:
+struct promise_type
+{
+std::exception_ptr exception_;
+std::coroutine_handle<> continuation_{std::noop_coroutine()};
+Task<void> get_return_object() noexcept
+;
+std::suspend_always initial_suspend() noexcept
+;
+struct FinalAwaiter
+{
+bool await_ready() const noexcept
+;
+std::coroutine_handle<> await_suspend(
+std::coroutine_handle<promise_type> h
+) noexcept
+;
+void await_resume() const noexcept
+;
+};
+FinalAwaiter final_suspend() noexcept
+;
+void return_void() noexcept
+;
+void unhandled_exception() noexcept
+;
+};
+using handle_type = std::coroutine_handle<promise_type>;
+Task() noexcept = default;
+explicit Task(handle_type h) noexcept : handle_(h)
+;
+Task(Task &&other) noexcept : handle_(std::exchange(other.handle_, nullptr))
+;
+Task &operator=(Task &&other) noexcept
+;
+Task(const Task &) = delete;
+Task &operator=(const Task &) = delete;
+~Task()
+;
+bool valid() const noexcept
+;
+bool done() const noexcept
+;
+struct Awaiter
+{
+handle_type handle_;
+bool await_ready() const noexcept
+;
+std::coroutine_handle<> await_suspend(std::coroutine_handle<> awaiting) noexcept
+;
+void await_resume()
+;
+};
+Awaiter operator co_await() && noexcept
+;
+Awaiter operator co_await() & noexcept
+;
+private:
+handle_type handle_{nullptr};
+};
+}
 === libs/common/include/fulla/common/crypto/DataEncryptor.h
 #pragma once
 #include <array>
