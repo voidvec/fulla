@@ -10,6 +10,17 @@
 namespace bootstrap
 {
 
+// Two distinct Drogon error-handling pipelines (documented per DR-1.4 / D9):
+//   1. app().getExceptionHandler() (registered here): catches uncaught
+//      std::exception escaping a matched route handler, returning RFC 6749
+//      server_error on OAuth2 protocol paths and a unified Error Envelope on
+//      Application_Endpoint paths (with allowlist-checked CORS headers).
+//   2. app().getCustomErrorHandler() (NOT overridden in v1.10.x / Stage 1):
+//      generates framework-level HTTP errors (400 bad path parameter, 404 not
+//      found, 405 method not allowed, 413 payload too large) before any
+//      controller runs. Fulla keeps Drogon's default handler in Stage 1 (D9a)
+//      and guards that contract in FrameworkErrorContractTest.cc; unification
+//      onto Error Envelope + CORS is deferred to the v2.0.0 MAJOR go/no-go.
 void setupExceptionHandler()
 {
     drogon::app().setExceptionHandler(
