@@ -341,7 +341,8 @@ DROGON_TEST(Integration_P0_AdminRole_Permissions_EmptyArray_Clears)
     REQUIRE(parseJsonBody(listResp, listed));
     const Json::Value &perms = listed.isMember("permissions") ? listed["permissions"]
                                                               : listed["data"];
-    CHECK(perms.isArray() && perms.empty());
+    CHECK(perms.isArray());
+    CHECK(perms.empty());
 
     auto delResp = sendDelete("/api/admin/roles/" + std::to_string(roleId), *token);
     REQUIRE(delResp != nullptr);
