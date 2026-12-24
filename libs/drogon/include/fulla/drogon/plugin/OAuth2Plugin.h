@@ -3,6 +3,7 @@
 #include <fulla/oauth2/protocol/RefreshScope.h>
 
 #include <fulla/drogon/plugin/OwnerStatusResult.h>
+#include <fulla/drogon/plugin/PluginContexts.h>
 
 #include <drogon/plugins/Plugin.h>
 #include <fulla/drogon/plugin/OAuth2CleanupService.h>
@@ -673,6 +674,59 @@ class OAuth2Plugin : public drogon::Plugin<OAuth2Plugin>
       int64_t authTime = 0,
       const std::string &amr = ""
     ) const;
+
+    // AR-2a (v2.0.0 ADDITIVE): narrow read-only domain context accessors.
+    // Existing getXxx() accessors remain untouched until AR-2b completes
+    // internal call-site migration.
+    fulla::drogon::plugin::ProtocolContext protocolContext() const
+    {
+        return fulla::drogon::plugin::ProtocolContext{
+          tokenService_,
+          authorizationService_,
+          parService_,
+          tokenExchangeService_,
+          clientAssertionVerifier_,
+          delegationPolicyRepo_,
+          jwkManager_,
+          keyRotationCoordinator_,
+          issuer_,
+          authCodeTtl_,
+          accessTokenTtl_,
+          refreshTokenTtl_,
+          jwksCacheMaxAgeSeconds_,
+          tokenExchangeEnabled_
+        };
+    }
+
+    fulla::drogon::plugin::IdentityContext identityContext() const
+    {
+        return fulla::drogon::plugin::IdentityContext{
+          identityService_,
+          clientService_,
+          rolePermissionResolver_,
+          claimMappingsProvider_,
+          subjectResolver_
+        };
+    }
+
+    fulla::drogon::plugin::StorageContext storageContext() const
+    {
+        return fulla::drogon::plugin::StorageContext{
+          storageType_,
+          clientRepo_,
+          grantRepo_,
+          tokenRepo_,
+          consentRepo_,
+          userRepo_,
+          roleRepo_,
+          subjectMappingRepo_
+        };
+    }
+
+    fulla::drogon::plugin::ObservabilityContext observabilityContext() const
+    {
+        return fulla::drogon::plugin::ObservabilityContext{auditSink_, metrics_};
+    }
 
   private:
     // Phase 4.6a: storage_ (the god IOAuth2Storage) is gone. The plugin now
