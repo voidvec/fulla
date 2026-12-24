@@ -58,3 +58,23 @@ sharedCb 模式、`[this]` 分层约定）在 `.claude/rules/db-operations.md` �
   `AUTH_INVALID_CREDENTIALS`（ADR-0007），不要为"用户不存在/密码错"拆分错误码。
 - SchemaManager 把全部迁移包在**单事务**执行 → `CREATE INDEX CONCURRENTLY` 必败；迁移里的
   索引用普通 DDL。
+
+## C++20 协程补充坑（ADR-0017）
+
+- **调用即 `co_await`，绝不接引用**：返回 `Task` 的调用必须立即 `co_await` 且按值接收，
+  禁止 `const auto &r = co_await ...`、`for (auto &v : co_await ...)`、对 `co_await`
+  结果直接取成员，以及 `auto t = f(localStr); ... co_await t;` 延后等待（由
+  `tools/coro-guard/coro_guard.py` C1 静态拦截）。
+- **不持锁跨挂起**：`std::lock_guard` / `std::unique_lock` / `std::shared_lock` 作用域内
+  禁止出现 `co_await`（由 `coro_guard.py` C2 与 TSan 腿双重拦截）；需要并发聚合时改用
+  Adapter 层的 `when_all` + 无锁合并。
+- **恢复线程随命中变化**：非 fast 模式下，`co_await` DB / Redis 后代码可能在 DB / Redis
+  IO 线程继续，缓存命中时又可能在调用线程同步继续。协程内第一次 `co_await` 之后禁止再调
+  同步版 `Mapper` / `execSqlSync` / `sync_wait`（防 drogon#2331 死锁）；写回 Session /
+  请求属性前须切回请求 IO 循环。
+- **统一入口 `dispatchCoro`**：所有协程处理器经 `fulla::drogon::coro::dispatchCoro` 成员
+  函数指针入口挂载，按值拷贝路径参数进协程帧并经 `OnceResponse` 统一兜底异常；`async_run`
+  启动的协程必须自带 `try/catch`（否则 `AsyncTask::unhandled_exception` 直接
+  `std::terminate()`）。
+- **后台/fire-and-forget 路径**：`Mapper<...>(db)` 构造独立 `try/catch` 规则在后台任务、
+  插件回调与 `async_run` 协程中继续强制执行。

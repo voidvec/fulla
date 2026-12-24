@@ -251,7 +251,7 @@ To speed up CI builds, Conan dependencies are cached:
 
 | Cache | Cache key | Contents |
 |---|---|---|
-| **Conan dependency cache** | `conan-{OS}-v1-cpp17-{conanfile.py + conan.lock hash}` | The `~/.conan2` directory (third-party dependencies, including Drogon)|
+| **Conan dependency cache** | `conan-{OS}-v1-cpp20-{conanfile.py + conan.lock hash}` | The `~/.conan2` directory (third-party dependencies, including Drogon)|
 
 A cold build takes roughly **15-20 minutes**; with a cache hit this drops to **3-5 minutes**.
 
