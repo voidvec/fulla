@@ -33,7 +33,7 @@
 **完整规则见 [`.claude/rules/db-operations.md`](.claude/rules/db-operations.md)，本文件不重复。**
 涉及异步/DB 代码时务必先读那份文件。关键词速查：
 
-- 接口选择：async callback（首选）→ `Mapper::findBy`-with-future（受限，仅当真需要同步结果）→ `CoroMapper`（禁止）。
+- 接口选择：存储层保持 async callback 为核；Domain / Adapter 编排按 [`docs/adr/ADR-0017.md`](docs/adr/ADR-0017.md) 允许 C++20 协程（`fulla::common::coro::Task<T>` + `dispatchCoro` + `coro-guard`）→ `Mapper::findBy`-with-future（受限，仅当真需要同步结果）→ `CoroMapper`（禁止）。
 - Callback 生命周期：`std::make_shared<CallbackType>(std::move(cb))`，按值捕获进每层 lambda。
 - Mapper 构造异常防护：每个 `Mapper<...>(dbClient)` 构造都要独立 `try/catch`，包括嵌套在异步回调内的 —— 外层保护不到内层异步回调，未捕获会逃逸到 Drogon 事件循环导致 SIGABRT。
 - JOIN 禁用：拆成多个查询，或用 `Criteria::In(...)`。
