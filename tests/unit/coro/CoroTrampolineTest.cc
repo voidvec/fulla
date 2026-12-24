@@ -6,6 +6,7 @@
 #include <fulla/common/config/ConfigTypes.h>
 #include <fulla/drogon/coro/CoroSwitch.h>
 #include <fulla/drogon/coro/CoroTrampoline.h>
+#include <fulla/drogon/plugin/OAuth2Plugin.h>
 
 #include <drogon/drogon.h>
 #include <drogon/drogon_test.h>
@@ -211,4 +212,21 @@ DROGON_TEST(Unit_P0_CoroTrampoline_HandlesStdNonStdAndNullExceptionsOnce)
         CHECK(hits->load() == 1);
         CHECK(resp->getStatusCode() == drogon::k500InternalServerError);
     }
+}
+
+DROGON_TEST(Unit_P0_OAuth2Plugin_Ar2aContextsMatchLegacyAccessors)
+{
+    auto *plugin = drogon::app().getPlugin<OAuth2Plugin>();
+    REQUIRE(plugin != nullptr);
+
+    const auto proto = plugin->protocolContext();
+    const auto ident = plugin->identityContext();
+    const auto stor = plugin->storageContext();
+    const auto obs = plugin->observabilityContext();
+
+    CHECK(proto.issuer == plugin->getIssuer());
+    CHECK(proto.authorizationService == plugin->getAuthorizationService());
+    CHECK(ident.claimMappingsProvider == plugin->getClaimMappingsProvider());
+    CHECK(stor.storageType == plugin->getStorageType());
+    CHECK(obs.metrics == plugin->getMetrics());
 }
