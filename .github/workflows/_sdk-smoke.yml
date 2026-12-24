@@ -46,7 +46,7 @@ jobs:
 
       - name: Install Conan
         run: |
-          pip install conan
+          pip install "conan==2.22.1"
           conan profile detect --force
 
       # --- Conan dependency cache (shared key with the build-test jobs) ---
@@ -71,6 +71,7 @@ jobs:
       - name: Configure CMake using Conan
         run: |
           rm -rf "$PRESET_DIR"
+          conan export tools/conan/drogon
           conan install . --output-folder="$PRESET_DIR" --build=missing -s build_type="$BUILD_TYPE" -s compiler.cppstd=17
 
       - name: Add drogon_ctl (Conan package) to PATH
