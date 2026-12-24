@@ -19,6 +19,12 @@ of the rules the refactor established:
       ``Mapper<`` construction points under apps/server/src (comment-stripped,
       same caliber as R1-R3) must stay <= the frozen baseline. Lower the
       baseline when the count drops; NEVER raise it.
+  R4b (AR-1, v1.10.0) libs/drogon/src direct ``Mapper<`` construction cap.
+      Frozen at 201 (comment-stripped). Ratchet DOWN only as AR-5 sinks ORM
+      access into libs/storage-postgres.
+  R4c (AR-1, v1.10.0) Upper-layer raw ``execSqlAsync(`` call cap under
+      libs/drogon/src (frozen at 35) and apps/server/src (frozen at 12).
+      Ratchet DOWN only.
   R5  Production code must NOT call ``getenv()`` directly. Every read of the
       process environment goes through ``ConfigManager`` (``getEnv`` /
       ``getProcessEnv``): the one place that knows about the ``.env`` file
@@ -28,6 +34,11 @@ of the rules the refactor established:
       others. ``libs/common/src/config/ConfigManager.cc`` implements the
       accessors and is the single exempt file. R5 scans every ``libs/*/include``
       and ``libs/*/src`` tree plus ``apps/server/src``.
+  R8  (AR-1, v1.10.0) No new HTTP-coupled pseudo-services: ``*Service.h``
+      headers under ``libs/drogon/include/**/admin/``,
+      ``libs/drogon/include/**/services/``, and ``apps/server/src/`` must NOT
+      reference ``HttpRequestPtr`` or ``HttpResponsePtr`` unless listed in the
+      frozen legacy exemption set (shrink-only as AR-3 value-refactors them).
 
 Only production code is scanned (each lib's ``include/`` and ``src/`` trees).
 The ``test/`` and ``testing/`` trees are intentionally excluded: unit tests may
@@ -81,6 +92,34 @@ RE_MAPPER_CONSTRUCTION = re.compile(r'\bMapper\s*<')
 # production sources). Direction remains DOWN only -- lower the constant
 # when the count drops, never raise it back.
 R4_MAPPER_BASELINE = 69
+
+# R4b (AR-1): libs/drogon/src direct Mapper<T> ratchet cap (frozen at v1.10.0).
+R4B_DROGON_MAPPER_BASELINE = 201
+
+# R4c (AR-1): raw execSqlAsync() ratchet caps for upper layers (frozen at v1.10.0).
+RE_EXEC_SQL_ASYNC = re.compile(r'\bexecSqlAsync\s*\(')
+R4C_DROGON_EXEC_SQL_BASELINE = 35
+R4C_SERVER_EXEC_SQL_BASELINE = 12
+
+# R8 (AR-1): prohibit new HTTP-coupled *Service.h pseudo-services.
+RE_HTTP_PTR = re.compile(r'\bHttp(?:Request|Response)Ptr\b')
+R8_PSEUDO_SERVICE_EXEMPT = frozenset({
+    "libs/drogon/include/fulla/drogon/admin/AuditService.h",
+    "libs/drogon/include/fulla/drogon/admin/ClientManagementService.h",
+    "libs/drogon/include/fulla/drogon/admin/EmailTemplateAdminService.h",
+    "libs/drogon/include/fulla/drogon/admin/RoleScopeAdminService.h",
+    "libs/drogon/include/fulla/drogon/admin/TokenManagementService.h",
+    "libs/drogon/include/fulla/drogon/admin/UserAdminService.h",
+    "libs/drogon/include/fulla/drogon/admin/UserImportService.h",
+    "libs/drogon/include/fulla/drogon/services/ClientRegistrationService.h",
+    "libs/drogon/include/fulla/drogon/services/EmailTemplateService.h",
+    "libs/drogon/include/fulla/drogon/services/EmailVerificationService.h",
+    "libs/drogon/include/fulla/drogon/services/PasswordResetService.h",
+    "libs/drogon/include/fulla/drogon/services/RegistrationInvitationService.h",
+    "apps/server/src/openplatform/ApplicationService.h",
+    "apps/server/src/organization/OrganizationService.h",
+    "apps/server/src/organization/OrgMemberService.h",
+})
 
 # R5: a direct process-environment read (`getenv(...)`, with or without the
 # std:: qualifier).
@@ -185,24 +224,61 @@ def iter_source_files(root: Path) -> Iterable[tuple[str, Path]]:
                     yield lib, path
 
 
+def count_pattern_in_tree(root: Path, rel_dir: Path, pattern: re.Pattern[str]) -> List[tuple[Path, int]]:
+    """Count comment-stripped regex matches per source file under root/rel_dir."""
+    target_dir = root / rel_dir
+    if not target_dir.is_dir():
+        raise FileNotFoundError(f"guarded directory not found: {target_dir}")
+    per_file: List[tuple[Path, int]] = []
+    for path in sorted(target_dir.rglob("*")):
+        if not (path.is_file() and path.suffix in SOURCE_SUFFIXES):
+            continue
+        cleaned = strip_comments(path.read_text(encoding="utf-8", errors="replace"))
+        count = len(pattern.findall(cleaned))
+        if count:
+            per_file.append((path.relative_to(root), count))
+    return per_file
+
+
 def count_mapper_points(root: Path) -> List[tuple[Path, int]]:
     """R4: per-file direct Mapper construction points under apps/server/src.
 
     Same caliber as R1-R3 (comment-stripped source text). Returns one
     (relative path, count) entry per file with a nonzero count.
     """
-    app_src = root / "apps" / "server" / "src"
-    if not app_src.is_dir():
-        raise FileNotFoundError(f"guarded directory not found: {app_src}")
-    per_file: List[tuple[Path, int]] = []
-    for path in sorted(app_src.rglob("*")):
-        if not (path.is_file() and path.suffix in SOURCE_SUFFIXES):
+    return count_pattern_in_tree(root, Path("apps") / "server" / "src", RE_MAPPER_CONSTRUCTION)
+
+
+def scan_pseudo_services(root: Path) -> List[Violation]:
+    """R8 (AR-1): forbid new *Service.h headers referencing HttpRequestPtr/HttpResponsePtr."""
+    scan_dirs = (
+        root / "libs" / "drogon" / "include" / "fulla" / "drogon" / "admin",
+        root / "libs" / "drogon" / "include" / "fulla" / "drogon" / "services",
+        root / "apps" / "server" / "src",
+    )
+    violations: List[Violation] = []
+    for base in scan_dirs:
+        if not base.is_dir():
             continue
-        cleaned = strip_comments(path.read_text(encoding="utf-8", errors="replace"))
-        count = len(RE_MAPPER_CONSTRUCTION.findall(cleaned))
-        if count:
-            per_file.append((path.relative_to(root), count))
-    return per_file
+        for path in sorted(base.rglob("*Service.h")):
+            if not path.is_file():
+                continue
+            rel = path.relative_to(root).as_posix()
+            if rel in R8_PSEUDO_SERVICE_EXEMPT:
+                continue
+            cleaned = strip_comments(path.read_text(encoding="utf-8", errors="replace"))
+            for lineno, line in enumerate(cleaned.splitlines(), start=1):
+                if RE_HTTP_PTR.search(line):
+                    violations.append(
+                        Violation(
+                            "R8 (no new HTTP-coupled *Service.h; use Result<T> instead)",
+                            Path(rel),
+                            lineno,
+                            line.strip(),
+                        )
+                    )
+                    break
+    return violations
 
 
 def scan_file(lib: str, path: Path, root: Path) -> List[Violation]:
@@ -271,6 +347,62 @@ def scan_env_reads(files: Iterable[Path], root: Path) -> List[Violation]:
     return violations
 
 
+def run_selftest() -> int:
+    """Self-test R4b, R4c, and R8 positive/negative cases in an isolated temp tree."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        drogon_src = root / "libs" / "drogon" / "src"
+        drogon_svc = root / "libs" / "drogon" / "include" / "fulla" / "drogon" / "services"
+        server_src = root / "apps" / "server" / "src"
+        for d in (drogon_src, drogon_svc, server_src):
+            d.mkdir(parents=True)
+
+        # Positive: comment mentions should not count
+        (drogon_src / "Clean.cc").write_text(
+            "// Mapper<Users>(db) and execSqlAsync(\"SELECT 1\") in comments\n"
+            "int ok() { return 0; }\n",
+            encoding="utf-8",
+        )
+        assert count_pattern_in_tree(root, Path("libs/drogon/src"), RE_MAPPER_CONSTRUCTION) == []
+        assert count_pattern_in_tree(root, Path("libs/drogon/src"), RE_EXEC_SQL_ASYNC) == []
+
+        # Negative: real code counts for R4b / R4c
+        (drogon_src / "Leak.cc").write_text(
+            "void f() { Mapper<Users> m(db); db->execSqlAsync(\"SELECT 1\", cb); }\n",
+            encoding="utf-8",
+        )
+        m_pts = count_pattern_in_tree(root, Path("libs/drogon/src"), RE_MAPPER_CONSTRUCTION)
+        s_pts = count_pattern_in_tree(root, Path("libs/drogon/src"), RE_EXEC_SQL_ASYNC)
+        assert sum(c for _, c in m_pts) == 1, m_pts
+        assert sum(c for _, c in s_pts) == 1, s_pts
+
+        # R8 positive: pure Result<T> service passes
+        (drogon_svc / "CleanService.h").write_text(
+            "// Does not take HttpRequestPtr\n"
+            "class CleanService { void run(); };\n",
+            encoding="utf-8",
+        )
+        # R8 positive: exempt legacy file passes
+        (drogon_svc / "PasswordResetService.h").write_text(
+            "void handle(const drogon::HttpRequestPtr &req);\n",
+            encoding="utf-8",
+        )
+        assert scan_pseudo_services(root) == []
+
+        # R8 negative: new HTTP-coupled *Service.h fails
+        (drogon_svc / "NewBadService.h").write_text(
+            "void handle(const drogon::HttpRequestPtr &req);\n",
+            encoding="utf-8",
+        )
+        r8_v = scan_pseudo_services(root)
+        assert len(r8_v) == 1 and "NewBadService.h" in r8_v[0].path.as_posix(), r8_v
+
+    print("arch_guard.py --selftest: OK (R4b, R4c, R8 verified)")
+    return 0
+
+
 def main(argv: List[str]) -> int:
     parser = argparse.ArgumentParser(description="Fulla Domain layering guard")
     default_root = Path(__file__).resolve().parents[2]
@@ -280,7 +412,14 @@ def main(argv: List[str]) -> int:
         default=default_root,
         help="repository root (defaults to two levels above this script)",
     )
+    parser.add_argument(
+        "--selftest",
+        action="store_true",
+        help="run built-in self-tests for R4b/R4c/R8 and exit",
+    )
     args = parser.parse_args(argv)
+    if args.selftest:
+        return run_selftest()
     root: Path = args.root.resolve()
 
     print("========================================")
@@ -288,13 +427,18 @@ def main(argv: List[str]) -> int:
     print("========================================")
     print(f"root: {root}")
     print(f"scanning libs: {', '.join(DOMAIN_LIBS)} (include/, src/)")
-    print("scanning apps/server/src for R4 (Mapper construction cap)")
+    print("scanning apps/server/src for R4 (Mapper cap) & R4c (execSqlAsync cap)")
+    print("scanning libs/drogon/src for R4b (Mapper cap) & R4c (execSqlAsync cap)")
     print("scanning libs/*/include, libs/*/src and apps/server/src for R5 (direct getenv())")
+    print("scanning *Service.h for R8 (no new HTTP-coupled pseudo-services)")
     print("")
 
     try:
         files = list(iter_source_files(root))
         mapper_points = count_mapper_points(root)
+        drogon_mapper_points = count_pattern_in_tree(root, Path("libs") / "drogon" / "src", RE_MAPPER_CONSTRUCTION)
+        drogon_sql_points = count_pattern_in_tree(root, Path("libs") / "drogon" / "src", RE_EXEC_SQL_ASYNC)
+        server_sql_points = count_pattern_in_tree(root, Path("apps") / "server" / "src", RE_EXEC_SQL_ASYNC)
         env_read_files = list(iter_env_read_files(root))
     except FileNotFoundError as exc:
         print(f"[ERROR] {exc}")
@@ -304,22 +448,35 @@ def main(argv: List[str]) -> int:
     for lib, path in files:
         violations.extend(scan_file(lib, path, root))
     violations.extend(scan_env_reads(env_read_files, root))
+    violations.extend(scan_pseudo_services(root))
 
     print(f"scanned {len(files)} source files.")
     print(f"scanned {len(env_read_files)} production sources for R5.")
 
-    # R4: registered-exception cap on direct Mapper construction in
-    # apps/server product services (#222). Only exceeding the frozen
-    # baseline fails; the per-file breakdown is always printed so a
-    # reviewer can re-freeze DOWN after a cleanup PR.
+    # R4 / R4b / R4c ratchet caps (direction DOWN only).
     total_mapper_points = sum(count for _, count in mapper_points)
+    total_drogon_mapper_points = sum(count for _, count in drogon_mapper_points)
+    total_drogon_sql_points = sum(count for _, count in drogon_sql_points)
+    total_server_sql_points = sum(count for _, count in server_sql_points)
     print("")
-    print(f"R4 apps/server/src Mapper construction points: {total_mapper_points} "
+    print(f"R4  apps/server/src Mapper construction points: {total_mapper_points} "
           f"(frozen baseline {R4_MAPPER_BASELINE})")
     for path, count in mapper_points:
         print(f"    {count:3d}  {path}")
+    print(f"R4b libs/drogon/src Mapper construction points: {total_drogon_mapper_points} "
+          f"(frozen baseline {R4B_DROGON_MAPPER_BASELINE})")
+    print(f"R4c upper-layer execSqlAsync calls: libs/drogon/src={total_drogon_sql_points} "
+          f"(cap {R4C_DROGON_EXEC_SQL_BASELINE}), apps/server/src={total_server_sql_points} "
+          f"(cap {R4C_SERVER_EXEC_SQL_BASELINE})")
 
-    if violations or total_mapper_points > R4_MAPPER_BASELINE:
+    cap_exceeded = (
+        total_mapper_points > R4_MAPPER_BASELINE
+        or total_drogon_mapper_points > R4B_DROGON_MAPPER_BASELINE
+        or total_drogon_sql_points > R4C_DROGON_EXEC_SQL_BASELINE
+        or total_server_sql_points > R4C_SERVER_EXEC_SQL_BASELINE
+    )
+
+    if violations or cap_exceeded:
         print("")
         print("[ERROR] 架构守卫检查失败 (arch-guard violations detected):")
         print("--------------------------------------------------------")
@@ -329,15 +486,24 @@ def main(argv: List[str]) -> int:
         if total_mapper_points > R4_MAPPER_BASELINE:
             print(f"  R4 (apps/server Mapper cap {R4_MAPPER_BASELINE})")
             print(f"    apps/server/src constructs Mapper at {total_mapper_points} points")
+        if total_drogon_mapper_points > R4B_DROGON_MAPPER_BASELINE:
+            print(f"  R4b (libs/drogon Mapper cap {R4B_DROGON_MAPPER_BASELINE})")
+            print(f"    libs/drogon/src constructs Mapper at {total_drogon_mapper_points} points")
+        if total_drogon_sql_points > R4C_DROGON_EXEC_SQL_BASELINE:
+            print(f"  R4c (libs/drogon execSqlAsync cap {R4C_DROGON_EXEC_SQL_BASELINE})")
+            print(f"    libs/drogon/src calls execSqlAsync at {total_drogon_sql_points} points")
+        if total_server_sql_points > R4C_SERVER_EXEC_SQL_BASELINE:
+            print(f"  R4c (apps/server execSqlAsync cap {R4C_SERVER_EXEC_SQL_BASELINE})")
+            print(f"    apps/server/src calls execSqlAsync at {total_server_sql_points} points")
         print("--------------------------------------------------------")
         print("Rules: Domain (common/oauth2/identity) forbids <drogon/...> and")
         print("drogon::orm; oauth2 and identity must not include each other;")
-        print("apps/server/src direct Mapper constructions are capped (R4).")
-        print("production code reads the process environment only through")
-        print("ConfigManager, never getenv() directly (R5).")
+        print("upper-layer Mapper / execSqlAsync counts are ratcheted (R4/R4b/R4c);")
+        print("production code reads env only through ConfigManager (R5);")
+        print("no new HTTP-coupled *Service.h pseudo-services (R8).")
         return 1
 
-    print("[PASS] 架构守卫检查通过 (all Domain layering rules satisfied).")
+    print("[PASS] 架构守卫检查通过 (all Domain layering & AR-1 ratchet rules satisfied).")
     return 0
 
 
