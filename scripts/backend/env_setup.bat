@@ -4,7 +4,7 @@ REM Loads paths.env (repo root) for BUILD_DIR/CONFIG_FILE - single source
 REM of truth for source/build/SQL/config paths (Task 5 / M0, review H2).
 call "%~dp0paths_env.bat"
 if errorlevel 1 exit /b 1
-set DROGON_VERSION=v1.9.13
+set DROGON_VERSION=v1.9.14
 
 REM Check if conan is installed
 where conan >nul 2>&1
