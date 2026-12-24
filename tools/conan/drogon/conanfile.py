@@ -79,7 +79,7 @@ class DrogonConan(ConanFile):
             del self.options.with_postgres_batch
 
     def validate(self):
-        check_min_cppstd(self, 17)
+        check_min_cppstd(self, 20)
         if self.options.with_spdlog and not self.dependencies["trantor"].options.with_spdlog:
             raise ConanInvalidConfiguration(f"{self.ref} with_spdlog=True requires trantor/*:with_spdlog=True")
 

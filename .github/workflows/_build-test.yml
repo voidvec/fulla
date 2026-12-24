@@ -156,9 +156,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.conan2
-          key: conan-${{ runner.os }}-v1-cpp17-${{ hashFiles('conanfile.py', 'conan.lock') }}
+          key: conan-${{ runner.os }}-v1-cpp20-${{ hashFiles('conanfile.py', 'conan.lock') }}
           restore-keys: |
-            conan-${{ runner.os }}-v1-cpp17-
+            conan-${{ runner.os }}-v1-cpp20-
 
       - name: Prepare ccache (compile cache)
         # 2026-11-07: the linux leg spent ~29 of its ~33 min COMPILING (~360
@@ -193,7 +193,7 @@ jobs:
         run: |
           rm -rf "$PRESET_DIR"
           conan export tools/conan/drogon
-          conan install . --output-folder="$PRESET_DIR" --build=missing -s build_type="$BUILD_TYPE" -s compiler.cppstd=17 ${{ inputs.conan_extra_settings }}
+          conan install . --output-folder="$PRESET_DIR" --build=missing -s build_type="$BUILD_TYPE" -s compiler.cppstd=20 ${{ inputs.conan_extra_settings }}
 
       - name: Add drogon_ctl (Conan package) to PATH
         # drogon_create_views()/drogon_create_model() invoke `drogon_ctl` as a

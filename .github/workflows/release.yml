@@ -142,9 +142,9 @@ jobs:
           path: ~/.conan2
           # runner.arch added vs ci.yml key: keeps this reusable if an arm64
           # SDK job is ever added (runner.os alone is "Linux" on both).
-          key: conan-${{ runner.os }}-${{ runner.arch }}-v1-cpp17-${{ hashFiles('conanfile.py', 'conan.lock') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-v1-cpp20-${{ hashFiles('conanfile.py', 'conan.lock') }}
           restore-keys: |
-            conan-${{ runner.os }}-${{ runner.arch }}-v1-cpp17-
+            conan-${{ runner.os }}-${{ runner.arch }}-v1-cpp20-
 
       - name: Prepare ccache (compile cache)
         # Same rationale as _build-test.yml (#314): the compile dominates the
@@ -163,7 +163,7 @@ jobs:
         run: |
           rm -rf "$PRESET_DIR"
           conan export tools/conan/drogon
-          conan install . --output-folder="$PRESET_DIR" --build=missing -s build_type=Release -s compiler.cppstd=17
+          conan install . --output-folder="$PRESET_DIR" --build=missing -s build_type=Release -s compiler.cppstd=20
 
       - name: Add drogon_ctl (Conan package) to PATH
         # drogon_create_views() invokes `drogon_ctl` at BUILD time (needed by
@@ -265,9 +265,9 @@ jobs:
           path: ~/.conan2
           # runner.arch separates the arm64 native cache (runner.os is
           # "Linux" on both) — same key shape as the sdk-package job.
-          key: conan-${{ runner.os }}-${{ runner.arch }}-v1-cpp17-${{ hashFiles('conanfile.py', 'conan.lock') }}
+          key: conan-${{ runner.os }}-${{ runner.arch }}-v1-cpp20-${{ hashFiles('conanfile.py', 'conan.lock') }}
           restore-keys: |
-            conan-${{ runner.os }}-${{ runner.arch }}-v1-cpp17-
+            conan-${{ runner.os }}-${{ runner.arch }}-v1-cpp20-
 
       - name: Prepare ccache (compile cache)
         # Same rationale as _build-test.yml (#314); the runner.arch in the

@@ -61,7 +61,7 @@ Sanitizers map to `linux-release-{asan,tsan}` / `macos-arm64-{asan,tsan}`.
 ```bash
 # Example: Linux release
 conan export tools/conan/drogon --user=fulla --channel=patched
-conan install . --output-folder=build/linux-release -s build_type=Release -s compiler.cppstd=17 --build=missing
+conan install . --output-folder=build/linux-release -s build_type=Release -s compiler.cppstd=20 --build=missing
 cmake --preset linux-release
 cmake --build --preset linux-release
 ```

@@ -24,7 +24,8 @@ project(fulla-full-stack-smoke LANGUAGES CXX)
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/Sanitizers.cmake")
 
-set(CMAKE_CXX_STANDARD 17)
+# Standalone consumer project (CR-2.2): does not inherit root CMakeLists.
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Consume the product stack. fulla-drogon transitively pulls the rest of

@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.5)
 project(fulla-tests CXX)
 
-# Phase 7 (directory restructure, design.md §6 / Testing Strategy): the
+# Phase 7 (directory restructure, design.md 搂6 / Testing Strategy): the
 # backend test suite moved from apps/server/test/ to this top-level tests/
 # tree (contract/ integration/ e2e-backend/ security/ performance/ unit/).
 # Single DROGON_TEST binary retained (user decision): physical layout is
@@ -83,10 +83,10 @@ file(GLOB_RECURSE INTEGRATION_TESTS "${CMAKE_CURRENT_SOURCE_DIR}/integration/*.c
 file(GLOB_RECURSE E2E_TESTS "${CMAKE_CURRENT_SOURCE_DIR}/e2e-backend/*.cc")
 file(GLOB_RECURSE SECURITY_TESTS "${CMAKE_CURRENT_SOURCE_DIR}/security/*.cc")
 file(GLOB_RECURSE PERFORMANCE_TESTS "${CMAKE_CURRENT_SOURCE_DIR}/performance/*.cc")
-# Task 12 (fulla-sdk-refactor, design.md §7.3 / F5): tiered repository
+# Task 12 (fulla-sdk-refactor, design.md 搂7.3 / F5): tiered repository
 # contract tests (IClientRepository/IGrantRepository/ITokenRepository/
 # IConsentRepository across Postgres/Redis/Memory). Phase 7: now at the
-# design §6 target location tests/contract/.
+# design 搂6 target location tests/contract/.
 file(GLOB_RECURSE CONTRACT_TESTS "${CMAKE_CURRENT_SOURCE_DIR}/contract/*.cc")
 
 if(NOT WITH_WEBAUTHN)
@@ -171,7 +171,7 @@ elseif(APPLE)
 endif()
 
 # Repo-root documentation path for the ErrorCatalog doc validator test (task 11.1).
-# The committed "通用错误码" section of docs/domains/api-reference.md is validated
+# The committed "閫氱敤閿欒鐮? section of docs/domains/api-reference.md is validated
 # against ErrorCatalog::allEntries()/allOAuthEntries() at test time. The test runs
 # from the test executable directory, so the absolute source path is injected here
 # (CMake normalizes the path with forward slashes, usable by std::ifstream on all
@@ -212,7 +212,7 @@ endif()
 
 add_test(NAME OAuth2Tests COMMAND ${PROJECT_NAME} WORKING_DIRECTORY $<TARGET_FILE_DIR:${PROJECT_NAME}>)
 
-# --- Contract test suite (Task 12, design.md §7.3 / F5): CTest label "Contract" ---
+# --- Contract test suite (Task 12, design.md 搂7.3 / F5): CTest label "Contract" ---
 #
 # DROGON_TEST's own `-r <name>` test runner does an EXACT name match (see
 # drogon_test.cc's `test->name() == targetTest`), not a prefix/substring
@@ -315,7 +315,7 @@ set(FULLA_CONTRACT_TEST_NAMES
     Integration_P0_Contract_Functional_ConsentRepository_Postgres_SaveHasRevokeRoundTrip
     Integration_P0_Contract_Functional_ConsentRepository_Redis_SaveHasRevokeRoundTrip
     Integration_P0_Contract_Functional_ConsentRepository_Memory_SaveHasRevokeRoundTrip
-    # UserInfoRepositoryContractTest.cc (遗留事项 L2: re-homed coverage of the
+    # UserInfoRepositoryContractTest.cc (閬楃暀浜嬮」 L2: re-homed coverage of the
     # deleted tests/services/AuthServiceGetUserInfoTest.cc onto the live
     # IUserRepository::getUserInfoWithRoles path; Postgres/Memory only --
     # identity has no Redis implementation)
@@ -407,7 +407,7 @@ else()
 endif()
 
 # ===========================================================================
-# Out-of-process endpoint tests (方案 A): wraps the PowerShell/curl endpoint
+# Out-of-process endpoint tests (鏂规 A): wraps the PowerShell/curl endpoint
 # test scripts (formerly only reachable via full_test.bat/full-test.sh Step
 # 6-7) into a single ctest entry. The wrapper (run-endpoint-tests.{ps1,sh})
 # starts the fulla server, waits for health readiness, runs the OAuth2 +
@@ -562,7 +562,7 @@ target_link_libraries(fulla-client-metric-mode-host PRIVATE
     fulla::identity
 )
 set_target_properties(fulla-client-metric-mode-host PROPERTIES
-    CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+    CXX_STANDARD ${CMAKE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)
 oauth2_apply_compat(fulla-client-metric-mode-host)
 oauth2_apply_warnings(fulla-client-metric-mode-host)
 oauth2_apply_gcov(fulla-client-metric-mode-host)

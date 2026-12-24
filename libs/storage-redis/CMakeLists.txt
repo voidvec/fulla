@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 # libs/storage-redis (fulla::storage::redis) -- Phase 2 of the oauth2
-# storage refactor (fulla-sdk-refactor, design.md §5.4/§5.5/§7.4).
+# storage refactor (fulla-sdk-refactor, design.md 搂5.4/搂5.5/搂7.4).
 # Holds the Redis-backed oauth2 repository implementations relocated out of
 # OAuth2Plugin/{include,src}/oauth2/storage/:
 #   - RedisRepositoryBase (mixin: holds redisClient_ + ctor takes redisClientName)
@@ -10,7 +10,7 @@ cmake_minimum_required(VERSION 3.16)
 #     fulla::oauth2::repository::* interfaces)
 #   - RedisRepositoryBundle (aggregates the 4; ctor takes redisClientName)
 #   - CachedClientRepository (cache decorator implementing
-#     fulla::oauth2::repository::IClientRepository; design.md §7.4 places
+#     fulla::oauth2::repository::IClientRepository; design.md 搂7.4 places
 #     the cache in the redis layer)
 #
 # Namespace rewritten from `oauth2` to `fulla::storage::redis`; every bare
@@ -57,12 +57,12 @@ target_sources(${PROJECT_NAME} PRIVATE ${FULLA_STORAGE_REDIS_SOURCES})
 # Redis repositories implement fulla::oauth2::repository::* interfaces
 # (IClientRepository/IGrantRepository/ITokenRepository/IConsentRepository) and
 # CachedClientRepository implements IClientRepository; so this package depends
-# on the Domain-layer libs/oauth2 (correct direction per design.md §4.1: an
+# on the Domain-layer libs/oauth2 (correct direction per design.md 搂4.1: an
 # Adapter-layer storage package implements Domain interfaces; the Domain has
 # zero dependency back).
 target_link_libraries(${PROJECT_NAME} PUBLIC Drogon::Drogon JsonCpp::JsonCpp fulla::oauth2)
 
-set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD ${CMAKE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)
 
 oauth2_apply_compat(${PROJECT_NAME})
 oauth2_apply_warnings(${PROJECT_NAME})

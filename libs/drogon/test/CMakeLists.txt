@@ -33,7 +33,7 @@ target_link_libraries(fulla-drogon-test
 # undefined. drogon/*:with_boost=False removed Boost from the graph, so
 # that hazard is gone; the compiled-main pattern is kept as-is.
 
-set_target_properties(fulla-drogon-test PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+set_target_properties(fulla-drogon-test PROPERTIES CXX_STANDARD ${CMAKE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)
 
 oauth2_apply_compat(fulla-drogon-test)
 oauth2_apply_gcov(fulla-drogon-test)
@@ -48,7 +48,7 @@ add_executable(fulla-password-login-session-test PasswordLoginSessionStateTest.c
 target_link_libraries(fulla-password-login-session-test
     PRIVATE fulla::drogon fulla::common::testing GTest::gtest)
 set_target_properties(fulla-password-login-session-test PROPERTIES
-    CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+    CXX_STANDARD ${CMAKE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)
 oauth2_apply_compat(fulla-password-login-session-test)
 oauth2_apply_warnings(fulla-password-login-session-test)
 if(MSVC)
@@ -66,7 +66,7 @@ add_executable(fulla-latency-histogram-export-test LatencyHistogramExportTest.cc
 target_link_libraries(fulla-latency-histogram-export-test
     PRIVATE fulla::drogon GTest::gtest)
 set_target_properties(fulla-latency-histogram-export-test PROPERTIES
-    CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+    CXX_STANDARD ${CMAKE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)
 oauth2_apply_compat(fulla-latency-histogram-export-test)
 oauth2_apply_warnings(fulla-latency-histogram-export-test)
 if(MSVC)

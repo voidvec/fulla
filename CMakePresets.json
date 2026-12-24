@@ -9,7 +9,7 @@
     {
       "name": "conan-base",
       "hidden": true,
-      "description": "Shared settings for all Conan-driven presets. First export the local patched Drogon recipe once (`conan export tools/conan/drogon --user=fulla --channel=patched`), then run `conan install . --output-folder=build/<preset-name> -s build_type=<Release|Debug> -s compiler.cppstd=17 --build=missing` for the matching preset name BEFORE running `cmake --preset <preset-name>`, so that build/<preset-name>/conan_toolchain.cmake exists.",
+      "description": "Shared settings for all Conan-driven presets. First export the local patched Drogon recipe once (`conan export tools/conan/drogon --user=fulla --channel=patched`), then run `conan install . --output-folder=build/<preset-name> -s build_type=<Release|Debug> -s compiler.cppstd=20 --build=missing` for the matching preset name BEFORE running `cmake --preset <preset-name>`, so that build/<preset-name>/conan_toolchain.cmake exists.",
       "cacheVariables": {
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }
@@ -18,7 +18,7 @@
       "name": "linux-release",
       "inherits": "conan-base",
       "displayName": "Linux Release (Conan)",
-      "description": "conan install . --output-folder=build/linux-release -s build_type=Release -s compiler.cppstd=17 --build=missing",
+      "description": "conan install . --output-folder=build/linux-release -s build_type=Release -s compiler.cppstd=20 --build=missing",
       "generator": "Unix Makefiles",
       "binaryDir": "${sourceDir}/build/linux-release",
       "cacheVariables": {
@@ -35,7 +35,7 @@
       "name": "linux-debug",
       "inherits": "linux-release",
       "displayName": "Linux Debug (Conan)",
-      "description": "conan install . --output-folder=build/linux-debug -s build_type=Debug -s compiler.cppstd=17 --build=missing",
+      "description": "conan install . --output-folder=build/linux-debug -s build_type=Debug -s compiler.cppstd=20 --build=missing",
       "binaryDir": "${sourceDir}/build/linux-debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -46,7 +46,7 @@
       "name": "linux-release-asan",
       "inherits": "linux-release",
       "displayName": "Linux Release + AddressSanitizer",
-      "description": "conan install . --output-folder=build/linux-release-asan -s build_type=Debug -s compiler.cppstd=17 --build=missing. Sanitizers are applied via cmake/Sanitizers.cmake (GCC/Clang only, Debug recommended).",
+      "description": "conan install . --output-folder=build/linux-release-asan -s build_type=Debug -s compiler.cppstd=20 --build=missing. Sanitizers are applied via cmake/Sanitizers.cmake (GCC/Clang only, Debug recommended).",
       "binaryDir": "${sourceDir}/build/linux-release-asan",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -58,7 +58,7 @@
       "name": "linux-release-tsan",
       "inherits": "linux-release",
       "displayName": "Linux Release + ThreadSanitizer",
-      "description": "conan install . --output-folder=build/linux-release-tsan -s build_type=Debug -s compiler.cppstd=17 --build=missing. Sanitizers are applied via cmake/Sanitizers.cmake (GCC/Clang only, Debug recommended).",
+      "description": "conan install . --output-folder=build/linux-release-tsan -s build_type=Debug -s compiler.cppstd=20 --build=missing. Sanitizers are applied via cmake/Sanitizers.cmake (GCC/Clang only, Debug recommended).",
       "binaryDir": "${sourceDir}/build/linux-release-tsan",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -70,7 +70,7 @@
       "name": "linux-asan-ubsan",
       "inherits": "linux-release",
       "displayName": "Linux ASan + UBSan (CI gate)",
-      "description": "conan install . --output-folder=build/linux-asan-ubsan -s build_type=Debug -s compiler.cppstd=17 --build=missing. ASan+UBSan compose on GCC/Clang; UBSan runs with -fno-sanitize-recover (UB aborts). Instruments every first-party lib + the test binary (#104).",
+      "description": "conan install . --output-folder=build/linux-asan-ubsan -s build_type=Debug -s compiler.cppstd=20 --build=missing. ASan+UBSan compose on GCC/Clang; UBSan runs with -fno-sanitize-recover (UB aborts). Instruments every first-party lib + the test binary (#104).",
       "binaryDir": "${sourceDir}/build/linux-asan-ubsan",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -82,7 +82,7 @@
       "name": "linux-coverage",
       "inherits": "linux-release",
       "displayName": "Linux gcov coverage build",
-      "description": "conan install . --output-folder=build/linux-coverage -s build_type=Debug -s compiler.cppstd=17 --build=missing. FULLA_TEST_COVERAGE instruments first-party libs; after ctest run gcov to emit *.gcov.json.gz then scripts/measure_coverage.py (#105).",
+      "description": "conan install . --output-folder=build/linux-coverage -s build_type=Debug -s compiler.cppstd=20 --build=missing. FULLA_TEST_COVERAGE instruments first-party libs; after ctest run gcov to emit *.gcov.json.gz then scripts/measure_coverage.py (#105).",
       "binaryDir": "${sourceDir}/build/linux-coverage",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -94,7 +94,7 @@
       "name": "linux-release-lto",
       "inherits": "linux-release",
       "displayName": "Linux Release + LTO (Conan)",
-      "description": "conan install . --output-folder=build/linux-release-lto -s build_type=Release -s compiler.cppstd=17 --build=missing. Opt-in LTO arm (FULLA_ENABLE_LTO=ON via cmake/Lto.cmake); used by the bench-image build with FULLA_CMAKE_PRESET=linux-release-lto. Default presets are unaffected.",
+      "description": "conan install . --output-folder=build/linux-release-lto -s build_type=Release -s compiler.cppstd=20 --build=missing. Opt-in LTO arm (FULLA_ENABLE_LTO=ON via cmake/Lto.cmake); used by the bench-image build with FULLA_CMAKE_PRESET=linux-release-lto. Default presets are unaffected.",
       "binaryDir": "${sourceDir}/build/linux-release-lto",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
@@ -106,7 +106,7 @@
       "name": "windows-msvc",
       "inherits": "conan-base",
       "displayName": "Windows MSVC (Conan)",
-      "description": "conan install . --output-folder=build/windows-msvc -s build_type=Release -s compiler.cppstd=17 --build=missing",
+      "description": "conan install . --output-folder=build/windows-msvc -s build_type=Release -s compiler.cppstd=20 --build=missing",
       "generator": "Visual Studio 17 2022",
       "architecture": {
         "value": "x64",
@@ -127,7 +127,7 @@
       "name": "windows-msvc-debug",
       "inherits": "windows-msvc",
       "displayName": "Windows MSVC Debug (Conan)",
-      "description": "conan install . --output-folder=build/windows-msvc-debug -s build_type=Debug -s compiler.cppstd=17 --build=missing. Visual Studio is a multi-config generator; build with --config Debug.",
+      "description": "conan install . --output-folder=build/windows-msvc-debug -s build_type=Debug -s compiler.cppstd=20 --build=missing. Visual Studio is a multi-config generator; build with --config Debug.",
       "binaryDir": "${sourceDir}/build/windows-msvc-debug",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/windows-msvc-debug/conan_toolchain.cmake",
@@ -138,7 +138,7 @@
       "name": "windows-msvc-asan",
       "inherits": "windows-msvc",
       "displayName": "Windows MSVC + AddressSanitizer",
-      "description": "conan install . --output-folder=build/windows-msvc-asan -s build_type=Debug -s compiler.cppstd=17 --build=missing. NOTE: cmake/Sanitizers.cmake currently only implements GCC/Clang -fsanitize flags; on real MSVC this preset configures and builds but emits a CMake WARNING and does NOT instrument the binary (no functional sanitizer yet).",
+      "description": "conan install . --output-folder=build/windows-msvc-asan -s build_type=Debug -s compiler.cppstd=20 --build=missing. NOTE: cmake/Sanitizers.cmake currently only implements GCC/Clang -fsanitize flags; on real MSVC this preset configures and builds but emits a CMake WARNING and does NOT instrument the binary (no functional sanitizer yet).",
       "binaryDir": "${sourceDir}/build/windows-msvc-asan",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/windows-msvc-asan/conan_toolchain.cmake",
@@ -150,7 +150,7 @@
       "name": "windows-msvc-tsan",
       "inherits": "windows-msvc",
       "displayName": "Windows MSVC + ThreadSanitizer",
-      "description": "conan install . --output-folder=build/windows-msvc-tsan -s build_type=Debug -s compiler.cppstd=17 --build=missing. NOTE: MSVC has no ThreadSanitizer runtime; cmake/Sanitizers.cmake emits a CMake WARNING and does NOT instrument the binary. Prefer linux-release-tsan or macos-arm64-tsan for real TSan coverage.",
+      "description": "conan install . --output-folder=build/windows-msvc-tsan -s build_type=Debug -s compiler.cppstd=20 --build=missing. NOTE: MSVC has no ThreadSanitizer runtime; cmake/Sanitizers.cmake emits a CMake WARNING and does NOT instrument the binary. Prefer linux-release-tsan or macos-arm64-tsan for real TSan coverage.",
       "binaryDir": "${sourceDir}/build/windows-msvc-tsan",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/windows-msvc-tsan/conan_toolchain.cmake",
@@ -162,7 +162,7 @@
       "name": "windows-msvc-lto",
       "inherits": "windows-msvc",
       "displayName": "Windows MSVC + LTO (Conan)",
-      "description": "conan install . --output-folder=build/windows-msvc-lto -s build_type=Release -s compiler.cppstd=17 --build=missing. Opt-in LTO arm (FULLA_ENABLE_LTO=ON via cmake/Lto.cmake) — local compilability/ctest validation of the LTO configuration; the benchmark binary is Linux GCC.",
+      "description": "conan install . --output-folder=build/windows-msvc-lto -s build_type=Release -s compiler.cppstd=20 --build=missing. Opt-in LTO arm (FULLA_ENABLE_LTO=ON via cmake/Lto.cmake) — local compilability/ctest validation of the LTO configuration; the benchmark binary is Linux GCC.",
       "binaryDir": "${sourceDir}/build/windows-msvc-lto",
       "cacheVariables": {
         "CMAKE_TOOLCHAIN_FILE": "${sourceDir}/build/windows-msvc-lto/conan_toolchain.cmake",
@@ -174,7 +174,7 @@
       "name": "macos-arm64",
       "inherits": "conan-base",
       "displayName": "macOS arm64 Release (Conan)",
-      "description": "conan install . --output-folder=build/macos-arm64 -s build_type=Release -s compiler.cppstd=17 -s arch=armv8 --build=missing",
+      "description": "conan install . --output-folder=build/macos-arm64 -s build_type=Release -s compiler.cppstd=20 -s arch=armv8 --build=missing",
       "generator": "Unix Makefiles",
       "binaryDir": "${sourceDir}/build/macos-arm64",
       "cacheVariables": {
@@ -192,7 +192,7 @@
       "name": "macos-arm64-debug",
       "inherits": "macos-arm64",
       "displayName": "macOS arm64 Debug (Conan)",
-      "description": "conan install . --output-folder=build/macos-arm64-debug -s build_type=Debug -s compiler.cppstd=17 -s arch=armv8 --build=missing",
+      "description": "conan install . --output-folder=build/macos-arm64-debug -s build_type=Debug -s compiler.cppstd=20 -s arch=armv8 --build=missing",
       "binaryDir": "${sourceDir}/build/macos-arm64-debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -203,7 +203,7 @@
       "name": "macos-arm64-asan",
       "inherits": "macos-arm64",
       "displayName": "macOS arm64 + AddressSanitizer",
-      "description": "conan install . --output-folder=build/macos-arm64-asan -s build_type=Debug -s compiler.cppstd=17 -s arch=armv8 --build=missing. Sanitizers are applied via cmake/Sanitizers.cmake (GCC/Clang only, Debug recommended).",
+      "description": "conan install . --output-folder=build/macos-arm64-asan -s build_type=Debug -s compiler.cppstd=20 -s arch=armv8 --build=missing. Sanitizers are applied via cmake/Sanitizers.cmake (GCC/Clang only, Debug recommended).",
       "binaryDir": "${sourceDir}/build/macos-arm64-asan",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
@@ -215,7 +215,7 @@
       "name": "macos-arm64-tsan",
       "inherits": "macos-arm64",
       "displayName": "macOS arm64 + ThreadSanitizer",
-      "description": "conan install . --output-folder=build/macos-arm64-tsan -s build_type=Debug -s compiler.cppstd=17 -s arch=armv8 --build=missing. Sanitizers are applied via cmake/Sanitizers.cmake (GCC/Clang only, Debug recommended).",
+      "description": "conan install . --output-folder=build/macos-arm64-tsan -s build_type=Debug -s compiler.cppstd=20 -s arch=armv8 --build=missing. Sanitizers are applied via cmake/Sanitizers.cmake (GCC/Clang only, Debug recommended).",
       "binaryDir": "${sourceDir}/build/macos-arm64-tsan",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",

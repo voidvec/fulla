@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 # libs/storage-memory (fulla::storage::memory) -- M8 Task 40 (fulla-sdk-refactor,
-# design.md §5.4/§5.5/§6). Holds the 4 in-memory oauth2 repository implementations
+# design.md 搂5.4/搂5.5/搂6). Holds the 4 in-memory oauth2 repository implementations
 # (Memory{Client,Grant,Token,Consent}Repository implementing
 # fulla::oauth2::repository::*) relocated out of OAuth2Plugin/storage/. The 3
 # identity memory repos (Memory{Role,User,SubjectMapping}Repository, which implement
@@ -44,7 +44,7 @@ target_sources(${PROJECT_NAME} PRIVATE ${FULLA_STORAGE_MEMORY_SOURCES})
 # Memory repositories implement fulla::oauth2::repository::* interfaces
 # (IClientRepository/IGrantRepository/ITokenRepository/IConsentRepository), so this
 # package depends on the Domain-layer libs/oauth2 (correct direction per design.md
-# §4.1: an Adapter-layer storage package is free to implement Domain interfaces;
+# 搂4.1: an Adapter-layer storage package is free to implement Domain interfaces;
 # the Domain has zero dependency back).
 #
 # Phase 1.5c (Task 39): MemoryIdentityRepository implements the identity
@@ -52,7 +52,7 @@ target_sources(${PROJECT_NAME} PRIVATE ${FULLA_STORAGE_MEMORY_SOURCES})
 # depends on libs/identity (same Adapter->Domain direction).
 target_link_libraries(${PROJECT_NAME} PUBLIC Drogon::Drogon JsonCpp::JsonCpp fulla::oauth2 fulla::identity)
 
-set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD ${CMAKE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)
 
 oauth2_apply_compat(${PROJECT_NAME})
 oauth2_apply_warnings(${PROJECT_NAME})
