@@ -308,7 +308,7 @@ inline bool matchesRequestLatencyScrape(
             seen.count(prefix + "oauth2_latency_seconds_sum|") != 1 ||
             found->second.count != entry.second.count || found->second.buckets != entry.second.buckets)
             return false;
-        // Drogon 1.9.13 exports doubles with std::to_string (six decimals).
+        // Drogon <= 1.9.14 exports doubles with std::to_string (six decimals).
         // Match that exact representation without relaxing count/bucket deltas.
         if (found->second.sum != std::stod(std::to_string(entry.second.sum)))
             return false;
