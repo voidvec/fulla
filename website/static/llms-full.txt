@@ -11204,13 +11204,10 @@ v2.0.0-alpha.1 → alpha.2 → … → v2.0.0-beta.1 → … → v2.0.0-rc.1 →
 - pre-release → tagged **only** `<version>` (e.g. `v2.0.0-rc.1`), **not**
   `latest`
 
-> **Current pipeline status**: the tag trigger pattern of `release.yml`,
-> `v[0-9]+.[0-9]+.[0-9]+`, **accepts no suffix**, so pre-release tags currently
-> do not trigger a release. Enabling the pre-release channel requires extending
-> that regex to match `v[0-9]+.[0-9]+.[0-9]+(-[a-z]+\.[0-9]+)?` and, in the
-> `github-release` job, deciding from whether the tag contains `-` whether to
-> mark the GitHub Release as "Pre-release" and skip the `latest` manifest merge.
-> This is a **pending pipeline change** of this policy (see §11).
+> **Current pipeline status**: `release.yml` accepts strict SemVer tags
+> (`vX.Y.Z`) and pre-release tags (`vX.Y.Z-(alpha|beta|rc).N`). Pre-releases
+> publish `<version>` images without updating `:latest`, mark the GitHub Release
+> with `--prerelease`, and skip PyPI publishing.
 
 ---
 
@@ -11376,9 +11373,9 @@ git tag v2.0.0         && git push --tags
 git checkout -b release/2.0 v2.0.0 && git push origin release/2.0
 ```
 
-> ⚠️ As stated in §5: pre-release tags currently do **not trigger**
-> `release.yml`. Complete the pipeline change (see the §12 backlog) before
-> enabling this channel.
+> ℹ️ Pre-release tags (`-alpha.N`, `-beta.N`, `-rc.N`) trigger `release.yml`,
+> skip `:latest` manifest tagging and PyPI publishing, and mark the GitHub
+> Release with `--prerelease`.
 
 ---
 
@@ -11386,12 +11383,12 @@ git checkout -b release/2.0 v2.0.0 && git push origin release/2.0
 
 | # | Item | Problem it solves |
 |---|---|---|
-| **T3** | Extend the `release.yml` tag trigger pattern + `latest` skip logic, enabling the pre-release channel | Prerelease tags currently do not trigger a release |
 | **T4** | Add a `latest` warning cross-reference to the prod deployment doc (`docker-deployment.md`) | The `latest` default poses a rolling-update risk in production |
-| **T5** | Define the release branch naming convention and add a pointer in the README (create the branch when first actually needed) | The patch release process is not yet instantiated |
 
-T1 (this document) and T2 (the first release after v1.0.0, shipped as v1.0.1)
-are done and no longer listed; T3–T5 can land when their scenarios first occur.
+T1 (this document), T2 (the first release after v1.0.0, shipped as v1.0.1),
+T3 (pre-release tag support in `release.yml`), and T5 (patch branch naming
+pointer in `README.md` and `README.zh-CN.md`) are done and no longer listed;
+T4 can land when next updating the deployment doc.
 
 
 ---
