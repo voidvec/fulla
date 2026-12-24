@@ -1,0 +1,14 @@
+diff --git a/drogon_ctl/CMakeLists.txt b/drogon_ctl/CMakeLists.txt
+index 2cda37f..75cfcab 100755
+--- a/drogon_ctl/CMakeLists.txt
++++ b/drogon_ctl/CMakeLists.txt
+@@ -17,6 +17,9 @@ add_executable(_drogon_ctl
+                create.cc
+                create_view.cc)
+ target_link_libraries(_drogon_ctl ${PROJECT_NAME})
++if(WIN32)
++  target_link_libraries(_drogon_ctl ws2_32 rpcrt4)
++endif(WIN32)
+ target_compile_definitions(_drogon_ctl PRIVATE
+     DEFAULT_SOURCE_EXTENSION=${DEFAULT_SOURCE_EXTENSION}
+     DEFAULT_HEADER_EXTENSION=${DEFAULT_HEADER_EXTENSION}

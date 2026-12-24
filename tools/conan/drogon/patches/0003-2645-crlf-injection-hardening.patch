@@ -1,0 +1,215 @@
+diff --git a/lib/src/HttpRequestImpl.cc b/lib/src/HttpRequestImpl.cc
+index fb62d14..c0b7f64 100644
+--- a/lib/src/HttpRequestImpl.cc
++++ b/lib/src/HttpRequestImpl.cc
+@@ -875,6 +875,11 @@ void HttpRequestImpl::setContentTypeString(const char *typeString,
+                                            size_t typeStringLength)
+ {
+     std::string sv(typeString, typeStringLength);
++    if (containsCRLF(sv))
++    {
++        LOG_ERROR << "Invalid characters in content-type, ignored";
++        return;
++    }
+     auto contentType = parseContentType(sv);
+     if (contentType == CT_NONE)
+         contentType = CT_CUSTOM;
+diff --git a/lib/src/HttpRequestImpl.h b/lib/src/HttpRequestImpl.h
+index 39fb868..0956e55 100644
+--- a/lib/src/HttpRequestImpl.h
++++ b/lib/src/HttpRequestImpl.h
+@@ -534,8 +534,6 @@ class HttpRequestImpl : public HttpRequest
+ 
+     void setCustomContentTypeString(const std::string &type) override
+     {
+-        contentType_ = CT_NONE;
+-        flagForParsingContentType_ = true;
+         bool haveHeader = type.find("content-type: ") == 0;
+         bool haveCRLF = type.rfind("\r\n") == type.size() - 2;
+ 
+@@ -544,8 +542,16 @@ class HttpRequestImpl : public HttpRequest
+             endOffset += 14;
+         if (haveCRLF)
+             endOffset += 2;
+-        contentTypeString_ = std::string(type.begin() + (haveHeader ? 14 : 0),
+-                                         type.end() - endOffset);
++        std::string contentTypeString{type.begin() + (haveHeader ? 14 : 0),
++                                      type.end() - endOffset};
++        if (containsCRLF(contentTypeString))
++        {
++            LOG_ERROR << "Invalid characters in content-type, ignored";
++            return;
++        }
++        contentType_ = CT_NONE;
++        flagForParsingContentType_ = true;
++        contentTypeString_ = std::move(contentTypeString);
+     }
+ 
+     void setContentTypeCode(const ContentType type) override
+@@ -666,11 +672,15 @@ class HttpRequestImpl : public HttpRequest
+ 
+     void setContentType(const std::string &contentType)
+     {
++        if (!isValidHeader("content-type", contentType))
++            return;
+         contentTypeString_ = contentType;
+     }
+ 
+     void setContentType(std::string &&contentType)
+     {
++        if (!isValidHeader("content-type", contentType))
++            return;
+         contentTypeString_ = std::move(contentType);
+     }
+ 
+diff --git a/lib/src/HttpResponseImpl.cc b/lib/src/HttpResponseImpl.cc
+index dc4f1e1..e319319 100644
+--- a/lib/src/HttpResponseImpl.cc
++++ b/lib/src/HttpResponseImpl.cc
+@@ -1071,13 +1071,15 @@ void HttpResponseImpl::addHeader(const char *start,
+                 }
+             }
+         }
+-        if (!cookie.key().empty())
++        if (!cookie.key().empty() && isValidCookie(cookie))
+         {
+             cookies_[cookie.key()] = std::move(cookie);
+         }
+     }
+     else
+     {
++        if (!isValidHeader(field, value))
++            return;
+         headers_[std::move(field)] = std::move(value);
+     }
+ }
+@@ -1217,6 +1219,11 @@ void HttpResponseImpl::setContentTypeString(const char *typeString,
+                                             size_t typeStringLength)
+ {
+     std::string sv(typeString, typeStringLength);
++    if (containsCRLF(sv))
++    {
++        LOG_ERROR << "Invalid characters in content-type, ignored";
++        return;
++    }
+     auto contentType = parseContentType(sv);
+     if (contentType == CT_NONE)
+         contentType = CT_CUSTOM;
+diff --git a/lib/src/HttpResponseImpl.h b/lib/src/HttpResponseImpl.h
+index f28d43b..7fb275f 100644
+--- a/lib/src/HttpResponseImpl.h
++++ b/lib/src/HttpResponseImpl.h
+@@ -21,6 +21,7 @@
+ #include <drogon/utils/Utilities.h>
+ #include <trantor/net/InetAddress.h>
+ #include <trantor/utils/Date.h>
++#include <trantor/utils/Logger.h>
+ #include <trantor/utils/MsgBuffer.h>
+ #include <memory>
+ #include <mutex>
+@@ -279,6 +280,8 @@ class DROGON_EXPORT HttpResponseImpl : public HttpResponse
+ 
+     void redirect(const std::string &url)
+     {
++        if (!isValidHeader("location", url))
++            return;
+         headers_["location"] = url;
+     }
+ 
+@@ -553,6 +556,12 @@ class DROGON_EXPORT HttpResponseImpl : public HttpResponse
+     {
+         assert(code >= 0);
+         customStatusCode_ = code;
++        if (messageLength != 0 &&
++            containsCRLF(std::string_view{message, messageLength}))
++        {
++            LOG_ERROR << "Invalid characters in status message, ignored";
++            return;
++        }
+         statusMessage_ = std::string_view{message, messageLength};
+     }
+ 
+@@ -613,12 +622,22 @@ class DROGON_EXPORT HttpResponseImpl : public HttpResponse
+ 
+     void setContentType(const std::string_view &contentType)
+     {
++        if (containsCRLF(contentType))
++        {
++            LOG_ERROR << "Invalid characters in content-type, ignored";
++            return;
++        }
+         contentTypeString_ =
+             std::string(contentType.data(), contentType.size());
+     }
+ 
+     void setStatusMessage(const std::string_view &message)
+     {
++        if (containsCRLF(message))
++        {
++            LOG_ERROR << "Invalid characters in status message, ignored";
++            return;
++        }
+         statusMessage_ = message;
+     }
+ };
+diff --git a/lib/src/HttpUtils.cc b/lib/src/HttpUtils.cc
+index cd33975..c95c797 100644
+--- a/lib/src/HttpUtils.cc
++++ b/lib/src/HttpUtils.cc
+@@ -741,7 +741,7 @@ const std::vector<std::string_view> &getFileExtensions(ContentType contentType)
+     return it->second;
+ }
+ 
+-static bool containsCRLF(std::string_view str)
++bool containsCRLF(std::string_view str)
+ {
+     return str.find_first_of("\r\n") != std::string_view::npos;
+ }
+@@ -750,8 +750,8 @@ bool isValidHeader(std::string_view field, std::string_view value)
+ {
+     if (containsCRLF(field) || containsCRLF(value))
+     {
+-        LOG_ERROR << "Header '" << field
+-                  << "' contains CR or LF characters, ignored";
++        LOG_ERROR << "Header field or value contains CR or LF characters, "
++                     "ignored";
+         return false;
+     }
+     return true;
+@@ -761,8 +761,8 @@ bool isValidCookie(std::string_view key, std::string_view value)
+ {
+     if (containsCRLF(key) || containsCRLF(value))
+     {
+-        LOG_ERROR << "Cookie '" << key
+-                  << "' contains CR or LF characters, ignored";
++        LOG_ERROR << "Cookie key or value contains CR or LF characters, "
++                     "ignored";
+         return false;
+     }
+     return true;
+@@ -774,8 +774,8 @@ bool isValidCookie(const Cookie &cookie)
+         return false;
+     if (containsCRLF(cookie.domain()) || containsCRLF(cookie.path()))
+     {
+-        LOG_ERROR << "Cookie '" << cookie.key()
+-                  << "' contains CR or LF characters, ignored";
++        LOG_ERROR << "Cookie domain or path contains CR or LF characters, "
++                     "ignored";
+         return false;
+     }
+     return true;
+diff --git a/lib/src/HttpUtils.h b/lib/src/HttpUtils.h
+index 53f2c13..a28a48d 100644
+--- a/lib/src/HttpUtils.h
++++ b/lib/src/HttpUtils.h
+@@ -58,6 +58,10 @@ bool isValidCookie(std::string_view key, std::string_view value);
+ /// contains a CR or LF character.
+ bool isValidCookie(const Cookie &cookie);
+ 
++/// Return true if the string contains a CR or LF character, which is not
++/// allowed in HTTP field names or values (RFC 9110, section 5.5).
++bool containsCRLF(std::string_view str);
++
+ inline const std::vector<std::string_view> &getFileExtensions(
+     const std::string_view &contentType)
+ {

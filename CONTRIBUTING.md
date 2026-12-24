@@ -22,6 +22,7 @@ something? See [SUPPORT.md](SUPPORT.md) for the right channel.
 The canonical build is Conan 2 + CMake presets — the same flow CI runs:
 
 ```bash
+conan export tools/conan/drogon
 conan install . --output-folder=build/linux-release --build=missing \
   -s build_type=Release -s compiler.cppstd=17
 cmake --preset linux-release          # or windows-msvc / macos-arm64

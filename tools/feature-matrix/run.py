@@ -70,6 +70,7 @@ def main() -> None:
         run("versions", [sys.executable, "-c",
             "import platform,subprocess; print(platform.platform()); "
             "[subprocess.run(c,check=True) for c in [['conan','--version'],['cmake','--version']]]"])
+        run("conan-export-drogon", ["conan", "export", str(repo / "tools" / "conan" / "drogon")])
         graph = evidence / "conan-graph.json"
         install = ["conan", "install", str(repo), "--output-folder=" + str(build),
                    "-s", "build_type=Release", "-s", "compiler.cppstd=17",

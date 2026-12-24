@@ -94,6 +94,7 @@ file(GENERATE
 
 if(MSVC)
     target_compile_definitions(${PROJECT_NAME} PRIVATE _CRT_SECURE_NO_WARNINGS)
+    target_compile_options(${PROJECT_NAME} PRIVATE /utf-8)
 endif()
 
 # Stage the memory-backed smoke config next to the executable so main.cc's
