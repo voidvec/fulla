@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 # examples/third-party-host (B8b / Task 28b, fulla-sdk-refactor design.md
-# §1.1/§6): a MINIMAL standalone consumer that proves the fulla SDK is
+# 搂1.1/搂6): a MINIMAL standalone consumer that proves the fulla SDK is
 # independently consumable via find_package + engine assembly -- without the
 # product's OAuth2Plugin / libs/drogon / libs/storage-postgres. It links ONLY
 # the SDK packages (fulla-oauth2 / common / common::testing /
@@ -39,4 +39,4 @@ target_link_libraries(${PROJECT_NAME}
 
 oauth2_apply_sanitizer(${PROJECT_NAME})
 
-set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD ${CMAKE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)

@@ -49,7 +49,7 @@ int main() {
             (root / 'probe.cc').write_text(source)
             for social in (False, True):
                 exe = root / ('probe-on' if social else 'probe-off')
-                command = ['g++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-DWITH_WEBAUTHN',
+                command = ['g++', '-std=c++20', '-Wall', '-Wextra', '-Werror', '-DWITH_WEBAUTHN',
                            '-I', str(REPO / 'tests/common'), str(root / 'probe.cc'), '-o', str(exe)]
                 if social:
                     command.append('-DWITH_SOCIAL')

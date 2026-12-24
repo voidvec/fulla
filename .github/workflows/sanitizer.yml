@@ -86,9 +86,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.conan2
-          key: conan-${{ runner.os }}-v1-cpp17-debug-${{ hashFiles('conanfile.py', 'conan.lock') }}
+          key: conan-${{ runner.os }}-v1-cpp20-debug-${{ hashFiles('conanfile.py', 'conan.lock') }}
           restore-keys: |
-            conan-${{ runner.os }}-v1-cpp17-debug-
+            conan-${{ runner.os }}-v1-cpp20-debug-
 
       - name: Prepare ccache (compile cache)
         # Same rationale as _build-test.yml (2026-11-07): the build dominates
@@ -106,7 +106,7 @@ jobs:
         run: |
           conan export tools/conan/drogon
           conan install . --output-folder=build/$PRESET --build=missing \
-            -s build_type=Debug -s compiler.cppstd=17
+            -s build_type=Debug -s compiler.cppstd=20
           # drogon_ctl lives in the Conan package cache, not in $PATH;
           # drogon_create_views() invokes it at build time, so prepend its
           # directory for the subsequent cmake --build step (same fix the
@@ -222,10 +222,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.conan2
-          key: conan-${{ runner.os }}-tsan-deps-v1-cpp17-debug-${{ hashFiles('conanfile.py', 'conan.lock', 'tools/sanitizers/tsan-dependencies.profile') }}
+          key: conan-${{ runner.os }}-tsan-deps-v1-cpp20-debug-${{ hashFiles('conanfile.py', 'conan.lock', 'tools/sanitizers/tsan-dependencies.profile') }}
           restore-keys: |
-            conan-${{ runner.os }}-tsan-deps-v1-cpp17-debug-
-            conan-${{ runner.os }}-v1-cpp17-debug-
+            conan-${{ runner.os }}-tsan-deps-v1-cpp20-debug-
+            conan-${{ runner.os }}-v1-cpp20-debug-
 
       - name: Prepare ccache (compile cache)
         # Same rationale as _build-test.yml (2026-11-07).
@@ -245,7 +245,7 @@ jobs:
           mkdir -p "build/$PRESET"
           conan export tools/conan/drogon
           conan install . --output-folder=build/$PRESET --build=missing \
-            -s build_type=Debug -s compiler.cppstd=17 \
+            -s build_type=Debug -s compiler.cppstd=20 \
             -pr:h default -pr:h tools/sanitizers/tsan-dependencies.profile \
             --format=json --out-file="build/$PRESET/conan-tsan-graph.json"
           DROGON_BIN_DIR="$(python3 tools/sanitizers/verify_tsan_dependencies.py \
