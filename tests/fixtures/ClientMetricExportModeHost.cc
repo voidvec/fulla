@@ -539,7 +539,7 @@ int main(int argc, char **argv)
     if (mode == "invalid")
     {
         // Invoke the production OAuth2Plugin startup path through Drogon's
-        // DrClassMap reflection factory (avoiding Drogon 1.9.13's #300 static
+        // DrClassMap reflection factory (avoiding Drogon <= 1.9.14's #300 static
         // teardown abort when a plugin throws mid-app().run()).
         Json::Value oauthConfig;
         for (const auto &entry : config["plugins"])
