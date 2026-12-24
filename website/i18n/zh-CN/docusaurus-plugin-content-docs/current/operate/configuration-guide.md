@@ -593,3 +593,9 @@ Fulla 默认开放注册（任何人都可以创建账户）。需要限定注�
   - `FULLA_OTEL_ENABLED`、`FULLA_OTEL_EXPORTER_ENDPOINT`、`FULLA_OTEL_SERVICE_NAME`、`FULLA_OTEL_SAMPLE_RATIO`：OTLP HTTP/JSON 分布式追踪与 W3C `traceparent` 透传。
   - `FULLA_LOG_FORMAT=json`：结构化 JSON 日志，保留原始日志级别并自动脱敏凭据。
   - `FULLA_AUDIT_CHAIN_STREAM_ID`：按副本划分的审计哈希链流前缀；配置 `custom_config.audit.checkpoint_signing_key_file`（RSA PEM）与可选 `checkpoint_key_id` 可周期性向 `audit_chain_checkpoints` 写入 RS256 签名检查点。
+
+## 19. 数据库客户端韧性配置（Drogon 1.9.14+）
+
+- **`db_clients[].reconnect_interval`**（秒，Drogon 1.9.14 `#2611`，Drogon 默认 `1.0`）：PostgreSQL 不可达时自动重连的间隔时间。`config.prod.json` 默认设为 `2.0`，用于降低数据库故障切换期间的重连风暴与日志量。
+- **`db_clients[].timeout`**（秒）：排队等待连接池分配连接的 SQL 请求最长等待时间。所有随仓配置文件均已统一为有限值（`config.json` / `config.dev.json` 为 `30.0`，`config.bench.json` / `config.prod.json` 为 `60.0`），不再使用 `-1.0`（永不超时），避免连接池耗尽时请求静默堆积。
+
