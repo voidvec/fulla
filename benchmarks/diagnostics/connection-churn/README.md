@@ -4,7 +4,7 @@ This standalone fixture isolates HTTP connection handling from Fulla, PostgreSQL
 Redis and authentication. It is diagnostic infrastructure, not evidence that
 #303 is fixed. The known upstream static-destructor issue #300 is out of scope.
 
-Use the repository's Drogon 1.9.13 Conan toolchain in an isolated Linux test
+Use the repository's Drogon 1.9.14 Conan toolchain in an isolated Linux test
 environment. Configure this directory separately; it is not in the product build:
 
 ```sh
@@ -70,7 +70,7 @@ Use actual attempt counts and elapsed time to report achieved rates; the pacer
 does not guarantee the requested cap is reached.
 Run without concurrent builds, tests or other benchmark clients on the machine.
 
-**Linux configuration semantics matter.** In Drogon 1.9.13,
+**Linux configuration semantics matter.** In Drogon <= 1.9.14,
 `ListenerManager::createListeners()` creates one `HttpServer` per IO loop, and
 `HttpServer` uses Trantor's default `reUsePort=true`. On Linux, the application
 `reuse_port=false` setting adds a startup port-availability check; it does not
