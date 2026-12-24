@@ -11,8 +11,16 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ## [Unreleased]
 
+### ⚠️ Breaking (toolchain — anchored to `v2.0.0` MAJOR)
+
+- **Minimum C++ standard raised unconditionally from C++17 to C++20 (`CR-2.2`, `ADR-0017`)**: updated root `CMakeLists.txt`, `examples/full-stack-host`, all CMake presets, CI workflows (`-cpp20-` cache keys), and local `tools/conan/drogon` recipe (`check_min_cppstd(self, 20)`) to C++20; removed the obsolete C++20 `std::codecvt_utf8_utf16` redefinition branch from `cmake/orm_compat.h`; added `tools/conan/check_cppstd_abi.py` to prevent stale `cppstd=17` framework packages in the resolved Conan graph.
+
 ### Added
 
+- **Framework-neutral C++20 coroutine `Task<T>` and `#2640` verification (`CR-2.1`, `CR-2.5`)**: added `libs/common/include/fulla/common/coro/Task.h` (zero Drogon dependency, lazy, symmetric transfer, `Task<T&>` forbidden) with 10,000-iteration stack-depth tests, bidirectional `drogon::Task` interop tests, `when_all` fast-error/slow-success lifetime tests, and compile-time + runtime verification of upstream `#2640` (`CallbackAwaiter::await_resume()` by value).
+- **Runtime coroutine migration switch & unified `dispatchCoro` trampoline (`CR-2.3`)**: added `custom_config.coroutines.migrated_routes_enabled` (`FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1|0`) anchored across all 5 shipped configs, `CoroSwitch`, and `dispatchCoro` (member-function pointer only, by-value path parameter copying, `OnceResponse`, unified exception handling).
+- **ADR-0017, transition-flag release policy, and coroutine static guards (`CR-2.4`)**: added bilingual `ADR-0017` (superseding `ADR-0012`, amending `ADR-0006`), added the Transition Flag lifecycle clause to bilingual `versioning-and-release.md`, added `arch-guard` rules `R6`/`R7`, and added `tools/coro-guard/coro_guard.py` wired into CI `static-checks`.
+- **Read-only domain contexts on `OAuth2Plugin` (`AR-2a`)**: added `libs/drogon/include/fulla/drogon/plugin/PluginContexts.h` (`ProtocolContext`, `IdentityContext`, `StorageContext`, `ObservabilityContext`) and ADDITIVE accessors on `OAuth2Plugin` without breaking or deprecating existing `getXxx()` methods yet.
 - **Machine-readable coroutine migration inventory (`DR-0.3`)**: added `tools/migration-inventory/coroutine-migration-inventory.json` (80 multi-step async orchestration units across W1–W4 indexed against 970 `DROGON_TEST` cases, selecting `PasswordResetService.cc` as Pilot 1) and `tools/migration-inventory/validate_inventory.py`.
 - **Architecture guard ratchets (`AR-1`)**: added `R4b` (`libs/drogon/src` `Mapper<T>` cap = 201), `R4c` (upper-layer `execSqlAsync` caps = 36 / 12), `R8` (prohibit new HTTP-coupled `*Service.h` pseudo-services with 15 frozen legacy exemptions), and `--selftest` to `tools/arch-guard/arch_guard.py`.
 - **Framework-level HTTP error & framing contract tests (`DR-1.4`)**: added `tests/integration/error/FrameworkErrorContractTest.cc` guarding string-only controller path parameters, Stage-1 default 404/405 responses (D9a), and Drogon 1.9.14 ambiguous `Content-Length` + `Transfer-Encoding` 400 rejection (`#2550`), and documented `getExceptionHandler()` vs `getCustomErrorHandler()` separation in `ExceptionHandlerSetup.cc`.

@@ -692,3 +692,9 @@ native Prometheus families are emitted alongside the bounded client aggregates:
 - **`db_clients[].reconnect_interval`** (seconds, Drogon 1.9.14 `#2611`, Drogon default `1.0`): interval between automatic PostgreSQL reconnect attempts when the database is unreachable. `config.prod.json` sets `2.0` to dampen reconnect storms and log volume during DB failovers.
 - **`db_clients[].timeout`** (seconds): maximum time a queued SQL request waits for a pool connection before failing fast. All shipped profiles now use finite bounds (`30.0` in `config.json` / `config.dev.json`, `60.0` in `config.bench.json` / `config.prod.json`) rather than `-1.0` (infinite wait), preventing silent request pileups under pool exhaustion.
 
+## 20. Coroutines Migration Switch (v2.0.0+, Transition Flag)
+
+- **`custom_config.coroutines.migrated_routes_enabled`** (boolean, default `true`; env override `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1|0`): temporary **Transition Flag** (per [ADR-0017](../adr/ADR-0017.md) and [Versioning & Release §10](../contribute/versioning-and-release.md#transition--migration-flags)) read once at startup.
+- **Exact scope**: setting `false` / `0` routes only **existing inventory entries** (`tools/migration-inventory/coroutine-migration-inventory.json`) back to their frozen callback twins. Newly authored coroutine-only handlers are outside the inventory and continue running as coroutines (roll back via container image rollback or `git revert` if needed).
+- **Sunset**: once the migration inventory is empty and stable for >= 2 MINOR releases and 30 days, the key emits a startup deprecation warning for one MINOR cycle and is removed in the following MINOR release.
+
