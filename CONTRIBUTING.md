@@ -11,7 +11,7 @@ something? See [SUPPORT.md](SUPPORT.md) for the right channel.
 
 | Tool | Version |
 |------|---------|
-| C++ compiler | C++17 (MSVC 2022 / GCC 9+ / Clang 10+) |
+| C++ compiler | C++20 (MSVC 2022 19.29+ / GCC 11+ / Clang 15+) |
 | CMake | 3.21+ |
 | Conan | 2.x |
 | Node.js | 18+ (frontends only) |
@@ -24,7 +24,7 @@ The canonical build is Conan 2 + CMake presets — the same flow CI runs:
 ```bash
 conan export tools/conan/drogon
 conan install . --output-folder=build/linux-release --build=missing \
-  -s build_type=Release -s compiler.cppstd=17
+  -s build_type=Release -s compiler.cppstd=20
 cmake --preset linux-release          # or windows-msvc / macos-arm64
 cmake --build --preset linux-release
 ctest --test-dir build/linux-release --output-on-failure

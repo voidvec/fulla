@@ -4,7 +4,7 @@ sidebar_position: 0
 
 # 开始
 
-**Fulla** 是以 C++17 构建的高性能开源身份与访问管理（IAM）核心：生产级 OAuth2/OIDC
+**Fulla** 是以 C++20 构建的高性能开源身份与访问管理（IAM）核心：生产级 OAuth2/OIDC
 授权服务器，完整覆盖用户认证、MFA、WebAuthn、RBAC 与多租户——既可作为**开箱即用的
 产品**（Docker/Helm）部署，也可作为**可嵌入的 C++ SDK**（`find_package(fulla-*)`）集成。
 
