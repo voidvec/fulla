@@ -298,8 +298,9 @@ LOG_WARNING at config load time as the annotation mechanism.
 ### Transition / Migration Flags
 
 Runtime flags introduced solely as a temporary safety net for an explicit,
-bounded migration follow a dedicated **Transition Flag** lifecycle instead of
-requiring a MAJOR bump for removal:
+bounded migration (such as `coroutines.migrated_routes_enabled` in
+[ADR-0017](../adr/ADR-0017.md)) follow a dedicated **Transition Flag**
+lifecycle instead of requiring a MAJOR bump for removal:
 
 1. **Declare sunset at introduction**: the introducing release notes and
    configuration guide explicitly label the key as a temporary transition flag

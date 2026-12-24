@@ -54,9 +54,19 @@ jobs:
 
       - name: Check Architecture Layering (arch-guard)
         # Domain libs (common/oauth2/identity) must stay framework-agnostic:
-        # no <drogon/...> includes, no drogon::orm, and oauth2/identity must not
-        # include each other. Pure source scan, platform-independent.
-        run: python3 tools/arch-guard/arch_guard.py
+        # no <drogon/...> includes, no drogon::orm, no Drogon coroutines (R6/R7),
+        # and oauth2/identity must not include each other.
+        run: |
+          python3 tools/arch-guard/arch_guard.py --selftest
+          python3 tools/arch-guard/arch_guard.py
+
+      - name: Check C++20 coroutine safety & migration inventory (coro-guard)
+        run: |
+          python3 tools/coro-guard/coro_guard.py --selftest
+          python3 tools/coro-guard/coro_guard.py
+          python3 tools/migration-inventory/validate_inventory.py --selftest
+          python3 tools/migration-inventory/validate_inventory.py
+          python3 tools/conan/check_cppstd_abi.py --selftest
 
       - name: Check double-move lambda captures (double_move_guard)
         # A-2 crash guard (#183): one callback std::move'd into BOTH sibling
