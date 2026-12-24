@@ -1,3 +1,4 @@
+
 /**
  *
  *  Users.h
@@ -38,15 +39,26 @@ namespace drogon_model
 {
 namespace fulla_db
 {
+
+
 class EmailVerificationTokens;
+
 class Oauth2AccessTokens;
+
 class Oauth2SubjectMappings;
+
 class Oauth2UserConsents;
+
 class Organizations;
+
 class PasswordResetTokens;
+
 class Roles;
+
 class UserRoles;
+
 class WebauthnCredentials;
+
 
 class Users
 {
@@ -78,14 +90,19 @@ class Users
         static const std::string _scim_external_id;
         static const std::string _updated_at;
         static const std::string _email_blind_index;
+
     };
 
     static const int primaryKeyNumber;
     static const std::string tableName;
     static const bool hasPrimaryKey;
+
     static const std::string primaryKeyName;
+
     using PrimaryKeyType = int32_t;
     const PrimaryKeyType &getPrimaryKey() const;
+
+
 
     /**
      * @brief constructor
@@ -362,6 +379,7 @@ class Users
     void setEmailBlindIndexToNull() noexcept;
 
 
+
     static size_t getColumnNumber() noexcept {  return 25;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
@@ -369,38 +387,47 @@ class Users
     std::string toString() const;
     Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
     /// Relationship interfaces
+
     std::vector<Oauth2AccessTokens> getAccessTokens(const drogon::orm::DbClientPtr &clientPtr) const;
     void getAccessTokens(const drogon::orm::DbClientPtr &clientPtr,
                          const std::function<void(std::vector<Oauth2AccessTokens>)> &rcb,
                          const drogon::orm::ExceptionCallback &ecb) const;
+
     std::vector<std::pair<Roles,UserRoles>> getRole(const drogon::orm::DbClientPtr &clientPtr) const;
     void getRole(const drogon::orm::DbClientPtr &clientPtr,
                  const std::function<void(std::vector<std::pair<Roles,UserRoles>>)> &rcb,
                  const drogon::orm::ExceptionCallback &ecb) const;
+
     std::vector<Oauth2UserConsents> getUserConsents(const drogon::orm::DbClientPtr &clientPtr) const;
     void getUserConsents(const drogon::orm::DbClientPtr &clientPtr,
                          const std::function<void(std::vector<Oauth2UserConsents>)> &rcb,
                          const drogon::orm::ExceptionCallback &ecb) const;
+
     std::vector<Oauth2SubjectMappings> getSubjectMappings(const drogon::orm::DbClientPtr &clientPtr) const;
     void getSubjectMappings(const drogon::orm::DbClientPtr &clientPtr,
                             const std::function<void(std::vector<Oauth2SubjectMappings>)> &rcb,
                             const drogon::orm::ExceptionCallback &ecb) const;
+
     std::vector<EmailVerificationTokens> getEmailVerificationTokens(const drogon::orm::DbClientPtr &clientPtr) const;
     void getEmailVerificationTokens(const drogon::orm::DbClientPtr &clientPtr,
                                     const std::function<void(std::vector<EmailVerificationTokens>)> &rcb,
                                     const drogon::orm::ExceptionCallback &ecb) const;
+
     std::vector<PasswordResetTokens> getPasswordResetTokens(const drogon::orm::DbClientPtr &clientPtr) const;
     void getPasswordResetTokens(const drogon::orm::DbClientPtr &clientPtr,
                                 const std::function<void(std::vector<PasswordResetTokens>)> &rcb,
                                 const drogon::orm::ExceptionCallback &ecb) const;
+
     std::vector<WebauthnCredentials> getWebauthnCredentials(const drogon::orm::DbClientPtr &clientPtr) const;
     void getWebauthnCredentials(const drogon::orm::DbClientPtr &clientPtr,
                                 const std::function<void(std::vector<WebauthnCredentials>)> &rcb,
                                 const drogon::orm::ExceptionCallback &ecb) const;
+
     Organizations getOrganizations(const drogon::orm::DbClientPtr &clientPtr) const;
     void getOrganizations(const drogon::orm::DbClientPtr &clientPtr,
                           const std::function<void(Organizations)> &rcb,
                           const drogon::orm::ExceptionCallback &ecb) const;
+
   private:
     friend drogon::orm::Mapper<Users>;
     friend drogon::orm::BaseBuilder<Users, true, true>;
@@ -441,6 +468,7 @@ class Users
     std::shared_ptr<std::string> scimExternalId_;
     std::shared_ptr<::trantor::Date> updatedAt_;
     std::shared_ptr<std::string> emailBlindIndex_;
+
     struct MetaData
     {
         const std::string colName_;
@@ -456,13 +484,19 @@ class Users
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
+
         static const std::string sql="select * from " + tableName + " where id = $1";
+
+
         return sql;
     }
 
     static const std::string &sqlForDeletingByPrimaryKey()
     {
+
         static const std::string sql="delete from " + tableName + " where id = $1";
+
+
         return sql;
     }
     std::string sqlForInserting(bool &needSelection) const
@@ -472,21 +506,25 @@ class Users
         needSelection = false;
             sql += "id,";
             ++parametersCount;
+
         if(dirtyFlag_[1])
         {
             sql += "username,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[2])
         {
             sql += "password_hash,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[3])
         {
             sql += "salt,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[4])
         {
             sql += "email,";
@@ -494,33 +532,39 @@ class Users
         }
         sql += "created_at,";
         ++parametersCount;
+
         if(!dirtyFlag_[5])
         {
             needSelection=true;
         }
         sql += "public_sub,";
         ++parametersCount;
+
         if(!dirtyFlag_[6])
         {
             needSelection=true;
         }
         sql += "email_verified,";
         ++parametersCount;
+
         if(!dirtyFlag_[7])
         {
             needSelection=true;
         }
         sql += "mfa_enabled,";
         ++parametersCount;
+
         if(!dirtyFlag_[8])
         {
             needSelection=true;
         }
+
         if(dirtyFlag_[9])
         {
             sql += "mfa_secret,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[10])
         {
             sql += "mfa_backup_codes,";
@@ -528,37 +572,44 @@ class Users
         }
         sql += "failed_login_count,";
         ++parametersCount;
+
         if(!dirtyFlag_[11])
         {
             needSelection=true;
         }
         sql += "locked_until,";
         ++parametersCount;
+
         if(!dirtyFlag_[12])
         {
             needSelection=true;
         }
         sql += "last_failed_login,";
         ++parametersCount;
+
         if(!dirtyFlag_[13])
         {
             needSelection=true;
         }
+
         if(dirtyFlag_[14])
         {
             sql += "org_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[15])
         {
             sql += "mfa_pending_client_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[16])
         {
             sql += "mfa_pending_redirect_uri,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[17])
         {
             sql += "deleted_at,";
@@ -566,15 +617,18 @@ class Users
         }
         sql += "must_change_password,";
         ++parametersCount;
+
         if(!dirtyFlag_[18])
         {
             needSelection=true;
         }
+
         if(dirtyFlag_[19])
         {
             sql += "display_name,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[20])
         {
             sql += "avatar_url,";
@@ -582,10 +636,12 @@ class Users
         }
         sql += "custom_attributes,";
         ++parametersCount;
+
         if(!dirtyFlag_[21])
         {
             needSelection=true;
         }
+
         if(dirtyFlag_[22])
         {
             sql += "scim_external_id,";
@@ -593,16 +649,19 @@ class Users
         }
         sql += "updated_at,";
         ++parametersCount;
+
         if(!dirtyFlag_[23])
         {
             needSelection=true;
         }
+
         if(dirtyFlag_[24])
         {
             sql += "email_blind_index,";
             ++parametersCount;
         }
         needSelection=true;
+
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -611,174 +670,260 @@ class Users
         else
             sql += ") values (";
 
+
         int placeholder=1;
         char placeholderStr[64];
         size_t n=0;
+
         sql +="default,";
+
         if(dirtyFlag_[1])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[2])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[3])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[4])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[5])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[6])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[7])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[8])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[9])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[10])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[11])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[12])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[13])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[14])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[15])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[16])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[17])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[18])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[19])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[20])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[21])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[22])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[23])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[24])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(parametersCount > 0)
         {
             sql.resize(sql.length() - 1);
         }
+
         if(needSelection)
         {
             sql.append(") returning *");
@@ -787,9 +932,11 @@ class Users
         {
             sql.append(1, ')');
         }
+
         LOG_TRACE << sql;
         return sql;
     }
 };
 } // namespace fulla_db
+
 } // namespace drogon_model

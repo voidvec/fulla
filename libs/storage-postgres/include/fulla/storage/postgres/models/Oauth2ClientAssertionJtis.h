@@ -1,3 +1,4 @@
+
 /**
  *
  *  Oauth2ClientAssertionJtis.h
@@ -39,6 +40,8 @@ namespace drogon_model
 namespace fulla_db
 {
 
+
+
 class Oauth2ClientAssertionJtis
 {
   public:
@@ -48,14 +51,18 @@ class Oauth2ClientAssertionJtis
         static const std::string _jti;
         static const std::string _expires_at;
         static const std::string _created_at;
+
     };
 
     static const int primaryKeyNumber;
     static const std::string tableName;
     static const bool hasPrimaryKey;
+
     static const std::vector<std::string> primaryKeyName;
     using PrimaryKeyType = std::tuple<std::string,std::string>;//client_id,jti
+
     PrimaryKeyType getPrimaryKey() const;
+
 
     /**
      * @brief constructor
@@ -134,6 +141,7 @@ class Oauth2ClientAssertionJtis
     void setCreatedAt(const ::trantor::Date &pCreatedAt) noexcept;
 
 
+
     static size_t getColumnNumber() noexcept {  return 4;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
@@ -141,6 +149,7 @@ class Oauth2ClientAssertionJtis
     std::string toString() const;
     Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
     /// Relationship interfaces
+
   private:
     friend drogon::orm::Mapper<Oauth2ClientAssertionJtis>;
     friend drogon::orm::BaseBuilder<Oauth2ClientAssertionJtis, true, true>;
@@ -160,6 +169,7 @@ class Oauth2ClientAssertionJtis
     std::shared_ptr<std::string> jti_;
     std::shared_ptr<int64_t> expiresAt_;
     std::shared_ptr<::trantor::Date> createdAt_;
+
     struct MetaData
     {
         const std::string colName_;
@@ -175,13 +185,17 @@ class Oauth2ClientAssertionJtis
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
+
         static const std::string sql="select * from " + tableName + " where client_id = $1 and jti = $2";
+
         return sql;
     }
 
     static const std::string &sqlForDeletingByPrimaryKey()
     {
+
         static const std::string sql="delete from " + tableName + " where client_id = $1 and jti = $2";
+
         return sql;
     }
     std::string sqlForInserting(bool &needSelection) const
@@ -189,16 +203,19 @@ class Oauth2ClientAssertionJtis
         std::string sql="insert into " + tableName + " (";
         size_t parametersCount = 0;
         needSelection = false;
+
         if(dirtyFlag_[0])
         {
             sql += "client_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[1])
         {
             sql += "jti,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[2])
         {
             sql += "expires_at,";
@@ -206,10 +223,12 @@ class Oauth2ClientAssertionJtis
         }
         sql += "created_at,";
         ++parametersCount;
+
         if(!dirtyFlag_[3])
         {
             needSelection=true;
         }
+
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -218,37 +237,53 @@ class Oauth2ClientAssertionJtis
         else
             sql += ") values (";
 
+
         int placeholder=1;
         char placeholderStr[64];
         size_t n=0;
+
         if(dirtyFlag_[0])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[1])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[2])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[3])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(parametersCount > 0)
         {
             sql.resize(sql.length() - 1);
         }
+
         if(needSelection)
         {
             sql.append(") returning *");
@@ -257,9 +292,11 @@ class Oauth2ClientAssertionJtis
         {
             sql.append(1, ')');
         }
+
         LOG_TRACE << sql;
         return sql;
     }
 };
 } // namespace fulla_db
+
 } // namespace drogon_model

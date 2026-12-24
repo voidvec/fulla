@@ -1,3 +1,4 @@
+
 /**
  *
  *  Oauth2AccessTokens.h
@@ -38,8 +39,12 @@ namespace drogon_model
 {
 namespace fulla_db
 {
+
+
 class Oauth2Clients;
+
 class Organizations;
+
 
 class Oauth2AccessTokens
 {
@@ -62,14 +67,19 @@ class Oauth2AccessTokens
         static const std::string _org_id;
         static const std::string _actor_claim;
         static const std::string _exchanged_from_token_hash;
+
     };
 
     static const int primaryKeyNumber;
     static const std::string tableName;
     static const bool hasPrimaryKey;
+
     static const std::string primaryKeyName;
+
     using PrimaryKeyType = std::string;
     const PrimaryKeyType &getPrimaryKey() const;
+
+
 
     /**
      * @brief constructor
@@ -262,6 +272,7 @@ class Oauth2AccessTokens
     void setExchangedFromTokenHashToNull() noexcept;
 
 
+
     static size_t getColumnNumber() noexcept {  return 16;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
@@ -269,14 +280,17 @@ class Oauth2AccessTokens
     std::string toString() const;
     Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
     /// Relationship interfaces
+
     Oauth2Clients getClient(const drogon::orm::DbClientPtr &clientPtr) const;
     void getClient(const drogon::orm::DbClientPtr &clientPtr,
                    const std::function<void(Oauth2Clients)> &rcb,
                    const drogon::orm::ExceptionCallback &ecb) const;
+
     Organizations getOrganizations(const drogon::orm::DbClientPtr &clientPtr) const;
     void getOrganizations(const drogon::orm::DbClientPtr &clientPtr,
                           const std::function<void(Organizations)> &rcb,
                           const drogon::orm::ExceptionCallback &ecb) const;
+
   private:
     friend drogon::orm::Mapper<Oauth2AccessTokens>;
     friend drogon::orm::BaseBuilder<Oauth2AccessTokens, true, true>;
@@ -308,6 +322,7 @@ class Oauth2AccessTokens
     std::shared_ptr<int32_t> orgId_;
     std::shared_ptr<std::string> actorClaim_;
     std::shared_ptr<std::string> exchangedFromTokenHash_;
+
     struct MetaData
     {
         const std::string colName_;
@@ -323,13 +338,19 @@ class Oauth2AccessTokens
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
+
         static const std::string sql="select * from " + tableName + " where token = $1";
+
+
         return sql;
     }
 
     static const std::string &sqlForDeletingByPrimaryKey()
     {
+
         static const std::string sql="delete from " + tableName + " where token = $1";
+
+
         return sql;
     }
     std::string sqlForInserting(bool &needSelection) const
@@ -337,26 +358,31 @@ class Oauth2AccessTokens
         std::string sql="insert into " + tableName + " (";
         size_t parametersCount = 0;
         needSelection = false;
+
         if(dirtyFlag_[0])
         {
             sql += "token,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[1])
         {
             sql += "client_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[2])
         {
             sql += "user_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[3])
         {
             sql += "scope,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[4])
         {
             sql += "expires_at,";
@@ -364,22 +390,26 @@ class Oauth2AccessTokens
         }
         sql += "revoked,";
         ++parametersCount;
+
         if(!dirtyFlag_[5])
         {
             needSelection=true;
         }
         sql += "issued_at,";
         ++parametersCount;
+
         if(!dirtyFlag_[6])
         {
             needSelection=true;
         }
         sql += "issuer,";
         ++parametersCount;
+
         if(!dirtyFlag_[7])
         {
             needSelection=true;
         }
+
         if(dirtyFlag_[8])
         {
             sql += "audience,";
@@ -387,41 +417,49 @@ class Oauth2AccessTokens
         }
         sql += "not_before,";
         ++parametersCount;
+
         if(!dirtyFlag_[9])
         {
             needSelection=true;
         }
         sql += "introspect_count,";
         ++parametersCount;
+
         if(!dirtyFlag_[10])
         {
             needSelection=true;
         }
+
         if(dirtyFlag_[11])
         {
             sql += "revoked_at,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[12])
         {
             sql += "revoked_by,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[13])
         {
             sql += "org_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[14])
         {
             sql += "actor_claim,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[15])
         {
             sql += "exchanged_from_token_hash,";
             ++parametersCount;
         }
+
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -430,113 +468,169 @@ class Oauth2AccessTokens
         else
             sql += ") values (";
 
+
         int placeholder=1;
         char placeholderStr[64];
         size_t n=0;
+
         if(dirtyFlag_[0])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[1])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[2])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[3])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[4])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[5])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[6])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[7])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[8])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[9])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[10])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[11])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[12])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[13])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[14])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[15])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(parametersCount > 0)
         {
             sql.resize(sql.length() - 1);
         }
+
         if(needSelection)
         {
             sql.append(") returning *");
@@ -545,9 +639,11 @@ class Oauth2AccessTokens
         {
             sql.append(1, ')');
         }
+
         LOG_TRACE << sql;
         return sql;
     }
 };
 } // namespace fulla_db
+
 } // namespace drogon_model

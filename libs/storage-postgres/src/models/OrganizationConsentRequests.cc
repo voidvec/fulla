@@ -1,3 +1,4 @@
+
 /**
  *
  *  OrganizationConsentRequests.cc
@@ -6,27 +7,48 @@
  */
 
 #include "OrganizationConsentRequests.h"
+
 #include "Oauth2Clients.h"
+
 #include "Organizations.h"
+
 #include "Users.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string OrganizationConsentRequests::Cols::_id = "\"id\"";
+
 const std::string OrganizationConsentRequests::Cols::_organization_id = "\"organization_id\"";
+
 const std::string OrganizationConsentRequests::Cols::_client_id = "\"client_id\"";
+
 const std::string OrganizationConsentRequests::Cols::_requested_by = "\"requested_by\"";
+
 const std::string OrganizationConsentRequests::Cols::_requested_at = "\"requested_at\"";
+
 const std::string OrganizationConsentRequests::Cols::_status = "\"status\"";
+
 const std::string OrganizationConsentRequests::Cols::_decided_by = "\"decided_by\"";
+
 const std::string OrganizationConsentRequests::Cols::_decided_at = "\"decided_at\"";
+
 const std::string OrganizationConsentRequests::Cols::_reject_reason = "\"reject_reason\"";
+
+
 const std::string OrganizationConsentRequests::primaryKeyName = "id";
+
+
 const bool OrganizationConsentRequests::hasPrimaryKey = true;
+
 const std::string OrganizationConsentRequests::tableName = "\"organization_consent_requests\"";
 
 const std::vector<typename OrganizationConsentRequests::MetaData> OrganizationConsentRequests::metaData_={
@@ -39,6 +61,7 @@ const std::vector<typename OrganizationConsentRequests::MetaData> OrganizationCo
 {"decided_by","int32_t","integer",4,0,0,0},
 {"decided_at","::trantor::Date","timestamp with time zone",0,0,0,0},
 {"reject_reason","std::string","text",0,0,0,0}
+
 };
 const std::string &OrganizationConsentRequests::getColumnName(size_t index) noexcept(false)
 {
@@ -49,27 +72,41 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Row &r, const ssi
 {
     if(indexOffset < 0)
     {
+
         if(!r["id"].isNull())
         {
+
             id_=std::make_shared<int32_t>(r["id"].as<int32_t>());
+
         }
+
         if(!r["organization_id"].isNull())
         {
+
             organizationId_=std::make_shared<int32_t>(r["organization_id"].as<int32_t>());
+
         }
+
         if(!r["client_id"].isNull())
         {
+
             clientId_=std::make_shared<std::string>(r["client_id"].as<std::string>());
+
         }
+
         if(!r["requested_by"].isNull())
         {
+
             requestedBy_=std::make_shared<int32_t>(r["requested_by"].as<int32_t>());
+
         }
+
         if(!r["requested_at"].isNull())
         {
             auto timeStr = r["requested_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -87,19 +124,27 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Row &r, const ssi
                 requestedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         if(!r["status"].isNull())
         {
+
             status_=std::make_shared<std::string>(r["status"].as<std::string>());
+
         }
+
         if(!r["decided_by"].isNull())
         {
+
             decidedBy_=std::make_shared<int32_t>(r["decided_by"].as<int32_t>());
+
         }
+
         if(!r["decided_at"].isNull())
         {
             auto timeStr = r["decided_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -117,10 +162,14 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Row &r, const ssi
                 decidedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         if(!r["reject_reason"].isNull())
         {
+
             rejectReason_=std::make_shared<std::string>(r["reject_reason"].as<std::string>());
+
         }
+
     }
     else
     {
@@ -131,32 +180,46 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Row &r, const ssi
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             id_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             organizationId_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             clientId_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             requestedBy_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -174,22 +237,30 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Row &r, const ssi
                 requestedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         index = offset + 5;
         if(!r[index].isNull())
         {
+
             status_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 6;
         if(!r[index].isNull())
         {
+
             decidedBy_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 7;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -207,11 +278,15 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Row &r, const ssi
                 decidedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         index = offset + 8;
         if(!r[index].isNull())
         {
+
             rejectReason_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
     }
 
 }
@@ -223,6 +298,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -231,6 +307,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -239,6 +316,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             organizationId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[1]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -247,6 +325,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             clientId_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -255,6 +334,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             requestedBy_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[3]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -263,6 +343,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             auto timeStr = pJson[pMasqueradingVector[4]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -281,6 +362,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             }
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -289,6 +371,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             status_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -297,6 +380,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             decidedBy_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[6]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -305,6 +389,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             auto timeStr = pJson[pMasqueradingVector[7]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -323,6 +408,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             }
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -331,10 +417,12 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             rejectReason_=std::make_shared<std::string>(pJson[pMasqueradingVector[8]].asString());
         }
     }
+
 }
 
 OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         dirtyFlag_[0]=true;
@@ -343,6 +431,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("organization_id"))
     {
         dirtyFlag_[1]=true;
@@ -351,6 +440,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             organizationId_=std::make_shared<int32_t>((int32_t)pJson["organization_id"].asInt64());
         }
     }
+
     if(pJson.isMember("client_id"))
     {
         dirtyFlag_[2]=true;
@@ -359,6 +449,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             clientId_=std::make_shared<std::string>(pJson["client_id"].asString());
         }
     }
+
     if(pJson.isMember("requested_by"))
     {
         dirtyFlag_[3]=true;
@@ -367,6 +458,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             requestedBy_=std::make_shared<int32_t>((int32_t)pJson["requested_by"].asInt64());
         }
     }
+
     if(pJson.isMember("requested_at"))
     {
         dirtyFlag_[4]=true;
@@ -375,6 +467,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             auto timeStr = pJson["requested_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -393,6 +486,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             }
         }
     }
+
     if(pJson.isMember("status"))
     {
         dirtyFlag_[5]=true;
@@ -401,6 +495,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             status_=std::make_shared<std::string>(pJson["status"].asString());
         }
     }
+
     if(pJson.isMember("decided_by"))
     {
         dirtyFlag_[6]=true;
@@ -409,6 +504,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             decidedBy_=std::make_shared<int32_t>((int32_t)pJson["decided_by"].asInt64());
         }
     }
+
     if(pJson.isMember("decided_at"))
     {
         dirtyFlag_[7]=true;
@@ -417,6 +513,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             auto timeStr = pJson["decided_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -435,6 +532,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             }
         }
     }
+
     if(pJson.isMember("reject_reason"))
     {
         dirtyFlag_[8]=true;
@@ -443,6 +541,7 @@ OrganizationConsentRequests::OrganizationConsentRequests(const Json::Value &pJso
             rejectReason_=std::make_shared<std::string>(pJson["reject_reason"].asString());
         }
     }
+
 }
 
 void OrganizationConsentRequests::updateByMasqueradedJson(const Json::Value &pJson,
@@ -453,6 +552,7 @@ void OrganizationConsentRequests::updateByMasqueradedJson(const Json::Value &pJs
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -460,6 +560,7 @@ void OrganizationConsentRequests::updateByMasqueradedJson(const Json::Value &pJs
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -468,6 +569,7 @@ void OrganizationConsentRequests::updateByMasqueradedJson(const Json::Value &pJs
             organizationId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[1]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -476,6 +578,7 @@ void OrganizationConsentRequests::updateByMasqueradedJson(const Json::Value &pJs
             clientId_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -484,6 +587,7 @@ void OrganizationConsentRequests::updateByMasqueradedJson(const Json::Value &pJs
             requestedBy_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[3]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -492,6 +596,7 @@ void OrganizationConsentRequests::updateByMasqueradedJson(const Json::Value &pJs
             auto timeStr = pJson[pMasqueradingVector[4]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -510,6 +615,7 @@ void OrganizationConsentRequests::updateByMasqueradedJson(const Json::Value &pJs
             }
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -518,6 +624,7 @@ void OrganizationConsentRequests::updateByMasqueradedJson(const Json::Value &pJs
             status_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -526,6 +633,7 @@ void OrganizationConsentRequests::updateByMasqueradedJson(const Json::Value &pJs
             decidedBy_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[6]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -534,6 +642,7 @@ void OrganizationConsentRequests::updateByMasqueradedJson(const Json::Value &pJs
             auto timeStr = pJson[pMasqueradingVector[7]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -552,6 +661,7 @@ void OrganizationConsentRequests::updateByMasqueradedJson(const Json::Value &pJs
             }
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -560,10 +670,12 @@ void OrganizationConsentRequests::updateByMasqueradedJson(const Json::Value &pJs
             rejectReason_=std::make_shared<std::string>(pJson[pMasqueradingVector[8]].asString());
         }
     }
+
 }
 
 void OrganizationConsentRequests::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         if(!pJson["id"].isNull())
@@ -571,6 +683,7 @@ void OrganizationConsentRequests::updateByJson(const Json::Value &pJson) noexcep
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("organization_id"))
     {
         dirtyFlag_[1] = true;
@@ -579,6 +692,7 @@ void OrganizationConsentRequests::updateByJson(const Json::Value &pJson) noexcep
             organizationId_=std::make_shared<int32_t>((int32_t)pJson["organization_id"].asInt64());
         }
     }
+
     if(pJson.isMember("client_id"))
     {
         dirtyFlag_[2] = true;
@@ -587,6 +701,7 @@ void OrganizationConsentRequests::updateByJson(const Json::Value &pJson) noexcep
             clientId_=std::make_shared<std::string>(pJson["client_id"].asString());
         }
     }
+
     if(pJson.isMember("requested_by"))
     {
         dirtyFlag_[3] = true;
@@ -595,6 +710,7 @@ void OrganizationConsentRequests::updateByJson(const Json::Value &pJson) noexcep
             requestedBy_=std::make_shared<int32_t>((int32_t)pJson["requested_by"].asInt64());
         }
     }
+
     if(pJson.isMember("requested_at"))
     {
         dirtyFlag_[4] = true;
@@ -603,6 +719,7 @@ void OrganizationConsentRequests::updateByJson(const Json::Value &pJson) noexcep
             auto timeStr = pJson["requested_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -621,6 +738,7 @@ void OrganizationConsentRequests::updateByJson(const Json::Value &pJson) noexcep
             }
         }
     }
+
     if(pJson.isMember("status"))
     {
         dirtyFlag_[5] = true;
@@ -629,6 +747,7 @@ void OrganizationConsentRequests::updateByJson(const Json::Value &pJson) noexcep
             status_=std::make_shared<std::string>(pJson["status"].asString());
         }
     }
+
     if(pJson.isMember("decided_by"))
     {
         dirtyFlag_[6] = true;
@@ -637,6 +756,7 @@ void OrganizationConsentRequests::updateByJson(const Json::Value &pJson) noexcep
             decidedBy_=std::make_shared<int32_t>((int32_t)pJson["decided_by"].asInt64());
         }
     }
+
     if(pJson.isMember("decided_at"))
     {
         dirtyFlag_[7] = true;
@@ -645,6 +765,7 @@ void OrganizationConsentRequests::updateByJson(const Json::Value &pJson) noexcep
             auto timeStr = pJson["decided_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -663,6 +784,7 @@ void OrganizationConsentRequests::updateByJson(const Json::Value &pJson) noexcep
             }
         }
     }
+
     if(pJson.isMember("reject_reason"))
     {
         dirtyFlag_[8] = true;
@@ -671,6 +793,7 @@ void OrganizationConsentRequests::updateByJson(const Json::Value &pJson) noexcep
             rejectReason_=std::make_shared<std::string>(pJson["reject_reason"].asString());
         }
     }
+
 }
 
 const int32_t &OrganizationConsentRequests::getValueOfId() const noexcept
@@ -870,6 +993,7 @@ void OrganizationConsentRequests::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &OrganizationConsentRequests::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -881,12 +1005,14 @@ const std::vector<std::string> &OrganizationConsentRequests::insertColumns() noe
         "decided_by",
         "decided_at",
         "reject_reason"
+
     };
     return inCols;
 }
 
 void OrganizationConsentRequests::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getOrganizationId())
@@ -898,6 +1024,7 @@ void OrganizationConsentRequests::outputArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getClientId())
@@ -909,6 +1036,7 @@ void OrganizationConsentRequests::outputArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getRequestedBy())
@@ -920,6 +1048,7 @@ void OrganizationConsentRequests::outputArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getRequestedAt())
@@ -931,6 +1060,7 @@ void OrganizationConsentRequests::outputArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getStatus())
@@ -942,6 +1072,7 @@ void OrganizationConsentRequests::outputArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getDecidedBy())
@@ -953,6 +1084,7 @@ void OrganizationConsentRequests::outputArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getDecidedAt())
@@ -964,6 +1096,7 @@ void OrganizationConsentRequests::outputArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getRejectReason())
@@ -975,48 +1108,59 @@ void OrganizationConsentRequests::outputArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> OrganizationConsentRequests::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     if(dirtyFlag_[5])
     {
         ret.push_back(getColumnName(5));
     }
+
     if(dirtyFlag_[6])
     {
         ret.push_back(getColumnName(6));
     }
+
     if(dirtyFlag_[7])
     {
         ret.push_back(getColumnName(7));
     }
+
     if(dirtyFlag_[8])
     {
         ret.push_back(getColumnName(8));
     }
+
     return ret;
 }
 
 void OrganizationConsentRequests::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getOrganizationId())
@@ -1028,6 +1172,7 @@ void OrganizationConsentRequests::updateArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getClientId())
@@ -1039,6 +1184,7 @@ void OrganizationConsentRequests::updateArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getRequestedBy())
@@ -1050,6 +1196,7 @@ void OrganizationConsentRequests::updateArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getRequestedAt())
@@ -1061,6 +1208,7 @@ void OrganizationConsentRequests::updateArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getStatus())
@@ -1072,6 +1220,7 @@ void OrganizationConsentRequests::updateArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getDecidedBy())
@@ -1083,6 +1232,7 @@ void OrganizationConsentRequests::updateArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getDecidedAt())
@@ -1094,6 +1244,7 @@ void OrganizationConsentRequests::updateArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getRejectReason())
@@ -1105,82 +1256,111 @@ void OrganizationConsentRequests::updateArgs(drogon::orm::internal::SqlBinder &b
             binder << nullptr;
         }
     }
+
 }
 Json::Value OrganizationConsentRequests::toJson() const
 {
     Json::Value ret;
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getOrganizationId())
     {
+
         ret["organization_id"]=getValueOfOrganizationId();
+
     }
     else
     {
         ret["organization_id"]=Json::Value();
     }
+
     if(getClientId())
     {
+
         ret["client_id"]=getValueOfClientId();
+
     }
     else
     {
         ret["client_id"]=Json::Value();
     }
+
     if(getRequestedBy())
     {
+
         ret["requested_by"]=getValueOfRequestedBy();
+
     }
     else
     {
         ret["requested_by"]=Json::Value();
     }
+
     if(getRequestedAt())
     {
+
         ret["requested_at"]=getRequestedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["requested_at"]=Json::Value();
     }
+
     if(getStatus())
     {
+
         ret["status"]=getValueOfStatus();
+
     }
     else
     {
         ret["status"]=Json::Value();
     }
+
     if(getDecidedBy())
     {
+
         ret["decided_by"]=getValueOfDecidedBy();
+
     }
     else
     {
         ret["decided_by"]=Json::Value();
     }
+
     if(getDecidedAt())
     {
+
         ret["decided_at"]=getDecidedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["decided_at"]=Json::Value();
     }
+
     if(getRejectReason())
     {
+
         ret["reject_reason"]=getValueOfRejectReason();
+
     }
     else
     {
         ret["reject_reason"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -1195,245 +1375,314 @@ Json::Value OrganizationConsentRequests::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 9)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getId())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getOrganizationId())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfOrganizationId();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getClientId())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfClientId();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getRequestedBy())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfRequestedBy();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getRequestedAt())
             {
+
                 ret[pMasqueradingVector[4]]=getRequestedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[5].empty())
         {
             if(getStatus())
             {
+
                 ret[pMasqueradingVector[5]]=getValueOfStatus();
+
             }
             else
             {
                 ret[pMasqueradingVector[5]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[6].empty())
         {
             if(getDecidedBy())
             {
+
                 ret[pMasqueradingVector[6]]=getValueOfDecidedBy();
+
             }
             else
             {
                 ret[pMasqueradingVector[6]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[7].empty())
         {
             if(getDecidedAt())
             {
+
                 ret[pMasqueradingVector[7]]=getDecidedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[7]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[8].empty())
         {
             if(getRejectReason())
             {
+
                 ret[pMasqueradingVector[8]]=getValueOfRejectReason();
+
             }
             else
             {
                 ret[pMasqueradingVector[8]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getOrganizationId())
     {
+
         ret["organization_id"]=getValueOfOrganizationId();
+
     }
     else
     {
         ret["organization_id"]=Json::Value();
     }
+
     if(getClientId())
     {
+
         ret["client_id"]=getValueOfClientId();
+
     }
     else
     {
         ret["client_id"]=Json::Value();
     }
+
     if(getRequestedBy())
     {
+
         ret["requested_by"]=getValueOfRequestedBy();
+
     }
     else
     {
         ret["requested_by"]=Json::Value();
     }
+
     if(getRequestedAt())
     {
+
         ret["requested_at"]=getRequestedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["requested_at"]=Json::Value();
     }
+
     if(getStatus())
     {
+
         ret["status"]=getValueOfStatus();
+
     }
     else
     {
         ret["status"]=Json::Value();
     }
+
     if(getDecidedBy())
     {
+
         ret["decided_by"]=getValueOfDecidedBy();
+
     }
     else
     {
         ret["decided_by"]=Json::Value();
     }
+
     if(getDecidedAt())
     {
+
         ret["decided_at"]=getDecidedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["decided_at"]=Json::Value();
     }
+
     if(getRejectReason())
     {
+
         ret["reject_reason"]=getValueOfRejectReason();
+
     }
     else
     {
         ret["reject_reason"]=Json::Value();
     }
+
     return ret;
 }
 
 bool OrganizationConsentRequests::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, true))
             return false;
     }
+
     if(pJson.isMember("organization_id"))
     {
         if(!validJsonOfField(1, "organization_id", pJson["organization_id"], err, true))
             return false;
     }
+
     else
     {
         err="The organization_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("client_id"))
     {
         if(!validJsonOfField(2, "client_id", pJson["client_id"], err, true))
             return false;
     }
+
     else
     {
         err="The client_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("requested_by"))
     {
         if(!validJsonOfField(3, "requested_by", pJson["requested_by"], err, true))
             return false;
     }
+
     else
     {
         err="The requested_by column cannot be null";
         return false;
     }
+
     if(pJson.isMember("requested_at"))
     {
         if(!validJsonOfField(4, "requested_at", pJson["requested_at"], err, true))
             return false;
     }
+
     if(pJson.isMember("status"))
     {
         if(!validJsonOfField(5, "status", pJson["status"], err, true))
             return false;
     }
+
     if(pJson.isMember("decided_by"))
     {
         if(!validJsonOfField(6, "decided_by", pJson["decided_by"], err, true))
             return false;
     }
+
     if(pJson.isMember("decided_at"))
     {
         if(!validJsonOfField(7, "decided_at", pJson["decided_at"], err, true))
             return false;
     }
+
     if(pJson.isMember("reject_reason"))
     {
         if(!validJsonOfField(8, "reject_reason", pJson["reject_reason"], err, true))
             return false;
     }
+
     return true;
 }
 bool OrganizationConsentRequests::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -1446,6 +1695,7 @@ bool OrganizationConsentRequests::validateMasqueradedJsonForCreation(const Json:
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -1453,7 +1703,9 @@ bool OrganizationConsentRequests::validateMasqueradedJsonForCreation(const Json:
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -1461,12 +1713,15 @@ bool OrganizationConsentRequests::validateMasqueradedJsonForCreation(const Json:
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -1474,12 +1729,15 @@ bool OrganizationConsentRequests::validateMasqueradedJsonForCreation(const Json:
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[2] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -1487,12 +1745,15 @@ bool OrganizationConsentRequests::validateMasqueradedJsonForCreation(const Json:
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[3] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -1500,7 +1761,9 @@ bool OrganizationConsentRequests::validateMasqueradedJsonForCreation(const Json:
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[5].empty())
       {
           if(pJson.isMember(pMasqueradingVector[5]))
@@ -1508,7 +1771,9 @@ bool OrganizationConsentRequests::validateMasqueradedJsonForCreation(const Json:
               if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[6].empty())
       {
           if(pJson.isMember(pMasqueradingVector[6]))
@@ -1516,7 +1781,9 @@ bool OrganizationConsentRequests::validateMasqueradedJsonForCreation(const Json:
               if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[7].empty())
       {
           if(pJson.isMember(pMasqueradingVector[7]))
@@ -1524,7 +1791,9 @@ bool OrganizationConsentRequests::validateMasqueradedJsonForCreation(const Json:
               if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[8].empty())
       {
           if(pJson.isMember(pMasqueradingVector[8]))
@@ -1532,7 +1801,9 @@ bool OrganizationConsentRequests::validateMasqueradedJsonForCreation(const Json:
               if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1543,56 +1814,67 @@ bool OrganizationConsentRequests::validateMasqueradedJsonForCreation(const Json:
 }
 bool OrganizationConsentRequests::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("organization_id"))
     {
         if(!validJsonOfField(1, "organization_id", pJson["organization_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("client_id"))
     {
         if(!validJsonOfField(2, "client_id", pJson["client_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("requested_by"))
     {
         if(!validJsonOfField(3, "requested_by", pJson["requested_by"], err, false))
             return false;
     }
+
     if(pJson.isMember("requested_at"))
     {
         if(!validJsonOfField(4, "requested_at", pJson["requested_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("status"))
     {
         if(!validJsonOfField(5, "status", pJson["status"], err, false))
             return false;
     }
+
     if(pJson.isMember("decided_by"))
     {
         if(!validJsonOfField(6, "decided_by", pJson["decided_by"], err, false))
             return false;
     }
+
     if(pJson.isMember("decided_at"))
     {
         if(!validJsonOfField(7, "decided_at", pJson["decided_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("reject_reason"))
     {
         if(!validJsonOfField(8, "reject_reason", pJson["reject_reason"], err, false))
             return false;
     }
+
     return true;
 }
 bool OrganizationConsentRequests::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -1605,56 +1887,67 @@ bool OrganizationConsentRequests::validateMasqueradedJsonForUpdate(const Json::V
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
       {
           if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
       {
           if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
       {
           if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
       {
           if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1671,137 +1964,176 @@ bool OrganizationConsentRequests::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(isForCreation)
             {
                 err="The automatic primary key cannot be set";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 50)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 50)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 50)";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 5:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 16)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 16)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 16)";
                 return false;
             }
+
             break;
+
         case 6:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 7:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 8:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+
 Organizations OrganizationConsentRequests::getOrganizations(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from organizations where id = $1";
     Result r(nullptr);
@@ -1845,6 +2177,7 @@ void OrganizationConsentRequests::getOrganizations(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+
 Oauth2Clients OrganizationConsentRequests::getOauth2Clients(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from oauth2_clients where client_id = $1";
     Result r(nullptr);
@@ -1888,6 +2221,7 @@ void OrganizationConsentRequests::getOauth2Clients(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+
 Users OrganizationConsentRequests::getUsers(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from users where id = $1";
     Result r(nullptr);
@@ -1931,3 +2265,4 @@ void OrganizationConsentRequests::getUsers(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+

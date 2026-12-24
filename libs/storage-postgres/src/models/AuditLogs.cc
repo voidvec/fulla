@@ -1,3 +1,4 @@
+
 /**
  *
  *  AuditLogs.cc
@@ -6,32 +7,58 @@
  */
 
 #include "AuditLogs.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string AuditLogs::Cols::_id = "\"id\"";
+
 const std::string AuditLogs::Cols::_timestamp = "\"timestamp\"";
+
 const std::string AuditLogs::Cols::_actor_type = "\"actor_type\"";
+
 const std::string AuditLogs::Cols::_actor_id = "\"actor_id\"";
+
 const std::string AuditLogs::Cols::_action = "\"action\"";
+
 const std::string AuditLogs::Cols::_target_type = "\"target_type\"";
+
 const std::string AuditLogs::Cols::_target_id = "\"target_id\"";
+
 const std::string AuditLogs::Cols::_outcome = "\"outcome\"";
+
 const std::string AuditLogs::Cols::_ip = "\"ip\"";
+
 const std::string AuditLogs::Cols::_user_agent = "\"user_agent\"";
+
 const std::string AuditLogs::Cols::_request_id = "\"request_id\"";
+
 const std::string AuditLogs::Cols::_details = "\"details\"";
+
 const std::string AuditLogs::Cols::_org_id = "\"org_id\"";
+
 const std::string AuditLogs::Cols::_chain_stream_id = "\"chain_stream_id\"";
+
 const std::string AuditLogs::Cols::_chain_sequence = "\"chain_sequence\"";
+
 const std::string AuditLogs::Cols::_chain_prev_hash = "\"chain_prev_hash\"";
+
 const std::string AuditLogs::Cols::_chain_event_hash = "\"chain_event_hash\"";
+
+
 const std::vector<std::string> AuditLogs::primaryKeyName = {"id","timestamp"};
+
+
 const bool AuditLogs::hasPrimaryKey = true;
+
 const std::string AuditLogs::tableName = "\"audit_logs\"";
 
 const std::vector<typename AuditLogs::MetaData> AuditLogs::metaData_={
@@ -52,6 +79,7 @@ const std::vector<typename AuditLogs::MetaData> AuditLogs::metaData_={
 {"chain_sequence","int64_t","bigint",8,0,0,0},
 {"chain_prev_hash","std::string","character varying",64,0,0,0},
 {"chain_event_hash","std::string","character varying",64,0,0,0}
+
 };
 const std::string &AuditLogs::getColumnName(size_t index) noexcept(false)
 {
@@ -62,15 +90,20 @@ AuditLogs::AuditLogs(const Row &r, const ssize_t indexOffset) noexcept
 {
     if(indexOffset < 0)
     {
+
         if(!r["id"].isNull())
         {
+
             id_=std::make_shared<int64_t>(r["id"].as<int64_t>());
+
         }
+
         if(!r["timestamp"].isNull())
         {
             auto timeStr = r["timestamp"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -88,66 +121,112 @@ AuditLogs::AuditLogs(const Row &r, const ssize_t indexOffset) noexcept
                 timestamp_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         if(!r["actor_type"].isNull())
         {
+
             actorType_=std::make_shared<std::string>(r["actor_type"].as<std::string>());
+
         }
+
         if(!r["actor_id"].isNull())
         {
+
             actorId_=std::make_shared<std::string>(r["actor_id"].as<std::string>());
+
         }
+
         if(!r["action"].isNull())
         {
+
             action_=std::make_shared<std::string>(r["action"].as<std::string>());
+
         }
+
         if(!r["target_type"].isNull())
         {
+
             targetType_=std::make_shared<std::string>(r["target_type"].as<std::string>());
+
         }
+
         if(!r["target_id"].isNull())
         {
+
             targetId_=std::make_shared<std::string>(r["target_id"].as<std::string>());
+
         }
+
         if(!r["outcome"].isNull())
         {
+
             outcome_=std::make_shared<std::string>(r["outcome"].as<std::string>());
+
         }
+
         if(!r["ip"].isNull())
         {
+
             ip_=std::make_shared<std::string>(r["ip"].as<std::string>());
+
         }
+
         if(!r["user_agent"].isNull())
         {
+
             userAgent_=std::make_shared<std::string>(r["user_agent"].as<std::string>());
+
         }
+
         if(!r["request_id"].isNull())
         {
+
             requestId_=std::make_shared<std::string>(r["request_id"].as<std::string>());
+
         }
+
         if(!r["details"].isNull())
         {
+
             details_=std::make_shared<std::string>(r["details"].as<std::string>());
+
         }
+
         if(!r["org_id"].isNull())
         {
+
             orgId_=std::make_shared<int32_t>(r["org_id"].as<int32_t>());
+
         }
+
         if(!r["chain_stream_id"].isNull())
         {
+
             chainStreamId_=std::make_shared<std::string>(r["chain_stream_id"].as<std::string>());
+
         }
+
         if(!r["chain_sequence"].isNull())
         {
+
             chainSequence_=std::make_shared<int64_t>(r["chain_sequence"].as<int64_t>());
+
         }
+
         if(!r["chain_prev_hash"].isNull())
         {
+
             chainPrevHash_=std::make_shared<std::string>(r["chain_prev_hash"].as<std::string>());
+
         }
+
         if(!r["chain_event_hash"].isNull())
         {
+
             chainEventHash_=std::make_shared<std::string>(r["chain_event_hash"].as<std::string>());
+
         }
+
     }
     else
     {
@@ -158,17 +237,22 @@ AuditLogs::AuditLogs(const Row &r, const ssize_t indexOffset) noexcept
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             id_=std::make_shared<int64_t>(r[index].as<int64_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -186,81 +270,127 @@ AuditLogs::AuditLogs(const Row &r, const ssize_t indexOffset) noexcept
                 timestamp_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             actorType_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             actorId_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
+
             action_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 5;
         if(!r[index].isNull())
         {
+
             targetType_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 6;
         if(!r[index].isNull())
         {
+
             targetId_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 7;
         if(!r[index].isNull())
         {
+
             outcome_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 8;
         if(!r[index].isNull())
         {
+
             ip_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 9;
         if(!r[index].isNull())
         {
+
             userAgent_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 10;
         if(!r[index].isNull())
         {
+
             requestId_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 11;
         if(!r[index].isNull())
         {
+
             details_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 12;
         if(!r[index].isNull())
         {
+
             orgId_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 13;
         if(!r[index].isNull())
         {
+
             chainStreamId_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 14;
         if(!r[index].isNull())
         {
+
             chainSequence_=std::make_shared<int64_t>(r[index].as<int64_t>());
+
         }
+
         index = offset + 15;
         if(!r[index].isNull())
         {
+
             chainPrevHash_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 16;
         if(!r[index].isNull())
         {
+
             chainEventHash_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
     }
 
 }
@@ -272,6 +402,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -280,6 +411,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             id_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -288,6 +420,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             auto timeStr = pJson[pMasqueradingVector[1]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -306,6 +439,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             }
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -314,6 +448,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             actorType_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -322,6 +457,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             actorId_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -330,6 +466,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             action_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -338,6 +475,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             targetType_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -346,6 +484,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             targetId_=std::make_shared<std::string>(pJson[pMasqueradingVector[6]].asString());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -354,6 +493,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             outcome_=std::make_shared<std::string>(pJson[pMasqueradingVector[7]].asString());
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -362,6 +502,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             ip_=std::make_shared<std::string>(pJson[pMasqueradingVector[8]].asString());
         }
     }
+
     if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
     {
         dirtyFlag_[9] = true;
@@ -370,6 +511,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             userAgent_=std::make_shared<std::string>(pJson[pMasqueradingVector[9]].asString());
         }
     }
+
     if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
     {
         dirtyFlag_[10] = true;
@@ -378,6 +520,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             requestId_=std::make_shared<std::string>(pJson[pMasqueradingVector[10]].asString());
         }
     }
+
     if(!pMasqueradingVector[11].empty() && pJson.isMember(pMasqueradingVector[11]))
     {
         dirtyFlag_[11] = true;
@@ -386,6 +529,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             details_=std::make_shared<std::string>(pJson[pMasqueradingVector[11]].asString());
         }
     }
+
     if(!pMasqueradingVector[12].empty() && pJson.isMember(pMasqueradingVector[12]))
     {
         dirtyFlag_[12] = true;
@@ -394,6 +538,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             orgId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[12]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[13].empty() && pJson.isMember(pMasqueradingVector[13]))
     {
         dirtyFlag_[13] = true;
@@ -402,6 +547,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             chainStreamId_=std::make_shared<std::string>(pJson[pMasqueradingVector[13]].asString());
         }
     }
+
     if(!pMasqueradingVector[14].empty() && pJson.isMember(pMasqueradingVector[14]))
     {
         dirtyFlag_[14] = true;
@@ -410,6 +556,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             chainSequence_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[14]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[15].empty() && pJson.isMember(pMasqueradingVector[15]))
     {
         dirtyFlag_[15] = true;
@@ -418,6 +565,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             chainPrevHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[15]].asString());
         }
     }
+
     if(!pMasqueradingVector[16].empty() && pJson.isMember(pMasqueradingVector[16]))
     {
         dirtyFlag_[16] = true;
@@ -426,10 +574,12 @@ AuditLogs::AuditLogs(const Json::Value &pJson, const std::vector<std::string> &p
             chainEventHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[16]].asString());
         }
     }
+
 }
 
 AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         dirtyFlag_[0]=true;
@@ -438,6 +588,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             id_=std::make_shared<int64_t>((int64_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("timestamp"))
     {
         dirtyFlag_[1]=true;
@@ -446,6 +597,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["timestamp"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -464,6 +616,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
     if(pJson.isMember("actor_type"))
     {
         dirtyFlag_[2]=true;
@@ -472,6 +625,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             actorType_=std::make_shared<std::string>(pJson["actor_type"].asString());
         }
     }
+
     if(pJson.isMember("actor_id"))
     {
         dirtyFlag_[3]=true;
@@ -480,6 +634,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             actorId_=std::make_shared<std::string>(pJson["actor_id"].asString());
         }
     }
+
     if(pJson.isMember("action"))
     {
         dirtyFlag_[4]=true;
@@ -488,6 +643,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             action_=std::make_shared<std::string>(pJson["action"].asString());
         }
     }
+
     if(pJson.isMember("target_type"))
     {
         dirtyFlag_[5]=true;
@@ -496,6 +652,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             targetType_=std::make_shared<std::string>(pJson["target_type"].asString());
         }
     }
+
     if(pJson.isMember("target_id"))
     {
         dirtyFlag_[6]=true;
@@ -504,6 +661,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             targetId_=std::make_shared<std::string>(pJson["target_id"].asString());
         }
     }
+
     if(pJson.isMember("outcome"))
     {
         dirtyFlag_[7]=true;
@@ -512,6 +670,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             outcome_=std::make_shared<std::string>(pJson["outcome"].asString());
         }
     }
+
     if(pJson.isMember("ip"))
     {
         dirtyFlag_[8]=true;
@@ -520,6 +679,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             ip_=std::make_shared<std::string>(pJson["ip"].asString());
         }
     }
+
     if(pJson.isMember("user_agent"))
     {
         dirtyFlag_[9]=true;
@@ -528,6 +688,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             userAgent_=std::make_shared<std::string>(pJson["user_agent"].asString());
         }
     }
+
     if(pJson.isMember("request_id"))
     {
         dirtyFlag_[10]=true;
@@ -536,6 +697,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             requestId_=std::make_shared<std::string>(pJson["request_id"].asString());
         }
     }
+
     if(pJson.isMember("details"))
     {
         dirtyFlag_[11]=true;
@@ -544,6 +706,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             details_=std::make_shared<std::string>(pJson["details"].asString());
         }
     }
+
     if(pJson.isMember("org_id"))
     {
         dirtyFlag_[12]=true;
@@ -552,6 +715,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             orgId_=std::make_shared<int32_t>((int32_t)pJson["org_id"].asInt64());
         }
     }
+
     if(pJson.isMember("chain_stream_id"))
     {
         dirtyFlag_[13]=true;
@@ -560,6 +724,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             chainStreamId_=std::make_shared<std::string>(pJson["chain_stream_id"].asString());
         }
     }
+
     if(pJson.isMember("chain_sequence"))
     {
         dirtyFlag_[14]=true;
@@ -568,6 +733,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             chainSequence_=std::make_shared<int64_t>((int64_t)pJson["chain_sequence"].asInt64());
         }
     }
+
     if(pJson.isMember("chain_prev_hash"))
     {
         dirtyFlag_[15]=true;
@@ -576,6 +742,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             chainPrevHash_=std::make_shared<std::string>(pJson["chain_prev_hash"].asString());
         }
     }
+
     if(pJson.isMember("chain_event_hash"))
     {
         dirtyFlag_[16]=true;
@@ -584,6 +751,7 @@ AuditLogs::AuditLogs(const Json::Value &pJson) noexcept(false)
             chainEventHash_=std::make_shared<std::string>(pJson["chain_event_hash"].asString());
         }
     }
+
 }
 
 void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
@@ -594,6 +762,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -601,6 +770,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             id_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         if(!pJson[pMasqueradingVector[1]].isNull())
@@ -608,6 +778,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[1]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -626,6 +797,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -634,6 +806,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             actorType_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -642,6 +815,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             actorId_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -650,6 +824,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             action_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -658,6 +833,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             targetType_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -666,6 +842,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             targetId_=std::make_shared<std::string>(pJson[pMasqueradingVector[6]].asString());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -674,6 +851,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             outcome_=std::make_shared<std::string>(pJson[pMasqueradingVector[7]].asString());
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -682,6 +860,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             ip_=std::make_shared<std::string>(pJson[pMasqueradingVector[8]].asString());
         }
     }
+
     if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
     {
         dirtyFlag_[9] = true;
@@ -690,6 +869,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             userAgent_=std::make_shared<std::string>(pJson[pMasqueradingVector[9]].asString());
         }
     }
+
     if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
     {
         dirtyFlag_[10] = true;
@@ -698,6 +878,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             requestId_=std::make_shared<std::string>(pJson[pMasqueradingVector[10]].asString());
         }
     }
+
     if(!pMasqueradingVector[11].empty() && pJson.isMember(pMasqueradingVector[11]))
     {
         dirtyFlag_[11] = true;
@@ -706,6 +887,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             details_=std::make_shared<std::string>(pJson[pMasqueradingVector[11]].asString());
         }
     }
+
     if(!pMasqueradingVector[12].empty() && pJson.isMember(pMasqueradingVector[12]))
     {
         dirtyFlag_[12] = true;
@@ -714,6 +896,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             orgId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[12]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[13].empty() && pJson.isMember(pMasqueradingVector[13]))
     {
         dirtyFlag_[13] = true;
@@ -722,6 +905,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             chainStreamId_=std::make_shared<std::string>(pJson[pMasqueradingVector[13]].asString());
         }
     }
+
     if(!pMasqueradingVector[14].empty() && pJson.isMember(pMasqueradingVector[14]))
     {
         dirtyFlag_[14] = true;
@@ -730,6 +914,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             chainSequence_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[14]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[15].empty() && pJson.isMember(pMasqueradingVector[15]))
     {
         dirtyFlag_[15] = true;
@@ -738,6 +923,7 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             chainPrevHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[15]].asString());
         }
     }
+
     if(!pMasqueradingVector[16].empty() && pJson.isMember(pMasqueradingVector[16]))
     {
         dirtyFlag_[16] = true;
@@ -746,10 +932,12 @@ void AuditLogs::updateByMasqueradedJson(const Json::Value &pJson,
             chainEventHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[16]].asString());
         }
     }
+
 }
 
 void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         if(!pJson["id"].isNull())
@@ -757,6 +945,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             id_=std::make_shared<int64_t>((int64_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("timestamp"))
     {
         if(!pJson["timestamp"].isNull())
@@ -764,6 +953,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["timestamp"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -782,6 +972,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
     if(pJson.isMember("actor_type"))
     {
         dirtyFlag_[2] = true;
@@ -790,6 +981,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             actorType_=std::make_shared<std::string>(pJson["actor_type"].asString());
         }
     }
+
     if(pJson.isMember("actor_id"))
     {
         dirtyFlag_[3] = true;
@@ -798,6 +990,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             actorId_=std::make_shared<std::string>(pJson["actor_id"].asString());
         }
     }
+
     if(pJson.isMember("action"))
     {
         dirtyFlag_[4] = true;
@@ -806,6 +999,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             action_=std::make_shared<std::string>(pJson["action"].asString());
         }
     }
+
     if(pJson.isMember("target_type"))
     {
         dirtyFlag_[5] = true;
@@ -814,6 +1008,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             targetType_=std::make_shared<std::string>(pJson["target_type"].asString());
         }
     }
+
     if(pJson.isMember("target_id"))
     {
         dirtyFlag_[6] = true;
@@ -822,6 +1017,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             targetId_=std::make_shared<std::string>(pJson["target_id"].asString());
         }
     }
+
     if(pJson.isMember("outcome"))
     {
         dirtyFlag_[7] = true;
@@ -830,6 +1026,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             outcome_=std::make_shared<std::string>(pJson["outcome"].asString());
         }
     }
+
     if(pJson.isMember("ip"))
     {
         dirtyFlag_[8] = true;
@@ -838,6 +1035,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             ip_=std::make_shared<std::string>(pJson["ip"].asString());
         }
     }
+
     if(pJson.isMember("user_agent"))
     {
         dirtyFlag_[9] = true;
@@ -846,6 +1044,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             userAgent_=std::make_shared<std::string>(pJson["user_agent"].asString());
         }
     }
+
     if(pJson.isMember("request_id"))
     {
         dirtyFlag_[10] = true;
@@ -854,6 +1053,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             requestId_=std::make_shared<std::string>(pJson["request_id"].asString());
         }
     }
+
     if(pJson.isMember("details"))
     {
         dirtyFlag_[11] = true;
@@ -862,6 +1062,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             details_=std::make_shared<std::string>(pJson["details"].asString());
         }
     }
+
     if(pJson.isMember("org_id"))
     {
         dirtyFlag_[12] = true;
@@ -870,6 +1071,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             orgId_=std::make_shared<int32_t>((int32_t)pJson["org_id"].asInt64());
         }
     }
+
     if(pJson.isMember("chain_stream_id"))
     {
         dirtyFlag_[13] = true;
@@ -878,6 +1080,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             chainStreamId_=std::make_shared<std::string>(pJson["chain_stream_id"].asString());
         }
     }
+
     if(pJson.isMember("chain_sequence"))
     {
         dirtyFlag_[14] = true;
@@ -886,6 +1089,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             chainSequence_=std::make_shared<int64_t>((int64_t)pJson["chain_sequence"].asInt64());
         }
     }
+
     if(pJson.isMember("chain_prev_hash"))
     {
         dirtyFlag_[15] = true;
@@ -894,6 +1098,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             chainPrevHash_=std::make_shared<std::string>(pJson["chain_prev_hash"].asString());
         }
     }
+
     if(pJson.isMember("chain_event_hash"))
     {
         dirtyFlag_[16] = true;
@@ -902,6 +1107,7 @@ void AuditLogs::updateByJson(const Json::Value &pJson) noexcept(false)
             chainEventHash_=std::make_shared<std::string>(pJson["chain_event_hash"].asString());
         }
     }
+
 }
 
 const int64_t &AuditLogs::getValueOfId() const noexcept
@@ -1326,6 +1532,7 @@ typename AuditLogs::PrimaryKeyType AuditLogs::getPrimaryKey() const
     return std::make_tuple(*id_,*timestamp_);
 }
 
+
 const std::vector<std::string> &AuditLogs::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -1345,12 +1552,14 @@ const std::vector<std::string> &AuditLogs::insertColumns() noexcept
         "chain_sequence",
         "chain_prev_hash",
         "chain_event_hash"
+
     };
     return inCols;
 }
 
 void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getTimestamp())
@@ -1362,6 +1571,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getActorType())
@@ -1373,6 +1583,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getActorId())
@@ -1384,6 +1595,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getAction())
@@ -1395,6 +1607,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getTargetType())
@@ -1406,6 +1619,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getTargetId())
@@ -1417,6 +1631,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getOutcome())
@@ -1428,6 +1643,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getIp())
@@ -1439,6 +1655,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[9])
     {
         if(getUserAgent())
@@ -1450,6 +1667,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[10])
     {
         if(getRequestId())
@@ -1461,6 +1679,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[11])
     {
         if(getDetails())
@@ -1472,6 +1691,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[12])
     {
         if(getOrgId())
@@ -1483,6 +1703,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[13])
     {
         if(getChainStreamId())
@@ -1494,6 +1715,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[14])
     {
         if(getChainSequence())
@@ -1505,6 +1727,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[15])
     {
         if(getChainPrevHash())
@@ -1516,6 +1739,7 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[16])
     {
         if(getChainEventHash())
@@ -1527,80 +1751,99 @@ void AuditLogs::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> AuditLogs::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     if(dirtyFlag_[5])
     {
         ret.push_back(getColumnName(5));
     }
+
     if(dirtyFlag_[6])
     {
         ret.push_back(getColumnName(6));
     }
+
     if(dirtyFlag_[7])
     {
         ret.push_back(getColumnName(7));
     }
+
     if(dirtyFlag_[8])
     {
         ret.push_back(getColumnName(8));
     }
+
     if(dirtyFlag_[9])
     {
         ret.push_back(getColumnName(9));
     }
+
     if(dirtyFlag_[10])
     {
         ret.push_back(getColumnName(10));
     }
+
     if(dirtyFlag_[11])
     {
         ret.push_back(getColumnName(11));
     }
+
     if(dirtyFlag_[12])
     {
         ret.push_back(getColumnName(12));
     }
+
     if(dirtyFlag_[13])
     {
         ret.push_back(getColumnName(13));
     }
+
     if(dirtyFlag_[14])
     {
         ret.push_back(getColumnName(14));
     }
+
     if(dirtyFlag_[15])
     {
         ret.push_back(getColumnName(15));
     }
+
     if(dirtyFlag_[16])
     {
         ret.push_back(getColumnName(16));
     }
+
     return ret;
 }
 
 void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getTimestamp())
@@ -1612,6 +1855,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getActorType())
@@ -1623,6 +1867,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getActorId())
@@ -1634,6 +1879,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getAction())
@@ -1645,6 +1891,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getTargetType())
@@ -1656,6 +1903,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getTargetId())
@@ -1667,6 +1915,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getOutcome())
@@ -1678,6 +1927,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getIp())
@@ -1689,6 +1939,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[9])
     {
         if(getUserAgent())
@@ -1700,6 +1951,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[10])
     {
         if(getRequestId())
@@ -1711,6 +1963,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[11])
     {
         if(getDetails())
@@ -1722,6 +1975,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[12])
     {
         if(getOrgId())
@@ -1733,6 +1987,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[13])
     {
         if(getChainStreamId())
@@ -1744,6 +1999,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[14])
     {
         if(getChainSequence())
@@ -1755,6 +2011,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[15])
     {
         if(getChainPrevHash())
@@ -1766,6 +2023,7 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[16])
     {
         if(getChainEventHash())
@@ -1777,146 +2035,199 @@ void AuditLogs::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
 }
 Json::Value AuditLogs::toJson() const
 {
     Json::Value ret;
+
     if(getId())
     {
+
         ret["id"]=(Json::Int64)getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getTimestamp())
     {
+
         ret["timestamp"]=getTimestamp()->toDbStringLocal();
+
     }
     else
     {
         ret["timestamp"]=Json::Value();
     }
+
     if(getActorType())
     {
+
         ret["actor_type"]=getValueOfActorType();
+
     }
     else
     {
         ret["actor_type"]=Json::Value();
     }
+
     if(getActorId())
     {
+
         ret["actor_id"]=getValueOfActorId();
+
     }
     else
     {
         ret["actor_id"]=Json::Value();
     }
+
     if(getAction())
     {
+
         ret["action"]=getValueOfAction();
+
     }
     else
     {
         ret["action"]=Json::Value();
     }
+
     if(getTargetType())
     {
+
         ret["target_type"]=getValueOfTargetType();
+
     }
     else
     {
         ret["target_type"]=Json::Value();
     }
+
     if(getTargetId())
     {
+
         ret["target_id"]=getValueOfTargetId();
+
     }
     else
     {
         ret["target_id"]=Json::Value();
     }
+
     if(getOutcome())
     {
+
         ret["outcome"]=getValueOfOutcome();
+
     }
     else
     {
         ret["outcome"]=Json::Value();
     }
+
     if(getIp())
     {
+
         ret["ip"]=getValueOfIp();
+
     }
     else
     {
         ret["ip"]=Json::Value();
     }
+
     if(getUserAgent())
     {
+
         ret["user_agent"]=getValueOfUserAgent();
+
     }
     else
     {
         ret["user_agent"]=Json::Value();
     }
+
     if(getRequestId())
     {
+
         ret["request_id"]=getValueOfRequestId();
+
     }
     else
     {
         ret["request_id"]=Json::Value();
     }
+
     if(getDetails())
     {
+
         ret["details"]=getValueOfDetails();
+
     }
     else
     {
         ret["details"]=Json::Value();
     }
+
     if(getOrgId())
     {
+
         ret["org_id"]=getValueOfOrgId();
+
     }
     else
     {
         ret["org_id"]=Json::Value();
     }
+
     if(getChainStreamId())
     {
+
         ret["chain_stream_id"]=getValueOfChainStreamId();
+
     }
     else
     {
         ret["chain_stream_id"]=Json::Value();
     }
+
     if(getChainSequence())
     {
+
         ret["chain_sequence"]=(Json::Int64)getValueOfChainSequence();
+
     }
     else
     {
         ret["chain_sequence"]=Json::Value();
     }
+
     if(getChainPrevHash())
     {
+
         ret["chain_prev_hash"]=getValueOfChainPrevHash();
+
     }
     else
     {
         ret["chain_prev_hash"]=Json::Value();
     }
+
     if(getChainEventHash())
     {
+
         ret["chain_event_hash"]=getValueOfChainEventHash();
+
     }
     else
     {
         ret["chain_event_hash"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -1931,437 +2242,562 @@ Json::Value AuditLogs::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 17)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getId())
             {
+
                 ret[pMasqueradingVector[0]]=(Json::Int64)getValueOfId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getTimestamp())
             {
+
                 ret[pMasqueradingVector[1]]=getTimestamp()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getActorType())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfActorType();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getActorId())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfActorId();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getAction())
             {
+
                 ret[pMasqueradingVector[4]]=getValueOfAction();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[5].empty())
         {
             if(getTargetType())
             {
+
                 ret[pMasqueradingVector[5]]=getValueOfTargetType();
+
             }
             else
             {
                 ret[pMasqueradingVector[5]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[6].empty())
         {
             if(getTargetId())
             {
+
                 ret[pMasqueradingVector[6]]=getValueOfTargetId();
+
             }
             else
             {
                 ret[pMasqueradingVector[6]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[7].empty())
         {
             if(getOutcome())
             {
+
                 ret[pMasqueradingVector[7]]=getValueOfOutcome();
+
             }
             else
             {
                 ret[pMasqueradingVector[7]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[8].empty())
         {
             if(getIp())
             {
+
                 ret[pMasqueradingVector[8]]=getValueOfIp();
+
             }
             else
             {
                 ret[pMasqueradingVector[8]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[9].empty())
         {
             if(getUserAgent())
             {
+
                 ret[pMasqueradingVector[9]]=getValueOfUserAgent();
+
             }
             else
             {
                 ret[pMasqueradingVector[9]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[10].empty())
         {
             if(getRequestId())
             {
+
                 ret[pMasqueradingVector[10]]=getValueOfRequestId();
+
             }
             else
             {
                 ret[pMasqueradingVector[10]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[11].empty())
         {
             if(getDetails())
             {
+
                 ret[pMasqueradingVector[11]]=getValueOfDetails();
+
             }
             else
             {
                 ret[pMasqueradingVector[11]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[12].empty())
         {
             if(getOrgId())
             {
+
                 ret[pMasqueradingVector[12]]=getValueOfOrgId();
+
             }
             else
             {
                 ret[pMasqueradingVector[12]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[13].empty())
         {
             if(getChainStreamId())
             {
+
                 ret[pMasqueradingVector[13]]=getValueOfChainStreamId();
+
             }
             else
             {
                 ret[pMasqueradingVector[13]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[14].empty())
         {
             if(getChainSequence())
             {
+
                 ret[pMasqueradingVector[14]]=(Json::Int64)getValueOfChainSequence();
+
             }
             else
             {
                 ret[pMasqueradingVector[14]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[15].empty())
         {
             if(getChainPrevHash())
             {
+
                 ret[pMasqueradingVector[15]]=getValueOfChainPrevHash();
+
             }
             else
             {
                 ret[pMasqueradingVector[15]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[16].empty())
         {
             if(getChainEventHash())
             {
+
                 ret[pMasqueradingVector[16]]=getValueOfChainEventHash();
+
             }
             else
             {
                 ret[pMasqueradingVector[16]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getId())
     {
+
         ret["id"]=(Json::Int64)getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getTimestamp())
     {
+
         ret["timestamp"]=getTimestamp()->toDbStringLocal();
+
     }
     else
     {
         ret["timestamp"]=Json::Value();
     }
+
     if(getActorType())
     {
+
         ret["actor_type"]=getValueOfActorType();
+
     }
     else
     {
         ret["actor_type"]=Json::Value();
     }
+
     if(getActorId())
     {
+
         ret["actor_id"]=getValueOfActorId();
+
     }
     else
     {
         ret["actor_id"]=Json::Value();
     }
+
     if(getAction())
     {
+
         ret["action"]=getValueOfAction();
+
     }
     else
     {
         ret["action"]=Json::Value();
     }
+
     if(getTargetType())
     {
+
         ret["target_type"]=getValueOfTargetType();
+
     }
     else
     {
         ret["target_type"]=Json::Value();
     }
+
     if(getTargetId())
     {
+
         ret["target_id"]=getValueOfTargetId();
+
     }
     else
     {
         ret["target_id"]=Json::Value();
     }
+
     if(getOutcome())
     {
+
         ret["outcome"]=getValueOfOutcome();
+
     }
     else
     {
         ret["outcome"]=Json::Value();
     }
+
     if(getIp())
     {
+
         ret["ip"]=getValueOfIp();
+
     }
     else
     {
         ret["ip"]=Json::Value();
     }
+
     if(getUserAgent())
     {
+
         ret["user_agent"]=getValueOfUserAgent();
+
     }
     else
     {
         ret["user_agent"]=Json::Value();
     }
+
     if(getRequestId())
     {
+
         ret["request_id"]=getValueOfRequestId();
+
     }
     else
     {
         ret["request_id"]=Json::Value();
     }
+
     if(getDetails())
     {
+
         ret["details"]=getValueOfDetails();
+
     }
     else
     {
         ret["details"]=Json::Value();
     }
+
     if(getOrgId())
     {
+
         ret["org_id"]=getValueOfOrgId();
+
     }
     else
     {
         ret["org_id"]=Json::Value();
     }
+
     if(getChainStreamId())
     {
+
         ret["chain_stream_id"]=getValueOfChainStreamId();
+
     }
     else
     {
         ret["chain_stream_id"]=Json::Value();
     }
+
     if(getChainSequence())
     {
+
         ret["chain_sequence"]=(Json::Int64)getValueOfChainSequence();
+
     }
     else
     {
         ret["chain_sequence"]=Json::Value();
     }
+
     if(getChainPrevHash())
     {
+
         ret["chain_prev_hash"]=getValueOfChainPrevHash();
+
     }
     else
     {
         ret["chain_prev_hash"]=Json::Value();
     }
+
     if(getChainEventHash())
     {
+
         ret["chain_event_hash"]=getValueOfChainEventHash();
+
     }
     else
     {
         ret["chain_event_hash"]=Json::Value();
     }
+
     return ret;
 }
 
 bool AuditLogs::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, true))
             return false;
     }
+
     if(pJson.isMember("timestamp"))
     {
         if(!validJsonOfField(1, "timestamp", pJson["timestamp"], err, true))
             return false;
     }
+
     if(pJson.isMember("actor_type"))
     {
         if(!validJsonOfField(2, "actor_type", pJson["actor_type"], err, true))
             return false;
     }
+
     else
     {
         err="The actor_type column cannot be null";
         return false;
     }
+
     if(pJson.isMember("actor_id"))
     {
         if(!validJsonOfField(3, "actor_id", pJson["actor_id"], err, true))
             return false;
     }
+
     if(pJson.isMember("action"))
     {
         if(!validJsonOfField(4, "action", pJson["action"], err, true))
             return false;
     }
+
     else
     {
         err="The action column cannot be null";
         return false;
     }
+
     if(pJson.isMember("target_type"))
     {
         if(!validJsonOfField(5, "target_type", pJson["target_type"], err, true))
             return false;
     }
+
     if(pJson.isMember("target_id"))
     {
         if(!validJsonOfField(6, "target_id", pJson["target_id"], err, true))
             return false;
     }
+
     if(pJson.isMember("outcome"))
     {
         if(!validJsonOfField(7, "outcome", pJson["outcome"], err, true))
             return false;
     }
+
     else
     {
         err="The outcome column cannot be null";
         return false;
     }
+
     if(pJson.isMember("ip"))
     {
         if(!validJsonOfField(8, "ip", pJson["ip"], err, true))
             return false;
     }
+
     if(pJson.isMember("user_agent"))
     {
         if(!validJsonOfField(9, "user_agent", pJson["user_agent"], err, true))
             return false;
     }
+
     if(pJson.isMember("request_id"))
     {
         if(!validJsonOfField(10, "request_id", pJson["request_id"], err, true))
             return false;
     }
+
     if(pJson.isMember("details"))
     {
         if(!validJsonOfField(11, "details", pJson["details"], err, true))
             return false;
     }
+
     if(pJson.isMember("org_id"))
     {
         if(!validJsonOfField(12, "org_id", pJson["org_id"], err, true))
             return false;
     }
+
     if(pJson.isMember("chain_stream_id"))
     {
         if(!validJsonOfField(13, "chain_stream_id", pJson["chain_stream_id"], err, true))
             return false;
     }
+
     if(pJson.isMember("chain_sequence"))
     {
         if(!validJsonOfField(14, "chain_sequence", pJson["chain_sequence"], err, true))
             return false;
     }
+
     if(pJson.isMember("chain_prev_hash"))
     {
         if(!validJsonOfField(15, "chain_prev_hash", pJson["chain_prev_hash"], err, true))
             return false;
     }
+
     if(pJson.isMember("chain_event_hash"))
     {
         if(!validJsonOfField(16, "chain_event_hash", pJson["chain_event_hash"], err, true))
             return false;
     }
+
     return true;
 }
 bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -2374,6 +2810,7 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -2381,7 +2818,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -2389,7 +2828,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -2397,12 +2838,15 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[2] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -2410,7 +2854,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -2418,12 +2864,15 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[4] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[5].empty())
       {
           if(pJson.isMember(pMasqueradingVector[5]))
@@ -2431,7 +2880,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[6].empty())
       {
           if(pJson.isMember(pMasqueradingVector[6]))
@@ -2439,7 +2890,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[7].empty())
       {
           if(pJson.isMember(pMasqueradingVector[7]))
@@ -2447,12 +2900,15 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[7] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[8].empty())
       {
           if(pJson.isMember(pMasqueradingVector[8]))
@@ -2460,7 +2916,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[9].empty())
       {
           if(pJson.isMember(pMasqueradingVector[9]))
@@ -2468,7 +2926,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(9, pMasqueradingVector[9], pJson[pMasqueradingVector[9]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[10].empty())
       {
           if(pJson.isMember(pMasqueradingVector[10]))
@@ -2476,7 +2936,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(10, pMasqueradingVector[10], pJson[pMasqueradingVector[10]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[11].empty())
       {
           if(pJson.isMember(pMasqueradingVector[11]))
@@ -2484,7 +2946,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(11, pMasqueradingVector[11], pJson[pMasqueradingVector[11]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[12].empty())
       {
           if(pJson.isMember(pMasqueradingVector[12]))
@@ -2492,7 +2956,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(12, pMasqueradingVector[12], pJson[pMasqueradingVector[12]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[13].empty())
       {
           if(pJson.isMember(pMasqueradingVector[13]))
@@ -2500,7 +2966,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(13, pMasqueradingVector[13], pJson[pMasqueradingVector[13]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[14].empty())
       {
           if(pJson.isMember(pMasqueradingVector[14]))
@@ -2508,7 +2976,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(14, pMasqueradingVector[14], pJson[pMasqueradingVector[14]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[15].empty())
       {
           if(pJson.isMember(pMasqueradingVector[15]))
@@ -2516,7 +2986,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(15, pMasqueradingVector[15], pJson[pMasqueradingVector[15]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[16].empty())
       {
           if(pJson.isMember(pMasqueradingVector[16]))
@@ -2524,7 +2996,9 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(16, pMasqueradingVector[16], pJson[pMasqueradingVector[16]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -2535,101 +3009,121 @@ bool AuditLogs::validateMasqueradedJsonForCreation(const Json::Value &pJson,
 }
 bool AuditLogs::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("timestamp"))
     {
         if(!validJsonOfField(1, "timestamp", pJson["timestamp"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("actor_type"))
     {
         if(!validJsonOfField(2, "actor_type", pJson["actor_type"], err, false))
             return false;
     }
+
     if(pJson.isMember("actor_id"))
     {
         if(!validJsonOfField(3, "actor_id", pJson["actor_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("action"))
     {
         if(!validJsonOfField(4, "action", pJson["action"], err, false))
             return false;
     }
+
     if(pJson.isMember("target_type"))
     {
         if(!validJsonOfField(5, "target_type", pJson["target_type"], err, false))
             return false;
     }
+
     if(pJson.isMember("target_id"))
     {
         if(!validJsonOfField(6, "target_id", pJson["target_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("outcome"))
     {
         if(!validJsonOfField(7, "outcome", pJson["outcome"], err, false))
             return false;
     }
+
     if(pJson.isMember("ip"))
     {
         if(!validJsonOfField(8, "ip", pJson["ip"], err, false))
             return false;
     }
+
     if(pJson.isMember("user_agent"))
     {
         if(!validJsonOfField(9, "user_agent", pJson["user_agent"], err, false))
             return false;
     }
+
     if(pJson.isMember("request_id"))
     {
         if(!validJsonOfField(10, "request_id", pJson["request_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("details"))
     {
         if(!validJsonOfField(11, "details", pJson["details"], err, false))
             return false;
     }
+
     if(pJson.isMember("org_id"))
     {
         if(!validJsonOfField(12, "org_id", pJson["org_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("chain_stream_id"))
     {
         if(!validJsonOfField(13, "chain_stream_id", pJson["chain_stream_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("chain_sequence"))
     {
         if(!validJsonOfField(14, "chain_sequence", pJson["chain_sequence"], err, false))
             return false;
     }
+
     if(pJson.isMember("chain_prev_hash"))
     {
         if(!validJsonOfField(15, "chain_prev_hash", pJson["chain_prev_hash"], err, false))
             return false;
     }
+
     if(pJson.isMember("chain_event_hash"))
     {
         if(!validJsonOfField(16, "chain_event_hash", pJson["chain_event_hash"], err, false))
             return false;
     }
+
     return true;
 }
 bool AuditLogs::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -2642,101 +3136,121 @@ bool AuditLogs::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
       {
           if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
       {
           if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
       {
           if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
       {
           if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
       {
           if(!validJsonOfField(9, pMasqueradingVector[9], pJson[pMasqueradingVector[9]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
       {
           if(!validJsonOfField(10, pMasqueradingVector[10], pJson[pMasqueradingVector[10]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[11].empty() && pJson.isMember(pMasqueradingVector[11]))
       {
           if(!validJsonOfField(11, pMasqueradingVector[11], pJson[pMasqueradingVector[11]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[12].empty() && pJson.isMember(pMasqueradingVector[12]))
       {
           if(!validJsonOfField(12, pMasqueradingVector[12], pJson[pMasqueradingVector[12]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[13].empty() && pJson.isMember(pMasqueradingVector[13]))
       {
           if(!validJsonOfField(13, pMasqueradingVector[13], pJson[pMasqueradingVector[13]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[14].empty() && pJson.isMember(pMasqueradingVector[14]))
       {
           if(!validJsonOfField(14, pMasqueradingVector[14], pJson[pMasqueradingVector[14]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[15].empty() && pJson.isMember(pMasqueradingVector[15]))
       {
           if(!validJsonOfField(15, pMasqueradingVector[15], pJson[pMasqueradingVector[15]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[16].empty() && pJson.isMember(pMasqueradingVector[16]))
       {
           if(!validJsonOfField(16, pMasqueradingVector[16], pJson[pMasqueradingVector[16]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -2753,294 +3267,365 @@ bool AuditLogs::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(isForCreation)
             {
                 err="The automatic primary key cannot be set";
                 return false;
             }
+
             if(!pJson.isInt64())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 20)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 20)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 20)";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 128)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 128)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 128)";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 50)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 50)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 50)";
                 return false;
             }
+
             break;
+
         case 5:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 30)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 30)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 30)";
                 return false;
             }
+
             break;
+
         case 6:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 128)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 128)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 128)";
                 return false;
             }
+
             break;
+
         case 7:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 10)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 10)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 10)";
                 return false;
             }
+
             break;
+
         case 8:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 45)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 45)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 45)";
                 return false;
             }
+
             break;
+
         case 9:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 10:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 64)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 64)";
                 return false;
             }
+
             break;
+
         case 11:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 12:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 13:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 64)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 64)";
                 return false;
             }
+
             break;
+
         case 14:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isInt64())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 15:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 64)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 64)";
                 return false;
             }
+
             break;
+
         case 16:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 64)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 64)";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+

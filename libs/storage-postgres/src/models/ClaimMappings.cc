@@ -1,3 +1,4 @@
+
 /**
  *
  *  ClaimMappings.cc
@@ -6,21 +7,36 @@
  */
 
 #include "ClaimMappings.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string ClaimMappings::Cols::_id = "\"id\"";
+
 const std::string ClaimMappings::Cols::_scope_name = "\"scope_name\"";
+
 const std::string ClaimMappings::Cols::_claim_name = "\"claim_name\"";
+
 const std::string ClaimMappings::Cols::_source_path = "\"source_path\"";
+
 const std::string ClaimMappings::Cols::_include_in = "\"include_in\"";
+
 const std::string ClaimMappings::Cols::_enabled = "\"enabled\"";
+
+
 const std::string ClaimMappings::primaryKeyName = "id";
+
+
 const bool ClaimMappings::hasPrimaryKey = true;
+
 const std::string ClaimMappings::tableName = "\"claim_mappings\"";
 
 const std::vector<typename ClaimMappings::MetaData> ClaimMappings::metaData_={
@@ -30,6 +46,7 @@ const std::vector<typename ClaimMappings::MetaData> ClaimMappings::metaData_={
 {"source_path","std::string","character varying",128,0,0,1},
 {"include_in","std::string","character varying",16,0,0,1},
 {"enabled","bool","boolean",1,0,0,1}
+
 };
 const std::string &ClaimMappings::getColumnName(size_t index) noexcept(false)
 {
@@ -40,30 +57,49 @@ ClaimMappings::ClaimMappings(const Row &r, const ssize_t indexOffset) noexcept
 {
     if(indexOffset < 0)
     {
+
         if(!r["id"].isNull())
         {
+
             id_=std::make_shared<int32_t>(r["id"].as<int32_t>());
+
         }
+
         if(!r["scope_name"].isNull())
         {
+
             scopeName_=std::make_shared<std::string>(r["scope_name"].as<std::string>());
+
         }
+
         if(!r["claim_name"].isNull())
         {
+
             claimName_=std::make_shared<std::string>(r["claim_name"].as<std::string>());
+
         }
+
         if(!r["source_path"].isNull())
         {
+
             sourcePath_=std::make_shared<std::string>(r["source_path"].as<std::string>());
+
         }
+
         if(!r["include_in"].isNull())
         {
+
             includeIn_=std::make_shared<std::string>(r["include_in"].as<std::string>());
+
         }
+
         if(!r["enabled"].isNull())
         {
+
             enabled_=std::make_shared<bool>(r["enabled"].as<bool>());
+
         }
+
     }
     else
     {
@@ -74,36 +110,55 @@ ClaimMappings::ClaimMappings(const Row &r, const ssize_t indexOffset) noexcept
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             id_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             scopeName_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             claimName_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             sourcePath_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
+
             includeIn_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 5;
         if(!r[index].isNull())
         {
+
             enabled_=std::make_shared<bool>(r[index].as<bool>());
+
         }
+
     }
 
 }
@@ -115,6 +170,7 @@ ClaimMappings::ClaimMappings(const Json::Value &pJson, const std::vector<std::st
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -123,6 +179,7 @@ ClaimMappings::ClaimMappings(const Json::Value &pJson, const std::vector<std::st
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -131,6 +188,7 @@ ClaimMappings::ClaimMappings(const Json::Value &pJson, const std::vector<std::st
             scopeName_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -139,6 +197,7 @@ ClaimMappings::ClaimMappings(const Json::Value &pJson, const std::vector<std::st
             claimName_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -147,6 +206,7 @@ ClaimMappings::ClaimMappings(const Json::Value &pJson, const std::vector<std::st
             sourcePath_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -155,6 +215,7 @@ ClaimMappings::ClaimMappings(const Json::Value &pJson, const std::vector<std::st
             includeIn_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -163,10 +224,12 @@ ClaimMappings::ClaimMappings(const Json::Value &pJson, const std::vector<std::st
             enabled_=std::make_shared<bool>(pJson[pMasqueradingVector[5]].asBool());
         }
     }
+
 }
 
 ClaimMappings::ClaimMappings(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         dirtyFlag_[0]=true;
@@ -175,6 +238,7 @@ ClaimMappings::ClaimMappings(const Json::Value &pJson) noexcept(false)
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("scope_name"))
     {
         dirtyFlag_[1]=true;
@@ -183,6 +247,7 @@ ClaimMappings::ClaimMappings(const Json::Value &pJson) noexcept(false)
             scopeName_=std::make_shared<std::string>(pJson["scope_name"].asString());
         }
     }
+
     if(pJson.isMember("claim_name"))
     {
         dirtyFlag_[2]=true;
@@ -191,6 +256,7 @@ ClaimMappings::ClaimMappings(const Json::Value &pJson) noexcept(false)
             claimName_=std::make_shared<std::string>(pJson["claim_name"].asString());
         }
     }
+
     if(pJson.isMember("source_path"))
     {
         dirtyFlag_[3]=true;
@@ -199,6 +265,7 @@ ClaimMappings::ClaimMappings(const Json::Value &pJson) noexcept(false)
             sourcePath_=std::make_shared<std::string>(pJson["source_path"].asString());
         }
     }
+
     if(pJson.isMember("include_in"))
     {
         dirtyFlag_[4]=true;
@@ -207,6 +274,7 @@ ClaimMappings::ClaimMappings(const Json::Value &pJson) noexcept(false)
             includeIn_=std::make_shared<std::string>(pJson["include_in"].asString());
         }
     }
+
     if(pJson.isMember("enabled"))
     {
         dirtyFlag_[5]=true;
@@ -215,6 +283,7 @@ ClaimMappings::ClaimMappings(const Json::Value &pJson) noexcept(false)
             enabled_=std::make_shared<bool>(pJson["enabled"].asBool());
         }
     }
+
 }
 
 void ClaimMappings::updateByMasqueradedJson(const Json::Value &pJson,
@@ -225,6 +294,7 @@ void ClaimMappings::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -232,6 +302,7 @@ void ClaimMappings::updateByMasqueradedJson(const Json::Value &pJson,
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -240,6 +311,7 @@ void ClaimMappings::updateByMasqueradedJson(const Json::Value &pJson,
             scopeName_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -248,6 +320,7 @@ void ClaimMappings::updateByMasqueradedJson(const Json::Value &pJson,
             claimName_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -256,6 +329,7 @@ void ClaimMappings::updateByMasqueradedJson(const Json::Value &pJson,
             sourcePath_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -264,6 +338,7 @@ void ClaimMappings::updateByMasqueradedJson(const Json::Value &pJson,
             includeIn_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -272,10 +347,12 @@ void ClaimMappings::updateByMasqueradedJson(const Json::Value &pJson,
             enabled_=std::make_shared<bool>(pJson[pMasqueradingVector[5]].asBool());
         }
     }
+
 }
 
 void ClaimMappings::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         if(!pJson["id"].isNull())
@@ -283,6 +360,7 @@ void ClaimMappings::updateByJson(const Json::Value &pJson) noexcept(false)
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("scope_name"))
     {
         dirtyFlag_[1] = true;
@@ -291,6 +369,7 @@ void ClaimMappings::updateByJson(const Json::Value &pJson) noexcept(false)
             scopeName_=std::make_shared<std::string>(pJson["scope_name"].asString());
         }
     }
+
     if(pJson.isMember("claim_name"))
     {
         dirtyFlag_[2] = true;
@@ -299,6 +378,7 @@ void ClaimMappings::updateByJson(const Json::Value &pJson) noexcept(false)
             claimName_=std::make_shared<std::string>(pJson["claim_name"].asString());
         }
     }
+
     if(pJson.isMember("source_path"))
     {
         dirtyFlag_[3] = true;
@@ -307,6 +387,7 @@ void ClaimMappings::updateByJson(const Json::Value &pJson) noexcept(false)
             sourcePath_=std::make_shared<std::string>(pJson["source_path"].asString());
         }
     }
+
     if(pJson.isMember("include_in"))
     {
         dirtyFlag_[4] = true;
@@ -315,6 +396,7 @@ void ClaimMappings::updateByJson(const Json::Value &pJson) noexcept(false)
             includeIn_=std::make_shared<std::string>(pJson["include_in"].asString());
         }
     }
+
     if(pJson.isMember("enabled"))
     {
         dirtyFlag_[5] = true;
@@ -323,6 +405,7 @@ void ClaimMappings::updateByJson(const Json::Value &pJson) noexcept(false)
             enabled_=std::make_shared<bool>(pJson["enabled"].asBool());
         }
     }
+
 }
 
 const int32_t &ClaimMappings::getValueOfId() const noexcept
@@ -456,6 +539,7 @@ void ClaimMappings::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &ClaimMappings::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -464,12 +548,14 @@ const std::vector<std::string> &ClaimMappings::insertColumns() noexcept
         "source_path",
         "include_in",
         "enabled"
+
     };
     return inCols;
 }
 
 void ClaimMappings::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getScopeName())
@@ -481,6 +567,7 @@ void ClaimMappings::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getClaimName())
@@ -492,6 +579,7 @@ void ClaimMappings::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getSourcePath())
@@ -503,6 +591,7 @@ void ClaimMappings::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getIncludeIn())
@@ -514,6 +603,7 @@ void ClaimMappings::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getEnabled())
@@ -525,36 +615,44 @@ void ClaimMappings::outputArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> ClaimMappings::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     if(dirtyFlag_[5])
     {
         ret.push_back(getColumnName(5));
     }
+
     return ret;
 }
 
 void ClaimMappings::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getScopeName())
@@ -566,6 +664,7 @@ void ClaimMappings::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getClaimName())
@@ -577,6 +676,7 @@ void ClaimMappings::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getSourcePath())
@@ -588,6 +688,7 @@ void ClaimMappings::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getIncludeIn())
@@ -599,6 +700,7 @@ void ClaimMappings::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getEnabled())
@@ -610,58 +712,78 @@ void ClaimMappings::updateArgs(drogon::orm::internal::SqlBinder &binder) const
             binder << nullptr;
         }
     }
+
 }
 Json::Value ClaimMappings::toJson() const
 {
     Json::Value ret;
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getScopeName())
     {
+
         ret["scope_name"]=getValueOfScopeName();
+
     }
     else
     {
         ret["scope_name"]=Json::Value();
     }
+
     if(getClaimName())
     {
+
         ret["claim_name"]=getValueOfClaimName();
+
     }
     else
     {
         ret["claim_name"]=Json::Value();
     }
+
     if(getSourcePath())
     {
+
         ret["source_path"]=getValueOfSourcePath();
+
     }
     else
     {
         ret["source_path"]=Json::Value();
     }
+
     if(getIncludeIn())
     {
+
         ret["include_in"]=getValueOfIncludeIn();
+
     }
     else
     {
         ret["include_in"]=Json::Value();
     }
+
     if(getEnabled())
     {
+
         ret["enabled"]=getValueOfEnabled();
+
     }
     else
     {
         ret["enabled"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -676,173 +798,221 @@ Json::Value ClaimMappings::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 6)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getId())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getScopeName())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfScopeName();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getClaimName())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfClaimName();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getSourcePath())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfSourcePath();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getIncludeIn())
             {
+
                 ret[pMasqueradingVector[4]]=getValueOfIncludeIn();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[5].empty())
         {
             if(getEnabled())
             {
+
                 ret[pMasqueradingVector[5]]=getValueOfEnabled();
+
             }
             else
             {
                 ret[pMasqueradingVector[5]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getScopeName())
     {
+
         ret["scope_name"]=getValueOfScopeName();
+
     }
     else
     {
         ret["scope_name"]=Json::Value();
     }
+
     if(getClaimName())
     {
+
         ret["claim_name"]=getValueOfClaimName();
+
     }
     else
     {
         ret["claim_name"]=Json::Value();
     }
+
     if(getSourcePath())
     {
+
         ret["source_path"]=getValueOfSourcePath();
+
     }
     else
     {
         ret["source_path"]=Json::Value();
     }
+
     if(getIncludeIn())
     {
+
         ret["include_in"]=getValueOfIncludeIn();
+
     }
     else
     {
         ret["include_in"]=Json::Value();
     }
+
     if(getEnabled())
     {
+
         ret["enabled"]=getValueOfEnabled();
+
     }
     else
     {
         ret["enabled"]=Json::Value();
     }
+
     return ret;
 }
 
 bool ClaimMappings::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, true))
             return false;
     }
+
     if(pJson.isMember("scope_name"))
     {
         if(!validJsonOfField(1, "scope_name", pJson["scope_name"], err, true))
             return false;
     }
+
     else
     {
         err="The scope_name column cannot be null";
         return false;
     }
+
     if(pJson.isMember("claim_name"))
     {
         if(!validJsonOfField(2, "claim_name", pJson["claim_name"], err, true))
             return false;
     }
+
     else
     {
         err="The claim_name column cannot be null";
         return false;
     }
+
     if(pJson.isMember("source_path"))
     {
         if(!validJsonOfField(3, "source_path", pJson["source_path"], err, true))
             return false;
     }
+
     else
     {
         err="The source_path column cannot be null";
         return false;
     }
+
     if(pJson.isMember("include_in"))
     {
         if(!validJsonOfField(4, "include_in", pJson["include_in"], err, true))
             return false;
     }
+
     if(pJson.isMember("enabled"))
     {
         if(!validJsonOfField(5, "enabled", pJson["enabled"], err, true))
             return false;
     }
+
     return true;
 }
 bool ClaimMappings::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -855,6 +1025,7 @@ bool ClaimMappings::validateMasqueradedJsonForCreation(const Json::Value &pJson,
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -862,7 +1033,9 @@ bool ClaimMappings::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -870,12 +1043,15 @@ bool ClaimMappings::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -883,12 +1059,15 @@ bool ClaimMappings::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[2] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -896,12 +1075,15 @@ bool ClaimMappings::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[3] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -909,7 +1091,9 @@ bool ClaimMappings::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[5].empty())
       {
           if(pJson.isMember(pMasqueradingVector[5]))
@@ -917,7 +1101,9 @@ bool ClaimMappings::validateMasqueradedJsonForCreation(const Json::Value &pJson,
               if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -928,41 +1114,49 @@ bool ClaimMappings::validateMasqueradedJsonForCreation(const Json::Value &pJson,
 }
 bool ClaimMappings::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("scope_name"))
     {
         if(!validJsonOfField(1, "scope_name", pJson["scope_name"], err, false))
             return false;
     }
+
     if(pJson.isMember("claim_name"))
     {
         if(!validJsonOfField(2, "claim_name", pJson["claim_name"], err, false))
             return false;
     }
+
     if(pJson.isMember("source_path"))
     {
         if(!validJsonOfField(3, "source_path", pJson["source_path"], err, false))
             return false;
     }
+
     if(pJson.isMember("include_in"))
     {
         if(!validJsonOfField(4, "include_in", pJson["include_in"], err, false))
             return false;
     }
+
     if(pJson.isMember("enabled"))
     {
         if(!validJsonOfField(5, "enabled", pJson["enabled"], err, false))
             return false;
     }
+
     return true;
 }
 bool ClaimMappings::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -975,41 +1169,49 @@ bool ClaimMappings::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
       {
           if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1026,118 +1228,145 @@ bool ClaimMappings::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(isForCreation)
             {
                 err="The automatic primary key cannot be set";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 64)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 64)";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 64)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 64)";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 128)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 128)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 128)";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 16)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 16)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 16)";
                 return false;
             }
+
             break;
+
         case 5:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isBool())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+

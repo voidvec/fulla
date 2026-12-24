@@ -1,3 +1,4 @@
+
 /**
  *
  *  WebhookDeliveries.h
@@ -38,7 +39,10 @@ namespace drogon_model
 {
 namespace fulla_db
 {
+
+
 class WebhookSubscriptions;
+
 
 class WebhookDeliveries
 {
@@ -57,14 +61,19 @@ class WebhookDeliveries
         static const std::string _next_attempt_at;
         static const std::string _created_at;
         static const std::string _updated_at;
+
     };
 
     static const int primaryKeyNumber;
     static const std::string tableName;
     static const bool hasPrimaryKey;
+
     static const std::string primaryKeyName;
+
     using PrimaryKeyType = int64_t;
     const PrimaryKeyType &getPrimaryKey() const;
+
+
 
     /**
      * @brief constructor
@@ -213,6 +222,7 @@ class WebhookDeliveries
     void setUpdatedAt(const ::trantor::Date &pUpdatedAt) noexcept;
 
 
+
     static size_t getColumnNumber() noexcept {  return 12;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
@@ -220,10 +230,12 @@ class WebhookDeliveries
     std::string toString() const;
     Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
     /// Relationship interfaces
+
     WebhookSubscriptions getWebhookSubscriptions(const drogon::orm::DbClientPtr &clientPtr) const;
     void getWebhookSubscriptions(const drogon::orm::DbClientPtr &clientPtr,
                                  const std::function<void(WebhookSubscriptions)> &rcb,
                                  const drogon::orm::ExceptionCallback &ecb) const;
+
   private:
     friend drogon::orm::Mapper<WebhookDeliveries>;
     friend drogon::orm::BaseBuilder<WebhookDeliveries, true, true>;
@@ -251,6 +263,7 @@ class WebhookDeliveries
     std::shared_ptr<::trantor::Date> nextAttemptAt_;
     std::shared_ptr<::trantor::Date> createdAt_;
     std::shared_ptr<::trantor::Date> updatedAt_;
+
     struct MetaData
     {
         const std::string colName_;
@@ -266,13 +279,19 @@ class WebhookDeliveries
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
+
         static const std::string sql="select * from " + tableName + " where id = $1";
+
+
         return sql;
     }
 
     static const std::string &sqlForDeletingByPrimaryKey()
     {
+
         static const std::string sql="delete from " + tableName + " where id = $1";
+
+
         return sql;
     }
     std::string sqlForInserting(bool &needSelection) const
@@ -282,21 +301,25 @@ class WebhookDeliveries
         needSelection = false;
             sql += "id,";
             ++parametersCount;
+
         if(dirtyFlag_[1])
         {
             sql += "subscription_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[2])
         {
             sql += "event_action,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[3])
         {
             sql += "event_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[4])
         {
             sql += "payload,";
@@ -304,26 +327,31 @@ class WebhookDeliveries
         }
         sql += "status,";
         ++parametersCount;
+
         if(!dirtyFlag_[5])
         {
             needSelection=true;
         }
         sql += "attempt_count,";
         ++parametersCount;
+
         if(!dirtyFlag_[6])
         {
             needSelection=true;
         }
+
         if(dirtyFlag_[7])
         {
             sql += "last_http_status,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[8])
         {
             sql += "last_error,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[9])
         {
             sql += "next_attempt_at,";
@@ -331,17 +359,20 @@ class WebhookDeliveries
         }
         sql += "created_at,";
         ++parametersCount;
+
         if(!dirtyFlag_[10])
         {
             needSelection=true;
         }
         sql += "updated_at,";
         ++parametersCount;
+
         if(!dirtyFlag_[11])
         {
             needSelection=true;
         }
         needSelection=true;
+
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -350,85 +381,126 @@ class WebhookDeliveries
         else
             sql += ") values (";
 
+
         int placeholder=1;
         char placeholderStr[64];
         size_t n=0;
+
         sql +="default,";
+
         if(dirtyFlag_[1])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[2])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[3])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[4])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[5])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[6])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[7])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[8])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[9])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[10])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[11])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(parametersCount > 0)
         {
             sql.resize(sql.length() - 1);
         }
+
         if(needSelection)
         {
             sql.append(") returning *");
@@ -437,9 +509,11 @@ class WebhookDeliveries
         {
             sql.append(1, ')');
         }
+
         LOG_TRACE << sql;
         return sql;
     }
 };
 } // namespace fulla_db
+
 } // namespace drogon_model
