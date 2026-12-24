@@ -613,7 +613,7 @@ export const getApiAdminRolesRoleIdPermissions = <ThrowOnError extends boolean =
 /**
  * Replace Role Permissions
  *
- * P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
+ * P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. An empty permissions array clears the role's permissions (#572). The body must be a JSON object with a permissions member; anything else is a 400. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
  */
 export const putApiAdminRolesRoleIdPermissions = <ThrowOnError extends boolean = false>(options: Options<PutApiAdminRolesRoleIdPermissionsData, ThrowOnError>): RequestResult<PutApiAdminRolesRoleIdPermissionsResponses, PutApiAdminRolesRoleIdPermissionsErrors, ThrowOnError> => (options.client ?? client).put<PutApiAdminRolesRoleIdPermissionsResponses, PutApiAdminRolesRoleIdPermissionsErrors, ThrowOnError>({
     security: [{ scheme: 'bearer', type: 'http' }],

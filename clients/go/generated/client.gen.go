@@ -3196,7 +3196,7 @@ type ClientInterface interface {
 
 	// PutApiAdminRolesRoleIdPermissionsWithBody Replace Role Permissions
 	//
-	// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
+	// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. An empty permissions array clears the role's permissions (#572). The body must be a JSON object with a permissions member; anything else is a 400. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -3205,7 +3205,7 @@ type ClientInterface interface {
 
 	// PutApiAdminRolesRoleIdPermissions Replace Role Permissions
 	//
-	// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
+	// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. An empty permissions array clears the role's permissions (#572). The body must be a JSON object with a permissions member; anything else is a 400. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -6091,7 +6091,7 @@ func (c *Client) GetApiAdminRolesRoleIdPermissions(ctx context.Context, roleId i
 
 // PutApiAdminRolesRoleIdPermissionsWithBody Replace Role Permissions
 //
-// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
+// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. An empty permissions array clears the role's permissions (#572). The body must be a JSON object with a permissions member; anything else is a 400. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
 //
 // Takes any type of body and a specified content type.
 //
@@ -6110,7 +6110,7 @@ func (c *Client) PutApiAdminRolesRoleIdPermissionsWithBody(ctx context.Context, 
 
 // PutApiAdminRolesRoleIdPermissions Replace Role Permissions
 //
-// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
+// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. An empty permissions array clears the role's permissions (#572). The body must be a JSON object with a permissions member; anything else is a 400. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -18024,7 +18024,7 @@ type ClientWithResponsesInterface interface {
 
 	// PutApiAdminRolesRoleIdPermissionsWithBodyWithResponse Replace Role Permissions
 	//
-	// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
+	// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. An empty permissions array clears the role's permissions (#572). The body must be a JSON object with a permissions member; anything else is a 400. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -18033,7 +18033,7 @@ type ClientWithResponsesInterface interface {
 
 	// PutApiAdminRolesRoleIdPermissionsWithResponse Replace Role Permissions
 	//
-	// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
+	// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. An empty permissions array clears the role's permissions (#572). The body must be a JSON object with a permissions member; anything else is a 400. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -29619,7 +29619,7 @@ func (c *ClientWithResponses) GetApiAdminRolesRoleIdPermissionsWithResponse(ctx 
 
 // PutApiAdminRolesRoleIdPermissionsWithBodyWithResponse Replace Role Permissions
 //
-// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
+// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. An empty permissions array clears the role's permissions (#572). The body must be a JSON object with a permissions member; anything else is a 400. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -29634,7 +29634,7 @@ func (c *ClientWithResponses) PutApiAdminRolesRoleIdPermissionsWithBodyWithRespo
 
 // PutApiAdminRolesRoleIdPermissionsWithResponse Replace Role Permissions
 //
-// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
+// P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions catalog; unknown names fail the whole replace. An empty permissions array clears the role's permissions (#572). The body must be a JSON object with a permissions member; anything else is a 400. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

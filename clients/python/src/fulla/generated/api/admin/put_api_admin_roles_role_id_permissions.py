@@ -66,8 +66,9 @@ def sync_detailed(
     """Replace Role Permissions
 
      P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions
-    catalog; unknown names fail the whole replace. Audited as role_permissions_updated; the role-
-    permission cache entry is invalidated on commit.
+    catalog; unknown names fail the whole replace. An empty permissions array clears the role's
+    permissions (#572). The body must be a JSON object with a permissions member; anything else is a
+    400. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
 
     Args:
         role_id (int):
@@ -102,8 +103,9 @@ async def asyncio_detailed(
     """Replace Role Permissions
 
      P1-8 (#285): FULL-REPLACE the role's permission set. Every listed name must exist in the permissions
-    catalog; unknown names fail the whole replace. Audited as role_permissions_updated; the role-
-    permission cache entry is invalidated on commit.
+    catalog; unknown names fail the whole replace. An empty permissions array clears the role's
+    permissions (#572). The body must be a JSON object with a permissions member; anything else is a
+    400. Audited as role_permissions_updated; the role-permission cache entry is invalidated on commit.
 
     Args:
         role_id (int):
