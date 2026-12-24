@@ -453,6 +453,7 @@ ctest --output-on-failure
 ## 贡献与安全
 
 - 欢迎贡献 — 构建、测试、提交规范见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+- 版本与发版规范（补丁分支命名：`release/<MAJOR>.<MINOR>`，按需创建）见 [Versioning & Release](docs/contribute/versioning-and-release.md)。
 - 报告安全漏洞请遵循 [SECURITY.md](SECURITY.md) — 请**勿**直接提交公开 issue。
 
 ---

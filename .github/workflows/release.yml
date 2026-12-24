@@ -24,14 +24,21 @@ name: Release
 #                   wheel build (always) + PyPI publish (tag only, and only
 #                   once the PYPI_API_TOKEN secret is configured)
 #
-# Trigger: strict SemVer tags only (v1.2.3). Suffixed tags such as
+# Trigger: strict SemVer tags (v1.2.3) and pre-release tags
+# (v2.0.0-alpha.1 / -beta.1 / -rc.1). Other suffixed tags such as
 # v1.0.0-skills-modernization intentionally do NOT release.
+# Pre-releases skip `:latest` manifest tagging, PyPI publishing, and set the
+# GitHub Release prerelease flag.
 # workflow_dispatch runs everything as a DRY RUN: images are built but not
 # pushed; manifest + release are skipped.
 
 on:
   push:
-    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-alpha.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+"
   workflow_dispatch:
 
 permissions:
@@ -54,6 +61,8 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.ver.outputs.version }}
+      release_version: ${{ steps.ver.outputs.release_version }}
+      prerelease: ${{ steps.ver.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -63,15 +72,33 @@ jobs:
           major=$(grep -oP 'FULLA_PROJECT_VERSION_MAJOR \K\d+' cmake/Version.cmake)
           minor=$(grep -oP 'FULLA_PROJECT_VERSION_MINOR \K\d+' cmake/Version.cmake)
           patch=$(grep -oP 'FULLA_PROJECT_VERSION_PATCH \K\d+' cmake/Version.cmake)
-          echo "version=${major}.${minor}.${patch}" >> "$GITHUB_OUTPUT"
+          repo_version="${major}.${minor}.${patch}"
+          echo "version=${repo_version}" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.ref_type }}" = "tag" ]; then
+            tag_version="${GITHUB_REF_NAME#v}"
+            echo "release_version=${tag_version}" >> "$GITHUB_OUTPUT"
+            if [[ "$tag_version" == *-* ]]; then
+              echo "prerelease=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "release_version=${repo_version}" >> "$GITHUB_OUTPUT"
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
 
-      - name: Tag must match the repo version
+      - name: Tag must match SemVer format and repo version
         if: github.ref_type == 'tag'
         run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$ ]]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match vX.Y.Z or vX.Y.Z-(alpha|beta|rc).N"
+            exit 1
+          fi
           tag_version="${GITHUB_REF_NAME#v}"
+          tag_base="${tag_version%%-*}"
           repo_version="${{ steps.ver.outputs.version }}"
-          if [ "$tag_version" != "$repo_version" ]; then
-            echo "::error::tag $GITHUB_REF_NAME != cmake/Version.cmake $repo_version"
+          if [ "$tag_base" != "$repo_version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME (base $tag_base) != cmake/Version.cmake $repo_version"
             exit 1
           fi
 
@@ -92,7 +119,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      VERSION: ${{ needs.version-check.outputs.version }}
+      VERSION: ${{ needs.version-check.outputs.release_version }}
       PRESET_DIR: build/linux-release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -209,7 +236,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 150 # backend compiles Drogon + all Conan deps from source
     env:
-      VERSION: ${{ needs.version-check.outputs.version }}
+      VERSION: ${{ needs.version-check.outputs.release_version }}
       ARCH: ${{ matrix.arch }}
       # Dry run (workflow_dispatch): build everything, push nothing.
       PUSH: ${{ github.ref_type == 'tag' }}
@@ -324,7 +351,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
-      VERSION: ${{ needs.version-check.outputs.version }}
+      VERSION: ${{ needs.version-check.outputs.release_version }}
+      PRERELEASE: ${{ needs.version-check.outputs.prerelease }}
     steps:
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -333,12 +361,16 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Merge per-arch tags into <version> + latest
+      - name: Merge per-arch tags into <version> (+ latest for final releases)
         run: |
           for image in backend frontend admin; do
             ref="${IMAGE_PREFIX}-${image}"
+            tags=(-t "${ref}:${VERSION}")
+            if [ "${PRERELEASE}" != "true" ]; then
+              tags+=(-t "${ref}:latest")
+            fi
             docker buildx imagetools create \
-              -t "${ref}:${VERSION}" -t "${ref}:latest" \
+              "${tags[@]}" \
               "${ref}:${VERSION}-amd64" "${ref}:${VERSION}-arm64"
             docker buildx imagetools inspect "${ref}:${VERSION}"
           done
@@ -394,7 +426,9 @@ jobs:
       discussions: write
     env:
       GH_TOKEN: ${{ github.token }}
-      VERSION: ${{ needs.version-check.outputs.version }}
+      VERSION: ${{ needs.version-check.outputs.release_version }}
+      BASE_VERSION: ${{ needs.version-check.outputs.version }}
+      PRERELEASE: ${{ needs.version-check.outputs.prerelease }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -456,13 +490,25 @@ jobs:
         # several lines; the capture ends at the next bullet or heading.
         run: |
           ver="${GITHUB_REF_NAME#v}"
-          # Fail closed when the section is absent: a release tagged before
-          # its CHANGELOG section is written would otherwise splice NOTHING
-          # and ship notes without the mandated Breaking guidance — silently.
-          if ! grep -q "^## \[$ver\]" CHANGELOG.md; then
-            echo "::error::CHANGELOG.md has no [${ver}] section — write it before tagging (the notes splice would be empty)."
-            exit 1
+          # Fail closed for official releases when the section is absent: a
+          # release tagged before its CHANGELOG section is written would
+          # otherwise splice NOTHING and ship notes without the mandated
+          # Breaking guidance — silently. Pre-releases may run before the
+          # final [X.Y.Z] section is cut, so fall back to BASE_VERSION or skip.
+          lookup_ver="$ver"
+          if ! grep -q "^## \[$lookup_ver\]" CHANGELOG.md; then
+            if [ "${PRERELEASE}" = "true" ] && grep -q "^## \[$BASE_VERSION\]" CHANGELOG.md; then
+              lookup_ver="$BASE_VERSION"
+              echo "::notice::pre-release [${ver}] not in CHANGELOG; splicing Breaking entries from [${BASE_VERSION}]"
+            elif [ "${PRERELEASE}" = "true" ]; then
+              echo "::warning::CHANGELOG.md has no [${ver}] or [${BASE_VERSION}] section; skipping Breaking splice for pre-release."
+              exit 0
+            else
+              echo "::error::CHANGELOG.md has no [${ver}] section — write it before tagging (the notes splice would be empty)."
+              exit 1
+            fi
           fi
+          ver="$lookup_ver"
           # Capture styles (v1.4.0 lesson: the bullet-marker-only match missed
           # a section whose Breaking markers live in the HEADING):
           #   1. heading-driven — any "### ⚠? Breaking ..." section: every
@@ -552,9 +598,14 @@ jobs:
 
       - name: Create release with SDK artifacts + SBOMs
         run: |
+          flags=()
+          if [ "${PRERELEASE}" = "true" ]; then
+            flags+=(--prerelease)
+          fi
           gh release create "$GITHUB_REF_NAME" \
             --title "Fulla $GITHUB_REF_NAME" \
             --notes-file RELEASE_NOTES.md \
+            "${flags[@]}" \
             "fulla-sdk-${VERSION}-linux-x86_64.tar.gz" \
             "fulla-sdk-${VERSION}-linux-x86_64.tar.gz.sha256" \
             fulla-*-"${VERSION}".spdx.json
@@ -563,7 +614,7 @@ jobs:
         # Go resolves subdirectory modules from nested tags
         # (go.dev/ref/mod#vcs-version); the root v-tag alone is NOT visible
         # to `go get .../clients/go@vX.Y.Z`. The nested form does not match
-        # this workflow's tag trigger (v[0-9]+.[0-9]+.[0-9]+), so it cannot
+        # this workflow's tag trigger (v[0-9]+.[0-9]+.[0-9]+*), so it cannot
         # re-trigger the release pipeline.
         run: |
           nested="clients/go/v${VERSION}"
@@ -596,6 +647,7 @@ jobs:
     timeout-minutes: 10
     env:
       VERSION: ${{ needs.version-check.outputs.version }}
+      PRERELEASE: ${{ needs.version-check.outputs.prerelease }}
       PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -616,7 +668,7 @@ jobs:
           python -m build clients/python
 
       - name: Publish to PyPI
-        if: github.ref_type == 'tag' && env.PYPI_API_TOKEN != ''
+        if: github.ref_type == 'tag' && env.PRERELEASE != 'true' && env.PYPI_API_TOKEN != ''
         # Plain twine, NOT pypa/gh-action-pypublish: the runner resolves
         # every `uses:` reference during job setup (a step-level `if` does
         # not prevent it), and this repo's action allowlist rejects pypa/* --
@@ -631,8 +683,13 @@ jobs:
           twine check clients/python/dist/*
           twine upload --non-interactive clients/python/dist/*
 
+      - name: Publish skipped (pre-release)
+        if: github.ref_type == 'tag' && env.PRERELEASE == 'true'
+        run: |
+          echo "::notice::PyPI publish skipped for pre-release tag $GITHUB_REF_NAME."
+
       - name: Publish skipped (setup hint)
-        if: github.ref_type == 'tag' && env.PYPI_API_TOKEN == ''
+        if: github.ref_type == 'tag' && env.PRERELEASE != 'true' && env.PYPI_API_TOKEN == ''
         run: |
           echo "::notice::PyPI publish skipped: PYPI_API_TOKEN secret is not configured."
           echo "One-time setup: register the fulla-oauth2 project on pypi.org, then"

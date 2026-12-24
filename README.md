@@ -458,7 +458,7 @@ ctest --output-on-failure
 
 **Operating** — [Production Deployment](docs/operate/deployment.md) · [Configuration Guide](docs/operate/configuration-guide.md) · [Observability](docs/operate/observability.md) · [Account Lockout](docs/operate/account-lockout.md)
 
-**Contributing** — [CONTRIBUTING.md](CONTRIBUTING.md) · [Testing Guide](docs/contribute/testing-guide.md) · [CI/CD Pipeline](docs/contribute/ci-cd-guide.md) · [Versioning & Release](docs/contribute/versioning-and-release.md)
+**Contributing** — [CONTRIBUTING.md](CONTRIBUTING.md) · [Testing Guide](docs/contribute/testing-guide.md) · [CI/CD Pipeline](docs/contribute/ci-cd-guide.md) · [Versioning & Release](docs/contribute/versioning-and-release.md) (patch branches: `release/<MAJOR>.<MINOR>`, created on demand)
 
 Full index: [docs/README.md](docs/README.md)
 

@@ -158,12 +158,10 @@ v2.0.0-alpha.1 → alpha.2 → … → v2.0.0-beta.1 → … → v2.0.0-rc.1 →
 - 正式版 → 打 `<version>` **和** `latest`
 - pre-release → **只打** `<version>`（如 `v2.0.0-rc.1`），**不打** `latest`
 
-> **当前流水线状态**：`release.yml` 的 tag 触发模式 `v[0-9]+.[0-9]+.[0-9]+`
-> **不接受后缀**，故 pre-release tag 当前不会触发发版。启用 pre-release
-> 通道需扩展该正则以匹配 `v[0-9]+.[0-9]+.[0-9]+(-[a-z]+\.[0-9]+)?`，并在
-> `github-release` job 按 tag 是否含 `-` 决定是否标记 GitHub Release 为
-> "Pre-release" 且跳过 `latest` manifest 合并。这是本 policy 的**待实施
-> 改造项**（见 §11）。
+> **当前流水线状态**：`release.yml` 已支持正式 SemVer tag（`vX.Y.Z`）
+> 与 pre-release tag（`vX.Y.Z-(alpha|beta|rc).N`）。pre-release 仅发布
+> `<version>` 镜像而不更新 `:latest`，给 GitHub Release 加上 `--prerelease`
+> 标记，并跳过 PyPI 发布。
 
 ---
 
@@ -307,8 +305,9 @@ git tag v2.0.0         && git push --tags
 git checkout -b release/2.0 v2.0.0 && git push origin release/2.0
 ```
 
-> ⚠️ §5 已述：pre-release tag 当前**不触发** `release.yml`。启用此通道前
-> 需先完成流水线改造（见 §12 待办）。
+> ℹ️ pre-release tag（`-alpha.N`、`-beta.N`、`-rc.N`）已会触发
+> `release.yml`，跳过 `:latest` manifest 合并与 PyPI 发布，并将 GitHub
+> Release 标记为 `--prerelease`。
 
 ---
 
@@ -316,8 +315,6 @@ git checkout -b release/2.0 v2.0.0 && git push origin release/2.0
 
 | # | 项 | 解决的问题 |
 |---|---|---|
-| **T3** | 扩展 `release.yml` tag 触发模式 + `latest` 跳过逻辑，启用 pre-release 通道 | 当前 prerelease tag 不触发发版 |
 | **T4** | 在 prod 部署文档（`docker-deployment.md`）加 `latest` 警告交叉引用 | 默认 `latest` 对生产有滚动风险 |
-| **T5** | 定义 release branch 命名约定并在 README 加指针（首次实际需要时再立分支） | patch release 流程未实例化 |
 
-T1（本文件）与 T2（v1.0.0 后的首次发版）已完成（首个后续版本为 v1.0.1）；T3–T5 可在对应场景首次出现时落地。
+T1（本文件）、T2（v1.0.0 后的首次发版，首个后续版本为 v1.0.1）、T3（`release.yml` pre-release tag 支持）与 T5（`README.md` / `README.zh-CN.md` 补丁分支命名指针）已完成；T4 可在下次更新部署文档时落地。
