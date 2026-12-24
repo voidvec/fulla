@@ -44,8 +44,12 @@
 - `RequestValidationFilter`：请求体 schema 验证（调用 `fulla::drogon::validation::RuleEngine`）
 
 ### Plugin（`src/plugin/` + `include/fulla/drogon/plugin/`）
-- `OAuth2Plugin.cc`：**唯一**的 Drogon Plugin 实现，装配所有 Domain 服务和 Repository
+- `OAuth2Plugin.cc`：**唯一**的 Drogon Plugin 实现，装配所有 Domain 服务和 Repository；通过 `PluginContexts.h`（AR-2a）暴露 `protocolContext()` / `identityContext()` / `storageContext()` / `observabilityContext()` 四个只读职责域视图
 - `OAuth2CleanupService.cc`：定时清理过期 token、授权码、设备码
+
+### Coroutines（`include/fulla/drogon/coro/`，ADR-0017）
+- `CoroSwitch.h`：运行期协程迁移开关（`custom_config.coroutines.migrated_routes_enabled` / `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED`）
+- `CoroTrampoline.h`：统一协程入口 `dispatchCoro`（仅成员函数指针、按值拷贝路径参数、`OnceResponse`、统一异常兜底）
 
 ### Adapters（`src/adapters/` + `include/fulla/drogon/adapters/`）
 - 实现 `libs/common` 和 `libs/identity` 的端口接口：`DrogonLogger`、`DrogonAuditSink`、`DrogonMetrics`、`OpenSslCryptoProvider`、`OpenSslUuidGenerator`、`SystemClock`

@@ -50,10 +50,10 @@ Phase 5: 用户裁定门（确认本版本必修项 vs 转 GitHub tracking issue
 ### 维度 2：架构设计及实现范围完整性（D2 - Architecture & Implementation）
 核对系统结构是否守住既定架构边界：
 - [ ] **分层与依赖铁律**：`tools/arch-guard/arch_guard.py` 通过（Domain 层 `common/oauth2/identity` 严禁依赖 Drogon；`oauth2` 与 `identity` 互不依赖；端口下沉）。
-- [ ] **异步编程与生命周期安全**：`double_move_guard.py` 通过；抽查近期热点改动是否严格遵守 `.claude/rules/db-operations.md`（禁止 `CoroMapper`、每个 `Mapper` 构造独立 try-catch、catch 必须回调 `(*sharedCb)(error)`、Domain 服务禁用 `[this]` 必须 `shared_from_this()`、锁外回调避免死锁/TSan）。
+- [ ] **异步编程与生命周期安全**：`double_move_guard.py` 与 `coro_guard.py` 通过；抽查近期热点改动是否严格遵守 `.claude/rules/db-operations.md` 与 `ADR-0017`（禁止 `CoroMapper`、每个 `Mapper` 构造独立 try-catch、catch 必须回调 `(*sharedCb)(error)`、Domain 服务禁用 `[this]` 必须 `shared_from_this()`、锁外回调/不持锁跨挂起避免死锁/TSan）。
 - [ ] **多存储后端语义一致性**：核对 `storage-postgres`、`storage-redis`、`storage-memory` 实现同一端口接口时是否存在行为分叉（如 TTL 语义、并发原子性、resource binding、session 吊销、fail-closed 边界）。
 - [ ] **多副本 HA 无状态化**：核对 `ha.enabled=true` 启动门禁是否彻底拦截进程内状态（限流器、WebAuthn/consent challenge、session、refresh token、JWK 轮换一致性、加密密钥环一致性）。
-- [ ] **ADR 与代码漂移检查**：抽检 `docs/adr/ADR-*.md` 中的关键决策（如错误码双通道、PBKDF2 310K、RBAC enforcement、C++17 禁协程、薄 SDK 许可）与代码实现及 `TECH_SPECS.md` 是否一致。
+- [ ] **ADR 与代码漂移检查**：抽检 `docs/adr/ADR-*.md` 中的关键决策（如错误码双通道、PBKDF2 310K、RBAC enforcement、C++20 协程规范 ADR-0017 与仍禁 `CoroMapper`、薄 SDK 许可）与代码实现及 `TECH_SPECS.md` 是否一致。
 
 ### 维度 3：数据架构分析（D3 - Data Architecture）
 核对数据模型、迁移、查询性能、缓存一致性与数据保护：
