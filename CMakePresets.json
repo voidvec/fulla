@@ -9,7 +9,7 @@
     {
       "name": "conan-base",
       "hidden": true,
-      "description": "Shared settings for all Conan-driven presets. Run `conan install . --output-folder=build/<preset-name> -s build_type=<Release|Debug> -s compiler.cppstd=17 --build=missing` for the matching preset name BEFORE running `cmake --preset <preset-name>`, so that build/<preset-name>/conan_toolchain.cmake exists.",
+      "description": "Shared settings for all Conan-driven presets. First export the local patched Drogon recipe once (`conan export tools/conan/drogon --user=fulla --channel=patched`), then run `conan install . --output-folder=build/<preset-name> -s build_type=<Release|Debug> -s compiler.cppstd=17 --build=missing` for the matching preset name BEFORE running `cmake --preset <preset-name>`, so that build/<preset-name>/conan_toolchain.cmake exists.",
       "cacheVariables": {
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }
