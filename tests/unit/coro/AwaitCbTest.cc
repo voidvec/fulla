@@ -38,15 +38,16 @@ struct MoveOnlyToken
 DROGON_TEST(Unit_P0_AwaitCb_SyncAsyncVoidAndMoveOnlyWork)
 {
     // 1. Synchronous completion (cache-hit / storage-memory shape)
-    const auto syncTid = std::this_thread::get_id();
+    std::thread::id beforeSyncTid;
     std::thread::id afterSyncTid;
     auto syncVal = ::drogon::sync_wait([&]() -> ::drogon::Task<int> {
+        beforeSyncTid = std::this_thread::get_id();
         int v = co_await await_cb<int>([](std::function<void(int)> &&cb) { cb(42); });
         afterSyncTid = std::this_thread::get_id();
         co_return v;
     }());
     CHECK(syncVal == 42);
-    CHECK(afterSyncTid == syncTid);
+    CHECK(afterSyncTid == beforeSyncTid);
 
     // 2. Asynchronous completion on background thread + MoveOnly non-default-constructible type
     auto asyncToken = ::drogon::sync_wait([]() -> ::drogon::Task<MoveOnlyToken> {
