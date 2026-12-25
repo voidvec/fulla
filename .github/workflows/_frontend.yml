@@ -143,6 +143,8 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       # Same context/file as release.yml's "Build admin image" (push: false).
+      # mode=min keeps only final-stage layers in GHA cache so buildkit-blob
+      # entries do not crowd out ccache/Conan inside the 10 GiB repo quota.
       - name: Smoke build admin image
         if: steps.filter.outputs.images == 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -150,8 +152,8 @@ jobs:
           context: frontends/admin
           file: frontends/admin/Dockerfile
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=frontend-smoke-admin
+          cache-to: type=gha,scope=frontend-smoke-admin,mode=min
 
       # Same context/file/target as release.yml's "Build frontend image".
       - name: Smoke build user frontend image
@@ -162,5 +164,5 @@ jobs:
           file: deploy/docker/Dockerfile
           target: frontend-runtime
           push: false
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=frontend-smoke-user
+          cache-to: type=gha,scope=frontend-smoke-user,mode=min

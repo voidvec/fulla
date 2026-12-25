@@ -89,10 +89,14 @@ jobs:
       - name: Probe isolation and SDK cache regression
         run: python -m unittest discover -s tools/feature-matrix -p 'test_*.py' -v
       - name: Cache Conan packages
+        # Share the primary Linux Release Conan cache (default build enables
+        # both Social and WebAuthn, so libcbor and all locked deps are already
+        # present). Avoids storing 3 duplicate ~900 MiB caches against the
+        # 10 GiB repository cache quota.
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.conan2
-          key: optional-conan-${{ runner.os }}-cpp17-${{ matrix.social }}-${{ matrix.webauthn }}-${{ hashFiles('conanfile.py', 'conan.lock') }}
+          key: conan-${{ runner.os }}-v1-cpp17-${{ hashFiles('conanfile.py', 'conan.lock') }}
           restore-keys: |
             conan-${{ runner.os }}-v1-cpp17-
       - name: Prepare ccache (compile cache)
