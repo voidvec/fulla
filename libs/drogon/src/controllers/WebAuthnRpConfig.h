@@ -36,8 +36,11 @@ namespace fulla::drogon
  *  - `rp_id` MISSING -> the documented "localhost" default applies (same
  *    default as the option builders and IdentityAssembly), so only the
  *    origins gate decides;
- *  - `rp_origins` must be a non-empty array in every passing case (the
- *    finish-stage origin allowlist rejects everything while it is empty).
+ *  - `rp_origins` must be an array carrying at least one NON-EMPTY STRING
+ *    entry: IdentityAssembly filters non-string entries out, so an array of
+ *    only empties/non-strings would construct an empty origin allowlist and
+ *    every finish would be rejected (Codex P2 on PR #589 — an unusable
+ *    allowlist must fail begin just like a missing one).
  */
 inline bool webAuthnRpConfigured(const Json::Value &customConfig)
 {
@@ -48,8 +51,14 @@ inline bool webAuthnRpConfigured(const Json::Value &customConfig)
       wa.isMember("rp_id") ? wa["rp_id"].asString() : std::string("localhost");
     if (rpId.empty())
         return false;
-    return wa.isMember("rp_origins") && wa["rp_origins"].isArray() &&
-           !wa["rp_origins"].empty();
+    if (!wa.isMember("rp_origins") || !wa["rp_origins"].isArray())
+        return false;
+    for (const auto &origin : wa["rp_origins"])
+    {
+        if (origin.isString() && !origin.asString().empty())
+            return true;
+    }
+    return false;
 }
 
 }  // namespace fulla::drogon

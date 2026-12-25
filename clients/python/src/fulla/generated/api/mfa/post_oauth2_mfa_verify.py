@@ -88,8 +88,9 @@ def sync_detailed(
     session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-
     force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and
     after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is
-    invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication
-    is required (RFC 6238 §5.1.4).
+    invalidated and further attempts for that token answer the generic 401 invalid session until the
+    window rolls off. A fresh login re-establishes the binding but does NOT reset the attempt counter; a
+    successful verification or waiting restores access (RFC 6238 §5.1.4).
 
     Args:
         body (MfaVerifyRequest): /oauth2/mfa/verify completion payload (JSON body or form-
@@ -129,8 +130,9 @@ def sync(
     session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-
     force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and
     after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is
-    invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication
-    is required (RFC 6238 §5.1.4).
+    invalidated and further attempts for that token answer the generic 401 invalid session until the
+    window rolls off. A fresh login re-establishes the binding but does NOT reset the attempt counter; a
+    successful verification or waiting restores access (RFC 6238 §5.1.4).
 
     Args:
         body (MfaVerifyRequest): /oauth2/mfa/verify completion payload (JSON body or form-
@@ -165,8 +167,9 @@ async def asyncio_detailed(
     session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-
     force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and
     after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is
-    invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication
-    is required (RFC 6238 §5.1.4).
+    invalidated and further attempts for that token answer the generic 401 invalid session until the
+    window rolls off. A fresh login re-establishes the binding but does NOT reset the attempt counter; a
+    successful verification or waiting restores access (RFC 6238 §5.1.4).
 
     Args:
         body (MfaVerifyRequest): /oauth2/mfa/verify completion payload (JSON body or form-
@@ -204,8 +207,9 @@ async def asyncio(
     session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-
     force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and
     after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is
-    invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication
-    is required (RFC 6238 §5.1.4).
+    invalidated and further attempts for that token answer the generic 401 invalid session until the
+    window rolls off. A fresh login re-establishes the binding but does NOT reset the attempt counter; a
+    successful verification or waiting restores access (RFC 6238 §5.1.4).
 
     Args:
         body (MfaVerifyRequest): /oauth2/mfa/verify completion payload (JSON body or form-

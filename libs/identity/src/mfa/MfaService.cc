@@ -105,13 +105,18 @@ void MfaService::verifyAndEnable(
               callback(std::nullopt);
               return;
           }
-          // RFC 6238 section 5.2 MUST (#587): reject a replayed or older
-          // time step BEFORE re-enabling. The setup-verify path previously
-          // only RECORDED the consumed step, so resubmitting the identical
-          // code re-ran the enable and silently rotated the user's live
-          // backup codes. Mirrors verifyLoginCode's in-process check;
-          // scoped to the active secret so re-enrollment with a fresh
-          // secret is not falsely rejected.
+          // RFC 6238 section 5.2 MUST (#587): atomically reject a replayed
+          // or older time step AND record the consumed step in ONE critical
+          // section (Codex P2 on PR #589: split sections let two concurrent
+          // setup-verifications of the same code both pass the check before
+          // either recorded, double-enabling MFA with two backup-code sets).
+          // The setup-verify path previously only RECORDED the consumed
+          // step, so resubmitting the identical code re-ran the enable and
+          // silently rotated the user's live backup codes. Mirrors
+          // verifyLoginCode's check+record; scoped to the active secret so
+          // re-enrollment with a fresh secret is not falsely rejected.
+          SharedReplayClaimFn sharedClaim;
+          SharedReplayClaimForSecretFn sharedClaimForSecret;
           if (replayState)
           {
               std::lock_guard<std::mutex> lock(replayState->mutex);
@@ -122,6 +127,9 @@ void MfaService::verifyAndEnable(
                   callback(std::nullopt);
                   return;
               }
+              replayState->lastUsedStep[userId] = {data->secret, *matchedStep};
+              sharedClaim = replayState->sharedClaim;
+              sharedClaimForSecret = replayState->sharedClaimForSecret;
           }
 
           // The enable tail, gated on the shared HA claim verdict (#561):
@@ -167,36 +175,20 @@ void MfaService::verifyAndEnable(
                 );
             };
 
-          // RFC 6238 section 5.2: record the consumed step so the setup
-          // code cannot be replayed at login within the skew window, and
-          // let the shared HA claim rule on cross-replica replay.
-          if (replayState)
+          // Let the shared HA claim rule on cross-replica replay.
+          if (sharedClaimForSecret)
           {
-              SharedReplayClaimFn sharedClaim;
-              SharedReplayClaimForSecretFn sharedClaimForSecret;
-              {
-                  std::lock_guard<std::mutex> lock(replayState->mutex);
-                  replayState->lastUsedStep[userId] = {data->secret, *matchedStep};
-                  sharedClaim = replayState->sharedClaim;
-                  sharedClaimForSecret = replayState->sharedClaimForSecret;
-              }
-              if (sharedClaimForSecret)
-              {
-                  const std::string fp = crypto->sha256Hex(data->secret).substr(0, 16);
-                  sharedClaimForSecret(userId, fp, *matchedStep, std::move(finishWithVerdict));
-              }
-              else if (sharedClaim)
-              {
-                  sharedClaim(userId, *matchedStep, std::move(finishWithVerdict));
-              }
-              else
-              {
-                  finishWithVerdict(true);
-              }
-              return;
+              const std::string fp = crypto->sha256Hex(data->secret).substr(0, 16);
+              sharedClaimForSecret(userId, fp, *matchedStep, std::move(finishWithVerdict));
           }
-
-          finishWithVerdict(true);
+          else if (sharedClaim)
+          {
+              sharedClaim(userId, *matchedStep, std::move(finishWithVerdict));
+          }
+          else
+          {
+              finishWithVerdict(true);
+          }
       }
     );
 }

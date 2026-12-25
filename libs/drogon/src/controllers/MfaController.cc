@@ -232,8 +232,11 @@ struct MfaControllerDocs
           "Brute-force defenses (#587): failures per (client_ip, mfa_token) are "
           "throttled (429 + Retry-After), and after 5 failed code verifications "
           "for one mfa_token within 15 minutes the pending MFA binding is "
-          "invalidated — further attempts answer the generic 401 invalid "
-          "session and a full re-authentication is required (RFC 6238 §5.1.4).";
+          "invalidated and further attempts for that token answer the generic "
+          "401 invalid session until the window rolls off — a fresh login "
+          "re-establishes the binding but does NOT reset the attempt counter; "
+          "a successful verification or waiting restores access (RFC 6238 "
+          "§5.1.4).";
         verifyDocs.tags = {"MFA"};
         verifyDocs.requiresAuth = false;
 
@@ -274,17 +277,26 @@ MfaControllerDocs docs_;
 // (30 failures / 60s per client_ip+mfa_token) alone leaves a wide guessing
 // surface per pending token. After kMaxWrongMfaCodes failed verifications
 // for the SAME mfa_token within the sliding window, the pending MFA binding
-// is invalidated: further attempts answer the generic invalid-session 401
-// and the client must re-authenticate from the first factor. Process-local
-// by design (same scope as MfaService's TotpReplayState); multi-replica
-// deployments keep the Redis-backed (client_ip, mfa_token) limiter as the
-// cross-replica defense.
+// is invalidated AND further verification attempts for this token are
+// refused outright (see the pre-check in verifyLogin): the mfa_token is the
+// user's stable public_sub and a fresh first-factor login re-establishes
+// the binding, so a gate that only invalidated the binding would let a
+// password holder keep guessing one code per re-login forever (Codex P1 on
+// PR #589). The count only resets on a successful verification or when the
+// window rolls off, restoring access. Process-local by design (same scope
+// as MfaService's TotpReplayState); multi-replica deployments keep the
+// Redis-backed (client_ip, mfa_token) limiter as the cross-replica defense.
 constexpr std::size_t kMaxWrongMfaCodes = 5;
 constexpr int64_t kMfaAttemptWindowSeconds = 15 * 60;
 
-// record=false clears the token's bucket (successful verification);
-// record=true appends a failure timestamp and returns the in-window count.
-std::size_t mfaVerifyAttempt(bool record, const std::string &mfaToken)
+enum class MfaAttemptAction
+{
+    kQuery,   // in-window failure count, no mutation
+    kRecord,  // append a failure timestamp, return the in-window count
+    kReset    // drop the token's bucket (successful verification)
+};
+
+std::size_t mfaVerifyAttempt(MfaAttemptAction action, const std::string &mfaToken)
 {
     static std::mutex mutex;
     static std::unordered_map<std::string, std::deque<int64_t>> failures;
@@ -297,12 +309,29 @@ std::size_t mfaVerifyAttempt(bool record, const std::string &mfaToken)
     )
                           .count();
     std::lock_guard<std::mutex> lock(mutex);
-    if (!record)
+    if (action == MfaAttemptAction::kReset)
     {
         failures.erase(mfaToken);
         return 0;
     }
-    auto &bucket = failures[mfaToken];
+    auto it = failures.find(mfaToken);
+    if (action == MfaAttemptAction::kQuery)
+    {
+        if (it == failures.end())
+            return 0;
+        auto &bucket = it->second;
+        while (!bucket.empty() && bucket.front() <= now - kMfaAttemptWindowSeconds)
+        {
+            bucket.pop_front();
+        }
+        return bucket.size();
+    }
+    // kRecord.
+    if (it == failures.end())
+    {
+        it = failures.emplace(mfaToken, std::deque<int64_t>{}).first;
+    }
+    auto &bucket = it->second;
     while (!bucket.empty() && bucket.front() <= now - kMfaAttemptWindowSeconds)
     {
         bucket.pop_front();
@@ -310,20 +339,20 @@ std::size_t mfaVerifyAttempt(bool record, const std::string &mfaToken)
     bucket.push_back(now);
     if (failures.size() > kMaxBuckets)
     {
-        for (auto it = failures.begin(); it != failures.end();)
+        for (auto sweep = failures.begin(); sweep != failures.end();)
         {
-            auto &b = it->second;
+            auto &b = sweep->second;
             while (!b.empty() && b.front() <= now - kMfaAttemptWindowSeconds)
             {
                 b.pop_front();
             }
             if (b.empty())
             {
-                it = failures.erase(it);
+                sweep = failures.erase(sweep);
             }
             else
             {
-                ++it;
+                ++sweep;
             }
         }
     }
@@ -902,6 +931,25 @@ void MfaController::verifyLogin(
         scope = "openid profile email";
     }
 
+    // #587 / Codex P1 (PR #589): enforce the per-token cap BEFORE processing
+    // the guess. The mfa_token is the user's stable public_sub and a fresh
+    // first-factor login re-establishes the pending binding, so invalidating
+    // the binding alone would let a password holder continue guessing one
+    // code per re-login. While the in-window failure count has reached
+    // kMaxWrongMfaCodes, every attempt for this token answers the generic
+    // invalid-session 401 without processing — success or window roll-off
+    // (kMfaAttemptWindowSeconds) restores access.
+    if (mfaVerifyAttempt(MfaAttemptAction::kQuery, mfaToken) >= kMaxWrongMfaCodes)
+    {
+        ::fulla::common::error::ErrorResponder::respond(
+          req,
+          std::move(callback),
+          "AUTH_INVALID_CREDENTIALS",
+          "verifyLogin: per-token MFA attempt cap reached; retry after the window rolls off"
+        );
+        return;
+    }
+
     // #145: accounts flagged must_change_password must not obtain
     // authorization codes even through the MFA completion path -- the flag
     // is checked at login BEFORE the MFA branch, so a flagged session here
@@ -1001,7 +1049,7 @@ void MfaController::verifyLogin(
                       {
                           // #587: a completed verification resets the
                           // per-token attempt counter.
-                          mfaVerifyAttempt(false, mfaToken);
+                          mfaVerifyAttempt(MfaAttemptAction::kReset, mfaToken);
                           limiter->recordSuccess(
                             mfaRateKey, [sharedOriginal, resp]() { (*sharedOriginal)(resp); }
                           );
@@ -1014,7 +1062,7 @@ void MfaController::verifyLogin(
                           // with this token answers the generic
                           // invalid-session 401 (full re-authentication
                           // required, RFC 6238 §5.1.4).
-                          if (mfaVerifyAttempt(true, mfaToken) >= kMaxWrongMfaCodes)
+                          if (mfaVerifyAttempt(MfaAttemptAction::kRecord, mfaToken) >= kMaxWrongMfaCodes)
                           {
                               invalidateMfaPendingBinding(mfaService_, userRepo_, req, mfaToken);
                           }
@@ -1056,13 +1104,13 @@ void MfaController::verifyLogin(
                 {
                     // #587: a completed verification resets the per-token
                     // attempt counter.
-                    mfaVerifyAttempt(false, mfaToken);
+                    mfaVerifyAttempt(MfaAttemptAction::kReset, mfaToken);
                     fulla::common::utils::RateLimiter::instance().recordSuccess(mfaRateKey);
                 }
                 else if (sc == ::drogon::k401Unauthorized || sc == ::drogon::k403Forbidden)
                 {
                     // #587: per-token attempt cap (see the limiter branch).
-                    if (mfaVerifyAttempt(true, mfaToken) >= kMaxWrongMfaCodes)
+                    if (mfaVerifyAttempt(MfaAttemptAction::kRecord, mfaToken) >= kMaxWrongMfaCodes)
                     {
                         invalidateMfaPendingBinding(mfaService_, userRepo_, req, mfaToken);
                     }

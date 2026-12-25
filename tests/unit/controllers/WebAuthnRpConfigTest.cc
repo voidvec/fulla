@@ -62,11 +62,32 @@ DROGON_TEST(Unit_P1_WebAuthnRpConfig_UnconfiguredShape_FailsClosed)
     emptyId["webauthn"]["rp_origins"].append("http://localhost:5173");
     CHECK(!webAuthnRpConfigured(emptyId));
 
-    // rp_origins non-empty but rp_origins not an array (misconfiguration).
+    // rp_origins not an array (misconfiguration).
     Json::Value scalarOrigins;
     scalarOrigins["webauthn"]["rp_id"] = "example.com";
     scalarOrigins["webauthn"]["rp_origins"] = "http://localhost:5173";
     CHECK(!webAuthnRpConfigured(scalarOrigins));
+
+    // Codex P2 (PR #589): an array carrying NO usable origin must fail too —
+    // IdentityAssembly filters non-string entries, so these shapes construct
+    // an empty origin allowlist and every finish would be rejected.
+    Json::Value onlyEmpty;
+    onlyEmpty["webauthn"]["rp_id"] = "example.com";
+    onlyEmpty["webauthn"]["rp_origins"].append("");
+    onlyEmpty["webauthn"]["rp_origins"].append("");
+    CHECK(!webAuthnRpConfigured(onlyEmpty));
+
+    Json::Value onlyNonStrings;
+    onlyNonStrings["webauthn"]["rp_id"] = "example.com";
+    onlyNonStrings["webauthn"]["rp_origins"].append(42);
+    onlyNonStrings["webauthn"]["rp_origins"].append(true);
+    CHECK(!webAuthnRpConfigured(onlyNonStrings));
+
+    Json::Value mixedUnusable;
+    mixedUnusable["webauthn"]["rp_id"] = "example.com";
+    mixedUnusable["webauthn"]["rp_origins"].append("");
+    mixedUnusable["webauthn"]["rp_origins"].append(7);
+    CHECK(!webAuthnRpConfigured(mixedUnusable));
 }
 
 DROGON_TEST(Unit_P1_WebAuthnRpConfig_ConfiguredShape_AcceptsOptions)
