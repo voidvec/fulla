@@ -65,9 +65,9 @@ struct RawEntry
 
 // Verbatim copy of oauth2::error::ErrorCatalog's table (numeric codes/messages
 // preserved unchanged); grows as new codes are ratified.
-const std::array<RawEntry, 47> &rawEntries()
+const std::array<RawEntry, 48> &rawEntries()
 {
-    static const std::array<RawEntry, 47> kEntries = {{
+    static const std::array<RawEntry, 48> kEntries = {{
       // NETWORK (1000-1099)
       {"NET_CONNECTION_FAILED",
        1001,
@@ -359,6 +359,14 @@ const std::array<RawEntry, 47> &rawEntries()
        ErrorCategory::VALIDATION,
        "自定义属性不合法",
        "自定义属性须为对象、深度≤2、≤8KB、键名 ^[a-z][a-z0-9_]{0,63}$（VALIDATION 类，HTTP 400）"},
+
+      // VALIDATION (3000-3099) —— #586：WebAuthn 未配置时 begin 面拒绝
+      // 服务选项（fail-closed），而不是发放空 rp.id 的不可用挑战。
+      {"WEBAUTHN_NOT_CONFIGURED",
+       3030,
+       ErrorCategory::VALIDATION,
+       "WebAuthn 未配置",
+       "webauthn.rp_id / webauthn.rp_origins 未配置或为空，通行密钥在此部署上不可用（VALIDATION 类，HTTP 400）"},
     }};
     return kEntries;
 }

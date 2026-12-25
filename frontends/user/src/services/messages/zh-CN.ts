@@ -62,6 +62,7 @@ export const zhCN: Record<string, string> = {
   AUTH_SOCIAL_ACCOUNT_NOT_LINKED: '该第三方账号尚未绑定本地账户，请先在安全设置中绑定后重试',
   WEBAUTHN_INVALID_ATTESTATION: '该安全密钥使用的格式或算法不受支持，请换一个设备或安全密钥重试',
   WEBAUTHN_CHALLENGE_MISMATCH: '安全密钥注册校验失败，请重新开始注册',
+  WEBAUTHN_NOT_CONFIGURED: '通行密钥在此部署上未启用（服务器未配置 WebAuthn 域），请联系管理员',
 
   // --- OAuth2 / RFC 6749 protocol error codes ---
   invalid_request: '请求参数缺失或无效',

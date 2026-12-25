@@ -79,8 +79,11 @@ DROGON_TEST(Unit_P0_ErrorCatalog_Regression_ExistingNumericCodesUnchanged)
     // (3028-3029, both 400): REQUIRED when the gate is on and the member is
     // missing, INVALID for every unusable code (unknown / expired / revoked /
     // exhausted / bound-email mismatch share one code -- anti-enumeration).
+    // #586 adds WEBAUTHN_NOT_CONFIGURED (3030, 400): the WebAuthn begin
+    // surface refuses to hand out options while rp_id/rp_origins are
+    // unconfigured (fail-closed at begin).
     CHECK(
-      ErrorCatalog::allEntries().size() == kExpected.size() + 2 + 9 + 1 + 1 + 2 + 1 + 2 + 2 + 4 + 2 + 4 + 3);
+      ErrorCatalog::allEntries().size() == kExpected.size() + 2 + 9 + 1 + 1 + 2 + 1 + 2 + 2 + 4 + 2 + 4 + 3 + 1);
     // #144: AUTHENTICATION segment, next free numeric 4008, default 401.
     const CatalogEntry *mfaGateEntry = ErrorCatalog::find("AUTH_MFA_REQUIRED");
     REQUIRE(mfaGateEntry != nullptr);
@@ -127,6 +130,12 @@ DROGON_TEST(Unit_P0_ErrorCatalog_Regression_ExistingNumericCodesUnchanged)
     CHECK(inviteInvalidEntry->numericCode == 3029);
     CHECK(inviteInvalidEntry->category == ErrorCategory::VALIDATION);
     CHECK(inviteInvalidEntry->httpStatus == 400);
+    // #586: the WebAuthn begin fail-closed guard (plain VALIDATION 400).
+    const CatalogEntry *webauthnConfigEntry = ErrorCatalog::find("WEBAUTHN_NOT_CONFIGURED");
+    REQUIRE(webauthnConfigEntry != nullptr);
+    CHECK(webauthnConfigEntry->numericCode == 3030);
+    CHECK(webauthnConfigEntry->category == ErrorCategory::VALIDATION);
+    CHECK(webauthnConfigEntry->httpStatus == 400);
 }
 
 // --- Requirement 3.6: every Application numeric code falls inside its segment.

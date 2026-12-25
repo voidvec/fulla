@@ -62,6 +62,9 @@ const BACKEND_ERROR_CODES = [
   'VALIDATION_INVITE_CODE_INVALID',
   'WEBAUTHN_INVALID_ATTESTATION',
   'WEBAUTHN_CHALLENGE_MISMATCH',
+  // #586: the begin surface refuses to serve options while the RP is
+  // unconfigured — the security page can surface this directly.
+  'WEBAUTHN_NOT_CONFIGURED',
 ] as const
 
 // 完整的 OAuth2 / RFC 6749 协议错误码（design.md「OAuth2 协议错误码目录」）。
