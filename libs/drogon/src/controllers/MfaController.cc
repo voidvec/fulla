@@ -292,12 +292,20 @@ MfaControllerDocs docs_;
 // (client_ip, mfa_token) limiter as the cross-replica defense.
 constexpr std::size_t kMaxWrongMfaCodes = 5;
 constexpr int64_t kMfaAttemptWindowSeconds = 15 * 60;
-// kTryReserve returns this when the cap is already reached (nothing reserved).
+// kTryReserve returns one of these sentinels when the cap is already reached
+// (nothing reserved):
+//   - kMfaAttemptBlockedByFailures: completed failures >= kMaxWrongMfaCodes
+//     (safe to self-heal / re-fire pending-binding invalidation).
+//   - kMfaAttemptBlocked: failures + inFlight >= kMaxWrongMfaCodes while
+//     completed failures < kMaxWrongMfaCodes (refuse new work, but do NOT
+//     invalidate the pending binding because an in-flight attempt may succeed).
 constexpr std::size_t kMfaAttemptBlocked = (std::numeric_limits<std::size_t>::max)();
+constexpr std::size_t kMfaAttemptBlockedByFailures =
+  (std::numeric_limits<std::size_t>::max)() - 1;
 
 enum class MfaAttemptAction
 {
-    kTryReserve,  // atomically: if failures+inFlight >= cap -> kMfaAttemptBlocked,
+    kTryReserve,  // atomically: if failures+inFlight >= cap -> blocked sentinel,
                   // else ++inFlight and return failures+inFlight
     kFailure,     // a reserved attempt answered 401/403: --inFlight, record a
                   // failure timestamp, return the in-window failure count
@@ -374,6 +382,10 @@ std::size_t mfaVerifyAttempt(MfaAttemptAction action, const std::string &mfaToke
     purge(b);
     if (action == MfaAttemptAction::kTryReserve)
     {
+        if (b.failures.size() >= kMaxWrongMfaCodes)
+        {
+            return kMfaAttemptBlockedByFailures;
+        }
         const std::size_t counted =
           b.failures.size() + static_cast<std::size_t>(b.inFlight);
         if (counted >= kMaxWrongMfaCodes)
@@ -1058,16 +1070,23 @@ void MfaController::verifyLogin(
               // means failures+in-flight have reached the cap: answer the
               // generic invalid-session 401 without processing. Success or
               // window roll-off (kMfaAttemptWindowSeconds) restores access.
+              const std::size_t reserve =
+                mfaVerifyAttempt(MfaAttemptAction::kTryReserve, mfaToken);
               if (
-                mfaVerifyAttempt(MfaAttemptAction::kTryReserve, mfaToken)
-                == kMfaAttemptBlocked
+                reserve == kMfaAttemptBlocked
+                || reserve == kMfaAttemptBlockedByFailures
               )
               {
-                  // Self-healing: the binding invalidation fired on the
-                  // failure that hit the cap is fire-and-forget (two async
-                  // DB hops); if it is still in flight — or a transient DB
-                  // error ate it — re-fire it here, idempotently.
-                  invalidateMfaPendingBinding(mfaService_, userRepo_, req, mfaToken);
+                  if (reserve == kMfaAttemptBlockedByFailures)
+                  {
+                      // Self-healing: completed failures already hit the cap,
+                      // so re-fire the idempotent binding invalidation in case
+                      // the original fire-and-forget cleanup is still in flight
+                      // or a transient DB error ate it. Skip while attempts are
+                      // only reserved/in-flight so a valid concurrent verify
+                      // can still finish.
+                      invalidateMfaPendingBinding(mfaService_, userRepo_, req, mfaToken);
+                  }
                   ::fulla::common::error::ErrorResponder::respond(
                     req,
                     [sharedOriginal](const ::drogon::HttpResponsePtr &r) { (*sharedOriginal)(r); },
@@ -1139,10 +1158,14 @@ void MfaController::verifyLogin(
     }
 
     // #587: reserve before dispatching (same contract as the limiter branch).
-    if (mfaVerifyAttempt(MfaAttemptAction::kTryReserve, mfaToken) == kMfaAttemptBlocked)
+    const std::size_t reserve = mfaVerifyAttempt(MfaAttemptAction::kTryReserve, mfaToken);
+    if (reserve == kMfaAttemptBlocked || reserve == kMfaAttemptBlockedByFailures)
     {
-        // Self-healing re-fire (see the limiter branch).
-        invalidateMfaPendingBinding(mfaService_, userRepo_, req, mfaToken);
+        if (reserve == kMfaAttemptBlockedByFailures)
+        {
+            // Self-healing re-fire (see the limiter branch).
+            invalidateMfaPendingBinding(mfaService_, userRepo_, req, mfaToken);
+        }
         ::fulla::common::error::ErrorResponder::respond(
           req,
           std::move(callback),
