@@ -2026,7 +2026,7 @@ Business endpoints (Application_Endpoint) return a uniform error envelope whose 
 | `VALIDATION_CLIENT_REDIRECT_URI_NOT_REGISTERED` | 3027 | VALIDATION | 400 | 回调地址未注册，请检查客户端 redirect_uri 配置 |
 | `VALIDATION_INVITE_CODE_REQUIRED` | 3028 | VALIDATION | 400 | 此部署已启用邀请制注册，需要邀请码 |
 | `VALIDATION_INVITE_CODE_INVALID` | 3029 | VALIDATION | 400 | 邀请码无效或无法使用 |
-| `WEBAUTHN_NOT_CONFIGURED` | 3030 | VALIDATION | 400 | 通行密钥在此部署上未启用（服务器未配置 WebAuthn 域） |
+| `WEBAUTHN_NOT_CONFIGURED` | 3030 | VALIDATION | 400 | WebAuthn 未配置 |
 | `AUTH_INVALID_CREDENTIALS` | 4001 | AUTHENTICATION | 401 | 用户名或密码错误 |
 | `AUTH_TOKEN_EXPIRED` | 4002 | AUTHENTICATION | 401 | 登录已过期 |
 | `AUTH_TOKEN_INVALID` | 4003 | AUTHENTICATION | 401 | 登录凭证无效 |

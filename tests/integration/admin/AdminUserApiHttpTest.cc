@@ -494,7 +494,7 @@ DROGON_TEST(Integration_P0_AdminUser_AssignRoles_UnknownName_RejectedNoPartialGr
     }
 
     // No partial grants: the seeded assignment survived every rejected
-    // replace.
+    // replace. (GET returns role OBJECTS — {id, name, description}.)
     auto after = sendGet("/api/admin/users/" + std::to_string(userId) + "/roles", *token);
     REQUIRE(after != nullptr);
     CHECK(statusIs(after, drogon::k200OK));
@@ -503,7 +503,7 @@ DROGON_TEST(Integration_P0_AdminUser_AssignRoles_UnknownName_RejectedNoPartialGr
     REQUIRE(afterBody.isMember("roles"));
     REQUIRE(afterBody["roles"].isArray());
     CHECK(afterBody["roles"].size() == 1u);
-    CHECK(afterBody["roles"][0].asString() == "user");
+    CHECK(afterBody["roles"][0]["name"].asString() == "user");
 
     // Valid-name path unchanged: 200.
     Json::Value again;
