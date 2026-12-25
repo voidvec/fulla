@@ -396,7 +396,7 @@
       "layer": "adapter-drogon",
       "wave": "W1",
       "pilot_role": "pilot-1-value",
-      "status": "pending",
+      "status": "value_refactored",
       "frozen_callback_lines": 411,
       "deep_nesting_lines": 69,
       "async_metrics": {
@@ -483,7 +483,7 @@
       "layer": "adapter-drogon",
       "wave": "W1",
       "pilot_role": "pilot-0-mechanism",
-      "status": "pending",
+      "status": "dual_mode",
       "frozen_callback_lines": 687,
       "deep_nesting_lines": 52,
       "async_metrics": {
@@ -1246,7 +1246,7 @@
       "layer": "adapter-drogon",
       "wave": "W1",
       "pilot_role": null,
-      "status": "pending",
+      "status": "dual_mode",
       "frozen_callback_lines": 73,
       "deep_nesting_lines": 0,
       "async_metrics": {

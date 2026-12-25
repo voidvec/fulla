@@ -3706,6 +3706,7 @@ int64_t sessionTtlSeconds_ = 3600;
 === libs/drogon/include/fulla/drogon/controllers/PasswordResetController.h
 #pragma once
 #include <drogon/HttpController.h>
+#include <drogon/utils/coroutine.h>
 #include <memory>
 namespace fulla::identity
 {
@@ -3729,6 +3730,9 @@ const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
 void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store);
+private:
+::drogon::Task<::drogon::HttpResponsePtr> requestCoro(const ::drogon::HttpRequestPtr &req);
+::drogon::Task<::drogon::HttpResponsePtr> confirmCoro(const ::drogon::HttpRequestPtr &req);
 };
 }
 === libs/drogon/include/fulla/drogon/controllers/RegistrationInvitationController.h
