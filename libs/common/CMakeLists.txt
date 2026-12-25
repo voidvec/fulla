@@ -46,7 +46,11 @@ target_sources(${PROJECT_NAME} PRIVATE ${FULLA_COMMON_SOURCES})
 
 target_link_libraries(${PROJECT_NAME} PUBLIC JsonCpp::JsonCpp PRIVATE OpenSSL::Crypto)
 
+if(NOT DEFINED CMAKE_CXX_STANDARD OR CMAKE_CXX_STANDARD STREQUAL "")
+    set(CMAKE_CXX_STANDARD 20)
+endif()
 set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD ${CMAKE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)
+target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_20)
 
 # Silence MSVC C4996 for std::getenv (ConfigManager, the only raw
 # environment reader). PRIVATE so the definition never leaks into the
