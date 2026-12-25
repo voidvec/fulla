@@ -20,10 +20,10 @@ of the rules the refactor established:
       same caliber as R1-R3) must stay <= the frozen baseline. Lower the
       baseline when the count drops; NEVER raise it.
   R4b (AR-1, v1.10.0) libs/drogon/src direct ``Mapper<`` construction cap.
-      Frozen at 201 (comment-stripped). Ratchet DOWN only as AR-5 sinks ORM
-      access into libs/storage-postgres.
+      Frozen at 196 (comment-stripped; ratcheted down from 201 after D10).
+      Ratchet DOWN only as AR-5 sinks ORM access into libs/storage-postgres.
   R4c (AR-1, v1.10.0) Upper-layer raw ``execSqlAsync(`` call cap under
-      libs/drogon/src (frozen at 36) and apps/server/src (frozen at 12).
+      libs/drogon/src (frozen at 35) and apps/server/src (frozen at 12).
       Ratchet DOWN only.
   R5  Production code must NOT call ``getenv()`` directly. Every read of the
       process environment goes through ``ConfigManager`` (``getEnv`` /
@@ -98,13 +98,13 @@ RE_MAPPER_CONSTRUCTION = re.compile(r'\bMapper\s*<')
 # when the count drops, never raise it back.
 R4_MAPPER_BASELINE = 69
 
-# R4b (AR-1): libs/drogon/src direct Mapper<T> ratchet cap (frozen at v1.10.0;
-# rebased 201 -> 202 after #576 landed on master).
-R4B_DROGON_MAPPER_BASELINE = 202
+# R4b (AR-1): libs/drogon/src direct Mapper<T> ratchet cap (ratcheted down
+# 202 -> 197 after D10 removed 5 unreachable GitHubController fallback Mappers).
+R4B_DROGON_MAPPER_BASELINE = 197
 
-# R4c (AR-1): raw execSqlAsync() ratchet caps for upper layers (frozen at v1.10.0).
+# R4c (AR-1): raw execSqlAsync() ratchet caps for upper layers.
 RE_EXEC_SQL_ASYNC = re.compile(r'\bexecSqlAsync\s*\(')
-R4C_DROGON_EXEC_SQL_BASELINE = 36
+R4C_DROGON_EXEC_SQL_BASELINE = 35
 R4C_SERVER_EXEC_SQL_BASELINE = 12
 
 # R6 / R7 (CR-2.4): Domain coroutine isolation rules.
