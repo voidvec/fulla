@@ -72,7 +72,7 @@ using fulla::drogon::services::PasswordResetService;
     if (req->contentType() == ::drogon::CT_APPLICATION_JSON)
     {
         auto json = req->getJsonObject();
-        if (json)
+        if (json && json->isObject())
             email = json->get("email", "").asString();
     }
     else
@@ -156,7 +156,7 @@ using fulla::drogon::services::PasswordResetService;
     if (req->contentType() == ::drogon::CT_APPLICATION_JSON)
     {
         auto json = req->getJsonObject();
-        if (json)
+        if (json && json->isObject())
         {
             token = json->get("token", "").asString();
             newPassword = json->get("new_password", "").asString();
@@ -246,6 +246,8 @@ using fulla::drogon::services::PasswordResetService;
         PasswordResetService::invalidateOtherResetTokens(db, userId, std::move(cb));
     });
 
+    // Note: Drogon Session::clear() is internally mutex-guarded and safe after
+    // DB co_await resumption on a DB IO thread.
     if (req->session())
     {
         req->session()->clear();
@@ -255,15 +257,18 @@ using fulla::drogon::services::PasswordResetService;
         PasswordResetService::revokeBrowserSessions(sessionKey, std::move(cb));
     });
 
-    ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
-      ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
-      ::fulla::common::observability::audit_events::kPasswordReset,
-      "success",
-      req,
-      userIdStr,
-      "user",
-      userIdStr
-    );
+    if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>())
+    {
+        ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+          plugin->getAuditSink(),
+          ::fulla::common::observability::audit_events::kPasswordReset,
+          "success",
+          req,
+          userIdStr,
+          "user",
+          userIdStr
+        );
+    }
 
     Json::Value respJson;
     respJson["message"] = "Password reset successful";

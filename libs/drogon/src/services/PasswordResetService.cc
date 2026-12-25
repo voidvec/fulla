@@ -347,7 +347,7 @@ void PasswordResetService::requestReset(
     if (req->contentType() == ::drogon::CT_APPLICATION_JSON)
     {
         auto json = req->getJsonObject();
-        if (json)
+        if (json && json->isObject())
             email = json->get("email", "").asString();
     }
     else
@@ -437,7 +437,7 @@ void PasswordResetService::confirmReset(
     if (req->contentType() == ::drogon::CT_APPLICATION_JSON)
     {
         auto json = req->getJsonObject();
-        if (json)
+        if (json && json->isObject())
         {
             token = json->get("token", "").asString();
             newPassword = json->get("new_password", "").asString();

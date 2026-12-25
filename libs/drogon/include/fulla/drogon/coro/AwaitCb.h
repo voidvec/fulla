@@ -239,9 +239,11 @@ template <typename T, typename StartFn, typename TimeoutFn>
                    ) mutable {
         auto sharedCb = std::make_shared<std::function<void(T)>>(std::move(cb));
         auto fired = std::make_shared<std::atomic<bool>>(false);
-        if (loop != nullptr && timeoutSeconds > 0.0)
+        trantor::TimerId timerId = 0;
+        const bool hasTimer = (loop != nullptr && timeoutSeconds > 0.0);
+        if (hasTimer)
         {
-            loop->runAfter(
+            timerId = loop->runAfter(
               timeoutSeconds,
               [sharedCb, fired, timeoutFactory]() {
                   if (!fired->exchange(true, std::memory_order_acq_rel))
@@ -251,9 +253,13 @@ template <typename T, typename StartFn, typename TimeoutFn>
               }
             );
         }
-        start([sharedCb, fired](T v) {
+        start([sharedCb, fired, loop, hasTimer, timerId](T v) {
             if (!fired->exchange(true, std::memory_order_acq_rel))
             {
+                if (hasTimer)
+                {
+                    loop->invalidateTimer(timerId);
+                }
                 (*sharedCb)(std::move(v));
             }
         });
