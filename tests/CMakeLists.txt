@@ -606,6 +606,9 @@ if(WITH_SOCIAL)
         Integration_P0_GitHubLogin_FakeExchange_ReturnsTokens
         Integration_P0_GitHubLogin_JsonCodeBody_ReturnsTokens
         Integration_P1_GitHubLogin_MissingCode_Returns400
+        Integration_P0_GitHubLogin_DeletedLinkedUser_Rejected401
+        Integration_P0_GitHubLogin_RepoError_Returns5xx_NoCreation
+        Integration_P0_GitHubLogin_ConflictingUsername_RetriesWithoutAdoption
     )
 endif()
 add_test(
@@ -616,5 +619,6 @@ add_test(
 set_tests_properties(CoroDualMode.MigratedRoutesDisabled PROPERTIES
     ENVIRONMENT "FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=0"
     LABELS "CoroDualMode"
+    RUN_SERIAL TRUE
     TIMEOUT 120
 )

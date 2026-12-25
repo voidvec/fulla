@@ -41,7 +41,7 @@ class OnceResponse
     {
     }
 
-    bool respond(const ::drogon::HttpResponsePtr &resp)
+    bool respond(const ::drogon::HttpResponsePtr &resp) noexcept
     {
         if (responded_.exchange(true, std::memory_order_acq_rel))
         {
@@ -49,7 +49,18 @@ class OnceResponse
         }
         if (cb_)
         {
-            cb_(resp);
+            try
+            {
+                cb_(resp);
+            }
+            catch (const std::exception &ex)
+            {
+                LOG_ERROR << "OnceResponse: response callback threw: " << ex.what();
+            }
+            catch (...)
+            {
+                LOG_ERROR << "OnceResponse: response callback threw unknown exception";
+            }
         }
         return true;
     }

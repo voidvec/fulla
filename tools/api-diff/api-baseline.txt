@@ -5085,9 +5085,9 @@ static_assert(
 "await_cb<T> forbids reference types; return by value"
 );
 public:
-explicit CallbackBridgeAwaiter(StartFn &&startFn)
+explicit CallbackBridgeAwaiter(StartFn startFn)
 : state_(std::make_shared<detail::AwaitCbState<T>>()),
-startFn_(std::forward<StartFn>(startFn))
+startFn_(std::move(startFn))
 ;
 bool await_ready() const noexcept
 ;
@@ -5098,6 +5098,39 @@ T await_resume()
 private:
 std::shared_ptr<detail::AwaitCbState<T>> state_;
 StartFn startFn_;
+};
+template <typename T, typename StartFn, typename TimeoutFn>
+class [[nodiscard]] TimeoutCallbackBridgeAwaiter
+{
+static_assert(
+!std::is_reference_v<T> && !std::is_void_v<T>,
+"await_cb_with_timeout<T> requires a non-void value type T"
+);
+public:
+TimeoutCallbackBridgeAwaiter(
+trantor::EventLoop *loop,
+double timeoutSeconds,
+StartFn startFn,
+TimeoutFn timeoutFn
+)
+: state_(std::make_shared<detail::AwaitCbState<T>>()),
+loop_(loop),
+timeoutSeconds_(timeoutSeconds),
+startFn_(std::move(startFn)),
+timeoutFactory_(std::make_shared<TimeoutFn>(std::move(timeoutFn)))
+;
+bool await_ready() const noexcept
+;
+bool await_suspend(std::coroutine_handle<> h)
+;
+T await_resume()
+;
+private:
+std::shared_ptr<detail::AwaitCbState<T>> state_;
+trantor::EventLoop *loop_;
+double timeoutSeconds_;
+StartFn startFn_;
+std::shared_ptr<TimeoutFn> timeoutFactory_;
 };
 template <typename T, typename StartFn>
 [[nodiscard]] auto await_cb(StartFn &&startFn)
@@ -5149,7 +5182,7 @@ class OnceResponse
 public:
 explicit OnceResponse(HttpCallback &&cb) : cb_(std::move(cb))
 ;
-bool respond(const ::drogon::HttpResponsePtr &resp)
+bool respond(const ::drogon::HttpResponsePtr &resp) noexcept
 ;
 bool hasResponded() const noexcept
 ;
@@ -6370,9 +6403,6 @@ Repos repos_;
 #pragma once
 #include <drogon/HttpRequest.h>
 #include <drogon/HttpResponse.h>
-#include <drogon/orm/DbClient.h>
-#include <fulla/common/result/Result.h>
-#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -6390,51 +6420,6 @@ std::shared_ptr<std::function<void(const ::drogon::HttpResponsePtr &)>>;
 static void requestReset(const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
 static void confirmReset(const ::drogon::HttpRequestPtr &req, ResponseCallback cb);
 static void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store);
-static void findActiveUserIdByEmail(
-const ::drogon::orm::DbClientPtr &db,
-const std::string &normalizedEmail,
-std::function<void(fulla::common::result::Result<int32_t>)> &&cb
-);
-static void insertResetToken(
-const ::drogon::orm::DbClientPtr &db,
-int32_t userId,
-const std::string &tokenHash,
-int64_t expiresAt,
-std::function<void(fulla::common::result::Result<bool>)> &&cb
-);
-static void consumeResetToken(
-const ::drogon::orm::DbClientPtr &db,
-const std::string &tokenHash,
-int64_t nowEpochSec,
-std::function<void(fulla::common::result::Result<int32_t>)> &&cb
-);
-static void updateUserPassword(
-const ::drogon::orm::DbClientPtr &db,
-int32_t userId,
-const std::string &newHash,
-std::function<void(fulla::common::result::Result<std::string>)> &&cb
-);
-static void revokeAccessTokens(
-const ::drogon::orm::DbClientPtr &db,
-const std::string &publicSub,
-const std::string &userIdStr,
-std::function<void()> &&cb
-);
-static void revokeRefreshTokens(
-const ::drogon::orm::DbClientPtr &db,
-const std::string &publicSub,
-const std::string &userIdStr,
-std::function<void()> &&cb
-);
-static void invalidateOtherResetTokens(
-const ::drogon::orm::DbClientPtr &db,
-int32_t userId,
-std::function<void()> &&cb
-);
-static void revokeBrowserSessions(
-const std::string &sessionKey,
-std::function<void()> &&cb
-);
 };
 }
 === libs/drogon/include/fulla/drogon/services/RegistrationInvitationService.h

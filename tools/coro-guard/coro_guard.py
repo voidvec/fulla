@@ -50,6 +50,7 @@ RE_DEFERRED_CORO_TASK = re.compile(r'\bauto\s+[A-Za-z_][A-Za-z0-9_]*\s*=\s*[^;\n
 RE_RAII_LOCK = re.compile(r'\bstd::(?:lock_guard|unique_lock|shared_lock|scoped_lock)\b')
 RE_CO_AWAIT = re.compile(r'\bco_await\b')
 RE_CORO_SWITCH = re.compile(r'\bCoroSwitch\b|\bmigrated_routes_enabled\b')
+RE_DISPATCH_CORO = re.compile(r'\bdispatchCoro\s*\(')
 
 
 def scan_source_text(cleaned: str, rel: Path) -> List[Violation]:
@@ -145,8 +146,115 @@ def run_selftest() -> int:
     vg = scan_source_text(strip_comments(good), Path("Good.cc"))
     assert vg == [], f"Expected 0 violations on clean code, got {vg}"
 
-    print("coro_guard.py --selftest: OK (C1 x4, C2, clean code verified)")
+    # C3 selftest: inventory reconciliation helpers
+    import tempfile
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        (tmp / "libs/drogon/src/controllers").mkdir(parents=True)
+        (tmp / "tools/migration-inventory").mkdir(parents=True)
+        src_rel = "libs/drogon/src/controllers/DemoController.cc"
+        (tmp / src_rel).write_text("void f() { dispatchCoro(req, cb, &Demo::c, this); }\n", encoding="utf-8")
+        inv_file = tmp / "tools/migration-inventory/coroutine-migration-inventory.json"
+        # Missing .coro.cc twin -> must fail C3
+        inv_file.write_text(json.dumps({"entries": [{
+            "id": "W1-Demo", "file": src_rel, "status": "dual_mode", "frozen_callback_lines": 5
+        }]}), encoding="utf-8")
+        c3_missing = check_c3_inventory(tmp, [tmp / src_rel])
+        assert any("missing *.coro.cc" in v.rule for v in c3_missing), f"Expected missing twin violation, got {c3_missing}"
+
+        # Present .coro.cc twin + line cap satisfied -> 0 violations
+        (tmp / "libs/drogon/src/controllers/DemoController.coro.cc").write_text("// coro\n", encoding="utf-8")
+        c3_ok = check_c3_inventory(tmp, [tmp / src_rel])
+        assert c3_ok == [], f"Expected 0 C3 violations, got {c3_ok}"
+
+        # Callback twin line count exceeded frozen_callback_lines -> must fail C3
+        (tmp / src_rel).write_text("void f() { dispatchCoro(req, cb, &Demo::c, this); }\n" * 6, encoding="utf-8")
+        c3_cap = check_c3_inventory(tmp, [tmp / src_rel])
+        assert any("frozen_callback_lines" in v.rule for v in c3_cap), f"Expected line cap violation, got {c3_cap}"
+
+    print("coro_guard.py --selftest: OK (C1 x4, C2, C3 x3, clean code verified)")
     return 0
+
+
+def check_c3_inventory(root: Path, files: List[Path]) -> List[Violation]:
+    violations: List[Violation] = []
+    inv_path = root / "tools" / "migration-inventory" / "coroutine-migration-inventory.json"
+    if not inv_path.is_file():
+        return violations
+
+    inv = json.loads(inv_path.read_text(encoding="utf-8"))
+    entries = inv.get("entries", [])
+    dual_mode_files: set[str] = set()
+
+    for entry in entries:
+        if entry.get("status") == "dual_mode":
+            rel = entry["file"]
+            dual_mode_files.add(rel)
+            src = root / rel
+            coro_twin = src.with_suffix(".coro.cc")
+            if not coro_twin.is_file():
+                violations.append(
+                    Violation(
+                        "C3 (dual_mode entry missing *.coro.cc twin)",
+                        Path(rel),
+                        1,
+                        f"expected {coro_twin.relative_to(root).as_posix()}",
+                    )
+                )
+            if src.is_file():
+                raw_lines = src.read_text(encoding="utf-8", errors="replace").splitlines()
+                cap = entry.get("frozen_callback_lines")
+                if isinstance(cap, int) and len(raw_lines) > cap:
+                    violations.append(
+                        Violation(
+                            f"C3 (dual_mode callback twin exceeded frozen_callback_lines {cap})",
+                            Path(rel),
+                            len(raw_lines),
+                            f"actual={len(raw_lines)} > frozen={cap}",
+                        )
+                    )
+                cleaned = strip_comments("\n".join(raw_lines))
+                if not RE_DISPATCH_CORO.search(cleaned):
+                    violations.append(
+                        Violation(
+                            "C3 (dual_mode entry missing dispatchCoro call)",
+                            Path(rel),
+                            1,
+                            "expected dispatchCoro(...) in callback twin",
+                        )
+                    )
+
+    for p in files:
+        rel = p.relative_to(root).as_posix()
+        if rel.endswith("CoroTrampoline.h"):
+            continue
+        cleaned = strip_comments(p.read_text(encoding="utf-8", errors="replace"))
+        for lineno, line in enumerate(cleaned.splitlines(), start=1):
+            if RE_DISPATCH_CORO.search(line) and rel not in dual_mode_files:
+                violations.append(
+                    Violation(
+                        "C3 (dispatchCoro call in file not marked dual_mode in inventory)",
+                        p.relative_to(root),
+                        lineno,
+                        line.strip(),
+                    )
+                )
+
+    active = [e for e in entries if e.get("status") != "sunset"]
+    if not active:
+        for p in files:
+            cleaned = strip_comments(p.read_text(encoding="utf-8", errors="replace"))
+            for lineno, line in enumerate(cleaned.splitlines(), start=1):
+                if RE_CORO_SWITCH.search(line):
+                    violations.append(
+                        Violation(
+                            "C3 (inventory empty: remove residual CoroSwitch)",
+                            p.relative_to(root),
+                            lineno,
+                            line.strip(),
+                        )
+                    )
+    return violations
 
 
 def main(argv: List[str]) -> int:
@@ -164,33 +272,8 @@ def main(argv: List[str]) -> int:
         cleaned = strip_comments(p.read_text(encoding="utf-8", errors="replace"))
         violations.extend(scan_source_text(cleaned, p.relative_to(root)))
 
-    # C3: inventory reconciliation (dual_mode coro twins + sunset check)
-    inv_path = root / "tools" / "migration-inventory" / "coroutine-migration-inventory.json"
-    if inv_path.is_file():
-        inv = json.loads(inv_path.read_text(encoding="utf-8"))
-        entries = inv.get("entries", [])
-        for entry in entries:
-            if entry.get("status") == "dual_mode":
-                src = root / entry["file"]
-                coro_twin = src.with_suffix(".coro.cc")
-                if not coro_twin.is_file():
-                    violations.append(
-                        Violation(
-                            "C3 (dual_mode entry missing *.coro.cc twin)",
-                            Path(entry["file"]),
-                            1,
-                            f"expected {coro_twin.relative_to(root).as_posix()}",
-                        )
-                    )
-        active = [e for e in entries if e.get("status") != "sunset"]
-        if not active:
-            for p in files:
-                cleaned = strip_comments(p.read_text(encoding="utf-8", errors="replace"))
-                for lineno, line in enumerate(cleaned.splitlines(), start=1):
-                    if RE_CORO_SWITCH.search(line):
-                        violations.append(
-                            Violation("C3 (inventory empty: remove residual CoroSwitch)", p.relative_to(root), lineno, line.strip())
-                        )
+    # C3: inventory reconciliation (dual_mode coro twins, dispatchCoro, line cap, sunset)
+    violations.extend(check_c3_inventory(root, files))
 
     if violations:
         print("[ERROR] coro-guard violations detected:", file=sys.stderr)
