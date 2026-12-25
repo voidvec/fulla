@@ -10734,6 +10734,18 @@ curl -X POST http://127.0.0.1:5555/oauth2/login \
 
 ---
 
+## 10. C++20 Coroutines & Dual-Mode Testing (`ADR-0017` / `CR-3.5`)
+
+During the Stage 3 migration window, migrated endpoints run in **dual mode** controlled by `custom_config.coroutines.migrated_routes_enabled` (default `true`, env override `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1|0`):
+
+- **Out-of-process dual-mode CTest**: `CoroDualMode.MigratedRoutesDisabled` (`ctest -L CoroDualMode`) launches `fulla-tests` with `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=0` and runs `Unit_P0_CoroSwitch_AssertDisabledInDualMode` first to hard-assert that `CoroSwitch::isMigratedRoutesEnabled()` actually evaluated to `false` (preventing silent false-green runs), followed by the migrated pilot cases.
+- **Rules for `DROGON_TEST` coroutine cases**:
+  - Never call `drogon::sync_wait` on an active Drogon IO loop thread (deadlock).
+  - Always await coroutine completion before returning from a `DROGON_TEST` body — `test_main.cc` exits via `std::_Exit`, so unfinished background coroutines are killed without reporting hangs.
+  - Keep `tools/coro-guard/coro_guard.py` green (`C1`–`C3` + `--selftest`) and verify `tools/migration-inventory/validate_inventory.py` after updating any inventory entry.
+
+---
+
 **Related documentation**:
 - [Security Architecture](../architecture/security-architecture.md) - security hardening and security architecture design
 - [Data Consistency](../architecture/data-persistence.md) - data consistency and the threat model

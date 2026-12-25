@@ -348,6 +348,18 @@ curl -X POST http://127.0.0.1:5555/oauth2/login \
 
 ---
 
+## 10. C++20 协程与双态测试（`ADR-0017` / `CR-3.5`）
+
+在 Stage 3 迁移窗口内，已迁移端点处于由 `custom_config.coroutines.migrated_routes_enabled`（默认 `true`，环境变量覆盖 `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1|0`）控制的**双态模式**：
+
+- **进程外双态 CTest**：`CoroDualMode.MigratedRoutesDisabled`（`ctest -L CoroDualMode`）会以 `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=0` 启动 `fulla-tests`，先执行 `Unit_P0_CoroSwitch_AssertDisabledInDualMode` 硬断言运行期 `CoroSwitch::isMigratedRoutesEnabled() == false`（杜绝配置缺键导致静默假绿），再验证试点端点的回退路径。
+- **`DROGON_TEST` 协程用例纪律**：
+  - 禁止在 Drogon IO 循环线程上调用 `drogon::sync_wait`（会死锁）。
+  - 必须在 `DROGON_TEST` 用例返回前等待协程完成——`test_main.cc` 退出时调用 `std::_Exit`，未完成的后台协程会被直接终止而掩盖挂死。
+  - 每次迁移后确保 `tools/coro-guard/coro_guard.py`（`C1`–`C3` + `--selftest`）与 `tools/migration-inventory/validate_inventory.py` 均通过。
+
+---
+
 **相关文档**:
 - [Security Architecture](../architecture/security-architecture.md) - 安全加固与安全架构设计
 - [Data Consistency](../architecture/data-persistence.md) - 数据一致性和威胁模型
