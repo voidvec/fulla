@@ -242,6 +242,7 @@ from .post_oauth_2_device_authorization_body import PostOauth2DeviceAuthorizatio
 from .post_oauth_2_introspect_body import PostOauth2IntrospectBody
 from .post_oauth_2_logout_body import PostOauth2LogoutBody
 from .post_oauth_2_mfa_verify_response_200 import PostOauth2MfaVerifyResponse200
+from .post_oauth_2_mfa_verify_response_429 import PostOauth2MfaVerifyResponse429
 from .post_oauth_2_password_change_body import PostOauth2PasswordChangeBody
 from .post_oauth_2_register_body import PostOauth2RegisterBody
 from .post_oauth_2_register_body_client_type import PostOauth2RegisterBodyClientType
@@ -489,6 +490,7 @@ __all__ = (
     "PostOauth2IntrospectBody",
     "PostOauth2LogoutBody",
     "PostOauth2MfaVerifyResponse200",
+    "PostOauth2MfaVerifyResponse429",
     "PostOauth2PasswordChangeBody",
     "PostOauth2RegisterBody",
     "PostOauth2RegisterBodyClientType",

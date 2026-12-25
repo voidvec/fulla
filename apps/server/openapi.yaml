@@ -4068,7 +4068,9 @@ paths:
       - Admin
       - Users
     put:
-      description: Assign roles to a specific user.
+      description: Assign roles to a specific user. Every requested role name must
+        exist — one unknown (or non-string) entry fails the WHOLE replace with 400
+        naming the first unknown role; nothing is written (no partial grants).
       operationId: put_api_admin_users_{userId}_roles
       parameters:
       - description: User ID
@@ -4093,7 +4095,8 @@ paths:
         '200':
           description: Roles assigned successfully
         '400':
-          description: Invalid request body
+          description: Invalid request body, or an unknown role name (the whole
+            update is rejected, no partial grants)
         '409':
           description: >-
             The change would remove the admin role from the last active admin
@@ -6746,11 +6749,17 @@ paths:
         userVerification=required, user.id is the base64url of the internal
         user id bytes, excludeCredentials lists already-registered credentials,
         and the challenge is bound to the Bearer subject (no session cookie
-        contract). Requires webauthn.rp_origins to be configured.'
+        contract). Requires webauthn.rp_id and webauthn.rp_origins to be
+        configured: while either is missing or empty the endpoint answers 400
+        WEBAUTHN_NOT_CONFIGURED (#586 — the begin surface fails closed instead
+        of serving options with an empty rp.id).'
       operationId: post_api_me_webauthn_register_begin
       responses:
         '200':
           description: WebAuthn registration options
+        '400':
+          description: WebAuthn is not configured on this deployment
+            (WEBAUTHN_NOT_CONFIGURED)
         '401':
           description: Unauthorized
       security:
@@ -8006,6 +8015,11 @@ paths:
         the internally-generated code passes PKCE verification against the
         code_challenge persisted on the session during the first-factor
         login step. Accepts a JSON body or form-encoded parameters.
+        Brute-force defenses (#587) — failures per (client_ip, mfa_token) are
+        throttled (429 + Retry-After), and after 5 failed code verifications
+        for one mfa_token within 15 minutes the pending MFA binding is
+        invalidated, so further attempts answer the generic 401 invalid
+        session and a full re-authentication is required (RFC 6238 §5.1.4).
       operationId: post_oauth2_mfa_verify
       requestBody:
         required: true
@@ -8042,7 +8056,20 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorEnvelope'
-          description: Invalid MFA code or client/redirect mismatch
+          description: Invalid MFA code, client/redirect mismatch, or the
+            pending binding was invalidated by the attempt cap
+        '429':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                  error_description:
+                    type: string
+          description: Too many MFA verification attempts (throttled;
+            Retry-After header carries the wait)
       summary: Verify MFA Code (Login)
       tags:
       - MFA
@@ -8480,11 +8507,17 @@ paths:
     post:
       description: 'Start passkey authentication (#142): the challenge is bound to
         the caller''s session (send cookies - credentials include); userVerification=required;
-        ES256 only. Requires webauthn.rp_origins.'
+        ES256 only. Requires webauthn.rp_id and webauthn.rp_origins to be
+        configured: while either is missing or empty the endpoint answers 400
+        WEBAUTHN_NOT_CONFIGURED (#586 — fail closed at begin, no options with
+        an empty rpId).'
       operationId: post_oauth2_webauthn_authenticate_begin
       responses:
         '200':
           description: WebAuthn authentication options
+        '400':
+          description: WebAuthn is not configured on this deployment
+            (WEBAUTHN_NOT_CONFIGURED)
       summary: WebAuthn Authenticate Begin
       tags:
       - WebAuthn

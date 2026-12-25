@@ -66,7 +66,9 @@ def sync_detailed(
 ) -> Response[Any]:
     """Assign User Roles
 
-     Assign roles to a specific user.
+     Assign roles to a specific user. Every requested role name must exist — one unknown (or non-string)
+    entry fails the WHOLE replace with 400 naming the first unknown role; nothing is written (no partial
+    grants).
 
     Args:
         user_id (int):
@@ -100,7 +102,9 @@ async def asyncio_detailed(
 ) -> Response[Any]:
     """Assign User Roles
 
-     Assign roles to a specific user.
+     Assign roles to a specific user. Every requested role name must exist — one unknown (or non-string)
+    entry fails the WHOLE replace with 400 naming the first unknown role; nothing is written (no partial
+    grants).
 
     Args:
         user_id (int):

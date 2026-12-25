@@ -33,6 +33,9 @@ def _parse_response(*, client: AuthenticatedClient | Client, response: httpx.Res
     if response.status_code == 200:
         return None
 
+    if response.status_code == 400:
+        return None
+
     if response.status_code == 401:
         return None
 
@@ -61,7 +64,9 @@ def sync_detailed(
      Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id
     is the base64url of the internal user id bytes, excludeCredentials lists already-registered
     credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires
-    webauthn.rp_origins to be configured.
+    webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the
+    endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — the begin surface fails closed instead of
+    serving options with an empty rp.id).
 
     Args:
         body (PostApiMeWebauthnRegisterBeginBody | Unset): Optional empty body (action-style
@@ -96,7 +101,9 @@ async def asyncio_detailed(
      Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id
     is the base64url of the internal user id bytes, excludeCredentials lists already-registered
     credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires
-    webauthn.rp_origins to be configured.
+    webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the
+    endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — the begin surface fails closed instead of
+    serving options with an empty rp.id).
 
     Args:
         body (PostApiMeWebauthnRegisterBeginBody | Unset): Optional empty body (action-style
