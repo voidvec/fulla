@@ -5,6 +5,7 @@
 // fulla::drogon::controllers.
 
 #include <drogon/HttpController.h>
+#include <drogon/utils/coroutine.h>
 #include <memory>
 
 namespace fulla::identity
@@ -34,6 +35,13 @@ class PasswordResetController : public ::drogon::HttpController<PasswordResetCon
     );
 
     void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store);
+
+  private:
+    // Pilot 1 (CR-3.1): coroutine twins invoked via dispatchCoro when
+    // CoroSwitch::isMigratedRoutesEnabled() is true (defined in
+    // PasswordResetController.coro.cc).
+    ::drogon::Task<::drogon::HttpResponsePtr> requestCoro(const ::drogon::HttpRequestPtr &req);
+    ::drogon::Task<::drogon::HttpResponsePtr> confirmCoro(const ::drogon::HttpRequestPtr &req);
 };
 
 }  // namespace fulla::drogon::controllers
