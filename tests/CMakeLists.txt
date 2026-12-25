@@ -589,3 +589,26 @@ set_tests_properties(
     ClientMetricModeAdapter.MixedInstances
     PROPERTIES TIMEOUT 45
 )
+
+# CR-3.5: Dual-mode CTest entry verifying that migrated routes fall back cleanly
+# to their frozen callback twins when FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=0.
+# Unit_P0_CoroSwitch_AssertDisabledInDualMode hard-asserts the switch is false
+# at startup to prevent silent false-green runs.
+add_test(
+    NAME CoroDualMode.MigratedRoutesDisabled
+    COMMAND ${PROJECT_NAME} -r
+        Unit_P0_CoroSwitch_AssertDisabledInDualMode
+        Integration_P0_GitHubLogin_FakeExchange_ReturnsTokens
+        Integration_P0_GitHubLogin_JsonCodeBody_ReturnsTokens
+        Integration_P1_GitHubLogin_MissingCode_Returns400
+        Integration_P0_ApplicationEndpoint_Live_PasswordResetRequestMissingEmail_IsEnvelope
+        Integration_P0_ApplicationEndpoint_Live_PasswordResetConfirmMissingFields_IsEnvelope
+        Integration_P1_Login_PasswordReset_LooksUpCanonicalEmail
+        Integration_P1_PasswordReset_RevokesTrackedBrowserSessionsByPublicSub
+    WORKING_DIRECTORY $<TARGET_FILE_DIR:${PROJECT_NAME}>
+)
+set_tests_properties(CoroDualMode.MigratedRoutesDisabled PROPERTIES
+    ENVIRONMENT "FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=0"
+    LABELS "CoroDualMode"
+    TIMEOUT 120
+)
