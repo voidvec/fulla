@@ -180,7 +180,9 @@ Json::Value registerBeginOptions(const std::string &token, bool &ok)
 }
 
 // authenticate/begin with a session jar; returns {options, cookie}.
-bool authenticateBegin(std::string &challenge, std::string &cookie)
+// #586: rpId (when non-null) receives the served rpId so tests can pin the
+// configured-RP contract.
+bool authenticateBegin(std::string &challenge, std::string &cookie, std::string *rpId = nullptr)
 {
     auto [result, resp] = []() {
         auto client = drogon::HttpClient::newHttpClient("http://127.0.0.1:5555", drogon::app().getLoop());
@@ -197,6 +199,8 @@ bool authenticateBegin(std::string &challenge, std::string &cookie)
     if (!parseJsonBody(resp, body) || !body.isMember("options"))
         return false;
     challenge = body["options"].get("challenge", "").asString();
+    if (rpId != nullptr)
+        *rpId = body["options"].get("rpId", "").asString();
     return !challenge.empty();
 }
 
@@ -252,6 +256,12 @@ DROGON_TEST(Integration_P0_WebAuthn_RegisterBegin_AdvertisesVerifiedPolicyOnly)
     CHECK(sawEs256);
     CHECK(!sawRs256);  // advertised == enforced (#142)
     CHECK(options["authenticatorSelection"].get("userVerification", "") == "required");
+
+    // #586 (configured deployment): the served rp.id is the CONFIGURED
+    // domain — never an empty string (an empty rp.id is an invalid
+    // effective domain per W3C WebAuthn L2 §5.4).
+    CHECK(options["rp"]["id"].asString() == kRpId);
+    CHECK(!options["rp"]["id"].asString().empty());
 
     // user.id decodes to the internal id's decimal string.
     // (base64url decode inline: the admin's id is a small integer)
@@ -376,9 +386,12 @@ DROGON_TEST(Integration_P0_WebAuthn_RegisterFinish_LegacyBodyShape_Rejected)
 DROGON_TEST(Integration_P0_WebAuthn_AuthBegin_IssuesSessionChallenge)
 {
     WEBAUTHN_SKIP_GUARD;
-    std::string challenge, cookie;
-    CHECK(authenticateBegin(challenge, cookie));
+    std::string challenge, cookie, rpId;
+    CHECK(authenticateBegin(challenge, cookie, &rpId));
     CHECK(!cookie.empty());
+    // #586 (configured deployment): the served rpId is the CONFIGURED
+    // domain — never an empty string.
+    CHECK(rpId == kRpId);
 }
 
 DROGON_TEST(Integration_P0_WebAuthn_AuthFinish_VerifiedAssertion_EstablishesSession)

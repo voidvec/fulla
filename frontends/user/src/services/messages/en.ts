@@ -58,6 +58,7 @@ export const en: Record<string, string> = {
   AUTH_SOCIAL_ACCOUNT_NOT_LINKED: 'This third-party account is not linked to a user yet. Link it in Security settings first, then try again',
   WEBAUTHN_INVALID_ATTESTATION: 'This passkey uses a format or algorithm that is not supported. Try another device or security key',
   WEBAUTHN_CHALLENGE_MISMATCH: 'The passkey registration could not be verified. Please start again',
+  WEBAUTHN_NOT_CONFIGURED: 'Passkeys are not enabled on this deployment (the server has no WebAuthn RP configured). Contact your administrator',
 
   // --- OAuth2 / RFC 6749 protocol error codes ---
   invalid_request: 'Missing or invalid request parameters',

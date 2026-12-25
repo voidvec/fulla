@@ -1,5 +1,6 @@
 #include <fulla/drogon/controllers/WebAuthnController.h>
 #include "PasswordLoginSessionState.h"
+#include "WebAuthnRpConfig.h"
 #include <fulla/common/observability/AuditActions.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/utils/SessionStoreHelper.h>
@@ -113,7 +114,10 @@ struct WebAuthnControllerDocs
           "subject-bound challenge (Bearer authentication, no session cookie), "
           "ES256-only pubKeyCredParams, userVerification=required, and "
           "excludeCredentials for credentials already registered to the user. "
-          "Requires webauthn.rp_origins to be configured.";
+          "Requires webauthn.rp_origins to be configured: while webauthn.rp_id "
+          "or webauthn.rp_origins is missing or empty the endpoint answers 400 "
+          "WEBAUTHN_NOT_CONFIGURED (#586: the begin surface fails closed "
+          "instead of serving options with an empty rp.id).";
         regBeginDocs.tags = {"WebAuthn"};
         regBeginDocs.requiresAuth = true;
         ::fulla::drogon::observability::openapi::OpenApiGenerator::addEndpoint(regBeginDocs);
@@ -141,7 +145,10 @@ struct WebAuthnControllerDocs
         loginBeginDocs.description =
           "Start passkey authentication (#142): returns a challenge bound to "
           "the caller's SESSION (send cookies -- credentials:'include'). "
-          "userVerification=required; ES256 only. Requires webauthn.rp_origins.";
+          "userVerification=required; ES256 only. Requires webauthn.rp_origins "
+          "— while webauthn.rp_id or webauthn.rp_origins is missing or empty "
+          "the endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586: fail "
+          "closed at begin, no options with an empty rpId).";
         loginBeginDocs.tags = {"WebAuthn"};
         loginBeginDocs.requiresAuth = false;
         ::fulla::drogon::observability::openapi::OpenApiGenerator::addEndpoint(loginBeginDocs);
@@ -208,6 +215,22 @@ void WebAuthnController::registerBegin(
     if (!webAuthnService_ || !userRepo_)
     {
         respondWebAuthnUnavailable(req, sharedCb, "registerBegin");
+        return;
+    }
+
+    // #586: fail closed at BEGIN — no creation options while the RP is
+    // unconfigured (the finish stage would reject everything anyway).
+    if (!webAuthnRpConfigured(::drogon::app().getCustomConfig()))
+    {
+        LOG_ERROR << "WebAuthn registerBegin: rp_id/rp_origins not configured -- failing "
+                     "closed at begin (#586)";
+        respondError(
+          req,
+          sharedCb,
+          "WEBAUTHN_NOT_CONFIGURED",
+          "registerBegin: WebAuthn is not configured on this deployment (webauthn.rp_id / "
+          "webauthn.rp_origins missing or empty)"
+        );
         return;
     }
 
@@ -498,6 +521,22 @@ void WebAuthnController::authenticateBegin(
     {
         respondError(
           req, sharedCb, "INTERNAL_ERROR", "authenticateBegin: no session (cookies required)"
+        );
+        return;
+    }
+
+    // #586: fail closed at BEGIN — no request options with an empty rpId
+    // while the RP is unconfigured.
+    if (!webAuthnRpConfigured(::drogon::app().getCustomConfig()))
+    {
+        LOG_ERROR << "WebAuthn authenticateBegin: rp_id/rp_origins not configured -- failing "
+                     "closed at begin (#586)";
+        respondError(
+          req,
+          sharedCb,
+          "WEBAUTHN_NOT_CONFIGURED",
+          "authenticateBegin: WebAuthn is not configured on this deployment (webauthn.rp_id / "
+          "webauthn.rp_origins missing or empty)"
         );
         return;
     }
