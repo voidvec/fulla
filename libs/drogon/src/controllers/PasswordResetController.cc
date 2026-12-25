@@ -1,4 +1,6 @@
 #include <fulla/drogon/controllers/PasswordResetController.h>
+#include <fulla/drogon/coro/CoroSwitch.h>
+#include <fulla/drogon/coro/CoroTrampoline.h>
 #include <fulla/drogon/services/PasswordResetService.h>
 #include <fulla/drogon/observability/openapi/OpenApiGenerator.h>
 
@@ -48,6 +50,13 @@ void PasswordResetController::request(
   std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 )
 {
+    if (fulla::drogon::coro::CoroSwitch::isMigratedRoutesEnabled())
+    {
+        fulla::drogon::coro::dispatchCoro(
+          req, std::move(callback), &PasswordResetController::requestCoro, this
+        );
+        return;
+    }
     auto sharedCb =
       std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
     services::PasswordResetService::requestReset(req, sharedCb);
@@ -58,6 +67,13 @@ void PasswordResetController::confirm(
   std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 )
 {
+    if (fulla::drogon::coro::CoroSwitch::isMigratedRoutesEnabled())
+    {
+        fulla::drogon::coro::dispatchCoro(
+          req, std::move(callback), &PasswordResetController::confirmCoro, this
+        );
+        return;
+    }
     auto sharedCb =
       std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
     services::PasswordResetService::confirmReset(req, sharedCb);
