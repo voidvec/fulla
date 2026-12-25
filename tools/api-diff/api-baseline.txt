@@ -3453,6 +3453,7 @@ std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 === libs/drogon/include/fulla/drogon/controllers/GitHubController.h
 #pragma once
 #include <drogon/HttpController.h>
+#include <drogon/utils/coroutine.h>
 #include <fulla/drogon/services/SocialLoginGuard.h>
 #include <functional>
 #include <memory>
@@ -3486,6 +3487,7 @@ std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
 private:
 std::shared_ptr<services::SocialLoginGuard> loginGuard_;
+::drogon::Task<::drogon::HttpResponsePtr> loginCoro(const ::drogon::HttpRequestPtr &req);
 void loginValidated(const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
 const std::string &code);
