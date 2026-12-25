@@ -1815,6 +1815,17 @@ void UserAdminService::assignUserRoles(
         {
             roleNames.push_back(role.asString());
         }
+        else
+        {
+            // #576: a non-string entry used to be silently dropped, which
+            // turned a malformed request into a fail-open partial replace.
+            // Mirror the permissions-replace contract and reject the whole
+            // update instead.
+            respondError(
+              req, cb, "VALIDATION_INVALID_INPUT", "Every entry of 'roles' must be a string"
+            );
+            return;
+        }
     }
 
     auto db = getDbOrRespond(req, cb);
@@ -1825,9 +1836,11 @@ void UserAdminService::assignUserRoles(
 
     // Step 1: fetch the user row (404 semantics like updateUser/disableUser,
     // plus the public_sub needed for dual-form cache invalidation). Step 2:
-    // clear existing roles for the user (deleteBy). Step 3: resolve each
-    // requested role name to its id, then insert user_roles. The original
-    // used `INSERT INTO user_roles SELECT $1, id FROM roles WHERE name=$2`
+    // resolve each requested role name to its row and REJECT unknown names
+    // with 400 (#576, no partial grants — mirrors permissions-replace).
+    // Step 3: clear existing roles for the user (deleteBy), then insert
+    // user_roles per resolved row. The original used
+    // `INSERT INTO user_roles SELECT $1, id FROM roles WHERE name=$2`
     // (INSERT...SELECT) -- a documented batch pattern, but Mapper::insert can't
     // express it, so resolve names -> ids first (one findBy(In names)) then
     // insert each assignment.
@@ -1846,14 +1859,16 @@ void UserAdminService::assignUserRoles(
             fulla::drogon::UserCacheInvalidator::instance().invalidateUser(
               std::to_string(id), publicSub);
         };
-        try
+        if (roleNames.empty())
         {
-            Mapper<UserRoles> urMapper(db);
-            urMapper.deleteBy(
-              Criteria(UserRoles::Cols::_user_id, CompareOperator::EQ, id),
-              [cb, req, db, id, roleNames, invalidateCache](const size_t) {
-                  if (roleNames.empty())
-                  {
+            // Clear-all fast path: a single deleteBy write, straight to
+            // success (no In-query over an empty name list).
+            try
+            {
+                Mapper<UserRoles> urMapper(db);
+                urMapper.deleteBy(
+                  Criteria(UserRoles::Cols::_user_id, CompareOperator::EQ, id),
+                  [cb, req, id, invalidateCache](const size_t) {
                       // Last write done (nothing to re-insert): invalidate now.
                       invalidateCache();
                       if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>();
@@ -1872,43 +1887,64 @@ void UserAdminService::assignUserRoles(
                       json["user_id"] = id;
                       json["roles"] = Json::Value(Json::arrayValue);
                       (*cb)(::drogon::HttpResponse::newHttpJsonResponse(json));
-                      return;
+                  },
+                  [req, cb](const ::drogon::orm::DrogonDbException &e) {
+                      respondError(
+                        req,
+                        cb,
+                        "DB_QUERY_ERROR",
+                        std::string("Failed to clear existing roles: ") + e.base().what()
+                      );
+                  }
+                );
+            }
+            catch (...)
+            {
+                respondError(req, cb, "DB_QUERY_ERROR", "Failed to construct user-roles Mapper");
+            }
+            return;
+        }
+
+        // #576 (no partial grants): resolve EVERY requested name BEFORE the
+        // deleteBy. The old order (clear first, then silently skip unknown
+        // names) let a typo'd request strip the user's roles while reporting
+        // success; mirroring PUT /roles/{id}/permissions, one unknown name
+        // now fails the whole replace with 400 and nothing is written.
+        try
+        {
+            Mapper<Roles> rMapper(db);
+            rMapper.findBy(
+              Criteria(Roles::Cols::_name, CompareOperator::In, roleNames),
+              [cb, req, db, id, roleNames, invalidateCache](const std::vector<Roles> &resolved) {
+                  // Coverage check: duplicate names in the request collapse
+                  // onto one row, so compare against the resolved name set.
+                  std::unordered_set<std::string> resolvedNames;
+                  resolvedNames.reserve(resolved.size());
+                  for (const auto &r : resolved)
+                  {
+                      resolvedNames.insert(r.getValueOfName());
+                  }
+                  for (const auto &name : roleNames)
+                  {
+                      if (resolvedNames.find(name) == resolvedNames.end())
+                      {
+                          respondError(
+                            req, cb, "VALIDATION_INVALID_INPUT", "Unknown role: " + name
+                          );
+                          return;
+                      }
                   }
 
-                  // Resolve role names -> role rows (single findBy In).
+                  // Every requested name resolves: clear existing roles, then
+                  // re-insert. NOTE: the response lists roles in COMPLETION
+                  // order (concurrent inserts), not request order — treat it
+                  // as a set.
                   try
                   {
-                      Mapper<Roles> rMapper(db);
-                      rMapper.findBy(
-                        Criteria(Roles::Cols::_name, CompareOperator::In, roleNames),
-                        [cb, req, db, id, roleNames, invalidateCache](const std::vector<Roles> &resolved) {
-                            if (resolved.empty())
-                            {
-                                // No requested names matched any role -- nothing inserted;
-                                // report success with empty assigned set (preserves
-                                // original "skip unknown role" behavior).
-                                invalidateCache();
-                                if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>();
-                                    plugin != nullptr)
-                                {
-                                    Json::Value details;
-                                    details["roles"] = Json::Value(Json::arrayValue);
-                                    ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
-                                      plugin->getAuditSink(),
-                                      ::fulla::common::observability::audit_events::kUserRolesAssigned,
-                                      "success", req, "", "user", std::to_string(id), details);
-                                }
-                                Json::Value json;
-                                json["status"] = "success";
-                                json["message"] = "User roles updated successfully";
-                                json["user_id"] = id;
-                                json["roles"] = Json::Value(Json::arrayValue);
-                                (*cb)(::drogon::HttpResponse::newHttpJsonResponse(json));
-                                return;
-                            }
-                            // NOTE: the response lists roles in COMPLETION order
-                            // (concurrent inserts), not request order — treat it
-                            // as a set.
+                      Mapper<UserRoles> urMapper(db);
+                      urMapper.deleteBy(
+                        Criteria(UserRoles::Cols::_user_id, CompareOperator::EQ, id),
+                        [cb, req, db, id, resolved, invalidateCache](const size_t) {
                             auto remaining =
                               std::make_shared<std::atomic<int>>(static_cast<int>(resolved.size()));
                             auto assigned = std::make_shared<std::vector<std::string>>();
@@ -1995,39 +2031,36 @@ void UserAdminService::assignUserRoles(
                                 }
                             }
                         },
-                        [req, cb, invalidateCache](const ::drogon::orm::DrogonDbException &e) {
-                            // Roles were already cleared above — invalidate so the
-                            // cache does not pin the pre-change role set.
-                            invalidateCache();
+                        [req, cb](const ::drogon::orm::DrogonDbException &e) {
                             respondError(
                               req,
                               cb,
                               "DB_QUERY_ERROR",
-                              std::string("Failed to resolve role names: ") + e.base().what()
+                              std::string("Failed to clear existing roles: ") + e.base().what()
                             );
                         }
                       );
                   }
                   catch (...)
                   {
-                      // Same as the findBy error above: the clear already happened.
-                      invalidateCache();
-                      respondError(req, cb, "DB_QUERY_ERROR", "Failed to construct roles Mapper");
+                      respondError(req, cb, "DB_QUERY_ERROR", "Failed to construct user-roles Mapper");
                   }
               },
               [req, cb](const ::drogon::orm::DrogonDbException &e) {
+                  // #576: the coverage findBy runs BEFORE any write, so a
+                  // failure here leaves the user's roles untouched.
                   respondError(
                     req,
                     cb,
                     "DB_QUERY_ERROR",
-                    std::string("Failed to clear existing roles: ") + e.base().what()
+                    std::string("Failed to resolve role names: ") + e.base().what()
                   );
               }
             );
         }
         catch (...)
         {
-            respondError(req, cb, "DB_QUERY_ERROR", "Failed to construct user-roles Mapper");
+            respondError(req, cb, "DB_QUERY_ERROR", "Failed to construct roles Mapper");
         }
     };
 
