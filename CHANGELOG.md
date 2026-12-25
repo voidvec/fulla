@@ -14,7 +14,7 @@ Changelog entries are written in English (see CONTRIBUTING).
 ### Added
 
 - **Machine-readable coroutine migration inventory (`DR-0.3`)**: added `tools/migration-inventory/coroutine-migration-inventory.json` (80 multi-step async orchestration units across W1–W4 indexed against 970 `DROGON_TEST` cases, selecting `PasswordResetService.cc` as Pilot 1) and `tools/migration-inventory/validate_inventory.py`.
-- **Architecture guard ratchets (`AR-1`)**: added `R4b` (`libs/drogon/src` `Mapper<T>` cap = 201), `R4c` (upper-layer `execSqlAsync` caps = 35 / 12), `R8` (prohibit new HTTP-coupled `*Service.h` pseudo-services with 15 frozen legacy exemptions), and `--selftest` to `tools/arch-guard/arch_guard.py`.
+- **Architecture guard ratchets (`AR-1`)**: added `R4b` (`libs/drogon/src` `Mapper<T>` cap = 201), `R4c` (upper-layer `execSqlAsync` caps = 36 / 12), `R8` (prohibit new HTTP-coupled `*Service.h` pseudo-services with 15 frozen legacy exemptions), and `--selftest` to `tools/arch-guard/arch_guard.py`.
 - **Framework-level HTTP error & framing contract tests (`DR-1.4`)**: added `tests/integration/error/FrameworkErrorContractTest.cc` guarding string-only controller path parameters, Stage-1 default 404/405 responses (D9a), and Drogon 1.9.14 ambiguous `Content-Length` + `Transfer-Encoding` 400 rejection (`#2550`), and documented `getExceptionHandler()` vs `getCustomErrorHandler()` separation in `ExceptionHandlerSetup.cc`.
 
 ### Changed

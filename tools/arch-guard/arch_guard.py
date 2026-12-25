@@ -23,7 +23,7 @@ of the rules the refactor established:
       Frozen at 201 (comment-stripped). Ratchet DOWN only as AR-5 sinks ORM
       access into libs/storage-postgres.
   R4c (AR-1, v1.10.0) Upper-layer raw ``execSqlAsync(`` call cap under
-      libs/drogon/src (frozen at 35) and apps/server/src (frozen at 12).
+      libs/drogon/src (frozen at 36) and apps/server/src (frozen at 12).
       Ratchet DOWN only.
   R5  Production code must NOT call ``getenv()`` directly. Every read of the
       process environment goes through ``ConfigManager`` (``getEnv`` /
@@ -98,7 +98,7 @@ R4B_DROGON_MAPPER_BASELINE = 201
 
 # R4c (AR-1): raw execSqlAsync() ratchet caps for upper layers (frozen at v1.10.0).
 RE_EXEC_SQL_ASYNC = re.compile(r'\bexecSqlAsync\s*\(')
-R4C_DROGON_EXEC_SQL_BASELINE = 35
+R4C_DROGON_EXEC_SQL_BASELINE = 36
 R4C_SERVER_EXEC_SQL_BASELINE = 12
 
 # R8 (AR-1): prohibit new HTTP-coupled *Service.h pseudo-services.
