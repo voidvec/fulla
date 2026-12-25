@@ -460,8 +460,8 @@ DROGON_TEST(Integration_P0_MfaBackupCode_LoginFallback_EndToEnd)
 // code verifications against one pending mfa_token invalidate the pending
 // MFA binding: the 6th attempt answers the generic invalid-session 401, the
 // user row's pending client/redirect binding is observable as cleared, and
-// a fresh login followed by a CORRECT code still completes (recovery path
-// intact).
+// the cap is NOT reset by re-authentication (Codex P1 on PR #589) — after a
+// fresh login, even a CORRECT code stays refused until the window rolls off.
 //
 // Uses a THROWAWAY user (not the shared admin account) so the process-local
 // attempt counter is keyed by a fresh public_sub — the admin's counter is
@@ -601,13 +601,16 @@ DROGON_TEST(Integration_P1_MfaVerify_AttemptCap_InvalidatesPendingBinding)
     }
     CHECK(!pendingBindingSet());
 
-    // 5. Recovery path: a fresh login re-establishes the binding and a
-    //    CORRECT code completes the second factor.
+    // 5. The cap is NOT reset by re-authentication (Codex P1 on PR #589):
+    //    the mfa_token is the user's stable public_sub and a fresh login
+    //    re-establishes the pending binding, but the in-window attempt
+    //    counter still stands — even a CORRECT code is refused with the
+    //    generic 401 until the 15-minute window rolls off.
     std::string freshToken = loginForToken();
     REQUIRE(!freshToken.empty());
     REQUIRE(pendingBindingSet());
     const std::string goodCode = fulla::identity::totp::generateCode(secret, totpNowSeconds());
     auto ok = verify(freshToken, goodCode);
     REQUIRE(ok != nullptr);
-    CHECK(ok->getStatusCode() == k200OK);
+    CHECK(ok->getStatusCode() == k401Unauthorized);
 }

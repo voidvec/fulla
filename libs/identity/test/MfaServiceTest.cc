@@ -543,6 +543,42 @@ TEST(MfaServiceTest, VerifyLoginCode_ConcurrentSameCode_OnlyOneSucceeds)
     EXPECT_EQ(successes.load(), 1);
 }
 
+// Codex P2 on PR #589: the setup path's replay CHECK and step RECORD must be
+// one atomic critical section — with two separate sections, concurrent
+// setup-verifications of the same code could both pass the check before
+// either recorded, double-enabling MFA with two different backup-code sets
+// (one response's codes silently overwritten in storage).
+TEST(MfaServiceTest, VerifyAndEnable_ConcurrentSameCode_OnlyOneSucceeds)
+{
+    auto repo = std::make_shared<FakeMfaRepository>();
+    auto clock = std::make_shared<FakeClock>();
+    auto svc = makeService(repo, clock);
+
+    std::optional<MfaSetupResult> setupResult;
+    svc->setupSecret(77, "alice", [&](auto r) { setupResult = std::move(r); });
+    ASSERT_TRUE(setupResult.has_value());
+    const std::string code =
+      fulla::identity::totp::generateCode(setupResult->secret, clock->nowSeconds());
+
+    constexpr int kThreads = 8;
+    std::atomic<int> successes{0};
+    std::vector<std::thread> workers;
+    workers.reserve(kThreads);
+    for (int i = 0; i < kThreads; ++i)
+    {
+        workers.emplace_back([&]() {
+            svc->verifyAndEnable(77, code, [&](std::optional<MfaEnableResult> r) {
+                if (r.has_value())
+                    successes.fetch_add(1, std::memory_order_relaxed);
+            });
+        });
+    }
+    for (auto &t : workers)
+        t.join();
+
+    EXPECT_EQ(successes.load(), 1);
+}
+
 TEST(MfaServiceTest, VerifyAndEnable_RecordsStepAndDisableResetsReplayState)
 {
     auto repo = std::make_shared<FakeMfaRepository>();
