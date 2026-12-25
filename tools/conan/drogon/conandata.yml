@@ -25,3 +25,6 @@ patches:
     - patch_file: "patches/0006-win32-drogon-ctl-rpcrt4.patch"
       patch_description: "Link _drogon_ctl against rpcrt4/ws2_32 on Windows static builds with with_boost=False"
       patch_type: "portability"
+    - patch_file: "patches/0007-session-manager-shutdown-null-deref.patch"
+      patch_description: "Guard sessionMapPtr_ in SessionManager::changeSessionId timer callback during ~SessionManager() shutdown"
+      patch_type: "bugfix"
