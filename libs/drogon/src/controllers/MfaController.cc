@@ -335,7 +335,7 @@ std::size_t mfaVerifyAttempt(bool record, const std::string &mfaToken)
 // this token fails as an unknown binding. Fire-and-forget: the current
 // 401 response is already on its way.
 void invalidateMfaPendingBinding(
-  MfaService *mfaService,
+  fulla::identity::MfaService *mfaService,
   fulla::identity::IUserRepository *userRepo,
   const ::drogon::HttpRequestPtr &req,
   const std::string &mfaToken
