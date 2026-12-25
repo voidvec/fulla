@@ -105,7 +105,7 @@ using fulla::drogon::services::PasswordResetService;
           PasswordResetService::findActiveUserIdByEmail(db, email, std::move(cb));
       }
     );
-    if (!userRes.isOk())
+    if (!userRes.ok())
     {
         LOG_ERROR << "Password reset lookup failed: " << userRes.error().message;
         co_return ::drogon::HttpResponse::newHttpJsonResponse(okJson);
@@ -125,7 +125,7 @@ using fulla::drogon::services::PasswordResetService;
           PasswordResetService::insertResetToken(db, userId, tokenHash, expiresAt, std::move(cb));
       }
     );
-    if (!insRes.isOk())
+    if (!insRes.ok())
     {
         LOG_ERROR << "Failed to store reset token: " << insRes.error().message;
         co_return ::drogon::HttpResponse::newHttpJsonResponse(okJson);
@@ -204,7 +204,7 @@ using fulla::drogon::services::PasswordResetService;
           PasswordResetService::consumeResetToken(db, tokenHash, now, std::move(cb));
       }
     );
-    if (!tokenRes.isOk())
+    if (!tokenRes.ok())
     {
         co_return buildEnvelopeError(req, tokenRes.error().code, tokenRes.error().message);
     }
@@ -227,7 +227,7 @@ using fulla::drogon::services::PasswordResetService;
           PasswordResetService::updateUserPassword(db, userId, newHash, std::move(cb));
       }
     );
-    if (!updateRes.isOk())
+    if (!updateRes.ok())
     {
         co_return buildEnvelopeError(req, updateRes.error().code, updateRes.error().message);
     }
