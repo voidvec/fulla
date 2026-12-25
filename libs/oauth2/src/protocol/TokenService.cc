@@ -655,6 +655,25 @@ void TokenService::exchangeCodeForAuthenticatedClient(
                                       // (OIDC Core §2 requires exp to be the real expiry).
                                       idTokenClaims["exp"] =
                                         (Json::Int64)(now + self->accessTokenTtl_);
+                                      // #575 (OIDC Core §3.1.3.6): at_hash is REQUIRED
+                                      // on the code-flow id_token. Signing is RS256-only
+                                      // (RFC 9700), so the hash is SHA-256 and the
+                                      // value is the base64url of the LEFT-MOST half
+                                      // (16 bytes) of the digest over the exact
+                                      // access_token string in this response. The
+                                      // device-flow id_token (TokenEndpointController)
+                                      // has no at_hash requirement and is assembled
+                                      // elsewhere -- deliberately untouched.
+                                      {
+                                          const auto digest =
+                                            self->crypto_->sha256(tokenStr);
+                                          const std::string leftHalf(
+                                            reinterpret_cast<const char *>(digest.data()),
+                                            digest.size() >= 32 ? 16 : digest.size()
+                                          );
+                                          idTokenClaims["at_hash"] =
+                                            self->crypto_->base64UrlEncode(leftHalf);
+                                      }
                                       if (!authCode.nonce.empty())
                                       {
                                           idTokenClaims["nonce"] = authCode.nonce;
