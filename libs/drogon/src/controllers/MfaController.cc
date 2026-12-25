@@ -14,6 +14,7 @@
 #include <drogon/drogon.h>
 #include <chrono>
 #include <deque>
+#include <limits>
 #include <mutex>
 #include <unordered_map>
 
@@ -278,28 +279,43 @@ MfaControllerDocs docs_;
 // surface per pending token. After kMaxWrongMfaCodes failed verifications
 // for the SAME mfa_token within the sliding window, the pending MFA binding
 // is invalidated AND further verification attempts for this token are
-// refused outright (see the pre-check in verifyLogin): the mfa_token is the
-// user's stable public_sub and a fresh first-factor login re-establishes
+// refused outright (see the reservation in verifyLogin): the mfa_token is
+// the user's stable public_sub and a fresh first-factor login re-establishes
 // the binding, so a gate that only invalidated the binding would let a
 // password holder keep guessing one code per re-login forever (Codex P1 on
 // PR #589). The count only resets on a successful verification or when the
-// window rolls off, restoring access. Process-local by design (same scope
-// as MfaService's TotpReplayState); multi-replica deployments keep the
-// Redis-backed (client_ip, mfa_token) limiter as the cross-replica defense.
+// window rolls off, restoring access. Attempts are RESERVED atomically
+// before verification is dispatched, and in-flight requests count toward
+// the cap, so a concurrent burst cannot exceed it either (Codex P2 on
+// PR #589). Process-local by design (same scope as MfaService's
+// TotpReplayState); multi-replica deployments keep the Redis-backed
+// (client_ip, mfa_token) limiter as the cross-replica defense.
 constexpr std::size_t kMaxWrongMfaCodes = 5;
 constexpr int64_t kMfaAttemptWindowSeconds = 15 * 60;
+// kTryReserve returns this when the cap is already reached (nothing reserved).
+constexpr std::size_t kMfaAttemptBlocked = (std::numeric_limits<std::size_t>::max)();
 
 enum class MfaAttemptAction
 {
-    kQuery,   // in-window failure count, no mutation
-    kRecord,  // append a failure timestamp, return the in-window count
-    kReset    // drop the token's bucket (successful verification)
+    kTryReserve,  // atomically: if failures+inFlight >= cap -> kMfaAttemptBlocked,
+                  // else ++inFlight and return failures+inFlight
+    kFailure,     // a reserved attempt answered 401/403: --inFlight, record a
+                  // failure timestamp, return the in-window failure count
+    kAbandon,     // a reserved attempt finished WITHOUT counting (throttled,
+                  // validation rejection, 5xx): --inFlight
+    kReset        // a reserved attempt succeeded: drop the token's bucket
+};
+
+struct MfaAttemptBucket
+{
+    std::deque<int64_t> failures;  // timestamps of recorded failures (window)
+    int inFlight = 0;              // dispatched, not yet answered
 };
 
 std::size_t mfaVerifyAttempt(MfaAttemptAction action, const std::string &mfaToken)
 {
     static std::mutex mutex;
-    static std::unordered_map<std::string, std::deque<int64_t>> failures;
+    static std::unordered_map<std::string, MfaAttemptBucket> buckets;
     // Bound memory (mirrors RateLimiter maxBuckets): keys are public_sub
     // values, but an attack spraying unknown tokens must not grow the map
     // without bound. A full sweep drops buckets that aged out of the window.
@@ -311,52 +327,69 @@ std::size_t mfaVerifyAttempt(MfaAttemptAction action, const std::string &mfaToke
     std::lock_guard<std::mutex> lock(mutex);
     if (action == MfaAttemptAction::kReset)
     {
-        failures.erase(mfaToken);
+        buckets.erase(mfaToken);
         return 0;
     }
-    auto it = failures.find(mfaToken);
-    if (action == MfaAttemptAction::kQuery)
+    if (action == MfaAttemptAction::kAbandon)
     {
-        if (it == failures.end())
+        auto it = buckets.find(mfaToken);
+        if (it != buckets.end() && it->second.inFlight > 0)
+        {
+            --it->second.inFlight;
+        }
+        return 0;
+    }
+    auto purge = [now](MfaAttemptBucket &b) {
+        while (!b.failures.empty() && b.failures.front() <= now - kMfaAttemptWindowSeconds)
+        {
+            b.failures.pop_front();
+        }
+    };
+    auto it = buckets.find(mfaToken);
+    if (it == buckets.end())
+    {
+        if (action == MfaAttemptAction::kFailure)
+        {
+            // Nothing reserved for this token: nothing to record.
             return 0;
-        auto &bucket = it->second;
-        while (!bucket.empty() && bucket.front() <= now - kMfaAttemptWindowSeconds)
-        {
-            bucket.pop_front();
         }
-        return bucket.size();
-    }
-    // kRecord.
-    if (it == failures.end())
-    {
-        it = failures.emplace(mfaToken, std::deque<int64_t>{}).first;
-    }
-    auto &bucket = it->second;
-    while (!bucket.empty() && bucket.front() <= now - kMfaAttemptWindowSeconds)
-    {
-        bucket.pop_front();
-    }
-    bucket.push_back(now);
-    if (failures.size() > kMaxBuckets)
-    {
-        for (auto sweep = failures.begin(); sweep != failures.end();)
+        it = buckets.emplace(mfaToken, MfaAttemptBucket{}).first;
+        if (buckets.size() > kMaxBuckets)
         {
-            auto &b = sweep->second;
-            while (!b.empty() && b.front() <= now - kMfaAttemptWindowSeconds)
+            for (auto sweep = buckets.begin(); sweep != buckets.end();)
             {
-                b.pop_front();
-            }
-            if (b.empty())
-            {
-                sweep = failures.erase(sweep);
-            }
-            else
-            {
-                ++sweep;
+                purge(sweep->second);
+                if (sweep->second.failures.empty() && sweep->second.inFlight == 0)
+                {
+                    sweep = buckets.erase(sweep);
+                }
+                else
+                {
+                    ++sweep;
+                }
             }
         }
     }
-    return bucket.size();
+    MfaAttemptBucket &b = it->second;
+    purge(b);
+    if (action == MfaAttemptAction::kTryReserve)
+    {
+        const std::size_t counted =
+          b.failures.size() + static_cast<std::size_t>(b.inFlight);
+        if (counted >= kMaxWrongMfaCodes)
+        {
+            return kMfaAttemptBlocked;
+        }
+        ++b.inFlight;
+        return counted + 1;
+    }
+    // kFailure.
+    if (b.inFlight > 0)
+    {
+        --b.inFlight;
+    }
+    b.failures.push_back(now);
+    return b.failures.size();
 }
 
 // Cap reached: drop the session's MFA-pending state (if any) and clear the
@@ -931,25 +964,6 @@ void MfaController::verifyLogin(
         scope = "openid profile email";
     }
 
-    // #587 / Codex P1 (PR #589): enforce the per-token cap BEFORE processing
-    // the guess. The mfa_token is the user's stable public_sub and a fresh
-    // first-factor login re-establishes the pending binding, so invalidating
-    // the binding alone would let a password holder continue guessing one
-    // code per re-login. While the in-window failure count has reached
-    // kMaxWrongMfaCodes, every attempt for this token answers the generic
-    // invalid-session 401 without processing — success or window roll-off
-    // (kMfaAttemptWindowSeconds) restores access.
-    if (mfaVerifyAttempt(MfaAttemptAction::kQuery, mfaToken) >= kMaxWrongMfaCodes)
-    {
-        ::fulla::common::error::ErrorResponder::respond(
-          req,
-          std::move(callback),
-          "AUTH_INVALID_CREDENTIALS",
-          "verifyLogin: per-token MFA attempt cap reached; retry after the window rolls off"
-        );
-        return;
-    }
-
     // #145: accounts flagged must_change_password must not obtain
     // authorization codes even through the MFA completion path -- the flag
     // is checked at login BEFORE the MFA branch, so a flagged session here
@@ -1034,6 +1048,30 @@ void MfaController::verifyLogin(
                   (*sharedOriginal)(makeThrottledResp(retry.count()));
                   return;
               }
+              // #587 / Codex P1+P2 (PR #589): reserve the attempt atomically
+              // BEFORE dispatching verification. The mfa_token is the user's
+              // stable public_sub and a fresh first-factor login re-
+              // establishes the pending binding, so invalidating the binding
+              // alone would let a password holder keep guessing one code per
+              // re-login; reserving BEFORE the work also makes concurrent
+              // in-flight guesses count toward kMaxWrongMfaCodes. Blocked
+              // means failures+in-flight have reached the cap: answer the
+              // generic invalid-session 401 without processing. Success or
+              // window roll-off (kMfaAttemptWindowSeconds) restores access.
+              if (
+                mfaVerifyAttempt(MfaAttemptAction::kTryReserve, mfaToken)
+                == kMfaAttemptBlocked
+              )
+              {
+                  ::fulla::common::error::ErrorResponder::respond(
+                    req,
+                    [sharedOriginal](const ::drogon::HttpResponsePtr &r) { (*sharedOriginal)(r); },
+                    "AUTH_INVALID_CREDENTIALS",
+                    "verifyLogin: per-token MFA attempt cap reached; retry after the window "
+                    "rolls off"
+                  );
+                  return;
+              }
               auto rateAwareCb =
                 std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
                   [this, req, mfaToken, mfaRateKey, limiter, sharedOriginal](
@@ -1041,6 +1079,7 @@ void MfaController::verifyLogin(
                   ) {
                       if (!resp)
                       {
+                          mfaVerifyAttempt(MfaAttemptAction::kAbandon, mfaToken);
                           (*sharedOriginal)(resp);
                           return;
                       }
@@ -1056,13 +1095,13 @@ void MfaController::verifyLogin(
                       }
                       else if (sc == ::drogon::k401Unauthorized || sc == ::drogon::k403Forbidden)
                       {
-                          // #587: per-token attempt cap — when the count
-                          // reaches kMaxWrongMfaCodes, invalidate the pending
-                          // MFA binding (fire-and-forget) so the NEXT attempt
-                          // with this token answers the generic
-                          // invalid-session 401 (full re-authentication
-                          // required, RFC 6238 §5.1.4).
-                          if (mfaVerifyAttempt(MfaAttemptAction::kRecord, mfaToken) >= kMaxWrongMfaCodes)
+                          // #587: per-token attempt cap — when the failure
+                          // count reaches kMaxWrongMfaCodes, invalidate the
+                          // pending MFA binding (fire-and-forget) so the
+                          // binding cannot outlive the gate (the reservation
+                          // above already refuses new attempts this window;
+                          // RFC 6238 §5.1.4).
+                          if (mfaVerifyAttempt(MfaAttemptAction::kFailure, mfaToken) >= kMaxWrongMfaCodes)
                           {
                               invalidateMfaPendingBinding(mfaService_, userRepo_, req, mfaToken);
                           }
@@ -1072,6 +1111,9 @@ void MfaController::verifyLogin(
                       }
                       else
                       {
+                          // Throttled / rejected / 5xx: the reserved attempt
+                          // did not count, release it.
+                          mfaVerifyAttempt(MfaAttemptAction::kAbandon, mfaToken);
                           (*sharedOriginal)(resp);
                       }
                   }
@@ -1091,31 +1133,51 @@ void MfaController::verifyLogin(
         return;
     }
 
+    // #587: reserve before dispatching (same contract as the limiter branch).
+    if (mfaVerifyAttempt(MfaAttemptAction::kTryReserve, mfaToken) == kMfaAttemptBlocked)
+    {
+        ::fulla::common::error::ErrorResponder::respond(
+          req,
+          std::move(callback),
+          "AUTH_INVALID_CREDENTIALS",
+          "verifyLogin: per-token MFA attempt cap reached; retry after the window rolls off"
+        );
+        return;
+    }
+
     auto rawCallback = std::move(callback);
     auto sharedCb =
       std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
         [this, req, mfaToken, mfaRateKey, rawCallback = std::move(rawCallback)](
           const ::drogon::HttpResponsePtr &resp
         ) mutable {
-            if (resp)
+            if (!resp)
             {
-                const auto sc = resp->getStatusCode();
-                if (sc >= ::drogon::k200OK && sc < ::drogon::k300MultipleChoices)
+                mfaVerifyAttempt(MfaAttemptAction::kAbandon, mfaToken);
+                rawCallback(resp);
+                return;
+            }
+            const auto sc = resp->getStatusCode();
+            if (sc >= ::drogon::k200OK && sc < ::drogon::k300MultipleChoices)
+            {
+                // #587: a completed verification resets the per-token
+                // attempt counter.
+                mfaVerifyAttempt(MfaAttemptAction::kReset, mfaToken);
+                fulla::common::utils::RateLimiter::instance().recordSuccess(mfaRateKey);
+            }
+            else if (sc == ::drogon::k401Unauthorized || sc == ::drogon::k403Forbidden)
+            {
+                // #587: per-token attempt cap (see the limiter branch).
+                if (mfaVerifyAttempt(MfaAttemptAction::kFailure, mfaToken) >= kMaxWrongMfaCodes)
                 {
-                    // #587: a completed verification resets the per-token
-                    // attempt counter.
-                    mfaVerifyAttempt(MfaAttemptAction::kReset, mfaToken);
-                    fulla::common::utils::RateLimiter::instance().recordSuccess(mfaRateKey);
+                    invalidateMfaPendingBinding(mfaService_, userRepo_, req, mfaToken);
                 }
-                else if (sc == ::drogon::k401Unauthorized || sc == ::drogon::k403Forbidden)
-                {
-                    // #587: per-token attempt cap (see the limiter branch).
-                    if (mfaVerifyAttempt(MfaAttemptAction::kRecord, mfaToken) >= kMaxWrongMfaCodes)
-                    {
-                        invalidateMfaPendingBinding(mfaService_, userRepo_, req, mfaToken);
-                    }
-                    fulla::common::utils::RateLimiter::instance().recordFailure(mfaRateKey);
-                }
+                fulla::common::utils::RateLimiter::instance().recordFailure(mfaRateKey);
+            }
+            else
+            {
+                // Throttled / rejected / 5xx: release the reservation.
+                mfaVerifyAttempt(MfaAttemptAction::kAbandon, mfaToken);
             }
             rawCallback(resp);
         }
