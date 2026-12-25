@@ -316,8 +316,9 @@ enum class MfaAttemptAction
 
 struct MfaAttemptBucket
 {
-    std::deque<int64_t> failures;  // timestamps of recorded failures (window)
-    int inFlight = 0;              // dispatched, not yet answered
+    std::deque<int64_t> failures;      // timestamps of recorded failures (window)
+    int inFlight = 0;                  // dispatched, not yet answered
+    bool invalidationRetried = false;  // one-shot self-heal retry per cap window
 };
 
 std::size_t mfaVerifyAttempt(MfaAttemptAction action, const std::string &mfaToken)
@@ -352,6 +353,10 @@ std::size_t mfaVerifyAttempt(MfaAttemptAction action, const std::string &mfaToke
         {
             b.failures.pop_front();
         }
+        if (b.failures.size() < kMaxWrongMfaCodes)
+        {
+            b.invalidationRetried = false;
+        }
     };
     auto it = buckets.find(mfaToken);
     if (it == buckets.end())
@@ -384,7 +389,12 @@ std::size_t mfaVerifyAttempt(MfaAttemptAction action, const std::string &mfaToke
     {
         if (b.failures.size() >= kMaxWrongMfaCodes)
         {
-            return kMfaAttemptBlockedByFailures;
+            if (!b.invalidationRetried)
+            {
+                b.invalidationRetried = true;
+                return kMfaAttemptBlockedByFailures;
+            }
+            return kMfaAttemptBlocked;
         }
         const std::size_t counted =
           b.failures.size() + static_cast<std::size_t>(b.inFlight);
