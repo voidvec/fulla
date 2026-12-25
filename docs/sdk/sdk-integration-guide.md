@@ -19,7 +19,7 @@ The images also carry a `latest` tag; `<ver>-amd64` / `<ver>-arm64` are single-a
 
 ## 2. SDK Package Prerequisites (Read This First)
 
-- **v1.x guarantees only source-level SemVer, not binary ABI** (Contract §2). The published `linux-x86_64` static libraries are compiled with the Release pipeline's toolchain (ubuntu-24.04 / gcc / libstdc++ / C++20 (from v2.0.0; Domain public headers introduce <coroutine> from Stage 3 W4) / Conan-locked dependencies); if your toolchain does not match, **fall back to source integration** (`add_subdirectory`, or run `cmake --install` yourself — the same SDK surface).
+- **v1.x guarantees only source-level SemVer, not binary ABI** (Contract §2). The published `linux-x86_64` static libraries are compiled with the Release pipeline's toolchain (ubuntu-24.04 / gcc / libstdc++ / C++20 (from v2.0.0; Domain public headers introduce `<coroutine>` from Stage 3 W4) / Conan-locked dependencies); if your toolchain does not match, **fall back to source integration** (`add_subdirectory`, or run `cmake --install` yourself — the same SDK surface).
 - Third-party dependencies (Drogon / OpenSSL / jsoncpp, etc.) are **not** included in the package. Consumers resolve the same dependency versions using the repository root's `conanfile.py` + `conan.lock`, ensuring the `find_dependency` closure matches what the libraries were compiled against.
 
 ## 3. find_package Integration Steps
