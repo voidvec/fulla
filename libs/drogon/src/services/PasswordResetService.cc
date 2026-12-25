@@ -1,4 +1,5 @@
 #include "../utils/TokenCacheInvalidation.h"
+#include "PasswordResetSteps.h"
 #include <fulla/drogon/services/PasswordResetService.h>
 #include <fulla/identity/ISessionStore.h>
 #include <mutex>
@@ -25,8 +26,9 @@ namespace fulla::drogon::services
 
 namespace
 {
-using fulla::common::error::Error;
 using fulla::common::result::Result;
+using password_reset_internal::extractOptionalJsonString;
+using password_reset_internal::makeServiceError;
 
 std::mutex g_passwordResetSessionStoreMu;
 std::shared_ptr<fulla::identity::ISessionStore> g_passwordResetSessionStore;
@@ -72,15 +74,10 @@ void respondError(
 using namespace ::drogon::orm;
 using namespace ::drogon_model::fulla_db;
 
-// ---- shared value-returning step primitives (Pilot 1 / CR-3.1) ----
-
-void PasswordResetService::setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store)
+namespace password_reset_internal
 {
-    std::lock_guard<std::mutex> lock(g_passwordResetSessionStoreMu);
-    g_passwordResetSessionStore = std::move(store);
-}
 
-void PasswordResetService::findActiveUserIdByEmail(
+void findActiveUserIdByEmail(
   const ::drogon::orm::DbClientPtr &db,
   const std::string &normalizedEmail,
   std::function<void(Result<int32_t>)> &&cb
@@ -98,24 +95,24 @@ void PasswordResetService::findActiveUserIdByEmail(
           [sharedCb](const Users &user) { (*sharedCb)(Result<int32_t>::ok(user.getValueOfId())); },
           [sharedCb](const DrogonDbException &e) {
               (*sharedCb)(Result<int32_t>::err(
-                Error::fromCode("DB_QUERY_ERROR", e.base().what())
+                makeServiceError("DB_QUERY_ERROR", e.base().what())
               ));
           }
         );
     }
     catch (const std::exception &e)
     {
-        (*sharedCb)(Result<int32_t>::err(Error::fromCode("DB_QUERY_ERROR", e.what())));
+        (*sharedCb)(Result<int32_t>::err(makeServiceError("DB_QUERY_ERROR", e.what())));
     }
     catch (...)
     {
         (*sharedCb)(Result<int32_t>::err(
-          Error::fromCode("DB_QUERY_ERROR", "Users Mapper construction failed")
+          makeServiceError("DB_QUERY_ERROR", "Users Mapper construction failed")
         ));
     }
 }
 
-void PasswordResetService::insertResetToken(
+void insertResetToken(
   const ::drogon::orm::DbClientPtr &db,
   int32_t userId,
   const std::string &tokenHash,
@@ -136,24 +133,24 @@ void PasswordResetService::insertResetToken(
           [sharedCb](const PasswordResetTokens &) { (*sharedCb)(Result<bool>::ok(true)); },
           [sharedCb](const DrogonDbException &e) {
               (*sharedCb)(Result<bool>::err(
-                Error::fromCode("DB_QUERY_ERROR", e.base().what())
+                makeServiceError("DB_QUERY_ERROR", e.base().what())
               ));
           }
         );
     }
     catch (const std::exception &e)
     {
-        (*sharedCb)(Result<bool>::err(Error::fromCode("DB_QUERY_ERROR", e.what())));
+        (*sharedCb)(Result<bool>::err(makeServiceError("DB_QUERY_ERROR", e.what())));
     }
     catch (...)
     {
         (*sharedCb)(Result<bool>::err(
-          Error::fromCode("DB_QUERY_ERROR", "PasswordResetTokens Mapper construction failed")
+          makeServiceError("DB_QUERY_ERROR", "PasswordResetTokens Mapper construction failed")
         ));
     }
 }
 
-void PasswordResetService::consumeResetToken(
+void consumeResetToken(
   const ::drogon::orm::DbClientPtr &db,
   const std::string &tokenHash,
   int64_t nowEpochSec,
@@ -167,18 +164,33 @@ void PasswordResetService::consumeResetToken(
       "WHERE token_hash = $1 AND used = false AND expires_at > $2 "
       "RETURNING user_id",
       [sharedCb](const ::drogon::orm::Result &r) {
-          if (r.empty())
+          try
           {
-              (*sharedCb)(Result<int32_t>::err(Error::fromCode(
-                "VALIDATION_RESET_TOKEN_INVALID",
-                "password-reset confirm: token is invalid, expired, or already used"
-              )));
-              return;
+              if (r.empty())
+              {
+                  (*sharedCb)(Result<int32_t>::err(makeServiceError(
+                    "VALIDATION_RESET_TOKEN_INVALID",
+                    "password-reset confirm: token is invalid, expired, or already used"
+                  )));
+                  return;
+              }
+              (*sharedCb)(Result<int32_t>::ok(r[0]["user_id"].as<int32_t>()));
           }
-          (*sharedCb)(Result<int32_t>::ok(r[0]["user_id"].as<int32_t>()));
+          catch (const std::exception &e)
+          {
+              (*sharedCb)(Result<int32_t>::err(makeServiceError(
+                "DB_QUERY_ERROR", std::string("Reset token row decode failed: ") + e.what()
+              )));
+          }
+          catch (...)
+          {
+              (*sharedCb)(Result<int32_t>::err(
+                makeServiceError("DB_QUERY_ERROR", "Reset token row decode failed")
+              ));
+          }
       },
       [sharedCb](const DrogonDbException &e) {
-          (*sharedCb)(Result<int32_t>::err(Error::fromCode(
+          (*sharedCb)(Result<int32_t>::err(makeServiceError(
             "DB_QUERY_ERROR", std::string("Reset token lookup failed: ") + e.base().what()
           )));
       },
@@ -187,7 +199,7 @@ void PasswordResetService::consumeResetToken(
     );
 }
 
-void PasswordResetService::updateUserPassword(
+void updateUserPassword(
   const ::drogon::orm::DbClientPtr &db,
   int32_t userId,
   const std::string &newHash,
@@ -216,7 +228,7 @@ void PasswordResetService::updateUserPassword(
                         (*sharedCb)(Result<std::string>::ok(publicSub));
                     },
                     [sharedCb](const DrogonDbException &e) {
-                        (*sharedCb)(Result<std::string>::err(Error::fromCode(
+                        (*sharedCb)(Result<std::string>::err(makeServiceError(
                           "DB_QUERY_ERROR",
                           std::string("Failed to update password: ") + e.base().what()
                         )));
@@ -225,19 +237,19 @@ void PasswordResetService::updateUserPassword(
               }
               catch (const std::exception &e)
               {
-                  (*sharedCb)(Result<std::string>::err(Error::fromCode(
+                  (*sharedCb)(Result<std::string>::err(makeServiceError(
                     "DB_QUERY_ERROR", std::string("Failed to update password: ") + e.what()
                   )));
               }
               catch (...)
               {
                   (*sharedCb)(Result<std::string>::err(
-                    Error::fromCode("DB_QUERY_ERROR", "Users update Mapper construction failed")
+                    makeServiceError("DB_QUERY_ERROR", "Users update Mapper construction failed")
                   ));
               }
           },
           [sharedCb](const DrogonDbException &e) {
-              (*sharedCb)(Result<std::string>::err(Error::fromCode(
+              (*sharedCb)(Result<std::string>::err(makeServiceError(
                 "DB_QUERY_ERROR",
                 std::string("Failed to find user for password update: ") + e.base().what()
               )));
@@ -246,7 +258,7 @@ void PasswordResetService::updateUserPassword(
     }
     catch (const std::exception &e)
     {
-        (*sharedCb)(Result<std::string>::err(Error::fromCode(
+        (*sharedCb)(Result<std::string>::err(makeServiceError(
           "DB_QUERY_ERROR",
           std::string("Failed to find user for password update: ") + e.what()
         )));
@@ -254,12 +266,12 @@ void PasswordResetService::updateUserPassword(
     catch (...)
     {
         (*sharedCb)(Result<std::string>::err(
-          Error::fromCode("DB_QUERY_ERROR", "Users findOne Mapper construction failed")
+          makeServiceError("DB_QUERY_ERROR", "Users findOne Mapper construction failed")
         ));
     }
 }
 
-void PasswordResetService::revokeAccessTokens(
+void revokeAccessTokens(
   const ::drogon::orm::DbClientPtr &db,
   const std::string &publicSub,
   const std::string &userIdStr,
@@ -282,7 +294,7 @@ void PasswordResetService::revokeAccessTokens(
     );
 }
 
-void PasswordResetService::revokeRefreshTokens(
+void revokeRefreshTokens(
   const ::drogon::orm::DbClientPtr &db,
   const std::string &publicSub,
   const std::string &userIdStr,
@@ -301,7 +313,7 @@ void PasswordResetService::revokeRefreshTokens(
     );
 }
 
-void PasswordResetService::invalidateOtherResetTokens(
+void invalidateOtherResetTokens(
   const ::drogon::orm::DbClientPtr &db,
   int32_t userId,
   std::function<void()> &&cb
@@ -317,7 +329,7 @@ void PasswordResetService::invalidateOtherResetTokens(
     );
 }
 
-void PasswordResetService::revokeBrowserSessions(
+void revokeBrowserSessions(
   const std::string &sessionKey,
   std::function<void()> &&cb
 )
@@ -336,7 +348,15 @@ void PasswordResetService::revokeBrowserSessions(
     cb();
 }
 
-// ---- legacy callback orchestrations (frozen twin for CoroSwitch=false) ----
+}  // namespace password_reset_internal
+
+// ---- public methods (legacy callback orchestrations for CoroSwitch=false) ----
+
+void PasswordResetService::setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store)
+{
+    std::lock_guard<std::mutex> lock(g_passwordResetSessionStoreMu);
+    g_passwordResetSessionStore = std::move(store);
+}
 
 void PasswordResetService::requestReset(
   const ::drogon::HttpRequestPtr &req,
@@ -348,7 +368,18 @@ void PasswordResetService::requestReset(
     {
         auto json = req->getJsonObject();
         if (json && json->isObject())
-            email = json->get("email", "").asString();
+        {
+            if (!extractOptionalJsonString(*json, "email", email))
+            {
+                respondError(
+                  req,
+                  sharedCb,
+                  "VALIDATION_INVALID_INPUT",
+                  "password-reset request: email must be a string"
+                );
+                return;
+            }
+        }
     }
     else
     {
@@ -372,7 +403,7 @@ void PasswordResetService::requestReset(
     if (!db)
         return;
 
-    findActiveUserIdByEmail(
+    password_reset_internal::findActiveUserIdByEmail(
       db,
       email,
       [sharedCb, email, db, req](Result<int32_t> userRes) {
@@ -381,7 +412,7 @@ void PasswordResetService::requestReset(
 
           if (!userRes.ok())
           {
-              LOG_ERROR << "Password reset lookup failed: " << userRes.error().message;
+              LOG_ERROR << "Password reset lookup failed: " << userRes.error().details;
               (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
               return;
           }
@@ -395,7 +426,7 @@ void PasswordResetService::requestReset(
                        .count();
           int64_t expiresAt = now + 900;  // 15 minutes
 
-          insertResetToken(
+          password_reset_internal::insertResetToken(
             db,
             userId,
             tokenHash,
@@ -403,7 +434,7 @@ void PasswordResetService::requestReset(
             [sharedCb, json, rawToken, email, req](Result<bool> insRes) {
                 if (!insRes.ok())
                 {
-                    LOG_ERROR << "Failed to store reset token: " << insRes.error().message;
+                    LOG_ERROR << "Failed to store reset token: " << insRes.error().details;
                     (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
                     return;
                 }
@@ -439,8 +470,19 @@ void PasswordResetService::confirmReset(
         auto json = req->getJsonObject();
         if (json && json->isObject())
         {
-            token = json->get("token", "").asString();
-            newPassword = json->get("new_password", "").asString();
+            if (
+              !extractOptionalJsonString(*json, "token", token) ||
+              !extractOptionalJsonString(*json, "new_password", newPassword)
+            )
+            {
+                respondError(
+                  req,
+                  sharedCb,
+                  "VALIDATION_INVALID_INPUT",
+                  "password-reset confirm: token and new_password must be strings"
+                );
+                return;
+            }
         }
     }
     else
@@ -482,14 +524,14 @@ void PasswordResetService::confirmReset(
     if (!db)
         return;
 
-    consumeResetToken(
+    password_reset_internal::consumeResetToken(
       db,
       tokenHash,
       now,
       [sharedCb, newPassword, db, req](Result<int32_t> tokenRes) {
           if (!tokenRes.ok())
           {
-              respondError(req, sharedCb, tokenRes.error().code, tokenRes.error().message);
+              respondError(req, sharedCb, tokenRes.error().code, tokenRes.error().details);
               return;
           }
 
@@ -507,14 +549,14 @@ void PasswordResetService::confirmReset(
               return;
           }
 
-          updateUserPassword(
+          password_reset_internal::updateUserPassword(
             db,
             userId,
             newHash,
             [sharedCb, req, db, userId](Result<std::string> updateRes) {
                 if (!updateRes.ok())
                 {
-                    respondError(req, sharedCb, updateRes.error().code, updateRes.error().message);
+                    respondError(req, sharedCb, updateRes.error().code, updateRes.error().details);
                     return;
                 }
 
@@ -523,38 +565,43 @@ void PasswordResetService::confirmReset(
                 const std::string sessionKey = publicSub.empty() ? userIdStr : publicSub;
 
                 auto respond = [sharedCb, req, userId]() {
-                    ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
-                      ::drogon::app().getPlugin<::OAuth2Plugin>()->getAuditSink(),
-                      ::fulla::common::observability::audit_events::kPasswordReset,
-                      "success",
-                      req,
-                      std::to_string(userId),
-                      "user",
-                      std::to_string(userId)
-                    );
+                    if (auto *plugin = ::drogon::app().getPlugin<::OAuth2Plugin>())
+                    {
+                        ::fulla::drogon::adapters::DrogonAuditSink::logFromRequest(
+                          plugin->getAuditSink(),
+                          ::fulla::common::observability::audit_events::kPasswordReset,
+                          "success",
+                          req,
+                          std::to_string(userId),
+                          "user",
+                          std::to_string(userId)
+                        );
+                    }
                     Json::Value json;
                     json["message"] = "Password reset successful";
                     json["note"] = "All existing sessions have been revoked";
                     (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
                 };
 
-                revokeAccessTokens(
+                password_reset_internal::revokeAccessTokens(
                   db,
                   publicSub,
                   userIdStr,
                   [db, publicSub, userIdStr, userId, req, sessionKey, respond]() {
-                      revokeRefreshTokens(
+                      password_reset_internal::revokeRefreshTokens(
                         db,
                         publicSub,
                         userIdStr,
                         [db, userId, req, sessionKey, respond]() {
-                            invalidateOtherResetTokens(
+                            password_reset_internal::invalidateOtherResetTokens(
                               db,
                               userId,
                               [req, sessionKey, respond]() {
                                   if (req->session())
                                       req->session()->clear();
-                                  revokeBrowserSessions(sessionKey, [respond]() { respond(); });
+                                  password_reset_internal::revokeBrowserSessions(
+                                    sessionKey, [respond]() { respond(); }
+                                  );
                               }
                             );
                         }

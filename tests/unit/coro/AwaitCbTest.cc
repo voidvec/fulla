@@ -1,6 +1,7 @@
 // CR-3.2: Contract tests for fulla::drogon::coro::await_cb and
 // await_cb_with_timeout (three-phase atomic state machine, bool await_suspend
-// non-reentrancy, late-callback drop without UAF, 10,000 sync-hit loop).
+// non-reentrancy, late-callback drop without UAF, exception routing,
+// lvalue/move-only callable support, and 10,000 sync-hit loop).
 
 #include <drogon/drogon_test.h>
 #include <drogon/utils/coroutine.h>
@@ -10,6 +11,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -33,16 +35,29 @@ struct MoveOnlyToken
     MoveOnlyToken &operator=(MoveOnlyToken &&) noexcept = default;
 };
 
+struct JoinGuard
+{
+    std::thread thread;
+    ~JoinGuard()
+    {
+        if (thread.joinable())
+        {
+            thread.join();
+        }
+    }
+};
+
 }  // namespace
 
 DROGON_TEST(Unit_P0_AwaitCb_SyncAsyncVoidAndMoveOnlyWork)
 {
-    // 1. Synchronous completion (cache-hit / storage-memory shape)
+    // 1. Synchronous completion (cache-hit / storage-memory shape) + lvalue callable
     std::thread::id beforeSyncTid;
     std::thread::id afterSyncTid;
+    auto lvalueStarter = [](std::function<void(int)> &&cb) { cb(42); };
     auto syncVal = ::drogon::sync_wait([&]() -> ::drogon::Task<int> {
         beforeSyncTid = std::this_thread::get_id();
-        int v = co_await await_cb<int>([](std::function<void(int)> &&cb) { cb(42); });
+        int v = co_await await_cb<int>(lvalueStarter);
         afterSyncTid = std::this_thread::get_id();
         co_return v;
     }());
@@ -50,19 +65,17 @@ DROGON_TEST(Unit_P0_AwaitCb_SyncAsyncVoidAndMoveOnlyWork)
     CHECK(afterSyncTid == beforeSyncTid);
 
     // 2. Asynchronous completion on background thread + MoveOnly non-default-constructible type
-    std::thread worker;
+    JoinGuard worker;
     auto asyncToken = ::drogon::sync_wait([&worker]() -> ::drogon::Task<MoveOnlyToken> {
-        co_return co_await await_cb<MoveOnlyToken>([&worker](std::function<void(MoveOnlyToken)> &&cb) {
-            worker = std::thread([c = std::move(cb)]() mutable {
-                std::this_thread::sleep_for(std::chrono::milliseconds(10));
-                c(MoveOnlyToken{"ok-async"});
-            });
-        });
+        co_return co_await await_cb<MoveOnlyToken>(
+          [&worker](std::function<void(MoveOnlyToken)> &&cb) {
+              worker.thread = std::thread([c = std::move(cb)]() mutable {
+                  std::this_thread::sleep_for(std::chrono::milliseconds(10));
+                  c(MoveOnlyToken{"ok-async"});
+              });
+          }
+        );
     }());
-    if (worker.joinable())
-    {
-        worker.join();
-    }
     CHECK(asyncToken.value == "ok-async");
 
     // 3. Void specialization
@@ -112,12 +125,14 @@ DROGON_TEST(Unit_P0_AwaitCb_DuplicateAndLateTimeoutCallbacksAreDropped)
     std::atomic<bool> lateCallbackInvoked{false};
     std::function<void(std::string)> capturedLateCb;
 
+    // Move-only timeoutFactory proves non-copyable factories are supported.
+    auto moveOnlyTag = std::make_unique<std::string>("timed-out");
     auto timedOutVal = ::drogon::sync_wait([&]() -> ::drogon::Task<std::string> {
         co_return co_await await_cb_with_timeout<std::string>(
           loop,
           0.03,
           [&](std::function<void(std::string)> &&cb) { capturedLateCb = std::move(cb); },
-          []() { return std::string("timed-out"); }
+          [tag = std::move(moveOnlyTag)]() mutable { return *tag; }
         );
     }());
     CHECK(timedOutVal == "timed-out");
@@ -129,21 +144,69 @@ DROGON_TEST(Unit_P0_AwaitCb_DuplicateAndLateTimeoutCallbacksAreDropped)
     CHECK(lateCallbackInvoked.load(std::memory_order_acquire) == true);
 
     // 3. Fast business completion cancels the pending timeout timer cleanly.
-    std::atomic<bool> timeoutFactoryCalled{false};
-    auto fastVal = ::drogon::sync_wait([&]() -> ::drogon::Task<std::string> {
+    auto timeoutFactoryCalled = std::make_shared<std::atomic<bool>>(false);
+    auto fastVal = ::drogon::sync_wait([loop, timeoutFactoryCalled]() -> ::drogon::Task<std::string> {
         co_return co_await await_cb_with_timeout<std::string>(
           loop,
           0.03,
           [](std::function<void(std::string)> &&cb) { cb("fast-win"); },
-          [&]() {
-              timeoutFactoryCalled.store(true, std::memory_order_release);
+          [timeoutFactoryCalled]() {
+              timeoutFactoryCalled->store(true, std::memory_order_release);
               return std::string("should-not-fire");
           }
         );
     }());
     CHECK(fastVal == "fast-win");
-    std::this_thread::sleep_for(std::chrono::milliseconds(60));
-    CHECK(timeoutFactoryCalled.load(std::memory_order_acquire) == false);
+
+    // 4. Synchronous throw from startFn cancels timer and propagates exception.
+    auto throwTimerFired = std::make_shared<std::atomic<bool>>(false);
+    bool caughtStartThrow = false;
+    try
+    {
+        (void)::drogon::sync_wait([loop, throwTimerFired]() -> ::drogon::Task<std::string> {
+            co_return co_await await_cb_with_timeout<std::string>(
+              loop,
+              0.03,
+              [](std::function<void(std::string)> &&) {
+                  throw std::runtime_error("timeout start boom");
+              },
+              [throwTimerFired]() {
+                  throwTimerFired->store(true, std::memory_order_release);
+                  return std::string("ghost-timeout");
+              }
+            );
+        }());
+    }
+    catch (const std::runtime_error &e)
+    {
+        caughtStartThrow = (std::string(e.what()) == "timeout start boom");
+    }
+    CHECK(caughtStartThrow == true);
+
+    // 5. Exception thrown by timeoutFactory is routed to the coroutine instead
+    //    of escaping to the EventLoop or hanging the coroutine.
+    bool caughtFactoryThrow = false;
+    try
+    {
+        (void)::drogon::sync_wait([loop]() -> ::drogon::Task<std::string> {
+            co_return co_await await_cb_with_timeout<std::string>(
+              loop,
+              0.02,
+              [](std::function<void(std::string)> &&) {},
+              []() -> std::string { throw std::runtime_error("timeout factory boom"); }
+            );
+        }());
+    }
+    catch (const std::runtime_error &e)
+    {
+        caughtFactoryThrow = (std::string(e.what()) == "timeout factory boom");
+    }
+    CHECK(caughtFactoryThrow == true);
+
+    // Barrier: wait past the 30ms timers so any uncancelled timer would have fired.
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    CHECK(timeoutFactoryCalled->load(std::memory_order_acquire) == false);
+    CHECK(throwTimerFired->load(std::memory_order_acquire) == false);
 }
 
 DROGON_TEST(Unit_P0_AwaitCb_TenThousandSyncHitsDoNotOverflowStack)
