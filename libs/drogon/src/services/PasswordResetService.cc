@@ -97,7 +97,7 @@ void PasswordResetService::findActiveUserIdByEmail(
           crit,
           [sharedCb](const Users &user) { (*sharedCb)(Result<int32_t>::ok(user.getValueOfId())); },
           [sharedCb](const DrogonDbException &e) {
-              (*sharedCb)(Result<int32_t>::fail(
+              (*sharedCb)(Result<int32_t>::err(
                 Error::fromCode("DB_QUERY_ERROR", e.base().what())
               ));
           }
@@ -105,11 +105,11 @@ void PasswordResetService::findActiveUserIdByEmail(
     }
     catch (const std::exception &e)
     {
-        (*sharedCb)(Result<int32_t>::fail(Error::fromCode("DB_QUERY_ERROR", e.what())));
+        (*sharedCb)(Result<int32_t>::err(Error::fromCode("DB_QUERY_ERROR", e.what())));
     }
     catch (...)
     {
-        (*sharedCb)(Result<int32_t>::fail(
+        (*sharedCb)(Result<int32_t>::err(
           Error::fromCode("DB_QUERY_ERROR", "Users Mapper construction failed")
         ));
     }
@@ -135,7 +135,7 @@ void PasswordResetService::insertResetToken(
           resetToken,
           [sharedCb](const PasswordResetTokens &) { (*sharedCb)(Result<bool>::ok(true)); },
           [sharedCb](const DrogonDbException &e) {
-              (*sharedCb)(Result<bool>::fail(
+              (*sharedCb)(Result<bool>::err(
                 Error::fromCode("DB_QUERY_ERROR", e.base().what())
               ));
           }
@@ -143,11 +143,11 @@ void PasswordResetService::insertResetToken(
     }
     catch (const std::exception &e)
     {
-        (*sharedCb)(Result<bool>::fail(Error::fromCode("DB_QUERY_ERROR", e.what())));
+        (*sharedCb)(Result<bool>::err(Error::fromCode("DB_QUERY_ERROR", e.what())));
     }
     catch (...)
     {
-        (*sharedCb)(Result<bool>::fail(
+        (*sharedCb)(Result<bool>::err(
           Error::fromCode("DB_QUERY_ERROR", "PasswordResetTokens Mapper construction failed")
         ));
     }
@@ -169,7 +169,7 @@ void PasswordResetService::consumeResetToken(
       [sharedCb](const ::drogon::orm::Result &r) {
           if (r.empty())
           {
-              (*sharedCb)(Result<int32_t>::fail(Error::fromCode(
+              (*sharedCb)(Result<int32_t>::err(Error::fromCode(
                 "VALIDATION_RESET_TOKEN_INVALID",
                 "password-reset confirm: token is invalid, expired, or already used"
               )));
@@ -178,7 +178,7 @@ void PasswordResetService::consumeResetToken(
           (*sharedCb)(Result<int32_t>::ok(r[0]["user_id"].as<int32_t>()));
       },
       [sharedCb](const DrogonDbException &e) {
-          (*sharedCb)(Result<int32_t>::fail(Error::fromCode(
+          (*sharedCb)(Result<int32_t>::err(Error::fromCode(
             "DB_QUERY_ERROR", std::string("Reset token lookup failed: ") + e.base().what()
           )));
       },
@@ -216,7 +216,7 @@ void PasswordResetService::updateUserPassword(
                         (*sharedCb)(Result<std::string>::ok(publicSub));
                     },
                     [sharedCb](const DrogonDbException &e) {
-                        (*sharedCb)(Result<std::string>::fail(Error::fromCode(
+                        (*sharedCb)(Result<std::string>::err(Error::fromCode(
                           "DB_QUERY_ERROR",
                           std::string("Failed to update password: ") + e.base().what()
                         )));
@@ -225,19 +225,19 @@ void PasswordResetService::updateUserPassword(
               }
               catch (const std::exception &e)
               {
-                  (*sharedCb)(Result<std::string>::fail(Error::fromCode(
+                  (*sharedCb)(Result<std::string>::err(Error::fromCode(
                     "DB_QUERY_ERROR", std::string("Failed to update password: ") + e.what()
                   )));
               }
               catch (...)
               {
-                  (*sharedCb)(Result<std::string>::fail(
+                  (*sharedCb)(Result<std::string>::err(
                     Error::fromCode("DB_QUERY_ERROR", "Users update Mapper construction failed")
                   ));
               }
           },
           [sharedCb](const DrogonDbException &e) {
-              (*sharedCb)(Result<std::string>::fail(Error::fromCode(
+              (*sharedCb)(Result<std::string>::err(Error::fromCode(
                 "DB_QUERY_ERROR",
                 std::string("Failed to find user for password update: ") + e.base().what()
               )));
@@ -246,14 +246,14 @@ void PasswordResetService::updateUserPassword(
     }
     catch (const std::exception &e)
     {
-        (*sharedCb)(Result<std::string>::fail(Error::fromCode(
+        (*sharedCb)(Result<std::string>::err(Error::fromCode(
           "DB_QUERY_ERROR",
           std::string("Failed to find user for password update: ") + e.what()
         )));
     }
     catch (...)
     {
-        (*sharedCb)(Result<std::string>::fail(
+        (*sharedCb)(Result<std::string>::err(
           Error::fromCode("DB_QUERY_ERROR", "Users findOne Mapper construction failed")
         ));
     }
@@ -379,7 +379,7 @@ void PasswordResetService::requestReset(
           Json::Value json;
           json["message"] = "If the email exists, a reset link has been sent";
 
-          if (!userRes.isOk())
+          if (!userRes.ok())
           {
               LOG_ERROR << "Password reset lookup failed: " << userRes.error().message;
               (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
@@ -401,7 +401,7 @@ void PasswordResetService::requestReset(
             tokenHash,
             expiresAt,
             [sharedCb, json, rawToken, email, req](Result<bool> insRes) {
-                if (!insRes.isOk())
+                if (!insRes.ok())
                 {
                     LOG_ERROR << "Failed to store reset token: " << insRes.error().message;
                     (*sharedCb)(::drogon::HttpResponse::newHttpJsonResponse(json));
@@ -487,7 +487,7 @@ void PasswordResetService::confirmReset(
       tokenHash,
       now,
       [sharedCb, newPassword, db, req](Result<int32_t> tokenRes) {
-          if (!tokenRes.isOk())
+          if (!tokenRes.ok())
           {
               respondError(req, sharedCb, tokenRes.error().code, tokenRes.error().message);
               return;
@@ -512,7 +512,7 @@ void PasswordResetService::confirmReset(
             userId,
             newHash,
             [sharedCb, req, db, userId](Result<std::string> updateRes) {
-                if (!updateRes.isOk())
+                if (!updateRes.ok())
                 {
                     respondError(req, sharedCb, updateRes.error().code, updateRes.error().message);
                     return;
