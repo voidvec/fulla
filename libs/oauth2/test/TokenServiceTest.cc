@@ -1787,6 +1787,38 @@ TEST(TokenServiceTest, ExchangeCode_OpenIdScope_AuthTimeAndAmrPwd_StampsIdTokenC
     EXPECT_EQ(claims["acr"].asString(), "1");  // password-only -> acr "1"
 }
 
+// #575 (OIDC Core §3.1.3.6): the code-flow id_token carries at_hash -- the
+// base64url of the LEFT-MOST half (16 bytes) of SHA-256(access_token).
+// Signing is RS256-only (RFC 9700), so the SHA-256 form is fixed; the
+// assertion computes the expected value with the same provider the service
+// uses (FakeCryptoProvider.sha256 is real OpenSSL SHA-256).
+TEST(TokenServiceTest, ExchangeCode_OpenIdScope_AtHashMatchesAccessToken)
+{
+    auto clients = makeSeededClients();
+    auto grants = std::make_shared<FakeGrantRepo>();
+    auto tokens = std::make_shared<FakeTokenRepo>();
+    auto crypto = std::make_shared<fulla::common::testing::FakeCryptoProvider>();
+    auto svc = std::make_shared<TokenService>(clients, grants, tokens, crypto);
+    auto jwk = std::make_shared<fulla::oauth2::JwkManager>();
+    ASSERT_TRUE(jwk->init(Json::Value::nullSingleton()));
+    svc->setJwkManager(jwk);
+
+    const std::string redirectUri = "https://example.test/cb";
+    std::string rawCode = issueAuthCode(*svc, "test-client", "alice", "openid", redirectUri);
+    Json::Value r;
+    svc->exchangeCodeForToken(
+      rawCode, "test-client", "secret", redirectUri, "", [&](const Json::Value &j) { r = j; }
+    );
+    ASSERT_TRUE(r.isMember("id_token"));
+    ASSERT_TRUE(r.isMember("access_token"));
+    Json::Value claims = decodeIdTokenPayload(r["id_token"].asString(), *crypto);
+    ASSERT_TRUE(claims.isMember("at_hash")) << "code flow: at_hash is REQUIRED";
+    const auto digest = crypto->sha256(r["access_token"].asString());
+    ASSERT_GE(digest.size(), 32u);
+    const std::string leftHalf(reinterpret_cast<const char *>(digest.data()), 16);
+    EXPECT_EQ(claims["at_hash"].asString(), crypto->base64UrlEncode(leftHalf));
+}
+
 // F-022: when the auth code carries amr="pwd mfa", acr=2 (MFA).
 TEST(TokenServiceTest, ExchangeCode_OpenIdScope_AmrPwdMfa_AcrIsMfaLevel)
 {
@@ -1909,6 +1941,9 @@ TEST(TokenServiceTest, RefreshToken_OpenIdScope_WithJwkManager_ReissuesIdToken)
     EXPECT_EQ(claims["sub"].asString(), "alice");
     EXPECT_EQ(claims["aud"].asString(), "test-client");
     EXPECT_FALSE(claims.isMember("nonce"));  // §12: no nonce on refresh
+    // #575: at_hash is a code-flow requirement (§3.1.3.6); the refreshed
+    // id_token must not carry it (§12.2 refresh reissue).
+    EXPECT_FALSE(claims.isMember("at_hash"));
 }
 
 // F-025: refresh with a NON-openid scope must NOT issue an id_token.
