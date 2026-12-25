@@ -1063,6 +1063,11 @@ void MfaController::verifyLogin(
                 == kMfaAttemptBlocked
               )
               {
+                  // Self-healing: the binding invalidation fired on the
+                  // failure that hit the cap is fire-and-forget (two async
+                  // DB hops); if it is still in flight — or a transient DB
+                  // error ate it — re-fire it here, idempotently.
+                  invalidateMfaPendingBinding(mfaService_, userRepo_, req, mfaToken);
                   ::fulla::common::error::ErrorResponder::respond(
                     req,
                     [sharedOriginal](const ::drogon::HttpResponsePtr &r) { (*sharedOriginal)(r); },
@@ -1136,6 +1141,8 @@ void MfaController::verifyLogin(
     // #587: reserve before dispatching (same contract as the limiter branch).
     if (mfaVerifyAttempt(MfaAttemptAction::kTryReserve, mfaToken) == kMfaAttemptBlocked)
     {
+        // Self-healing re-fire (see the limiter branch).
+        invalidateMfaPendingBinding(mfaService_, userRepo_, req, mfaToken);
         ::fulla::common::error::ErrorResponder::respond(
           req,
           std::move(callback),

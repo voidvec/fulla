@@ -591,7 +591,11 @@ DROGON_TEST(Integration_P1_MfaVerify_AttemptCap_InvalidatesPendingBinding)
 
     // 4. The 6th wrong code: the pending binding was invalidated at the cap,
     //    so the answer is the same generic invalid-session 401 — and the
-    //    binding is observable as cleared.
+    //    binding is observable as cleared. The invalidation is a
+    //    fire-and-forget async chain (findByPublicSub -> clearPendingBinding,
+    //    two DB hops); POLL for it instead of a single read so the assertion
+    //    does not race the cleanup (CI-failure fix: the 6th request re-fires
+    //    the invalidation, and this probe waits for it to land).
     {
         const std::string wrongCode =
           fulla::identity::totp::generateCode(secret, totpNowSeconds() - 600);
@@ -599,7 +603,14 @@ DROGON_TEST(Integration_P1_MfaVerify_AttemptCap_InvalidatesPendingBinding)
         REQUIRE(resp != nullptr);
         CHECK(resp->getStatusCode() == k401Unauthorized);
     }
-    CHECK(!pendingBindingSet());
+    bool bindingCleared = false;
+    for (int i = 0; i < 20 && !bindingCleared; ++i)
+    {
+        bindingCleared = !pendingBindingSet();
+        if (!bindingCleared)
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    }
+    CHECK(bindingCleared);
 
     // 5. The cap is NOT reset by re-authentication (Codex P1 on PR #589):
     //    the mfa_token is the user's stable public_sub and a fresh login
