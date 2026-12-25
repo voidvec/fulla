@@ -22,6 +22,9 @@ def _parse_response(*, client: AuthenticatedClient | Client, response: httpx.Res
     if response.status_code == 200:
         return None
 
+    if response.status_code == 400:
+        return None
+
     if client.raise_on_unexpected_status:
         raise errors.UnexpectedStatus(response.status_code, response.content)
     else:
@@ -44,7 +47,9 @@ def sync_detailed(
     """WebAuthn Authenticate Begin
 
      Start passkey authentication (#142): the challenge is bound to the caller's session (send cookies -
-    credentials include); userVerification=required; ES256 only. Requires webauthn.rp_origins.
+    credentials include); userVerification=required; ES256 only. Requires webauthn.rp_id and
+    webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400
+    WEBAUTHN_NOT_CONFIGURED (#586 — fail closed at begin, no options with an empty rpId).
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -70,7 +75,9 @@ async def asyncio_detailed(
     """WebAuthn Authenticate Begin
 
      Start passkey authentication (#142): the challenge is bound to the caller's session (send cookies -
-    credentials include); userVerification=required; ES256 only. Requires webauthn.rp_origins.
+    credentials include); userVerification=required; ES256 only. Requires webauthn.rp_id and
+    webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400
+    WEBAUTHN_NOT_CONFIGURED (#586 — fail closed at begin, no options with an empty rpId).
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

@@ -3361,7 +3361,7 @@ export type PutApiAdminUsersUserIdRolesData = {
 
 export type PutApiAdminUsersUserIdRolesErrors = {
     /**
-     * Invalid request body
+     * Invalid request body, or an unknown role name (the whole update is rejected, no partial grants)
      */
     400: unknown;
     /**
@@ -5514,6 +5514,10 @@ export type PostApiMeWebauthnRegisterBeginData = {
 
 export type PostApiMeWebauthnRegisterBeginErrors = {
     /**
+     * WebAuthn is not configured on this deployment (WEBAUTHN_NOT_CONFIGURED)
+     */
+    400: unknown;
+    /**
      * Unauthorized
      */
     401: unknown;
@@ -6529,9 +6533,16 @@ export type PostOauth2MfaVerifyErrors = {
      */
     400: ErrorEnvelope;
     /**
-     * Invalid MFA code or client/redirect mismatch
+     * Invalid MFA code, client/redirect mismatch, or the pending binding was invalidated by the attempt cap
      */
     401: ErrorEnvelope;
+    /**
+     * Too many MFA verification attempts (throttled; Retry-After header carries the wait)
+     */
+    429: {
+        error?: string;
+        error_description?: string;
+    };
 };
 
 export type PostOauth2MfaVerifyError = PostOauth2MfaVerifyErrors[keyof PostOauth2MfaVerifyErrors];
@@ -6830,6 +6841,13 @@ export type PostOauth2WebauthnAuthenticateBeginData = {
     path?: never;
     query?: never;
     url: '/oauth2/webauthn/authenticate/begin';
+};
+
+export type PostOauth2WebauthnAuthenticateBeginErrors = {
+    /**
+     * WebAuthn is not configured on this deployment (WEBAUTHN_NOT_CONFIGURED)
+     */
+    400: unknown;
 };
 
 export type PostOauth2WebauthnAuthenticateBeginResponses = {

@@ -3496,7 +3496,7 @@ type ClientInterface interface {
 
 	// PutApiAdminUsersUserIdRolesWithBody Assign User Roles
 	//
-	// Assign roles to a specific user.
+	// Assign roles to a specific user. Every requested role name must exist — one unknown (or non-string) entry fails the WHOLE replace with 400 naming the first unknown role; nothing is written (no partial grants).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -3505,7 +3505,7 @@ type ClientInterface interface {
 
 	// PutApiAdminUsersUserIdRoles Assign User Roles
 	//
-	// Assign roles to a specific user.
+	// Assign roles to a specific user. Every requested role name must exist — one unknown (or non-string) entry fails the WHOLE replace with 400 naming the first unknown role; nothing is written (no partial grants).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -4246,7 +4246,7 @@ type ClientInterface interface {
 
 	// PostApiMeWebauthnRegisterBeginWithBody WebAuthn Register Begin
 	//
-	// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_origins to be configured.
+	// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — the begin surface fails closed instead of serving options with an empty rp.id).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4255,7 +4255,7 @@ type ClientInterface interface {
 
 	// PostApiMeWebauthnRegisterBegin WebAuthn Register Begin
 	//
-	// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_origins to be configured.
+	// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — the begin surface fails closed instead of serving options with an empty rp.id).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -4575,7 +4575,7 @@ type ClientInterface interface {
 
 	// PostOauth2MfaVerifyWithBody Verify MFA Code (Login)
 	//
-	// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters.
+	// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication is required (RFC 6238 §5.1.4).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -4584,7 +4584,7 @@ type ClientInterface interface {
 
 	// PostOauth2MfaVerify Verify MFA Code (Login)
 	//
-	// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters.
+	// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication is required (RFC 6238 §5.1.4).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -4593,7 +4593,7 @@ type ClientInterface interface {
 
 	// PostOauth2MfaVerifyWithFormdataBody Verify MFA Code (Login)
 	//
-	// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters.
+	// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication is required (RFC 6238 §5.1.4).
 	//
 	// Takes a body of the `application/x-www-form-urlencoded` content type.
 	//
@@ -4717,7 +4717,7 @@ type ClientInterface interface {
 
 	// PostOauth2WebauthnAuthenticateBegin WebAuthn Authenticate Begin
 	//
-	// Start passkey authentication (#142): the challenge is bound to the caller's session (send cookies - credentials include); userVerification=required; ES256 only. Requires webauthn.rp_origins.
+	// Start passkey authentication (#142): the challenge is bound to the caller's session (send cookies - credentials include); userVerification=required; ES256 only. Requires webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — fail closed at begin, no options with an empty rpId).
 	//
 	// Corresponds with POST /oauth2/webauthn/authenticate/begin (the `PostOauth2WebauthnAuthenticateBegin` operationId).
 	PostOauth2WebauthnAuthenticateBegin(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6751,7 +6751,7 @@ func (c *Client) GetApiAdminUsersUserIdRoles(ctx context.Context, userId int, re
 
 // PutApiAdminUsersUserIdRolesWithBody Assign User Roles
 //
-// Assign roles to a specific user.
+// Assign roles to a specific user. Every requested role name must exist — one unknown (or non-string) entry fails the WHOLE replace with 400 naming the first unknown role; nothing is written (no partial grants).
 //
 // Takes any type of body and a specified content type.
 //
@@ -6770,7 +6770,7 @@ func (c *Client) PutApiAdminUsersUserIdRolesWithBody(ctx context.Context, userId
 
 // PutApiAdminUsersUserIdRoles Assign User Roles
 //
-// Assign roles to a specific user.
+// Assign roles to a specific user. Every requested role name must exist — one unknown (or non-string) entry fails the WHOLE replace with 400 naming the first unknown role; nothing is written (no partial grants).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -8401,7 +8401,7 @@ func (c *Client) DeleteApiMeWebauthnCredentialsCredentialId(ctx context.Context,
 
 // PostApiMeWebauthnRegisterBeginWithBody WebAuthn Register Begin
 //
-// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_origins to be configured.
+// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — the begin surface fails closed instead of serving options with an empty rp.id).
 //
 // Takes any type of body and a specified content type.
 //
@@ -8420,7 +8420,7 @@ func (c *Client) PostApiMeWebauthnRegisterBeginWithBody(ctx context.Context, con
 
 // PostApiMeWebauthnRegisterBegin WebAuthn Register Begin
 //
-// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_origins to be configured.
+// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — the begin surface fails closed instead of serving options with an empty rp.id).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9120,7 +9120,7 @@ func (c *Client) PostOauth2Logout(ctx context.Context, body PostOauth2LogoutJSON
 
 // PostOauth2MfaVerifyWithBody Verify MFA Code (Login)
 //
-// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters.
+// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication is required (RFC 6238 §5.1.4).
 //
 // Takes any type of body and a specified content type.
 //
@@ -9139,7 +9139,7 @@ func (c *Client) PostOauth2MfaVerifyWithBody(ctx context.Context, contentType st
 
 // PostOauth2MfaVerify Verify MFA Code (Login)
 //
-// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters.
+// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication is required (RFC 6238 §5.1.4).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -9158,7 +9158,7 @@ func (c *Client) PostOauth2MfaVerify(ctx context.Context, body PostOauth2MfaVeri
 
 // PostOauth2MfaVerifyWithFormdataBody Verify MFA Code (Login)
 //
-// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters.
+// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication is required (RFC 6238 §5.1.4).
 //
 // Takes a body of the `application/x-www-form-urlencoded` content type.
 //
@@ -9422,7 +9422,7 @@ func (c *Client) PostOauth2UserinfoWithFormdataBody(ctx context.Context, body Po
 
 // PostOauth2WebauthnAuthenticateBegin WebAuthn Authenticate Begin
 //
-// Start passkey authentication (#142): the challenge is bound to the caller's session (send cookies - credentials include); userVerification=required; ES256 only. Requires webauthn.rp_origins.
+// Start passkey authentication (#142): the challenge is bound to the caller's session (send cookies - credentials include); userVerification=required; ES256 only. Requires webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — fail closed at begin, no options with an empty rpId).
 //
 // Corresponds with POST /oauth2/webauthn/authenticate/begin (the `PostOauth2WebauthnAuthenticateBegin` operationId).
 func (c *Client) PostOauth2WebauthnAuthenticateBegin(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -18348,7 +18348,7 @@ type ClientWithResponsesInterface interface {
 
 	// PutApiAdminUsersUserIdRolesWithBodyWithResponse Assign User Roles
 	//
-	// Assign roles to a specific user.
+	// Assign roles to a specific user. Every requested role name must exist — one unknown (or non-string) entry fails the WHOLE replace with 400 naming the first unknown role; nothing is written (no partial grants).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -18357,7 +18357,7 @@ type ClientWithResponsesInterface interface {
 
 	// PutApiAdminUsersUserIdRolesWithResponse Assign User Roles
 	//
-	// Assign roles to a specific user.
+	// Assign roles to a specific user. Every requested role name must exist — one unknown (or non-string) entry fails the WHOLE replace with 400 naming the first unknown role; nothing is written (no partial grants).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19158,7 +19158,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostApiMeWebauthnRegisterBeginWithBodyWithResponse WebAuthn Register Begin
 	//
-	// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_origins to be configured.
+	// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — the begin surface fails closed instead of serving options with an empty rp.id).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19167,7 +19167,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostApiMeWebauthnRegisterBeginWithResponse WebAuthn Register Begin
 	//
-	// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_origins to be configured.
+	// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — the begin surface fails closed instead of serving options with an empty rp.id).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19509,7 +19509,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostOauth2MfaVerifyWithBodyWithResponse Verify MFA Code (Login)
 	//
-	// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters.
+	// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication is required (RFC 6238 §5.1.4).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19518,7 +19518,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostOauth2MfaVerifyWithResponse Verify MFA Code (Login)
 	//
-	// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters.
+	// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication is required (RFC 6238 §5.1.4).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19527,7 +19527,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostOauth2MfaVerifyWithFormdataBodyWithResponse Verify MFA Code (Login)
 	//
-	// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters.
+	// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication is required (RFC 6238 §5.1.4).
 	//
 	// Takes a body of the `application/x-www-form-urlencoded` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19653,7 +19653,7 @@ type ClientWithResponsesInterface interface {
 
 	// PostOauth2WebauthnAuthenticateBeginWithResponse WebAuthn Authenticate Begin
 	//
-	// Start passkey authentication (#142): the challenge is bound to the caller's session (send cookies - credentials include); userVerification=required; ES256 only. Requires webauthn.rp_origins.
+	// Start passkey authentication (#142): the challenge is bound to the caller's session (send cookies - credentials include); userVerification=required; ES256 only. Requires webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — fail closed at begin, no options with an empty rpId).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -27571,6 +27571,11 @@ type PostOauth2MfaVerifyResponse struct {
 	JSON400 *ErrorEnvelope
 	// JSON401 the response for an HTTP 401 `application/json` response
 	JSON401 *ErrorEnvelope
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *struct {
+		Error            *string `json:"error,omitempty"`
+		ErrorDescription *string `json:"error_description,omitempty"`
+	}
 }
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
@@ -27611,6 +27616,14 @@ func (r PostOauth2MfaVerifyResponse) GetJSON400() *ErrorEnvelope {
 // GetJSON401 returns the response for an HTTP 401 `application/json` response
 func (r PostOauth2MfaVerifyResponse) GetJSON401() *ErrorEnvelope {
 	return r.JSON401
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r PostOauth2MfaVerifyResponse) GetJSON429() *struct {
+	Error            *string `json:"error,omitempty"`
+	ErrorDescription *string `json:"error_description,omitempty"`
+} {
+	return r.JSON429
 }
 
 // GetBody returns the raw response body bytes
@@ -30159,7 +30172,7 @@ func (c *ClientWithResponses) GetApiAdminUsersUserIdRolesWithResponse(ctx contex
 
 // PutApiAdminUsersUserIdRolesWithBodyWithResponse Assign User Roles
 //
-// Assign roles to a specific user.
+// Assign roles to a specific user. Every requested role name must exist — one unknown (or non-string) entry fails the WHOLE replace with 400 naming the first unknown role; nothing is written (no partial grants).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -30174,7 +30187,7 @@ func (c *ClientWithResponses) PutApiAdminUsersUserIdRolesWithBodyWithResponse(ct
 
 // PutApiAdminUsersUserIdRolesWithResponse Assign User Roles
 //
-// Assign roles to a specific user.
+// Assign roles to a specific user. Every requested role name must exist — one unknown (or non-string) entry fails the WHOLE replace with 400 naming the first unknown role; nothing is written (no partial grants).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31509,7 +31522,7 @@ func (c *ClientWithResponses) DeleteApiMeWebauthnCredentialsCredentialIdWithResp
 
 // PostApiMeWebauthnRegisterBeginWithBodyWithResponse WebAuthn Register Begin
 //
-// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_origins to be configured.
+// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — the begin surface fails closed instead of serving options with an empty rp.id).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -31524,7 +31537,7 @@ func (c *ClientWithResponses) PostApiMeWebauthnRegisterBeginWithBodyWithResponse
 
 // PostApiMeWebauthnRegisterBeginWithResponse WebAuthn Register Begin
 //
-// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_origins to be configured.
+// Start passkey registration (#142): ES256-only pubKeyCredParams, userVerification=required, user.id is the base64url of the internal user id bytes, excludeCredentials lists already-registered credentials, and the challenge is bound to the Bearer subject (no session cookie contract). Requires webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — the begin surface fails closed instead of serving options with an empty rp.id).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32094,7 +32107,7 @@ func (c *ClientWithResponses) PostOauth2LogoutWithResponse(ctx context.Context, 
 
 // PostOauth2MfaVerifyWithBodyWithResponse Verify MFA Code (Login)
 //
-// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters.
+// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication is required (RFC 6238 §5.1.4).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32109,7 +32122,7 @@ func (c *ClientWithResponses) PostOauth2MfaVerifyWithBodyWithResponse(ctx contex
 
 // PostOauth2MfaVerifyWithResponse Verify MFA Code (Login)
 //
-// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters.
+// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication is required (RFC 6238 §5.1.4).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32124,7 +32137,7 @@ func (c *ClientWithResponses) PostOauth2MfaVerifyWithResponse(ctx context.Contex
 
 // PostOauth2MfaVerifyWithFormdataBodyWithResponse Verify MFA Code (Login)
 //
-// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters.
+// Verify MFA (TOTP) code during login. Completes the authorization-code issuance started by /oauth2/login when MFA was required. The PKCE code_verifier (C4, RFC 7636) must be supplied so the internally-generated code passes PKCE verification against the code_challenge persisted on the session during the first-factor login step. Accepts a JSON body or form-encoded parameters. Brute-force defenses (#587) — failures per (client_ip, mfa_token) are throttled (429 + Retry-After), and after 5 failed code verifications for one mfa_token within 15 minutes the pending MFA binding is invalidated, so further attempts answer the generic 401 invalid session and a full re-authentication is required (RFC 6238 §5.1.4).
 //
 // Takes a body of the `application/x-www-form-urlencoded` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -32334,7 +32347,7 @@ func (c *ClientWithResponses) PostOauth2UserinfoWithFormdataBodyWithResponse(ctx
 
 // PostOauth2WebauthnAuthenticateBeginWithResponse WebAuthn Authenticate Begin
 //
-// Start passkey authentication (#142): the challenge is bound to the caller's session (send cookies - credentials include); userVerification=required; ES256 only. Requires webauthn.rp_origins.
+// Start passkey authentication (#142): the challenge is bound to the caller's session (send cookies - credentials include); userVerification=required; ES256 only. Requires webauthn.rp_id and webauthn.rp_origins to be configured: while either is missing or empty the endpoint answers 400 WEBAUTHN_NOT_CONFIGURED (#586 — fail closed at begin, no options with an empty rpId).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -37847,6 +37860,16 @@ func ParsePostOauth2MfaVerifyResponse(rsp *http.Response) (*PostOauth2MfaVerifyR
 			return nil, err
 		}
 		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest struct {
+			Error            *string `json:"error,omitempty"`
+			ErrorDescription *string `json:"error_description,omitempty"`
+		}
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
 
 	}
 
