@@ -1,6 +1,8 @@
 #include <fulla/drogon/controllers/GitHubController.h>
 #include <drogon/drogon.h>
 #include <fulla/drogon/controllers/SocialTokenIssuer.h>
+#include <fulla/drogon/coro/CoroSwitch.h>
+#include <fulla/drogon/coro/CoroTrampoline.h>
 #include <fulla/drogon/error/ErrorResponder.h>
 #include <fulla/drogon/observability/openapi/OpenApiGenerator.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
@@ -83,6 +85,16 @@ void GitHubController::login(
     if (!loginGuard_)
     {
         services::SocialLoginGuard::error(req, std::move(callback), "INTERNAL_ERROR");
+        return;
+    }
+    if (fulla::drogon::coro::CoroSwitch::isMigratedRoutesEnabled())
+    {
+        fulla::drogon::coro::dispatchCoro(
+          req,
+          services::SocialLoginGuard::noStore(std::move(callback)),
+          &GitHubController::loginCoro,
+          this
+        );
         return;
     }
     auto sharedCb = std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(

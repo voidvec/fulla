@@ -6,6 +6,7 @@
 // pattern verified in slice 3 (HealthController) -- see PROGRESS.md.
 
 #include <drogon/HttpController.h>
+#include <drogon/utils/coroutine.h>
 #include <fulla/drogon/services/SocialLoginGuard.h>
 #include <functional>
 #include <memory>
@@ -66,6 +67,10 @@ class GitHubController : public ::drogon::HttpController<GitHubController, false
 
   private:
     std::shared_ptr<services::SocialLoginGuard> loginGuard_;
+    // Pilot 0 (CR-3.1): coroutine twin invoked via dispatchCoro when
+    // CoroSwitch::isMigratedRoutesEnabled() is true (defined in
+    // GitHubController.coro.cc).
+    ::drogon::Task<::drogon::HttpResponsePtr> loginCoro(const ::drogon::HttpRequestPtr &req);
     void loginValidated(const ::drogon::HttpRequestPtr &req,
       std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
       const std::string &code);
