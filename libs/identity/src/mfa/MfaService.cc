@@ -105,8 +105,71 @@ void MfaService::verifyAndEnable(
               callback(std::nullopt);
               return;
           }
-          // RFC 6238 section 5.2: record consumed step so the setup code
-          // cannot be replayed immediately at login within the 90s skew window.
+          // RFC 6238 section 5.2 MUST (#587): reject a replayed or older
+          // time step BEFORE re-enabling. The setup-verify path previously
+          // only RECORDED the consumed step, so resubmitting the identical
+          // code re-ran the enable and silently rotated the user's live
+          // backup codes. Mirrors verifyLoginCode's in-process check;
+          // scoped to the active secret so re-enrollment with a fresh
+          // secret is not falsely rejected.
+          if (replayState)
+          {
+              std::lock_guard<std::mutex> lock(replayState->mutex);
+              auto it = replayState->lastUsedStep.find(userId);
+              if (it != replayState->lastUsedStep.end() && it->second.first == data->secret &&
+                  *matchedStep <= it->second.second)
+              {
+                  callback(std::nullopt);
+                  return;
+              }
+          }
+
+          // The enable tail, gated on the shared HA claim verdict (#561):
+          // claimed=false means the step was already consumed on another
+          // replica — a replay we must refuse, not ignore (#587).
+          auto finishWithVerdict =
+            [mfaRepo, crypto, userId, callback = std::move(callback)](bool claimed) mutable {
+                if (!claimed)
+                {
+                    callback(std::nullopt);
+                    return;
+                }
+                auto backupCodes = totp::generateBackupCodes(*crypto, 10);
+                // generateBackupCodes returns a short vector when the RNG
+                // fails (PR #157 review MAJOR 5) -- enabling MFA with fewer
+                // codes than promised would silently weaken the recovery
+                // surface.
+                if (backupCodes.size() != 10)
+                {
+                    callback(std::nullopt);
+                    return;
+                }
+                std::vector<std::string> hashedCodes;
+                hashedCodes.reserve(backupCodes.size());
+                for (const auto &bc : backupCodes)
+                {
+                    hashedCodes.push_back(crypto->sha256Hex(bc));
+                }
+
+                mfaRepo->enable(
+                  userId,
+                  hashedCodes,
+                  [backupCodes, callback = std::move(callback)](bool ok) mutable {
+                      if (!ok)
+                      {
+                          callback(std::nullopt);
+                          return;
+                      }
+                      MfaEnableResult result;
+                      result.backupCodes = backupCodes;
+                      callback(result);
+                  }
+                );
+            };
+
+          // RFC 6238 section 5.2: record the consumed step so the setup
+          // code cannot be replayed at login within the skew window, and
+          // let the shared HA claim rule on cross-replica replay.
           if (replayState)
           {
               SharedReplayClaimFn sharedClaim;
@@ -120,41 +183,20 @@ void MfaService::verifyAndEnable(
               if (sharedClaimForSecret)
               {
                   const std::string fp = crypto->sha256Hex(data->secret).substr(0, 16);
-                  sharedClaimForSecret(userId, fp, *matchedStep, [](bool) {});
+                  sharedClaimForSecret(userId, fp, *matchedStep, std::move(finishWithVerdict));
               }
               else if (sharedClaim)
               {
-                  sharedClaim(userId, *matchedStep, [](bool) {});
+                  sharedClaim(userId, *matchedStep, std::move(finishWithVerdict));
               }
-          }
-
-          auto backupCodes = totp::generateBackupCodes(*crypto, 10);
-          // generateBackupCodes returns a short vector when the RNG fails
-          // (PR #157 review MAJOR 5) -- enabling MFA with fewer codes than
-          // promised would silently weaken the recovery surface.
-          if (backupCodes.size() != 10)
-          {
-              callback(std::nullopt);
+              else
+              {
+                  finishWithVerdict(true);
+              }
               return;
           }
-          std::vector<std::string> hashedCodes;
-          hashedCodes.reserve(backupCodes.size());
-          for (const auto &bc : backupCodes)
-          {
-              hashedCodes.push_back(crypto->sha256Hex(bc));
-          }
 
-          mfaRepo
-            ->enable(userId, hashedCodes, [backupCodes, callback = std::move(callback)](bool ok) {
-                if (!ok)
-                {
-                    callback(std::nullopt);
-                    return;
-                }
-                MfaEnableResult result;
-                result.backupCodes = backupCodes;
-                callback(result);
-            });
+          finishWithVerdict(true);
       }
     );
 }
