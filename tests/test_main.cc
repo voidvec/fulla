@@ -1,6 +1,7 @@
 // #define DROGON_TEST_MAIN
 #include <drogon/drogon_test.h>
 #include <drogon/drogon.h>
+#include <fulla/drogon/coro/CoroSwitch.h>
 
 // gcov flush helper: this binary uses std::_Exit() to skip Drogon's crashy
 // teardown (see the _Exit calls below), but _Exit() bypasses atexit handlers
@@ -257,6 +258,22 @@ std::string loadConfigWithEnv(const std::string &configPath)
 
     // Disable daemonizing and relaunch features in tests, because fork() breaks
     // the std::promise cross-thread sync
+    if (root.isMember("custom_config") && root["custom_config"].isObject() &&
+        root["custom_config"].isMember("coroutines") &&
+        root["custom_config"]["coroutines"].isObject() &&
+        root["custom_config"]["coroutines"].isMember("migrated_routes_enabled"))
+    {
+        const auto &val = root["custom_config"]["coroutines"]["migrated_routes_enabled"];
+        bool enabled = true;
+        if (val.isBool())
+            enabled = val.asBool();
+        else if (val.isIntegral())
+            enabled = (val.asInt() != 0);
+        fulla::drogon::coro::CoroSwitch::setMigratedRoutesEnabled(enabled);
+        std::cout << "Coroutines runtime switch (test): migrated_routes_enabled="
+                  << (enabled ? "true" : "false") << std::endl;
+    }
+
     if (root.isMember("app") && root["app"].isObject())
     {
         root["app"]["relaunch_on_error"] = false;

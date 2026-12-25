@@ -164,11 +164,25 @@ def main(argv: List[str]) -> int:
         cleaned = strip_comments(p.read_text(encoding="utf-8", errors="replace"))
         violations.extend(scan_source_text(cleaned, p.relative_to(root)))
 
-    # C3: inventory sunset reconciliation
+    # C3: inventory reconciliation (dual_mode coro twins + sunset check)
     inv_path = root / "tools" / "migration-inventory" / "coroutine-migration-inventory.json"
     if inv_path.is_file():
         inv = json.loads(inv_path.read_text(encoding="utf-8"))
-        active = [e for e in inv.get("entries", []) if e.get("status") != "sunset"]
+        entries = inv.get("entries", [])
+        for entry in entries:
+            if entry.get("status") == "dual_mode":
+                src = root / entry["file"]
+                coro_twin = src.with_suffix(".coro.cc")
+                if not coro_twin.is_file():
+                    violations.append(
+                        Violation(
+                            "C3 (dual_mode entry missing *.coro.cc twin)",
+                            Path(entry["file"]),
+                            1,
+                            f"expected {coro_twin.relative_to(root).as_posix()}",
+                        )
+                    )
+        active = [e for e in entries if e.get("status") != "sunset"]
         if not active:
             for p in files:
                 cleaned = strip_comments(p.read_text(encoding="utf-8", errors="replace"))
