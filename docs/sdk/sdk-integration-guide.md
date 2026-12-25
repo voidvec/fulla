@@ -28,7 +28,8 @@ The images also carry a `latest` tag; `<ver>-amd64` / `<ver>-arm64` are single-a
 # 1) 解包
 tar xzf fulla-sdk-1.9.0-linux-x86_64.tar.gz   # -> fulla-sdk-1.9.0-linux-x86_64/
 
-# 2) 用仓库的 conanfile.py 解析依赖（生成 toolchain + 各依赖的 CMake config）
+# 2) 先导出本地补丁版 Drogon 配方（干净 Conan 缓存首次必需），再用仓库的 conanfile.py 解析依赖（生成 toolchain + 各依赖的 CMake config）
+conan export <fulla-repo>/tools/conan/drogon --user=fulla --channel=patched
 conan install <fulla-repo> --output-folder=deps --build=missing \
   -s build_type=Release -s compiler.cppstd=17
 

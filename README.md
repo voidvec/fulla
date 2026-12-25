@@ -267,7 +267,8 @@ Keys, real certificates, SMTP and upgrades: [Production Deployment Guide](docs/o
 The canonical build is Conan 2 + CMake presets (identical to CI):
 
 ```bash
-# 1. Resolve locked dependencies (writes toolchain into the preset's build dir)
+# 1. Export the local patched Drogon recipe once (clean Conan cache) and resolve locked dependencies
+conan export tools/conan/drogon --user=fulla --channel=patched
 conan install . --output-folder=build/linux-release --build=missing \
   -s build_type=Release -s compiler.cppstd=17
 
