@@ -25,6 +25,10 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "20"
+          cache: npm
+          cache-dependency-path: |
+            frontends/user/package-lock.json
+            frontends/admin/package-lock.json
 
       # Dual-copy sync gate: (1) the admin and user components/ui
       # directories must stay byte-identical until the kit graduates to

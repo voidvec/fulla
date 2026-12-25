@@ -174,9 +174,10 @@ jobs:
           path: |
             ~/.cache/ccache
             ~/Library/Caches/ccache
-          key: ccache-${{ runner.os }}-v1-${{ hashFiles('conan.lock') }}-${{ github.sha }}
+          key: ccache-${{ runner.os }}-release-v1-${{ hashFiles('conan.lock') }}-${{ github.sha }}
           restore-keys: |
-            ccache-${{ runner.os }}-v1-${{ hashFiles('conan.lock') }}-
+            ccache-${{ runner.os }}-release-v1-${{ hashFiles('conan.lock') }}-
+            ccache-${{ runner.os }}-release-v1-
             ccache-${{ runner.os }}-v1-
       - name: Configure ccache
         if: inputs.platform != 'windows'

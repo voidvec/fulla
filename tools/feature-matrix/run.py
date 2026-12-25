@@ -29,6 +29,7 @@ def main() -> None:
     parser.add_argument("--allow-platform-tool", action="append", default=[],
                         help="exact platform ref permitted outside the lock (requires --lockfile-partial)")
     parser.add_argument("--release-flags", help="optional local compiler override, recorded in evidence")
+    parser.add_argument("--compiler-launcher", help="optional C/C++ compiler launcher (e.g. ccache)")
     parser.add_argument("--runtime-config", type=Path, help="default: shipped PostgreSQL config; FULLA_DB_*/REDIS_* override at runtime")
     args = parser.parse_args()
     repo = Path(__file__).resolve().parents[2]
@@ -96,6 +97,11 @@ def main() -> None:
                 assert (bindir / "drogon_ctl").is_file(), bindir
                 env["PATH"] = str(bindir) + os.pathsep + env.get("PATH", "")
         common = ["-DCMAKE_BUILD_TYPE=Release", "-DCMAKE_TOOLCHAIN_FILE=" + str(build / "conan_toolchain.cmake")]
+        if args.compiler_launcher:
+            common.extend([
+                f"-DCMAKE_C_COMPILER_LAUNCHER={args.compiler_launcher}",
+                f"-DCMAKE_CXX_COMPILER_LAUNCHER={args.compiler_launcher}",
+            ])
         if args.release_flags:
             common.append("-DCMAKE_CXX_FLAGS_RELEASE=" + args.release_flags)
         common.append(f"-DCMAKE_DISABLE_FIND_PACKAGE_libcbor={'FALSE' if args.webauthn else 'TRUE'}")

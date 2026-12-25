@@ -69,10 +69,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-${{ runner.os }}-v1-${{ hashFiles('conan.lock') }}-${{ github.sha }}
+          key: ccache-${{ runner.os }}-coverage-v1-${{ hashFiles('conan.lock') }}-${{ github.sha }}
           restore-keys: |
-            ccache-${{ runner.os }}-v1-${{ hashFiles('conan.lock') }}-
-            ccache-${{ runner.os }}-v1-
+            ccache-${{ runner.os }}-coverage-v1-${{ hashFiles('conan.lock') }}-
+            ccache-${{ runner.os }}-coverage-v1-
 
       - name: Configure CMake using Conan (Debug + FULLA_TEST_COVERAGE=ON)
         run: |

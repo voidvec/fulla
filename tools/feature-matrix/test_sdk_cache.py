@@ -71,7 +71,7 @@ class SdkCacheTest(unittest.TestCase):
         common_code = compile(ast.Module(body=body[first:last], type_ignores=[]), "run.py common", "exec")
 
         def options_for(webauthn):
-            scope = {"args": SimpleNamespace(release_flags=None, webauthn=webauthn),
+            scope = {"args": SimpleNamespace(release_flags=None, compiler_launcher=None, webauthn=webauthn),
                      "build": self.root}
             exec(common_code, scope)
             return [o for o in scope["common"] if o.startswith("-DCMAKE_DISABLE_FIND_PACKAGE_libcbor=")]
