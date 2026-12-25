@@ -353,8 +353,7 @@ std::size_t mfaVerifyAttempt(MfaAttemptAction action, const std::string &mfaToke
             // Nothing reserved for this token: nothing to record.
             return 0;
         }
-        it = buckets.emplace(mfaToken, MfaAttemptBucket{}).first;
-        if (buckets.size() > kMaxBuckets)
+        if (buckets.size() >= kMaxBuckets)
         {
             for (auto sweep = buckets.begin(); sweep != buckets.end();)
             {
@@ -369,6 +368,7 @@ std::size_t mfaVerifyAttempt(MfaAttemptAction action, const std::string &mfaToke
                 }
             }
         }
+        it = buckets.emplace(mfaToken, MfaAttemptBucket{}).first;
     }
     MfaAttemptBucket &b = it->second;
     purge(b);
