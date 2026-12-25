@@ -484,17 +484,17 @@
       "wave": "W1",
       "pilot_role": "pilot-0-mechanism",
       "status": "dual_mode",
-      "frozen_callback_lines": 687,
-      "deep_nesting_lines": 52,
+      "frozen_callback_lines": 166,
+      "deep_nesting_lines": 0,
       "async_metrics": {
-        "mapper": 5,
-        "exec_sql_async": 1,
+        "mapper": 0,
+        "exec_sql_async": 0,
         "exec_cmd_async": 0,
-        "send_request": 2,
-        "shared_cb": 6,
-        "callback_param": 7
+        "send_request": 0,
+        "shared_cb": 2,
+        "callback_param": 1
       },
-      "requires_value_refactor": true,
+      "requires_value_refactor": false,
       "requires_ar4_decompose_first": false,
       "test_cases": [
         "Integration_P0_GitHubLogin_ConflictingUsername_RetriesWithoutAdoption",
@@ -1245,9 +1245,9 @@
       "class_hint": "PasswordResetController",
       "layer": "adapter-drogon",
       "wave": "W1",
-      "pilot_role": null,
+      "pilot_role": "pilot-1-coro",
       "status": "dual_mode",
-      "frozen_callback_lines": 73,
+      "frozen_callback_lines": 89,
       "deep_nesting_lines": 0,
       "async_metrics": {
         "mapper": 0,

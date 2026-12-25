@@ -8,7 +8,7 @@
 //      storage-memory) before `await_suspend` returns, `await_suspend` returns
 //      `false` to skip suspension without re-entering `handle.resume()`
 //      (prevents unbounded stack growth on synchronous hot loops).
-//   2. Exactly-once completion (`claimed_` atomic exchange): when a timeout
+//   2. Exactly-once completion (`claimed` atomic exchange): when a timeout
 //      timer races with a late business callback, the loser is silently
 //      dropped while `std::shared_ptr<State>` keeps the control block alive
 //      even after the coroutine frame has already been destroyed (zero UAF).
@@ -141,9 +141,9 @@ class [[nodiscard]] CallbackBridgeAwaiter
     );
 
   public:
-    explicit CallbackBridgeAwaiter(StartFn &&startFn)
+    explicit CallbackBridgeAwaiter(StartFn startFn)
       : state_(std::make_shared<detail::AwaitCbState<T>>()),
-        startFn_(std::forward<StartFn>(startFn))
+        startFn_(std::move(startFn))
     {
     }
 
@@ -203,6 +203,110 @@ class [[nodiscard]] CallbackBridgeAwaiter
     StartFn startFn_;
 };
 
+/// Timeout-bounded awaiter that routes exceptions from both `startFn` and
+/// `timeoutFactory` back into the awaiting coroutine (never escaping to the
+/// EventLoop) and cancels the timer on early business completion or sync throw.
+template <typename T, typename StartFn, typename TimeoutFn>
+class [[nodiscard]] TimeoutCallbackBridgeAwaiter
+{
+    static_assert(
+      !std::is_reference_v<T> && !std::is_void_v<T>,
+      "await_cb_with_timeout<T> requires a non-void value type T"
+    );
+
+  public:
+    TimeoutCallbackBridgeAwaiter(
+      trantor::EventLoop *loop,
+      double timeoutSeconds,
+      StartFn startFn,
+      TimeoutFn timeoutFn
+    )
+      : state_(std::make_shared<detail::AwaitCbState<T>>()),
+        loop_(loop),
+        timeoutSeconds_(timeoutSeconds),
+        startFn_(std::move(startFn)),
+        timeoutFactory_(std::make_shared<TimeoutFn>(std::move(timeoutFn)))
+    {
+    }
+
+    bool await_ready() const noexcept
+    {
+        return false;
+    }
+
+    bool await_suspend(std::coroutine_handle<> h)
+    {
+        state_->handle = h;
+        const bool hasTimer = (loop_ != nullptr && timeoutSeconds_ > 0.0);
+        trantor::TimerId timerId = 0;
+
+        if (hasTimer)
+        {
+            auto state = state_;
+            auto factory = timeoutFactory_;
+            timerId = loop_->runAfter(
+              timeoutSeconds_,
+              [state, factory]() {
+                  try
+                  {
+                      state->completeValue((*factory)());
+                  }
+                  catch (...)
+                  {
+                      state->completeException(std::current_exception());
+                  }
+              }
+            );
+        }
+
+        try
+        {
+            auto state = state_;
+            trantor::EventLoop *loop = loop_;
+            std::function<void(T)> cb = [state, loop, hasTimer, timerId](T v) {
+                if (hasTimer)
+                {
+                    loop->invalidateTimer(timerId);
+                }
+                state->completeValue(std::move(v));
+            };
+            startFn_(std::move(cb));
+        }
+        catch (...)
+        {
+            if (hasTimer)
+            {
+                loop_->invalidateTimer(timerId);
+            }
+            state_->completeException(std::current_exception());
+        }
+
+        int expected = static_cast<int>(detail::AwaitPhase::kPending);
+        return state_->phase.compare_exchange_strong(
+          expected,
+          static_cast<int>(detail::AwaitPhase::kSuspended),
+          std::memory_order_acq_rel,
+          std::memory_order_acquire
+        );
+    }
+
+    T await_resume()
+    {
+        if (state_->exception)
+        {
+            std::rethrow_exception(state_->exception);
+        }
+        return std::move(*state_->value);
+    }
+
+  private:
+    std::shared_ptr<detail::AwaitCbState<T>> state_;
+    trantor::EventLoop *loop_;
+    double timeoutSeconds_;
+    StartFn startFn_;
+    std::shared_ptr<TimeoutFn> timeoutFactory_;
+};
+
 /// Bridge an async callback-based operation returning `T` (or `void`) into a
 /// C++20 awaitable.
 ///
@@ -216,9 +320,8 @@ template <typename T, typename StartFn>
 
 /// Timeout-bounded variant of `await_cb<T>`.
 ///
-/// Races `startFn` against a timer scheduled on `loop`. Whichever completes
-/// first resumes the coroutine; the late competitor is atomically dropped with
-/// no UAF even after the coroutine frame has been destroyed.
+/// Races `startFn` against a timer scheduled on `loop`. Caller must ensure
+/// `loop` outlives all in-flight callbacks (e.g. `app().getLoop()`).
 template <typename T, typename StartFn, typename TimeoutFn>
 [[nodiscard]] auto await_cb_with_timeout(
   trantor::EventLoop *loop,
@@ -227,44 +330,12 @@ template <typename T, typename StartFn, typename TimeoutFn>
   TimeoutFn &&onTimeout
 )
 {
-    static_assert(
-      !std::is_reference_v<T> && !std::is_void_v<T>,
-      "await_cb_with_timeout<T> requires a non-void value type T"
+    return TimeoutCallbackBridgeAwaiter<T, std::decay_t<StartFn>, std::decay_t<TimeoutFn>>(
+      loop,
+      timeoutSeconds,
+      std::forward<StartFn>(startFn),
+      std::forward<TimeoutFn>(onTimeout)
     );
-    auto wrapped = [loop,
-                    timeoutSeconds,
-                    start = std::forward<StartFn>(startFn),
-                    timeoutFactory = std::forward<TimeoutFn>(onTimeout)](
-                     std::function<void(T)> &&cb
-                   ) mutable {
-        auto sharedCb = std::make_shared<std::function<void(T)>>(std::move(cb));
-        auto fired = std::make_shared<std::atomic<bool>>(false);
-        trantor::TimerId timerId = 0;
-        const bool hasTimer = (loop != nullptr && timeoutSeconds > 0.0);
-        if (hasTimer)
-        {
-            timerId = loop->runAfter(
-              timeoutSeconds,
-              [sharedCb, fired, timeoutFactory]() {
-                  if (!fired->exchange(true, std::memory_order_acq_rel))
-                  {
-                      (*sharedCb)(timeoutFactory());
-                  }
-              }
-            );
-        }
-        start([sharedCb, fired, loop, hasTimer, timerId](T v) {
-            if (!fired->exchange(true, std::memory_order_acq_rel))
-            {
-                if (hasTimer)
-                {
-                    loop->invalidateTimer(timerId);
-                }
-                (*sharedCb)(std::move(v));
-            }
-        });
-    };
-    return await_cb<T>(std::move(wrapped));
 }
 
 }  // namespace fulla::drogon::coro
