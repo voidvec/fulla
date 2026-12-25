@@ -415,8 +415,12 @@ DROGON_TEST(Integration_P0_AdminUser_AssignRoles_UnknownName_RejectedNoPartialGr
     auto token = loginAsAdmin();
     REQUIRE(token.has_value());
 
-    // Throwaway user so the seeded admin's roles are never touched.
-    const std::string suffix = uniqueSuffix();
+    // Throwaway user so the seeded admin's roles are never touched. The
+    // suffix is built inline (uniqueSuffix() is defined further down in
+    // this file).
+    const std::string suffix = std::to_string(
+      std::chrono::high_resolution_clock::now().time_since_epoch().count() % 1000000
+    );
     Json::Value createBody;
     createBody["username"] = "roleunknown_" + suffix;
     createBody["password"] = "TestPass123!";
