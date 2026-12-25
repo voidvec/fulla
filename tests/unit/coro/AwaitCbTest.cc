@@ -50,14 +50,19 @@ DROGON_TEST(Unit_P0_AwaitCb_SyncAsyncVoidAndMoveOnlyWork)
     CHECK(afterSyncTid == beforeSyncTid);
 
     // 2. Asynchronous completion on background thread + MoveOnly non-default-constructible type
-    auto asyncToken = ::drogon::sync_wait([]() -> ::drogon::Task<MoveOnlyToken> {
-        co_return co_await await_cb<MoveOnlyToken>([](std::function<void(MoveOnlyToken)> &&cb) {
-            std::thread([c = std::move(cb)]() mutable {
+    std::thread worker;
+    auto asyncToken = ::drogon::sync_wait([&worker]() -> ::drogon::Task<MoveOnlyToken> {
+        co_return co_await await_cb<MoveOnlyToken>([&worker](std::function<void(MoveOnlyToken)> &&cb) {
+            worker = std::thread([c = std::move(cb)]() mutable {
                 std::this_thread::sleep_for(std::chrono::milliseconds(10));
                 c(MoveOnlyToken{"ok-async"});
-            }).detach();
+            });
         });
     }());
+    if (worker.joinable())
+    {
+        worker.join();
+    }
     CHECK(asyncToken.value == "ok-async");
 
     // 3. Void specialization
@@ -122,6 +127,23 @@ DROGON_TEST(Unit_P0_AwaitCb_DuplicateAndLateTimeoutCallbacksAreDropped)
     capturedLateCb("late-business-result");
     lateCallbackInvoked.store(true, std::memory_order_release);
     CHECK(lateCallbackInvoked.load(std::memory_order_acquire) == true);
+
+    // 3. Fast business completion cancels the pending timeout timer cleanly.
+    std::atomic<bool> timeoutFactoryCalled{false};
+    auto fastVal = ::drogon::sync_wait([&]() -> ::drogon::Task<std::string> {
+        co_return co_await await_cb_with_timeout<std::string>(
+          loop,
+          0.03,
+          [](std::function<void(std::string)> &&cb) { cb("fast-win"); },
+          [&]() {
+              timeoutFactoryCalled.store(true, std::memory_order_release);
+              return std::string("should-not-fire");
+          }
+        );
+    }());
+    CHECK(fastVal == "fast-win");
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    CHECK(timeoutFactoryCalled.load(std::memory_order_acquire) == false);
 }
 
 DROGON_TEST(Unit_P0_AwaitCb_TenThousandSyncHitsDoNotOverflowStack)
