@@ -401,6 +401,118 @@ DROGON_TEST(Integration_P0_AdminUser_GetRoles_AdminUser_Returns200WithAdminRole)
 }
 
 // ---------------------------------------------------------------------------
+// #576: PUT /api/admin/users/{id}/roles must reject unknown role names with
+// 400 (no partial grants — mirrors PUT /roles/{id}/permissions) instead of
+// answering 200 with the unknown name silently dropped, and must reject a
+// non-string entry instead of silently skipping it. The read-back after the
+// rejected replaces proves nothing was written (no partial grants); the
+// valid-name path stays 200.
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P0_AdminUser_AssignRoles_UnknownName_RejectedNoPartialGrants)
+{
+    ADMIN_USER_SKIP_GUARD;
+
+    auto token = loginAsAdmin();
+    REQUIRE(token.has_value());
+
+    // Throwaway user so the seeded admin's roles are never touched.
+    const std::string suffix = uniqueSuffix();
+    Json::Value createBody;
+    createBody["username"] = "roleunknown_" + suffix;
+    createBody["password"] = "TestPass123!";
+    auto cr = sendPostJson("/api/admin/users", createBody, *token);
+    REQUIRE(cr != nullptr);
+    REQUIRE(statusIs(cr, drogon::k201Created));
+    Json::Value crBody;
+    REQUIRE(parseJsonBody(cr, crBody));
+    const int userId = crBody["user"]["id"].asInt();
+    REQUIRE(userId > 0);
+    struct Cleanup
+    {
+        int id;
+        std::string token;
+        ~Cleanup()
+        {
+            if (id > 0)
+            {
+                sendDelete("/api/admin/users/" + std::to_string(id), token);
+            }
+        }
+    } guard{userId, *token};
+
+    // Seed one known assignment so "no partial grants" is observable: every
+    // rejected replace below must leave this "user" assignment in place.
+    Json::Value seedBody;
+    seedBody["roles"] = Json::Value(Json::arrayValue);
+    seedBody["roles"].append("user");
+    auto seed = sendPutJson(
+      "/api/admin/users/" + std::to_string(userId) + "/roles", seedBody, *token
+    );
+    REQUIRE(seed != nullptr);
+    CHECK(statusIs(seed, drogon::k200OK));
+
+    // Unknown name alone -> 400 (was 200 with an empty set before #576).
+    {
+        Json::Value body;
+        body["roles"] = Json::Value(Json::arrayValue);
+        body["roles"].append("nonexistent-role-xyz");
+        auto resp = sendPutJson(
+          "/api/admin/users/" + std::to_string(userId) + "/roles", body, *token
+        );
+        REQUIRE(resp != nullptr);
+        CHECK(statusIs(resp, drogon::k400BadRequest));
+    }
+
+    // Mixed known + unknown -> the whole replace is rejected.
+    {
+        Json::Value body;
+        body["roles"] = Json::Value(Json::arrayValue);
+        body["roles"].append("user");
+        body["roles"].append("nonexistent-role-xyz");
+        auto resp = sendPutJson(
+          "/api/admin/users/" + std::to_string(userId) + "/roles", body, *token
+        );
+        REQUIRE(resp != nullptr);
+        CHECK(statusIs(resp, drogon::k400BadRequest));
+    }
+
+    // Non-string entry -> 400 (was silently skipped before #576).
+    {
+        Json::Value body;
+        body["roles"] = Json::Value(Json::arrayValue);
+        body["roles"].append("user");
+        body["roles"].append(42);
+        auto resp = sendPutJson(
+          "/api/admin/users/" + std::to_string(userId) + "/roles", body, *token
+        );
+        REQUIRE(resp != nullptr);
+        CHECK(statusIs(resp, drogon::k400BadRequest));
+    }
+
+    // No partial grants: the seeded assignment survived every rejected
+    // replace.
+    auto after = sendGet("/api/admin/users/" + std::to_string(userId) + "/roles", *token);
+    REQUIRE(after != nullptr);
+    CHECK(statusIs(after, drogon::k200OK));
+    Json::Value afterBody;
+    REQUIRE(parseJsonBody(after, afterBody));
+    REQUIRE(afterBody.isMember("roles"));
+    REQUIRE(afterBody["roles"].isArray());
+    CHECK(afterBody["roles"].size() == 1u);
+    CHECK(afterBody["roles"][0].asString() == "user");
+
+    // Valid-name path unchanged: 200.
+    Json::Value again;
+    again["roles"] = Json::Value(Json::arrayValue);
+    again["roles"].append("user");
+    auto ok = sendPutJson(
+      "/api/admin/users/" + std::to_string(userId) + "/roles", again, *token
+    );
+    REQUIRE(ok != nullptr);
+    CHECK(statusIs(ok, drogon::k200OK));
+}
+
+// ---------------------------------------------------------------------------
 // Unique-suffix helper for createUser / updateUser-expanded tests (each test
 // creates its own throwaway users; no delete endpoint yet).
 // ---------------------------------------------------------------------------
