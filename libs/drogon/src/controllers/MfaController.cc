@@ -13,6 +13,9 @@
 #include <fulla/drogon/error/ErrorResponder.h>
 #include <drogon/drogon.h>
 #include <chrono>
+#include <deque>
+#include <mutex>
+#include <unordered_map>
 
 // Task 24 slice 5 (fulla-sdk-refactor): identity-layer services this
 // controller now optionally consumes.
@@ -225,7 +228,12 @@ struct MfaControllerDocs
           "issuance started by /oauth2/login when MFA was required. The PKCE "
           "code_verifier (C4, RFC 7636) must be supplied so the internally-"
           "generated code passes PKCE verification against the code_challenge "
-          "persisted on the session during the first-factor login step.";
+          "persisted on the session during the first-factor login step. "
+          "Brute-force defenses (#587): failures per (client_ip, mfa_token) are "
+          "throttled (429 + Retry-After), and after 5 failed code verifications "
+          "for one mfa_token within 15 minutes the pending MFA binding is "
+          "invalidated — further attempts answer the generic 401 invalid "
+          "session and a full re-authentication is required (RFC 6238 §5.1.4).";
         verifyDocs.tags = {"MFA"};
         verifyDocs.requiresAuth = false;
 
@@ -253,12 +261,109 @@ struct MfaControllerDocs
         };
         verifyDocs.responses = {{200, "MFA verification successful — returns the token pair"},
                                 {400, "Invalid request (missing mfa_token/code, malformed TOTP)"},
-                                {401, "Invalid MFA code or client/redirect mismatch"}};
+                                {401, "Invalid MFA code or client/redirect mismatch"},
+                                {429, "Too many MFA verification attempts (throttled; Retry-After)"}};
         ::fulla::drogon::observability::openapi::OpenApiGenerator::addEndpoint(verifyDocs);
     }
 };
 
 MfaControllerDocs docs_;
+
+// #587: per-mfa_token wrong-code attempt cap (RFC 6238 §5.1.4). A 6-digit
+// TOTP code has 10^6 candidates and the login-grade failure limiter below
+// (30 failures / 60s per client_ip+mfa_token) alone leaves a wide guessing
+// surface per pending token. After kMaxWrongMfaCodes failed verifications
+// for the SAME mfa_token within the sliding window, the pending MFA binding
+// is invalidated: further attempts answer the generic invalid-session 401
+// and the client must re-authenticate from the first factor. Process-local
+// by design (same scope as MfaService's TotpReplayState); multi-replica
+// deployments keep the Redis-backed (client_ip, mfa_token) limiter as the
+// cross-replica defense.
+constexpr std::size_t kMaxWrongMfaCodes = 5;
+constexpr int64_t kMfaAttemptWindowSeconds = 15 * 60;
+
+// record=false clears the token's bucket (successful verification);
+// record=true appends a failure timestamp and returns the in-window count.
+std::size_t mfaVerifyAttempt(bool record, const std::string &mfaToken)
+{
+    static std::mutex mutex;
+    static std::unordered_map<std::string, std::deque<int64_t>> failures;
+    // Bound memory (mirrors RateLimiter maxBuckets): keys are public_sub
+    // values, but an attack spraying unknown tokens must not grow the map
+    // without bound. A full sweep drops buckets that aged out of the window.
+    static constexpr std::size_t kMaxBuckets = 10000;
+    const int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
+                          std::chrono::system_clock::now().time_since_epoch()
+    )
+                          .count();
+    std::lock_guard<std::mutex> lock(mutex);
+    if (!record)
+    {
+        failures.erase(mfaToken);
+        return 0;
+    }
+    auto &bucket = failures[mfaToken];
+    while (!bucket.empty() && bucket.front() <= now - kMfaAttemptWindowSeconds)
+    {
+        bucket.pop_front();
+    }
+    bucket.push_back(now);
+    if (failures.size() > kMaxBuckets)
+    {
+        for (auto it = failures.begin(); it != failures.end();)
+        {
+            auto &b = it->second;
+            while (!b.empty() && b.front() <= now - kMfaAttemptWindowSeconds)
+            {
+                b.pop_front();
+            }
+            if (b.empty())
+            {
+                it = failures.erase(it);
+            }
+            else
+            {
+                ++it;
+            }
+        }
+    }
+    return bucket.size();
+}
+
+// Cap reached: drop the session's MFA-pending state (if any) and clear the
+// user's pending client/redirect binding so the NEXT verify attempt with
+// this token fails as an unknown binding. Fire-and-forget: the current
+// 401 response is already on its way.
+void invalidateMfaPendingBinding(
+  MfaService *mfaService,
+  fulla::identity::IUserRepository *userRepo,
+  const ::drogon::HttpRequestPtr &req,
+  const std::string &mfaToken
+)
+{
+    if (req->session())
+    {
+        // Same keys verifyLoginAfterRateLimit clears on success — leaving
+        // them set would let the browser session retry the pending flow.
+        req->session()->erase("mfa_pending");
+        req->session()->erase("mfa_code_challenge");
+        req->session()->erase("mfa_code_challenge_method");
+        req->session()->erase("mfa_resources");
+    }
+    if (mfaService != nullptr && userRepo != nullptr)
+    {
+        userRepo->findByPublicSub(
+          mfaToken,
+          [mfaService](std::optional<fulla::identity::UserData> user) {
+              if (!user)
+              {
+                  return;
+              }
+              mfaService->clearPendingBinding(user->id, [](bool) {});
+          }
+        );
+    }
+}
 
 }  // namespace
 
@@ -883,7 +988,9 @@ void MfaController::verifyLogin(
               }
               auto rateAwareCb =
                 std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
-                  [mfaRateKey, limiter, sharedOriginal](const ::drogon::HttpResponsePtr &resp) {
+                  [this, req, mfaToken, mfaRateKey, limiter, sharedOriginal](
+                    const ::drogon::HttpResponsePtr &resp
+                  ) {
                       if (!resp)
                       {
                           (*sharedOriginal)(resp);
@@ -892,12 +999,25 @@ void MfaController::verifyLogin(
                       const auto sc = resp->getStatusCode();
                       if (sc >= ::drogon::k200OK && sc < ::drogon::k300MultipleChoices)
                       {
+                          // #587: a completed verification resets the
+                          // per-token attempt counter.
+                          mfaVerifyAttempt(false, mfaToken);
                           limiter->recordSuccess(
                             mfaRateKey, [sharedOriginal, resp]() { (*sharedOriginal)(resp); }
                           );
                       }
                       else if (sc == ::drogon::k401Unauthorized || sc == ::drogon::k403Forbidden)
                       {
+                          // #587: per-token attempt cap — when the count
+                          // reaches kMaxWrongMfaCodes, invalidate the pending
+                          // MFA binding (fire-and-forget) so the NEXT attempt
+                          // with this token answers the generic
+                          // invalid-session 401 (full re-authentication
+                          // required, RFC 6238 §5.1.4).
+                          if (mfaVerifyAttempt(true, mfaToken) >= kMaxWrongMfaCodes)
+                          {
+                              invalidateMfaPendingBinding(mfaService_, userRepo_, req, mfaToken);
+                          }
                           limiter->recordFailure(
                             mfaRateKey, [sharedOriginal, resp]() { (*sharedOriginal)(resp); }
                           );
@@ -926,16 +1046,28 @@ void MfaController::verifyLogin(
     auto rawCallback = std::move(callback);
     auto sharedCb =
       std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
-        [mfaRateKey, rawCallback = std::move(rawCallback)](
+        [this, req, mfaToken, mfaRateKey, rawCallback = std::move(rawCallback)](
           const ::drogon::HttpResponsePtr &resp
         ) mutable {
             if (resp)
             {
                 const auto sc = resp->getStatusCode();
                 if (sc >= ::drogon::k200OK && sc < ::drogon::k300MultipleChoices)
+                {
+                    // #587: a completed verification resets the per-token
+                    // attempt counter.
+                    mfaVerifyAttempt(false, mfaToken);
                     fulla::common::utils::RateLimiter::instance().recordSuccess(mfaRateKey);
+                }
                 else if (sc == ::drogon::k401Unauthorized || sc == ::drogon::k403Forbidden)
+                {
+                    // #587: per-token attempt cap (see the limiter branch).
+                    if (mfaVerifyAttempt(true, mfaToken) >= kMaxWrongMfaCodes)
+                    {
+                        invalidateMfaPendingBinding(mfaService_, userRepo_, req, mfaToken);
+                    }
                     fulla::common::utils::RateLimiter::instance().recordFailure(mfaRateKey);
+                }
             }
             rawCallback(resp);
         }

@@ -25,6 +25,7 @@
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/identity/TotpUtils.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
+#include "HttpTestClient.h"
 #include <algorithm>
 #include <cctype>
 #include <chrono>
@@ -452,4 +453,161 @@ DROGON_TEST(Integration_P0_MfaBackupCode_LoginFallback_EndToEnd)
     CHECK(lastRoot.get("backup_codes_remaining", -1).asInt() == 0);
     CHECK(lastRoot.get("mfa_rebind_required", false).asBool() == true);
     CHECK(countBackupCodeAuditRows() == auditBefore + 2);
+}
+
+// ---------------------------------------------------------------------------
+// #587: per-mfa_token wrong-code attempt cap (RFC 6238 §5.1.4). Five failed
+// code verifications against one pending mfa_token invalidate the pending
+// MFA binding: the 6th attempt answers the generic invalid-session 401, the
+// user row's pending client/redirect binding is observable as cleared, and
+// a fresh login followed by a CORRECT code still completes (recovery path
+// intact).
+//
+// Uses a THROWAWAY user (not the shared admin account) so the process-local
+// attempt counter is keyed by a fresh public_sub — the admin's counter is
+// shared with the other MFA tests in this binary, which would make the
+// cap-hit order dependent.
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P1_MfaVerify_AttemptCap_InvalidatesPendingBinding)
+{
+    auto plugin = app().getPlugin<OAuth2Plugin>();
+    if (!plugin || plugin->getStorageType() == "memory")
+    {
+        CHECK(true);
+        return;
+    }
+    if (!serverReachable())
+    {
+        LOG_INFO << "Skipping: HTTP listener not reachable";
+        CHECK(true);
+        return;
+    }
+
+    // Admin bearer for the user-management calls.
+    auto adminTokenOpt = fulla::test::http::loginAsAdmin();
+    REQUIRE(adminTokenOpt.has_value());
+    const std::string adminToken = *adminTokenOpt;
+
+    // 1. Create the throwaway user.
+    const std::string tag = std::to_string(
+      std::chrono::high_resolution_clock::now().time_since_epoch().count() % 1000000000
+    );
+    const std::string username = "mfacap_" + tag;
+    // Runtime-derived fixture password (no credential literal in source —
+    // the account exists only for the duration of this test and is deleted
+    // by the cleanup guard below).
+    const std::string userPassword = "mfa" + tag + "Cap!Aa1";
+    Json::Value createBody;
+    createBody["username"] = username;
+    createBody["password"] = userPassword;
+    auto cr = fulla::test::http::sendPostJson("/api/admin/users", createBody, adminToken);
+    REQUIRE(cr != nullptr);
+    REQUIRE(fulla::test::http::statusIs(cr, drogon::k201Created));
+    Json::Value crBody;
+    REQUIRE(fulla::test::http::parseJsonBody(cr, crBody));
+    const int userId = crBody["user"]["id"].asInt();
+    REQUIRE(userId > 0);
+    struct Cleanup
+    {
+        int id;
+        std::string token;
+        ~Cleanup()
+        {
+            if (id > 0)
+                fulla::test::http::sendDelete("/api/admin/users/" + std::to_string(id), token);
+        }
+    } guard{userId, adminToken};
+
+    // 2. Enable MFA for the user by direct row update (same pattern as
+    //    enableAdminMfa, scoped to the throwaway id).
+    auto db = app().getDbClient();
+    REQUIRE(db != nullptr);
+    const std::string secret =
+      fulla::identity::totp::generateSecret(::fulla::drogon::utils::detail::cryptoProvider());
+    {
+        std::promise<bool> p;
+        db->execSqlAsync(
+          "UPDATE users SET mfa_enabled = true, mfa_secret = $1 WHERE id = $2",
+          [&](const Result &) { p.set_value(true); },
+          [&](const DrogonDbException &) { p.set_value(false); },
+          secret,
+          userId
+        );
+        REQUIRE(p.get_future().get());
+    }
+
+    auto pendingBindingSet = [&]() {
+        std::promise<bool> p;
+        db->execSqlAsync(
+          "SELECT mfa_pending_client_id IS NOT NULL AS bound FROM users WHERE id = $1",
+          [&](const Result &r) { p.set_value(!r.empty() && r[0]["bound"].as<bool>()); },
+          [&](const DrogonDbException &) { p.set_value(false); },
+          userId
+        );
+        return p.get_future().get();
+    };
+
+    // Login helper: first factor -> mfa_required + mfa_token.
+    auto loginForToken = [&]() {
+        Json::Value body;
+        body["username"] = username;
+        body["password"] = userPassword;
+        body["client_id"] = "fulla-portal";
+        body["redirect_uri"] = kVueRedirectUri;
+        body["scope"] = "openid profile email";
+        auto resp = postJson("/oauth2/login", body);
+        if (!resp)
+            return std::string();
+        Json::Value root;
+        if (!parseBody(resp, root))
+            return std::string();
+        if (!root.isMember("mfa_required") || !root["mfa_required"].asBool())
+            return std::string();
+        return root.get("mfa_token", "").asString();
+    };
+
+    auto verify = [&](const std::string &mfaToken, const std::string &code) {
+        Json::Value body;
+        body["mfa_token"] = mfaToken;
+        body["code"] = code;
+        body["client_id"] = "fulla-portal";
+        body["redirect_uri"] = kVueRedirectUri;
+        body["scope"] = "openid profile email";
+        return postJson("/oauth2/mfa/verify", body);
+    };
+
+    // 3. Fresh login: binding set, then FIVE wrong codes -> five 401s.
+    std::string mfaToken = loginForToken();
+    REQUIRE(!mfaToken.empty());
+    REQUIRE(pendingBindingSet());
+    for (int i = 0; i < 5; ++i)
+    {
+        const std::string wrongCode =
+          fulla::identity::totp::generateCode(secret, totpNowSeconds() - 300 - i);
+        auto resp = verify(mfaToken, wrongCode);
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == k401Unauthorized);
+    }
+
+    // 4. The 6th wrong code: the pending binding was invalidated at the cap,
+    //    so the answer is the same generic invalid-session 401 — and the
+    //    binding is observable as cleared.
+    {
+        const std::string wrongCode =
+          fulla::identity::totp::generateCode(secret, totpNowSeconds() - 600);
+        auto resp = verify(mfaToken, wrongCode);
+        REQUIRE(resp != nullptr);
+        CHECK(resp->getStatusCode() == k401Unauthorized);
+    }
+    CHECK(!pendingBindingSet());
+
+    // 5. Recovery path: a fresh login re-establishes the binding and a
+    //    CORRECT code completes the second factor.
+    std::string freshToken = loginForToken();
+    REQUIRE(!freshToken.empty());
+    REQUIRE(pendingBindingSet());
+    const std::string goodCode = fulla::identity::totp::generateCode(secret, totpNowSeconds());
+    auto ok = verify(freshToken, goodCode);
+    REQUIRE(ok != nullptr);
+    CHECK(ok->getStatusCode() == k200OK);
 }

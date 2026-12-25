@@ -325,6 +325,51 @@ TEST(MfaServiceTest, VerifyAndEnable_WrongCode_ReturnsNulloptAndDoesNotEnable)
     EXPECT_FALSE(repo->data[42].enabled);
 }
 
+// #587 (RFC 6238 §5.2 MUST): resubmitting the IDENTICAL code to the
+// setup-verify path must be rejected and must NOT re-run the enable — the
+// old behavior recorded the step but never checked it, so a replay silently
+// re-enabled MFA and rotated the user's live backup codes. A code from the
+// NEXT step window must still be accepted (the replay state must not wedge
+// the secret).
+TEST(MfaServiceTest, VerifyAndEnable_ReplayedCode_RejectedAndBackupCodesNotRotated)
+{
+    auto repo = std::make_shared<FakeMfaRepository>();
+    auto clock = std::make_shared<FakeClock>();
+    auto svc = makeService(repo, clock);
+
+    std::optional<MfaSetupResult> setupResult;
+    svc->setupSecret(42, "alice", [&](auto r) { setupResult = std::move(r); });
+    ASSERT_TRUE(setupResult.has_value());
+
+    std::string code =
+      fulla::identity::totp::generateCode(setupResult->secret, clock->nowSeconds());
+
+    std::optional<MfaEnableResult> first;
+    svc->verifyAndEnable(42, code, [&](auto r) { first = std::move(r); });
+    ASSERT_TRUE(first.has_value());
+    EXPECT_EQ(first->backupCodes.size(), 10u);
+    const auto codesAfterFirst = repo->data[42].hashedBackupCodes;
+
+    // Replay the identical code: rejected, backup codes untouched.
+    std::optional<MfaEnableResult> replay;
+    svc->verifyAndEnable(42, code, [&](auto r) { replay = std::move(r); });
+    EXPECT_FALSE(replay.has_value());
+    EXPECT_EQ(repo->data[42].hashedBackupCodes, codesAfterFirst);
+
+    // Next time step: a fresh code is accepted.
+    clock->advanceSeconds(30);
+    std::string nextCode =
+      fulla::identity::totp::generateCode(setupResult->secret, clock->nowSeconds());
+    std::optional<MfaEnableResult> next;
+    svc->verifyAndEnable(42, nextCode, [&](auto r) { next = std::move(r); });
+    EXPECT_TRUE(next.has_value());
+
+    // ...and the NEXT-step code replays are rejected too (per-step claim).
+    std::optional<MfaEnableResult> replayNext;
+    svc->verifyAndEnable(42, nextCode, [&](auto r) { replayNext = std::move(r); });
+    EXPECT_FALSE(replayNext.has_value());
+}
+
 TEST(MfaServiceTest, VerifyAndEnable_NoSecretSetup_ReturnsNullopt)
 {
     auto repo = std::make_shared<FakeMfaRepository>();
