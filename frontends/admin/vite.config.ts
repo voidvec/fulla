@@ -23,6 +23,27 @@ export default defineConfig({
       ],
     }),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Vite 8.4 (Rolldown 1.5) folds axios + errorAdapter into the entry
+        // chunk instead of splitting them out as shared chunks; keep them
+        // separate so the entry-chunk size budget stays a tight vue-i18n AOT guard.
+        codeSplitting: {
+          groups: [
+            {
+              name: 'axios',
+              test: /[\\/]node_modules[\\/]axios[\\/]/,
+            },
+            {
+              name: 'errorAdapter',
+              test: /[\\/]src[\\/]services[\\/](errorAdapter\.ts|messages[\\/])/,
+            },
+          ],
+        },
+      },
+    },
+  },
   base: '/admin/',
   resolve: {
     alias: {
