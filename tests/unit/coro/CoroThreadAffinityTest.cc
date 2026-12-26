@@ -5,35 +5,80 @@
 #include <drogon/drogon_test.h>
 #include <drogon/utils/coroutine.h>
 #include <fulla/drogon/coro/AwaitCb.h>
+#include <trantor/net/EventLoop.h>
 #include <trantor/net/EventLoopThread.h>
 
-#include <atomic>
 #include <chrono>
+#include <functional>
 #include <future>
 #include <memory>
 #include <thread>
+#include <utility>
 
 namespace
 {
 
 using ::fulla::drogon::coro::await_cb;
 
-struct JoinGuard
+struct AffinityState
 {
-    std::thread thread;
-    ~JoinGuard()
+    std::thread::id workerTid;
+    std::thread::id resumedAfterAwaitTid;
+    std::thread::id afterSwitchBackTid;
+    std::promise<bool> donePromise;
+    std::thread workerThread;
+};
+
+::drogon::Task<void> runAffinityCoroutine(
+  trantor::EventLoop *ioLoop,
+  std::shared_ptr<AffinityState> state
+)
+{
+    try
     {
-        if (thread.joinable())
+        const int val = co_await await_cb<int>(
+          [ioLoop, state](std::function<void(int)> &&cb) mutable {
+              // Gate the worker thread on ioLoop->queueInLoop so it cannot
+              // fire cb(123) before await_suspend() finishes its CAS to
+              // kSuspended -- guaranteeing deterministic worker-thread resume.
+              auto suspendedPromise = std::make_shared<std::promise<void>>();
+              auto suspendedFuture = suspendedPromise->get_future().share();
+              ioLoop->queueInLoop([suspendedPromise]() { suspendedPromise->set_value(); });
+
+              state->workerThread = std::thread(
+                [cb = std::move(cb), state, suspendedFuture = std::move(suspendedFuture)]() mutable {
+                    suspendedFuture.wait();
+                    state->workerTid = std::this_thread::get_id();
+                    cb(123);
+                }
+              );
+          }
+        );
+
+        state->resumedAfterAwaitTid = std::this_thread::get_id();
+        co_await ::drogon::switchThreadCoro(ioLoop);
+        state->afterSwitchBackTid = std::this_thread::get_id();
+        state->donePromise.set_value(val == 123);
+    }
+    catch (...)
+    {
+        try
         {
-            thread.join();
+            state->donePromise.set_value(false);
+        }
+        catch (...)
+        {
         }
     }
-};
+}
 
 }  // namespace
 
 DROGON_TEST(Unit_P0_CoroThreadAffinity_NonFastResumesOnWorkerAndSwitchesBack)
 {
+    auto state = std::make_shared<AffinityState>();
+    auto doneFuture = state->donePromise.get_future();
+
     trantor::EventLoopThread ioLoopThread("CoroAffinityIO");
     ioLoopThread.run();
     trantor::EventLoop *ioLoop = ioLoopThread.getLoop();
@@ -46,45 +91,30 @@ DROGON_TEST(Unit_P0_CoroThreadAffinity_NonFastResumesOnWorkerAndSwitchesBack)
     });
     const std::thread::id ioTid = ioTidFuture.get();
 
-    std::thread::id workerTid;
-    std::thread::id resumedAfterAwaitTid;
-    std::thread::id afterSwitchBackTid;
-    JoinGuard worker;
-
-    // Run coroutine starting on ioLoop via promise/future synchronization.
-    std::promise<bool> donePromise;
-    auto doneFuture = donePromise.get_future();
-
-    ioLoop->runInLoop([&]() {
-        ::drogon::async_run([&]() -> ::drogon::Task<void> {
-            try
-            {
-                const int val = co_await await_cb<int>([&](std::function<void(int)> &&cb) {
-                    worker.thread = std::thread([cb = std::move(cb), &workerTid]() mutable {
-                        workerTid = std::this_thread::get_id();
-                        cb(123);
-                    });
-                });
-
-                resumedAfterAwaitTid = std::this_thread::get_id();
-                co_await ::drogon::switchThreadCoro(ioLoop);
-                afterSwitchBackTid = std::this_thread::get_id();
-                donePromise.set_value(val == 123);
-            }
-            catch (...)
-            {
-                donePromise.set_value(false);
-            }
+    ioLoop->runInLoop([ioLoop, state]() {
+        ::drogon::async_run([ioLoop, state]() -> ::drogon::Task<void> {
+            co_await runAffinityCoroutine(ioLoop, state);
         });
     });
 
-    REQUIRE(doneFuture.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+    const bool completed =
+      (doneFuture.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+    // Stop ioLoopThread first so no task can still be assigning state->workerThread
+    // or touching state->donePromise when we join workerThread and read results.
+    ioLoop->quit();
+    ioLoopThread.wait();
+    if (state->workerThread.joinable())
+    {
+        state->workerThread.join();
+    }
+
+    REQUIRE(completed);
     CHECK(doneFuture.get());
-    CHECK(workerTid != ioTid);
+    CHECK(state->workerTid != ioTid);
     // In non-fast mode (await_cb), resumption happens on the callback worker thread.
-    CHECK(resumedAfterAwaitTid == workerTid);
+    CHECK(state->resumedAfterAwaitTid == state->workerTid);
     // After switchThreadCoro(ioLoop), execution returns to the IO loop thread.
-    CHECK(afterSwitchBackTid == ioTid);
+    CHECK(state->afterSwitchBackTid == ioTid);
 }
 
 DROGON_TEST(Unit_P0_CoroThreadAffinity_HasFastDbClientFalseWhenNonFast)
@@ -100,21 +130,31 @@ DROGON_TEST(Unit_P0_CoroThreadAffinity_HasFastDbClientFalseWhenNonFast)
 DROGON_TEST(Unit_P0_CoroThreadAffinity_StoppedEventLoopGuard)
 {
     // Verify trantor::EventLoop::isRunning() transitions to false after quit().
-    // Coroutines resuming from DB/worker threads must check loop->isRunning()
-    // before scheduling switchThreadCoro(loop) to avoid leaking frames onto a
-    // stopped EventLoop whose funcs_ queue is no longer drained (R21).
-    auto loopThread = std::make_unique<trantor::EventLoopThread>("CoroQuitGuard");
-    loopThread->run();
-    trantor::EventLoop *loop = loopThread->getLoop();
-    REQUIRE(loop != nullptr);
-    CHECK(loop->isRunning());
+    // Keep the EventLoop alive on a dedicated thread's stack behind a release
+    // gate so main-thread inspection after quit() never triggers heap-UAF.
+    std::promise<trantor::EventLoop *> loopPtrPromise;
+    auto loopPtrFuture = loopPtrPromise.get_future();
+    std::promise<void> exitedLoopPromise;
+    auto exitedLoopFuture = exitedLoopPromise.get_future();
+    std::promise<void> allowDestroyPromise;
+    auto allowDestroyFuture = allowDestroyPromise.get_future();
 
-    loop->quit();
-    // Wait until the loop exits its run loop.
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (loop->isRunning() && std::chrono::steady_clock::now() < deadline)
-    {
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
-    CHECK(!loop->isRunning());
+    std::thread loopThread([&]() {
+        trantor::EventLoop loop;
+        loop.runInLoop([&]() { loopPtrPromise.set_value(&loop); });
+        loop.loop();
+        exitedLoopPromise.set_value();
+        allowDestroyFuture.wait();
+    });
+
+    trantor::EventLoop *loopPtr = loopPtrFuture.get();
+    REQUIRE(loopPtr != nullptr);
+    CHECK(loopPtr->isRunning());
+
+    loopPtr->quit();
+    REQUIRE(exitedLoopFuture.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+    CHECK(!loopPtr->isRunning());
+
+    allowDestroyPromise.set_value();
+    loopThread.join();
 }

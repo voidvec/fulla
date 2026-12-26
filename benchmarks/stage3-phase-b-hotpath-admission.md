@@ -2,7 +2,7 @@
 
 - **Date**: 2026-12-26
 - **Branch**: `feat/cpp20-coroutines-stage3-phase-b` (based on Stage 3 Phase A `f7976195` / `origin/master @ 1418db0c`)
-- **Drogon / libpq**: `drogon/1.9.14@fulla/patched` (`#109f6a167db661407d4ea20ca6d1aa66`, C++20) + PostgreSQL 17 (`postgres:17-alpine`)
+- **Drogon / libpq**: `drogon/1.9.14@fulla/patched` (`#109f6a167db661407d4ea20ca6d1aa66`, C++20, `with_postgres_batch=False`) + PostgreSQL 17 (`postgres:17-alpine`)
 
 ---
 
@@ -10,48 +10,53 @@
 
 ### 1.1 Empirical 4-Combination Benchmark (`is_fast ∈ {false, true}` × `auto_batch ∈ {false, true}`)
 
-Measured with a dedicated Drogon 1.9.14 C++20 coroutine HTTP server (`threads=4`, `timeout=30s`, `statement_timeout=5s`) against a fresh PostgreSQL 17 container (`max_connections=200`, 1,000 seeded rows in `ft41_tokens`) using an HTTP/1.1 keep-alive load generator (`c=32` for single-query read/write/error-blast, `c=16` for 3-way `drogon::when_all` fan-out).
+> **Methodology & Environment Caveats**:
+> 1. **Topology**: Ran on **Windows 11 host (MSVC 19.44 C++20 Release)** against a fresh **Docker Desktop PostgreSQL 17 (`postgres:17-alpine`)** container over loopback (`127.0.0.1:15432`), NOT Linux server -> Linux PostgreSQL.
+> 2. **Single-Pass Runs (Not ABBA)**: Each cell below is a single-pass measurement (`4s` READ/WRITE, `3s` FANOUT/ERR5% after `1s` warmup), NOT interleaved ABBA (`A1/B1/A2/B2`). Given typical single-pass host variance (up to ±5–9%), small deltas (e.g. `<= 5%`) are directional only and do NOT substitute for W2's ABBA release gate.
+> 3. **Compile-Time `with_postgres_batch=False`**: Fulla's Drogon recipe (`tools/conan/drogon/conanfile.py:53, 130`) defaults `with_postgres_batch` to `False` (`LIBPQ_BATCH_MODE=False`), and the root `conanfile.py` does not override it. Consequently, in this run (including `[ERR5%]`), Drogon executed **`PgConnection.cc:362`** rather than `PgBatchConnection.cc`, so `pipeline_aborts` observed `0` across all 4 combinations.
+
+Measured with a dedicated Drogon 1.9.14 C++20 coroutine HTTP server (`threads=4`, `timeout=30s`, `statement_timeout=5s`, 1,000 seeded rows in `ft41_tokens`) using an HTTP/1.1 keep-alive load generator (`c=32` for single-query read, write, and mixed 2ms-sleep + 5% error injection; `c=16` for 3-way `drogon::when_all` fan-out).
 
 #### Part A: Equal Total DB Connections = 16 (`threads=4`)
 (`is_fast=false`: 16 shared connections; `is_fast=true`: 4 connections per IO loop = 16 total)
 
-| Combo | `is_fast` | `auto_batch` | READ c=32 (QPS / P50 / P99) | WRITE c=32 (QPS / P50 / P99) | 3-way `when_all` FANOUT c=16 (QPS / P99) | Same-Thread Resume |
-|---|---|---|---|---|---|---|
-| **A1** | `false` | `false` | 31,022 / 1.0ms / 2.1ms | 11,830 / 2.7ms / 4.1ms | 10,524 / 2.7ms | 0% (0 / 151,152) |
-| **B1** *(current bench shape)* | `false` | `true` | 32,395 (+4.4%) / 0.9ms / 2.0ms | 12,432 (+5.1%) / 2.6ms / 3.7ms | 11,399 (+8.3%) / 2.7ms | 0% (0 / 157,229) |
-| **C1** | `true` | `false` | **36,337 (+12.2% vs B1)** / 0.8ms / **1.6ms** | **14,343 (+15.4% vs B1)** / 2.2ms / **3.3ms** | **12,486 (+9.5% vs B1)** / **2.5ms** | **100% (176,049 / 176,049)** |
-| **D1** | `true` | `true` | 34,716 (+7.2% vs B1) / 0.9ms / 1.7ms | 13,918 (+12.0% vs B1) / 2.3ms / 3.5ms | 12,285 (+7.8% vs B1) / 2.5ms | **100% (168,304 / 168,304)** |
+| Combo | `is_fast` | `auto_batch` | READ c=32 (QPS / P50 / P99) | WRITE c=32 (QPS / P50 / P99) | 3-way `when_all` FANOUT c=16 (QPS / P99) | Mixed 2ms-sleep + 5% Err c=32 (QPS / P99 / Aborts) | Same-Thread Resume |
+|---|---|---|---|---|---|---|---|
+| **A1** | `false` | `false` | 31,022 / 1.0ms / 2.1ms | 11,830 / 2.7ms / 4.1ms | 10,524 / 2.7ms | 5,920 / 9.2ms / 0 | 0% (0 / 151,152) |
+| **B1** *(current bench shape)* | `false` | `true` | 32,395 (+4.4% vs A1) / 0.9ms / 2.0ms | 12,432 (+5.1% vs A1) / 2.6ms / 3.7ms | 11,399 (+8.3% vs A1) / 2.7ms | 6,968 / 5.8ms / 0 | 0% (0 / 157,229) |
+| **C1** | `true` | `false` | **36,337 (+12.2% vs B1)** / 0.8ms / **1.6ms** | **14,343 (+15.4% vs B1)** / 2.2ms / **3.3ms** | **12,486 (+9.5% vs B1)** / **2.5ms** | 6,397 / 7.1ms / 0 | **100% (176,049 / 176,049)** |
+| **D1** | `true` | `true` | 34,716 (+7.2% vs B1) / 0.9ms / 1.7ms | 13,918 (+12.0% vs B1) / 2.3ms / 3.5ms | 12,285 (+7.8% vs B1) / 2.5ms | 6,211 / 7.1ms / 0 | **100% (168,304 / 168,304)** |
 
 #### Part B: Production-Sized Total DB Connections = 4 (`threads=4`)
 (`is_fast=false`: 4 shared connections matching `config.prod.json`; `is_fast=true`: 1 connection per IO loop = 4 total)
 
-| Combo | `is_fast` | `auto_batch` | READ c=32 (QPS / P50 / P99) | 3-way `when_all` FANOUT c=16 (QPS / P99) | Mixed 2ms-sleep + 5% Error c=32 (QPS / P99) | Same-Thread Resume |
+| Combo | `is_fast` | `auto_batch` | READ c=32 (QPS / P50 / P99) | 3-way `when_all` FANOUT c=16 (QPS / P99) | Mixed 2ms-sleep + 5% Err c=32 (QPS / P99 / Aborts) | Same-Thread Resume |
 |---|---|---|---|---|---|---|
-| **A2** | `false` | `false` | 9,232 / 3.3ms / 5.7ms | 3,225 / 6.6ms | 1,586 / 22.9ms | 0% |
-| **B2** *(current prod default)* | `false` | `true` | 8,949 / 3.4ms / 6.0ms | 3,057 / 7.5ms | 1,712 / **21.4ms** | 0% |
-| **C2** | `true` | `false` | 9,253 (+3.4%) / 3.4ms / 5.7ms | 3,209 (+5.0%) / 7.1ms | 1,505 / **42.5ms (+99% P99)** | **100%** |
-| **D2** | `true` | `true` | **10,308 (+15.2%)** / 3.0ms / 4.8ms | 3,061 (+0.1%) / 8.4ms | 1,516 / **31.0ms (+45% P99)** | **100%** |
+| **A2** | `false` | `false` | 9,232 / 3.3ms / 5.7ms | 3,225 / 6.6ms | 1,586 / 22.9ms / 0 | 0% |
+| **B2** *(current prod default)* | `false` | `true` | 8,949 (-3.1% vs A2) / 3.4ms / 6.0ms | 3,057 (-5.2% vs A2) / 7.5ms | 1,712 / **21.4ms** / 0 | 0% |
+| **C2** | `true` | `false` | 9,253 (+3.4% vs B2, +0.2% vs A2) / 3.4ms / 5.7ms | 3,209 (+5.0% vs B2, -0.5% vs A2) / 7.1ms | 1,505 (-12.1% vs B2) / **42.5ms (+99% P99 vs B2)** / 0 | **100%** |
+| **D2** | `true` | `true` | **10,308 (+15.2% vs B2)** / 3.0ms / 4.8ms | 3,061 (+0.1% vs B2) / 8.4ms | 1,516 (-11.4% vs B2) / **31.0ms (+45% P99 vs B2)** / 0 | **100%** |
 
 *(Note: During Part B WRITE c=32, B2/C2/D2 overlapped a PostgreSQL WAL checkpoint flush with 115–260ms P95/P99 spikes; WRITE comparison is therefore anchored on Part A where WAL flush did not confound the 4s window.)*
 
 #### Key Empirical Observations
-1. **Throughput & thread-affinity upside is real when connection budget is abundant (`total=16`)**: `is_fast=true, auto_batch=false` (**C1**) delivered **+12.2% READ / +15.4% WRITE / +9.5% FANOUT QPS** over `B1` (`is_fast=false, auto_batch=true`) with **100% same-IO-thread coroutine resumption** (zero cross-thread hops).
-2. **Head-of-Line (HOL) blocking hurts tail latency on small pools (`total=4`)**: Splitting 4 shared connections into `1 conn/thread` (`C2`/`D2`) degraded mixed-latency P99 by **+45% to +99%** (`21.4ms` -> `31.0ms–42.5ms`) because a busy IO loop cannot borrow an idle connection from another loop.
-3. **`auto_batch=false` beat `auto_batch=true` under `is_fast=true` at `total=16`**: `C1` outperformed `D1` across all 3 workloads (`+4.7%` read, `+3.1%` write, `+1.6%` fanout) without exposing the libpq pipeline abort hazard.
+1. **Throughput & thread-affinity upside is real when connection budget is abundant (`total=16`)**: `is_fast=true, auto_batch=false` (**C1**) delivered **+9.5–15.4% QPS** over `B1` (`is_fast=false, auto_batch=true`) across FANOUT/READ/WRITE with **100% same-IO-thread coroutine resumption** (zero cross-thread hops).
+2. **Head-of-Line (HOL) blocking hurts tail latency and mixed QPS on small pools (`total=4`)**: Splitting 4 shared connections into `1 conn/thread` (`C2`/`D2`) degraded mixed-latency P99 by **+45% to +99%** (`21.4ms` -> `31.0ms–42.5ms`) and reduced mixed QPS by **-11.4% to -12.1%** because a busy IO loop cannot borrow an idle connection from another loop.
+3. **`auto_batch=false` beat `auto_batch=true` under `is_fast=true` at `total=16`**: `C1` outperformed `D1` across all 3 core workloads (`+4.7%` read, `+3.1%` write, `+1.6%` fanout).
 
 ### 1.2 Capacity Formula & Drogon 1.9.14 Source-Level Hard Constraints
 
 | Dimension | Fact / Source Evidence | Production Impact |
 |---|---|---|
 | **Connection capacity formula** | `is_fast=true` opens `R × N × C_fast` connections (`R` replicas, `N = number_of_threads` logical cores). With `config.prod.json` (`number_of_threads: 0`, `C=4`) on 8-core × 3 HA replicas: `3 × 8 × 4 = 96` PG connections (vs PG default `max_connections=100`). Lowering `C_fast=1` triggers the +45–99% HOL P99 penalty measured in Part B. | Unacceptable connection-budget multiplier without mandatory PgBouncer |
-| **Singleton repository caching** | `PostgresRepositoryBase` & `RedisRepositoryBase` cache `DbClientPtr` / `RedisClientPtr` in process-singleton members during main-thread startup; **110** `getDbClient()` / `getRedisClient()` call sites span startup bootstrappers, cleanup timers, and repositories. | High refactor blast radius; `getFastDbClient()` cannot be called from non-IO threads |
-| **Missing `hasFastRedisClient()`** | `HttpAppFramework.h:1375-1391`, `RedisClientManager.h:39-44`: Drogon 1.9.14 has `hasFastDbClient()` (verified in `Unit_P0_CoroThreadAffinity_HasFastDbClientFalseWhenNonFast`), but **no `hasFastRedisClient()`** (`getFastRedisClient()` asserts then dereferences `end()` in Release). | Unsafe dynamic Redis fast-mode probing |
-| **`DbClientLockFree` + `auto_batch` pipeline abort** | `DbClientLockFree.cc:176-195, 591-614`, `PgBatchConnection.cc:532-537`: when `LIBPQ_SUPPORTS_BATCH_MODE` pipelines multiple requests onto one `PgConnection`, any single SQL error aborts all subsequent unrelated requests in that pipeline (`PGRES_PIPELINE_ABORTED`). | Cross-request cascading failure risk whenever `auto_batch=true` is active |
-| **Sync transaction assertion** | `DbClientLockFree::newTransaction()` (`DbClientLockFree.cc:222-230`) calls `assert(0)` and returns `nullptr`. | Any remaining sync transaction site (e.g., `ClientManagementService.cc:1485`) crashes |
+| **Singleton repository caching** | `PostgresRepositoryBase` & `RedisRepositoryBase` cache `DbClientPtr` / `RedisClientPtr` in process-singleton members during main-thread startup; **106** non-comment `getDbClient()` / `getRedisClient()` call sites across `libs/` and `apps/` span startup bootstrappers, cleanup timers, and repositories. | High refactor blast radius; `getFastDbClient()` cannot be called from non-IO threads |
+| **Missing `hasFastRedisClient()`** | `HttpAppFramework.h:1407-1438` (`hasDbClient` `:1407`, `hasFastDbClient` `:1414`, `getRedisClient` `:1429-1430`, `getFastRedisClient` `:1437-1438`), `RedisClientManager.h:39-44`: Drogon 1.9.14 has `hasFastDbClient()` (verified in `Unit_P0_CoroThreadAffinity_HasFastDbClientFalseWhenNonFast`), but **no `hasFastRedisClient()`** (`getFastRedisClient()` asserts then dereferences `end()` in Release). | Unsafe dynamic Redis fast-mode probing |
+| **`DbClientLockFree` + `with_postgres_batch=True` pipeline abort** | `DbClientLockFree.cc:176-195, 625-648`, `PgBatchConnection.cc:530-538`: when Drogon is built with `with_postgres_batch=True` (`LIBPQ_SUPPORTS_BATCH_MODE=1`) **and** `auto_batch=true` is enabled (currently `with_postgres_batch=False` in Fulla's recipe), `DbClientLockFree` pipelines multiple unrelated HTTP requests onto one `PgConnection`; any single SQL error aborts all subsequent unrelated requests in that pipeline (`PGRES_PIPELINE_ABORTED`). | Cross-request cascading failure latent hazard if `with_postgres_batch=True` is ever enabled alongside `is_fast=true` |
+| **Sync transaction assertion** | `DbClientLockFree::newTransaction()` (`DbClientLockFree.cc:231-242`, `assert(0)` at `:240`, `return nullptr` at `:241`). | Any remaining sync transaction site (`libs/drogon/src/admin/ClientManagementService.cc:1542`, `apps/server/src/SchemaManager.cc:206`) crashes |
 
 ### 1.3 Formal Ruling: `FT-4.1 = NO-GO` (Maintain `is_fast: false` for v2.0.0)
 
-Despite the +10–15% raw DB throughput gain of `C1` (`is_fast=true, auto_batch=false`) at `total=16`, the combination of `R × N × C_fast` connection scaling, +45–99% HOL tail-latency degradation at `total=4`, 110 singleton-cached call sites, missing `hasFastRedisClient()`, and `DbClientLockFree::newTransaction()` assertion makes `is_fast: true` a **NO-GO** for v2.0.0.
+Despite the +9.5–15.4% directional DB throughput gain of `C1` (`is_fast=true, auto_batch=false`) at `total=16`, the combination of `R × N × C_fast` connection scaling, +45–99% HOL tail-latency degradation and -11–12% mixed QPS drop at `total=4`, 106 singleton-cached call sites, missing `hasFastRedisClient()`, and `DbClientLockFree::newTransaction()` assertion makes `is_fast: true` a **NO-GO** for v2.0.0.
 
 **Locked W1–W4 Coroutine Thread-Affinity Discipline**:
 1. After the first `co_await` on DB/Redis, execution resumes on a DB/Redis worker thread (`cross_thread_resumes = 100%`). Never call synchronous `Mapper`, `execSqlSync`, or `sync_wait` afterwards (`drogon#2331`).
@@ -70,8 +75,8 @@ All 6 Phase B tests (`26 assertions / 6 test cases`, `ctest -L CoroPhaseB --no-t
    - Proved `drogon::when_all` does **not** cancel the slow sibling when a fast sibling throws; it waits until the slow sibling finishes before unwinding/destroying the frame (zero UAF), meaning the slow sibling continues occupying a pool slot for its full duration.
    - Proved that `drogon::when_all` drops all exceptions after the first (`exceptionFlag_.test_and_set()`) and requires default-constructible `T`. Wrapping `fulla::common::result::Result<T>` in `std::optional<Result<T>>` preserves **all** branch errors cleanly.
 3. **Live PostgreSQL 17 Isolated `pool=4` (`Integration_P0_CoroPool_LivePostgres_Pool4_ParallelFanOut`)**:
-   - Uses an isolated `::drogon::orm::DbClient::newPgClient(connInfo, 4, true)` (`timeout=15s`, never touches `app().getDbClient()`).
-   - Verified `16/16 SELECT 1` (`8 × 2 > 4`), `workerResumes=16` (100% worker-thread resumption), and real libpq `when_all(SELECT 1 / 0, SELECT pg_sleep(0.05))` completing cleanly with zero hang and zero UAF.
+   - Uses a process-static isolated `::drogon::orm::DbClient::newPgClient(connInfo, 4, true)` (`timeout=15s`, mirroring `tests/common/DbDiagnostics.h` so it never touches `app().getDbClient()` and never self-joins on `DbLoop` teardown).
+   - Verified `16/16 SELECT 1` (`8 × 2 > 4`), `workerResumes=16` (100% worker-thread resumption measured against each coroutine's own pre-`co_await` thread), and real libpq `when_all(SELECT 1 / 0, SELECT pg_sleep(0.05))` completing cleanly with zero hang and zero UAF.
 
 ### 2.2 Important Semantic Correction on `await_cb_with_timeout`
 - `fulla::drogon::coro::await_cb_with_timeout` **only bounds caller wait time** (atomically drops late callbacks). It does **not** send `PQcancel` to PostgreSQL; once `DbClientImpl` has dispatched SQL to a `PgConnection`, that connection remains in `busyConnections_` until PostgreSQL's `connect_options.statement_timeout` (`5s` in `config.prod.json`) fires.
@@ -106,4 +111,4 @@ Deferred from Phase B (Option B) so Phase B remains strictly an evaluation & adm
    - Bind pool shutdown explicitly to `OAuth2Plugin::shutdown()` / `app().getLoop()->runOnQuit(...)`: reject new submissions, drain or fail queued callbacks with a cancellation exception so every suspended coroutine unwinds cleanly before Drogon tears down IO loops and DB clients.
    - Unit test local pool instances in `libs/drogon/test/` (GTest normal `main()` exit, bypassing `test_main.cc`'s `std::_Exit`) using lightweight deterministic tasks (never concurrent 310K PBKDF2 loops under ASan/TSan/gcov).
 4. **Optional `resumeLoop` Hop-Back**: Capture `trantor::EventLoop::getEventLoopOfCurrentThread()` before offloading and, if non-null and `isRunning()`, hop back via `queueInLoop` so downstream code is never left running on a CPU worker thread with `getEventLoopOfCurrentThread() == nullptr`.
-5. **Domain Layer (`AuthService`) Disposition**: The 2 PBKDF2 sites in `libs/identity/src/AuthService.cc` remain untouched in W1 (Domain must stay Drogon-free per `arch_guard` R1/R6) and will be addressed in W4 via a framework-neutral executor port in `libs/common`.
+5. **Domain Layer (`AuthService`) Disposition**: The 2 PBKDF2 helper functions (`hashPassword` / `verifyPassword`, 6 call sites) in `libs/identity/src/AuthService.cc` remain untouched in W1 (Domain must stay Drogon-free per `arch_guard` R1/R6) and will be addressed in W4 via a framework-neutral executor port in `libs/common`.
