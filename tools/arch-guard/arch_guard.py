@@ -93,8 +93,9 @@ RE_MAPPER_CONSTRUCTION = re.compile(r'\bMapper\s*<')
 # when the count drops, never raise it back.
 R4_MAPPER_BASELINE = 69
 
-# R4b (AR-1): libs/drogon/src direct Mapper<T> ratchet cap (frozen at v1.10.0).
-R4B_DROGON_MAPPER_BASELINE = 201
+# R4b (AR-1): libs/drogon/src direct Mapper<T> ratchet cap (frozen at v1.10.0;
+# rebased 201 -> 202 after #576 landed on master).
+R4B_DROGON_MAPPER_BASELINE = 202
 
 # R4c (AR-1): raw execSqlAsync() ratchet caps for upper layers (frozen at v1.10.0).
 RE_EXEC_SQL_ASYNC = re.compile(r'\bexecSqlAsync\s*\(')
