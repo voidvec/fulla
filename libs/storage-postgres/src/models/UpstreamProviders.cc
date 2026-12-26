@@ -1,3 +1,4 @@
+
 /**
  *
  *  UpstreamProviders.cc
@@ -6,27 +7,48 @@
  */
 
 #include "UpstreamProviders.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string UpstreamProviders::Cols::_id = "\"id\"";
+
 const std::string UpstreamProviders::Cols::_provider_key = "\"provider_key\"";
+
 const std::string UpstreamProviders::Cols::_display_name = "\"display_name\"";
+
 const std::string UpstreamProviders::Cols::_issuer = "\"issuer\"";
+
 const std::string UpstreamProviders::Cols::_client_id = "\"client_id\"";
+
 const std::string UpstreamProviders::Cols::_client_secret = "\"client_secret\"";
+
 const std::string UpstreamProviders::Cols::_scopes = "\"scopes\"";
+
 const std::string UpstreamProviders::Cols::_claims_mapping = "\"claims_mapping\"";
+
 const std::string UpstreamProviders::Cols::_endpoint_overrides = "\"endpoint_overrides\"";
+
 const std::string UpstreamProviders::Cols::_enabled = "\"enabled\"";
+
 const std::string UpstreamProviders::Cols::_created_at = "\"created_at\"";
+
 const std::string UpstreamProviders::Cols::_updated_at = "\"updated_at\"";
+
+
 const std::string UpstreamProviders::primaryKeyName = "id";
+
+
 const bool UpstreamProviders::hasPrimaryKey = true;
+
 const std::string UpstreamProviders::tableName = "\"upstream_providers\"";
 
 const std::vector<typename UpstreamProviders::MetaData> UpstreamProviders::metaData_={
@@ -42,6 +64,7 @@ const std::vector<typename UpstreamProviders::MetaData> UpstreamProviders::metaD
 {"enabled","bool","boolean",1,0,0,1},
 {"created_at","::trantor::Date","timestamp with time zone",0,0,0,1},
 {"updated_at","::trantor::Date","timestamp with time zone",0,0,0,1}
+
 };
 const std::string &UpstreamProviders::getColumnName(size_t index) noexcept(false)
 {
@@ -52,51 +75,83 @@ UpstreamProviders::UpstreamProviders(const Row &r, const ssize_t indexOffset) no
 {
     if(indexOffset < 0)
     {
+
         if(!r["id"].isNull())
         {
+
             id_=std::make_shared<int32_t>(r["id"].as<int32_t>());
+
         }
+
         if(!r["provider_key"].isNull())
         {
+
             providerKey_=std::make_shared<std::string>(r["provider_key"].as<std::string>());
+
         }
+
         if(!r["display_name"].isNull())
         {
+
             displayName_=std::make_shared<std::string>(r["display_name"].as<std::string>());
+
         }
+
         if(!r["issuer"].isNull())
         {
+
             issuer_=std::make_shared<std::string>(r["issuer"].as<std::string>());
+
         }
+
         if(!r["client_id"].isNull())
         {
+
             clientId_=std::make_shared<std::string>(r["client_id"].as<std::string>());
+
         }
+
         if(!r["client_secret"].isNull())
         {
+
             clientSecret_=std::make_shared<std::string>(r["client_secret"].as<std::string>());
+
         }
+
         if(!r["scopes"].isNull())
         {
+
             scopes_=std::make_shared<std::string>(r["scopes"].as<std::string>());
+
         }
+
         if(!r["claims_mapping"].isNull())
         {
+
             claimsMapping_=std::make_shared<std::string>(r["claims_mapping"].as<std::string>());
+
         }
+
         if(!r["endpoint_overrides"].isNull())
         {
+
             endpointOverrides_=std::make_shared<std::string>(r["endpoint_overrides"].as<std::string>());
+
         }
+
         if(!r["enabled"].isNull())
         {
+
             enabled_=std::make_shared<bool>(r["enabled"].as<bool>());
+
         }
+
         if(!r["created_at"].isNull())
         {
             auto timeStr = r["created_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -114,11 +169,13 @@ UpstreamProviders::UpstreamProviders(const Row &r, const ssize_t indexOffset) no
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         if(!r["updated_at"].isNull())
         {
             auto timeStr = r["updated_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -136,6 +193,7 @@ UpstreamProviders::UpstreamProviders(const Row &r, const ssize_t indexOffset) no
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
     else
     {
@@ -146,62 +204,94 @@ UpstreamProviders::UpstreamProviders(const Row &r, const ssize_t indexOffset) no
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             id_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             providerKey_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             displayName_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             issuer_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
+
             clientId_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 5;
         if(!r[index].isNull())
         {
+
             clientSecret_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 6;
         if(!r[index].isNull())
         {
+
             scopes_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 7;
         if(!r[index].isNull())
         {
+
             claimsMapping_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 8;
         if(!r[index].isNull())
         {
+
             endpointOverrides_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 9;
         if(!r[index].isNull())
         {
+
             enabled_=std::make_shared<bool>(r[index].as<bool>());
+
         }
+
         index = offset + 10;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -219,12 +309,14 @@ UpstreamProviders::UpstreamProviders(const Row &r, const ssize_t indexOffset) no
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
         index = offset + 11;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -242,6 +334,7 @@ UpstreamProviders::UpstreamProviders(const Row &r, const ssize_t indexOffset) no
                 updatedAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
 
 }
@@ -253,6 +346,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -261,6 +355,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -269,6 +364,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             providerKey_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -277,6 +373,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             displayName_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -285,6 +382,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             issuer_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -293,6 +391,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             clientId_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -301,6 +400,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             clientSecret_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -309,6 +409,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             scopes_=std::make_shared<std::string>(pJson[pMasqueradingVector[6]].asString());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -317,6 +418,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             claimsMapping_=std::make_shared<std::string>(pJson[pMasqueradingVector[7]].asString());
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -325,6 +427,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             endpointOverrides_=std::make_shared<std::string>(pJson[pMasqueradingVector[8]].asString());
         }
     }
+
     if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
     {
         dirtyFlag_[9] = true;
@@ -333,6 +436,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             enabled_=std::make_shared<bool>(pJson[pMasqueradingVector[9]].asBool());
         }
     }
+
     if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
     {
         dirtyFlag_[10] = true;
@@ -341,6 +445,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             auto timeStr = pJson[pMasqueradingVector[10]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -359,6 +464,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             }
         }
     }
+
     if(!pMasqueradingVector[11].empty() && pJson.isMember(pMasqueradingVector[11]))
     {
         dirtyFlag_[11] = true;
@@ -367,6 +473,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             auto timeStr = pJson[pMasqueradingVector[11]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -385,10 +492,12 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson, const std::vector
             }
         }
     }
+
 }
 
 UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         dirtyFlag_[0]=true;
@@ -397,6 +506,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("provider_key"))
     {
         dirtyFlag_[1]=true;
@@ -405,6 +515,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             providerKey_=std::make_shared<std::string>(pJson["provider_key"].asString());
         }
     }
+
     if(pJson.isMember("display_name"))
     {
         dirtyFlag_[2]=true;
@@ -413,6 +524,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             displayName_=std::make_shared<std::string>(pJson["display_name"].asString());
         }
     }
+
     if(pJson.isMember("issuer"))
     {
         dirtyFlag_[3]=true;
@@ -421,6 +533,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             issuer_=std::make_shared<std::string>(pJson["issuer"].asString());
         }
     }
+
     if(pJson.isMember("client_id"))
     {
         dirtyFlag_[4]=true;
@@ -429,6 +542,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             clientId_=std::make_shared<std::string>(pJson["client_id"].asString());
         }
     }
+
     if(pJson.isMember("client_secret"))
     {
         dirtyFlag_[5]=true;
@@ -437,6 +551,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             clientSecret_=std::make_shared<std::string>(pJson["client_secret"].asString());
         }
     }
+
     if(pJson.isMember("scopes"))
     {
         dirtyFlag_[6]=true;
@@ -445,6 +560,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             scopes_=std::make_shared<std::string>(pJson["scopes"].asString());
         }
     }
+
     if(pJson.isMember("claims_mapping"))
     {
         dirtyFlag_[7]=true;
@@ -453,6 +569,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             claimsMapping_=std::make_shared<std::string>(pJson["claims_mapping"].asString());
         }
     }
+
     if(pJson.isMember("endpoint_overrides"))
     {
         dirtyFlag_[8]=true;
@@ -461,6 +578,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             endpointOverrides_=std::make_shared<std::string>(pJson["endpoint_overrides"].asString());
         }
     }
+
     if(pJson.isMember("enabled"))
     {
         dirtyFlag_[9]=true;
@@ -469,6 +587,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             enabled_=std::make_shared<bool>(pJson["enabled"].asBool());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[10]=true;
@@ -477,6 +596,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -495,6 +615,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
     if(pJson.isMember("updated_at"))
     {
         dirtyFlag_[11]=true;
@@ -503,6 +624,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["updated_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -521,6 +643,7 @@ UpstreamProviders::UpstreamProviders(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
 }
 
 void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
@@ -531,6 +654,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -538,6 +662,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -546,6 +671,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             providerKey_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -554,6 +680,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             displayName_=std::make_shared<std::string>(pJson[pMasqueradingVector[2]].asString());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -562,6 +689,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             issuer_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -570,6 +698,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             clientId_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -578,6 +707,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             clientSecret_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -586,6 +716,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             scopes_=std::make_shared<std::string>(pJson[pMasqueradingVector[6]].asString());
         }
     }
+
     if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
     {
         dirtyFlag_[7] = true;
@@ -594,6 +725,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             claimsMapping_=std::make_shared<std::string>(pJson[pMasqueradingVector[7]].asString());
         }
     }
+
     if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
     {
         dirtyFlag_[8] = true;
@@ -602,6 +734,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             endpointOverrides_=std::make_shared<std::string>(pJson[pMasqueradingVector[8]].asString());
         }
     }
+
     if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
     {
         dirtyFlag_[9] = true;
@@ -610,6 +743,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             enabled_=std::make_shared<bool>(pJson[pMasqueradingVector[9]].asBool());
         }
     }
+
     if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
     {
         dirtyFlag_[10] = true;
@@ -618,6 +752,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[10]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -636,6 +771,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
     if(!pMasqueradingVector[11].empty() && pJson.isMember(pMasqueradingVector[11]))
     {
         dirtyFlag_[11] = true;
@@ -644,6 +780,7 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[11]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -662,10 +799,12 @@ void UpstreamProviders::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
 }
 
 void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         if(!pJson["id"].isNull())
@@ -673,6 +812,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("provider_key"))
     {
         dirtyFlag_[1] = true;
@@ -681,6 +821,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             providerKey_=std::make_shared<std::string>(pJson["provider_key"].asString());
         }
     }
+
     if(pJson.isMember("display_name"))
     {
         dirtyFlag_[2] = true;
@@ -689,6 +830,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             displayName_=std::make_shared<std::string>(pJson["display_name"].asString());
         }
     }
+
     if(pJson.isMember("issuer"))
     {
         dirtyFlag_[3] = true;
@@ -697,6 +839,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             issuer_=std::make_shared<std::string>(pJson["issuer"].asString());
         }
     }
+
     if(pJson.isMember("client_id"))
     {
         dirtyFlag_[4] = true;
@@ -705,6 +848,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             clientId_=std::make_shared<std::string>(pJson["client_id"].asString());
         }
     }
+
     if(pJson.isMember("client_secret"))
     {
         dirtyFlag_[5] = true;
@@ -713,6 +857,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             clientSecret_=std::make_shared<std::string>(pJson["client_secret"].asString());
         }
     }
+
     if(pJson.isMember("scopes"))
     {
         dirtyFlag_[6] = true;
@@ -721,6 +866,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             scopes_=std::make_shared<std::string>(pJson["scopes"].asString());
         }
     }
+
     if(pJson.isMember("claims_mapping"))
     {
         dirtyFlag_[7] = true;
@@ -729,6 +875,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             claimsMapping_=std::make_shared<std::string>(pJson["claims_mapping"].asString());
         }
     }
+
     if(pJson.isMember("endpoint_overrides"))
     {
         dirtyFlag_[8] = true;
@@ -737,6 +884,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             endpointOverrides_=std::make_shared<std::string>(pJson["endpoint_overrides"].asString());
         }
     }
+
     if(pJson.isMember("enabled"))
     {
         dirtyFlag_[9] = true;
@@ -745,6 +893,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             enabled_=std::make_shared<bool>(pJson["enabled"].asBool());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[10] = true;
@@ -753,6 +902,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -771,6 +921,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
     if(pJson.isMember("updated_at"))
     {
         dirtyFlag_[11] = true;
@@ -779,6 +930,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["updated_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -797,6 +949,7 @@ void UpstreamProviders::updateByJson(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
 }
 
 const int32_t &UpstreamProviders::getValueOfId() const noexcept
@@ -1052,6 +1205,7 @@ void UpstreamProviders::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &UpstreamProviders::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -1066,12 +1220,14 @@ const std::vector<std::string> &UpstreamProviders::insertColumns() noexcept
         "enabled",
         "created_at",
         "updated_at"
+
     };
     return inCols;
 }
 
 void UpstreamProviders::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getProviderKey())
@@ -1083,6 +1239,7 @@ void UpstreamProviders::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getDisplayName())
@@ -1094,6 +1251,7 @@ void UpstreamProviders::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getIssuer())
@@ -1105,6 +1263,7 @@ void UpstreamProviders::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getClientId())
@@ -1116,6 +1275,7 @@ void UpstreamProviders::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getClientSecret())
@@ -1127,6 +1287,7 @@ void UpstreamProviders::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getScopes())
@@ -1138,6 +1299,7 @@ void UpstreamProviders::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getClaimsMapping())
@@ -1149,6 +1311,7 @@ void UpstreamProviders::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getEndpointOverrides())
@@ -1160,6 +1323,7 @@ void UpstreamProviders::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[9])
     {
         if(getEnabled())
@@ -1171,6 +1335,7 @@ void UpstreamProviders::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[10])
     {
         if(getCreatedAt())
@@ -1182,6 +1347,7 @@ void UpstreamProviders::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[11])
     {
         if(getUpdatedAt())
@@ -1193,60 +1359,74 @@ void UpstreamProviders::outputArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> UpstreamProviders::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     if(dirtyFlag_[5])
     {
         ret.push_back(getColumnName(5));
     }
+
     if(dirtyFlag_[6])
     {
         ret.push_back(getColumnName(6));
     }
+
     if(dirtyFlag_[7])
     {
         ret.push_back(getColumnName(7));
     }
+
     if(dirtyFlag_[8])
     {
         ret.push_back(getColumnName(8));
     }
+
     if(dirtyFlag_[9])
     {
         ret.push_back(getColumnName(9));
     }
+
     if(dirtyFlag_[10])
     {
         ret.push_back(getColumnName(10));
     }
+
     if(dirtyFlag_[11])
     {
         ret.push_back(getColumnName(11));
     }
+
     return ret;
 }
 
 void UpstreamProviders::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getProviderKey())
@@ -1258,6 +1438,7 @@ void UpstreamProviders::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getDisplayName())
@@ -1269,6 +1450,7 @@ void UpstreamProviders::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getIssuer())
@@ -1280,6 +1462,7 @@ void UpstreamProviders::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getClientId())
@@ -1291,6 +1474,7 @@ void UpstreamProviders::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getClientSecret())
@@ -1302,6 +1486,7 @@ void UpstreamProviders::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getScopes())
@@ -1313,6 +1498,7 @@ void UpstreamProviders::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[7])
     {
         if(getClaimsMapping())
@@ -1324,6 +1510,7 @@ void UpstreamProviders::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[8])
     {
         if(getEndpointOverrides())
@@ -1335,6 +1522,7 @@ void UpstreamProviders::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[9])
     {
         if(getEnabled())
@@ -1346,6 +1534,7 @@ void UpstreamProviders::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[10])
     {
         if(getCreatedAt())
@@ -1357,6 +1546,7 @@ void UpstreamProviders::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[11])
     {
         if(getUpdatedAt())
@@ -1368,106 +1558,144 @@ void UpstreamProviders::updateArgs(drogon::orm::internal::SqlBinder &binder) con
             binder << nullptr;
         }
     }
+
 }
 Json::Value UpstreamProviders::toJson() const
 {
     Json::Value ret;
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getProviderKey())
     {
+
         ret["provider_key"]=getValueOfProviderKey();
+
     }
     else
     {
         ret["provider_key"]=Json::Value();
     }
+
     if(getDisplayName())
     {
+
         ret["display_name"]=getValueOfDisplayName();
+
     }
     else
     {
         ret["display_name"]=Json::Value();
     }
+
     if(getIssuer())
     {
+
         ret["issuer"]=getValueOfIssuer();
+
     }
     else
     {
         ret["issuer"]=Json::Value();
     }
+
     if(getClientId())
     {
+
         ret["client_id"]=getValueOfClientId();
+
     }
     else
     {
         ret["client_id"]=Json::Value();
     }
+
     if(getClientSecret())
     {
+
         ret["client_secret"]=getValueOfClientSecret();
+
     }
     else
     {
         ret["client_secret"]=Json::Value();
     }
+
     if(getScopes())
     {
+
         ret["scopes"]=getValueOfScopes();
+
     }
     else
     {
         ret["scopes"]=Json::Value();
     }
+
     if(getClaimsMapping())
     {
+
         ret["claims_mapping"]=getValueOfClaimsMapping();
+
     }
     else
     {
         ret["claims_mapping"]=Json::Value();
     }
+
     if(getEndpointOverrides())
     {
+
         ret["endpoint_overrides"]=getValueOfEndpointOverrides();
+
     }
     else
     {
         ret["endpoint_overrides"]=Json::Value();
     }
+
     if(getEnabled())
     {
+
         ret["enabled"]=getValueOfEnabled();
+
     }
     else
     {
         ret["enabled"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     if(getUpdatedAt())
     {
+
         ret["updated_at"]=getUpdatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["updated_at"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -1482,327 +1710,419 @@ Json::Value UpstreamProviders::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 12)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getId())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getProviderKey())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfProviderKey();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getDisplayName())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfDisplayName();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getIssuer())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfIssuer();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getClientId())
             {
+
                 ret[pMasqueradingVector[4]]=getValueOfClientId();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[5].empty())
         {
             if(getClientSecret())
             {
+
                 ret[pMasqueradingVector[5]]=getValueOfClientSecret();
+
             }
             else
             {
                 ret[pMasqueradingVector[5]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[6].empty())
         {
             if(getScopes())
             {
+
                 ret[pMasqueradingVector[6]]=getValueOfScopes();
+
             }
             else
             {
                 ret[pMasqueradingVector[6]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[7].empty())
         {
             if(getClaimsMapping())
             {
+
                 ret[pMasqueradingVector[7]]=getValueOfClaimsMapping();
+
             }
             else
             {
                 ret[pMasqueradingVector[7]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[8].empty())
         {
             if(getEndpointOverrides())
             {
+
                 ret[pMasqueradingVector[8]]=getValueOfEndpointOverrides();
+
             }
             else
             {
                 ret[pMasqueradingVector[8]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[9].empty())
         {
             if(getEnabled())
             {
+
                 ret[pMasqueradingVector[9]]=getValueOfEnabled();
+
             }
             else
             {
                 ret[pMasqueradingVector[9]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[10].empty())
         {
             if(getCreatedAt())
             {
+
                 ret[pMasqueradingVector[10]]=getCreatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[10]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[11].empty())
         {
             if(getUpdatedAt())
             {
+
                 ret[pMasqueradingVector[11]]=getUpdatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[11]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getProviderKey())
     {
+
         ret["provider_key"]=getValueOfProviderKey();
+
     }
     else
     {
         ret["provider_key"]=Json::Value();
     }
+
     if(getDisplayName())
     {
+
         ret["display_name"]=getValueOfDisplayName();
+
     }
     else
     {
         ret["display_name"]=Json::Value();
     }
+
     if(getIssuer())
     {
+
         ret["issuer"]=getValueOfIssuer();
+
     }
     else
     {
         ret["issuer"]=Json::Value();
     }
+
     if(getClientId())
     {
+
         ret["client_id"]=getValueOfClientId();
+
     }
     else
     {
         ret["client_id"]=Json::Value();
     }
+
     if(getClientSecret())
     {
+
         ret["client_secret"]=getValueOfClientSecret();
+
     }
     else
     {
         ret["client_secret"]=Json::Value();
     }
+
     if(getScopes())
     {
+
         ret["scopes"]=getValueOfScopes();
+
     }
     else
     {
         ret["scopes"]=Json::Value();
     }
+
     if(getClaimsMapping())
     {
+
         ret["claims_mapping"]=getValueOfClaimsMapping();
+
     }
     else
     {
         ret["claims_mapping"]=Json::Value();
     }
+
     if(getEndpointOverrides())
     {
+
         ret["endpoint_overrides"]=getValueOfEndpointOverrides();
+
     }
     else
     {
         ret["endpoint_overrides"]=Json::Value();
     }
+
     if(getEnabled())
     {
+
         ret["enabled"]=getValueOfEnabled();
+
     }
     else
     {
         ret["enabled"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     if(getUpdatedAt())
     {
+
         ret["updated_at"]=getUpdatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["updated_at"]=Json::Value();
     }
+
     return ret;
 }
 
 bool UpstreamProviders::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, true))
             return false;
     }
+
     if(pJson.isMember("provider_key"))
     {
         if(!validJsonOfField(1, "provider_key", pJson["provider_key"], err, true))
             return false;
     }
+
     else
     {
         err="The provider_key column cannot be null";
         return false;
     }
+
     if(pJson.isMember("display_name"))
     {
         if(!validJsonOfField(2, "display_name", pJson["display_name"], err, true))
             return false;
     }
+
     else
     {
         err="The display_name column cannot be null";
         return false;
     }
+
     if(pJson.isMember("issuer"))
     {
         if(!validJsonOfField(3, "issuer", pJson["issuer"], err, true))
             return false;
     }
+
     else
     {
         err="The issuer column cannot be null";
         return false;
     }
+
     if(pJson.isMember("client_id"))
     {
         if(!validJsonOfField(4, "client_id", pJson["client_id"], err, true))
             return false;
     }
+
     else
     {
         err="The client_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("client_secret"))
     {
         if(!validJsonOfField(5, "client_secret", pJson["client_secret"], err, true))
             return false;
     }
+
     else
     {
         err="The client_secret column cannot be null";
         return false;
     }
+
     if(pJson.isMember("scopes"))
     {
         if(!validJsonOfField(6, "scopes", pJson["scopes"], err, true))
             return false;
     }
+
     if(pJson.isMember("claims_mapping"))
     {
         if(!validJsonOfField(7, "claims_mapping", pJson["claims_mapping"], err, true))
             return false;
     }
+
     if(pJson.isMember("endpoint_overrides"))
     {
         if(!validJsonOfField(8, "endpoint_overrides", pJson["endpoint_overrides"], err, true))
             return false;
     }
+
     if(pJson.isMember("enabled"))
     {
         if(!validJsonOfField(9, "enabled", pJson["enabled"], err, true))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(10, "created_at", pJson["created_at"], err, true))
             return false;
     }
+
     if(pJson.isMember("updated_at"))
     {
         if(!validJsonOfField(11, "updated_at", pJson["updated_at"], err, true))
             return false;
     }
+
     return true;
 }
 bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -1815,6 +2135,7 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -1822,7 +2143,9 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -1830,12 +2153,15 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -1843,12 +2169,15 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[2] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -1856,12 +2185,15 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[3] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -1869,12 +2201,15 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[4] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[5].empty())
       {
           if(pJson.isMember(pMasqueradingVector[5]))
@@ -1882,12 +2217,15 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[5] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[6].empty())
       {
           if(pJson.isMember(pMasqueradingVector[6]))
@@ -1895,7 +2233,9 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[7].empty())
       {
           if(pJson.isMember(pMasqueradingVector[7]))
@@ -1903,7 +2243,9 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[8].empty())
       {
           if(pJson.isMember(pMasqueradingVector[8]))
@@ -1911,7 +2253,9 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[9].empty())
       {
           if(pJson.isMember(pMasqueradingVector[9]))
@@ -1919,7 +2263,9 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(9, pMasqueradingVector[9], pJson[pMasqueradingVector[9]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[10].empty())
       {
           if(pJson.isMember(pMasqueradingVector[10]))
@@ -1927,7 +2273,9 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(10, pMasqueradingVector[10], pJson[pMasqueradingVector[10]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[11].empty())
       {
           if(pJson.isMember(pMasqueradingVector[11]))
@@ -1935,7 +2283,9 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
               if(!validJsonOfField(11, pMasqueradingVector[11], pJson[pMasqueradingVector[11]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1946,71 +2296,85 @@ bool UpstreamProviders::validateMasqueradedJsonForCreation(const Json::Value &pJ
 }
 bool UpstreamProviders::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("provider_key"))
     {
         if(!validJsonOfField(1, "provider_key", pJson["provider_key"], err, false))
             return false;
     }
+
     if(pJson.isMember("display_name"))
     {
         if(!validJsonOfField(2, "display_name", pJson["display_name"], err, false))
             return false;
     }
+
     if(pJson.isMember("issuer"))
     {
         if(!validJsonOfField(3, "issuer", pJson["issuer"], err, false))
             return false;
     }
+
     if(pJson.isMember("client_id"))
     {
         if(!validJsonOfField(4, "client_id", pJson["client_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("client_secret"))
     {
         if(!validJsonOfField(5, "client_secret", pJson["client_secret"], err, false))
             return false;
     }
+
     if(pJson.isMember("scopes"))
     {
         if(!validJsonOfField(6, "scopes", pJson["scopes"], err, false))
             return false;
     }
+
     if(pJson.isMember("claims_mapping"))
     {
         if(!validJsonOfField(7, "claims_mapping", pJson["claims_mapping"], err, false))
             return false;
     }
+
     if(pJson.isMember("endpoint_overrides"))
     {
         if(!validJsonOfField(8, "endpoint_overrides", pJson["endpoint_overrides"], err, false))
             return false;
     }
+
     if(pJson.isMember("enabled"))
     {
         if(!validJsonOfField(9, "enabled", pJson["enabled"], err, false))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(10, "created_at", pJson["created_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("updated_at"))
     {
         if(!validJsonOfField(11, "updated_at", pJson["updated_at"], err, false))
             return false;
     }
+
     return true;
 }
 bool UpstreamProviders::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -2023,71 +2387,85 @@ bool UpstreamProviders::validateMasqueradedJsonForUpdate(const Json::Value &pJso
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
       {
           if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
       {
           if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[7].empty() && pJson.isMember(pMasqueradingVector[7]))
       {
           if(!validJsonOfField(7, pMasqueradingVector[7], pJson[pMasqueradingVector[7]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[8].empty() && pJson.isMember(pMasqueradingVector[8]))
       {
           if(!validJsonOfField(8, pMasqueradingVector[8], pJson[pMasqueradingVector[8]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[9].empty() && pJson.isMember(pMasqueradingVector[9]))
       {
           if(!validJsonOfField(9, pMasqueradingVector[9], pJson[pMasqueradingVector[9]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[10].empty() && pJson.isMember(pMasqueradingVector[10]))
       {
           if(!validJsonOfField(10, pMasqueradingVector[10], pJson[pMasqueradingVector[10]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[11].empty() && pJson.isMember(pMasqueradingVector[11]))
       {
           if(!validJsonOfField(11, pMasqueradingVector[11], pJson[pMasqueradingVector[11]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -2104,206 +2482,257 @@ bool UpstreamProviders::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(isForCreation)
             {
                 err="The automatic primary key cannot be set";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 64)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 64)";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 128)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 128)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 128)";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 512)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 512)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 512)";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 256)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 256)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 256)";
                 return false;
             }
+
             break;
+
         case 5:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 512)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 512)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 512)";
                 return false;
             }
+
             break;
+
         case 6:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 512)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 512)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 512)";
                 return false;
             }
+
             break;
+
         case 7:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 8:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 9:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isBool())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 10:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 11:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+

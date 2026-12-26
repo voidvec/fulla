@@ -65,7 +65,7 @@ DROGON_TEST(Unit_P0_ConfigManager_Legacy_ValidatePortRange)
     CHECK(errMsg.find("port") != std::string::npos);
 }
 
-// #382: Drogon 1.9.13's CacheMap skips its loop-quit guard registration when
+// #382: Drogon <= 1.9.14's CacheMap skips its loop-quit guard registration when
 // session_timeout == 0 (the noWheels_ branch), so ~CacheMap() dereferences an
 // already-destroyed trantor::EventLoop during static teardown; sessions would
 // also never expire. validate() must reject this combination at startup.

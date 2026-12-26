@@ -1,3 +1,4 @@
+
 /**
  *
  *  ScimGroupMembers.cc
@@ -6,21 +7,36 @@
  */
 
 #include "ScimGroupMembers.h"
+
 #include "ScimGroups.h"
+
 #include "Users.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string ScimGroupMembers::Cols::_id = "\"id\"";
+
 const std::string ScimGroupMembers::Cols::_group_id = "\"group_id\"";
+
 const std::string ScimGroupMembers::Cols::_user_id = "\"user_id\"";
+
 const std::string ScimGroupMembers::Cols::_created_at = "\"created_at\"";
+
+
 const std::string ScimGroupMembers::primaryKeyName = "id";
+
+
 const bool ScimGroupMembers::hasPrimaryKey = true;
+
 const std::string ScimGroupMembers::tableName = "\"scim_group_members\"";
 
 const std::vector<typename ScimGroupMembers::MetaData> ScimGroupMembers::metaData_={
@@ -28,6 +44,7 @@ const std::vector<typename ScimGroupMembers::MetaData> ScimGroupMembers::metaDat
 {"group_id","int32_t","integer",4,0,0,1},
 {"user_id","int32_t","integer",4,0,0,1},
 {"created_at","::trantor::Date","timestamp with time zone",0,0,0,1}
+
 };
 const std::string &ScimGroupMembers::getColumnName(size_t index) noexcept(false)
 {
@@ -38,23 +55,34 @@ ScimGroupMembers::ScimGroupMembers(const Row &r, const ssize_t indexOffset) noex
 {
     if(indexOffset < 0)
     {
+
         if(!r["id"].isNull())
         {
+
             id_=std::make_shared<int32_t>(r["id"].as<int32_t>());
+
         }
+
         if(!r["group_id"].isNull())
         {
+
             groupId_=std::make_shared<int32_t>(r["group_id"].as<int32_t>());
+
         }
+
         if(!r["user_id"].isNull())
         {
+
             userId_=std::make_shared<int32_t>(r["user_id"].as<int32_t>());
+
         }
+
         if(!r["created_at"].isNull())
         {
             auto timeStr = r["created_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -72,6 +100,7 @@ ScimGroupMembers::ScimGroupMembers(const Row &r, const ssize_t indexOffset) noex
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
     else
     {
@@ -82,27 +111,38 @@ ScimGroupMembers::ScimGroupMembers(const Row &r, const ssize_t indexOffset) noex
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             id_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             groupId_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             userId_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -120,6 +160,7 @@ ScimGroupMembers::ScimGroupMembers(const Row &r, const ssize_t indexOffset) noex
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
 
 }
@@ -131,6 +172,7 @@ ScimGroupMembers::ScimGroupMembers(const Json::Value &pJson, const std::vector<s
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -139,6 +181,7 @@ ScimGroupMembers::ScimGroupMembers(const Json::Value &pJson, const std::vector<s
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -147,6 +190,7 @@ ScimGroupMembers::ScimGroupMembers(const Json::Value &pJson, const std::vector<s
             groupId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[1]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -155,6 +199,7 @@ ScimGroupMembers::ScimGroupMembers(const Json::Value &pJson, const std::vector<s
             userId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[2]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -163,6 +208,7 @@ ScimGroupMembers::ScimGroupMembers(const Json::Value &pJson, const std::vector<s
             auto timeStr = pJson[pMasqueradingVector[3]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -181,10 +227,12 @@ ScimGroupMembers::ScimGroupMembers(const Json::Value &pJson, const std::vector<s
             }
         }
     }
+
 }
 
 ScimGroupMembers::ScimGroupMembers(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         dirtyFlag_[0]=true;
@@ -193,6 +241,7 @@ ScimGroupMembers::ScimGroupMembers(const Json::Value &pJson) noexcept(false)
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("group_id"))
     {
         dirtyFlag_[1]=true;
@@ -201,6 +250,7 @@ ScimGroupMembers::ScimGroupMembers(const Json::Value &pJson) noexcept(false)
             groupId_=std::make_shared<int32_t>((int32_t)pJson["group_id"].asInt64());
         }
     }
+
     if(pJson.isMember("user_id"))
     {
         dirtyFlag_[2]=true;
@@ -209,6 +259,7 @@ ScimGroupMembers::ScimGroupMembers(const Json::Value &pJson) noexcept(false)
             userId_=std::make_shared<int32_t>((int32_t)pJson["user_id"].asInt64());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[3]=true;
@@ -217,6 +268,7 @@ ScimGroupMembers::ScimGroupMembers(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -235,6 +287,7 @@ ScimGroupMembers::ScimGroupMembers(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
 }
 
 void ScimGroupMembers::updateByMasqueradedJson(const Json::Value &pJson,
@@ -245,6 +298,7 @@ void ScimGroupMembers::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -252,6 +306,7 @@ void ScimGroupMembers::updateByMasqueradedJson(const Json::Value &pJson,
             id_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -260,6 +315,7 @@ void ScimGroupMembers::updateByMasqueradedJson(const Json::Value &pJson,
             groupId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[1]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -268,6 +324,7 @@ void ScimGroupMembers::updateByMasqueradedJson(const Json::Value &pJson,
             userId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[2]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -276,6 +333,7 @@ void ScimGroupMembers::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[3]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -294,10 +352,12 @@ void ScimGroupMembers::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
 }
 
 void ScimGroupMembers::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         if(!pJson["id"].isNull())
@@ -305,6 +365,7 @@ void ScimGroupMembers::updateByJson(const Json::Value &pJson) noexcept(false)
             id_=std::make_shared<int32_t>((int32_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("group_id"))
     {
         dirtyFlag_[1] = true;
@@ -313,6 +374,7 @@ void ScimGroupMembers::updateByJson(const Json::Value &pJson) noexcept(false)
             groupId_=std::make_shared<int32_t>((int32_t)pJson["group_id"].asInt64());
         }
     }
+
     if(pJson.isMember("user_id"))
     {
         dirtyFlag_[2] = true;
@@ -321,6 +383,7 @@ void ScimGroupMembers::updateByJson(const Json::Value &pJson) noexcept(false)
             userId_=std::make_shared<int32_t>((int32_t)pJson["user_id"].asInt64());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[3] = true;
@@ -329,6 +392,7 @@ void ScimGroupMembers::updateByJson(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -347,6 +411,7 @@ void ScimGroupMembers::updateByJson(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
 }
 
 const int32_t &ScimGroupMembers::getValueOfId() const noexcept
@@ -426,18 +491,21 @@ void ScimGroupMembers::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &ScimGroupMembers::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
         "group_id",
         "user_id",
         "created_at"
+
     };
     return inCols;
 }
 
 void ScimGroupMembers::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getGroupId())
@@ -449,6 +517,7 @@ void ScimGroupMembers::outputArgs(drogon::orm::internal::SqlBinder &binder) cons
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getUserId())
@@ -460,6 +529,7 @@ void ScimGroupMembers::outputArgs(drogon::orm::internal::SqlBinder &binder) cons
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getCreatedAt())
@@ -471,28 +541,34 @@ void ScimGroupMembers::outputArgs(drogon::orm::internal::SqlBinder &binder) cons
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> ScimGroupMembers::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     return ret;
 }
 
 void ScimGroupMembers::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getGroupId())
@@ -504,6 +580,7 @@ void ScimGroupMembers::updateArgs(drogon::orm::internal::SqlBinder &binder) cons
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getUserId())
@@ -515,6 +592,7 @@ void ScimGroupMembers::updateArgs(drogon::orm::internal::SqlBinder &binder) cons
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getCreatedAt())
@@ -526,42 +604,56 @@ void ScimGroupMembers::updateArgs(drogon::orm::internal::SqlBinder &binder) cons
             binder << nullptr;
         }
     }
+
 }
 Json::Value ScimGroupMembers::toJson() const
 {
     Json::Value ret;
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getGroupId())
     {
+
         ret["group_id"]=getValueOfGroupId();
+
     }
     else
     {
         ret["group_id"]=Json::Value();
     }
+
     if(getUserId())
     {
+
         ret["user_id"]=getValueOfUserId();
+
     }
     else
     {
         ret["user_id"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -576,120 +668,153 @@ Json::Value ScimGroupMembers::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 4)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getId())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getGroupId())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfGroupId();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getUserId())
             {
+
                 ret[pMasqueradingVector[2]]=getValueOfUserId();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getCreatedAt())
             {
+
                 ret[pMasqueradingVector[3]]=getCreatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getId())
     {
+
         ret["id"]=getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getGroupId())
     {
+
         ret["group_id"]=getValueOfGroupId();
+
     }
     else
     {
         ret["group_id"]=Json::Value();
     }
+
     if(getUserId())
     {
+
         ret["user_id"]=getValueOfUserId();
+
     }
     else
     {
         ret["user_id"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     return ret;
 }
 
 bool ScimGroupMembers::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, true))
             return false;
     }
+
     if(pJson.isMember("group_id"))
     {
         if(!validJsonOfField(1, "group_id", pJson["group_id"], err, true))
             return false;
     }
+
     else
     {
         err="The group_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("user_id"))
     {
         if(!validJsonOfField(2, "user_id", pJson["user_id"], err, true))
             return false;
     }
+
     else
     {
         err="The user_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(3, "created_at", pJson["created_at"], err, true))
             return false;
     }
+
     return true;
 }
 bool ScimGroupMembers::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -702,6 +827,7 @@ bool ScimGroupMembers::validateMasqueradedJsonForCreation(const Json::Value &pJs
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -709,7 +835,9 @@ bool ScimGroupMembers::validateMasqueradedJsonForCreation(const Json::Value &pJs
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -717,12 +845,15 @@ bool ScimGroupMembers::validateMasqueradedJsonForCreation(const Json::Value &pJs
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -730,12 +861,15 @@ bool ScimGroupMembers::validateMasqueradedJsonForCreation(const Json::Value &pJs
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[2] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -743,7 +877,9 @@ bool ScimGroupMembers::validateMasqueradedJsonForCreation(const Json::Value &pJs
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -754,31 +890,37 @@ bool ScimGroupMembers::validateMasqueradedJsonForCreation(const Json::Value &pJs
 }
 bool ScimGroupMembers::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("group_id"))
     {
         if(!validJsonOfField(1, "group_id", pJson["group_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("user_id"))
     {
         if(!validJsonOfField(2, "user_id", pJson["user_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(3, "created_at", pJson["created_at"], err, false))
             return false;
     }
+
     return true;
 }
 bool ScimGroupMembers::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -791,31 +933,37 @@ bool ScimGroupMembers::validateMasqueradedJsonForUpdate(const Json::Value &pJson
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -832,65 +980,84 @@ bool ScimGroupMembers::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(isForCreation)
             {
                 err="The automatic primary key cannot be set";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+
 ScimGroups ScimGroupMembers::getScimGroups(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from scim_groups where id = $1";
     Result r(nullptr);
@@ -934,6 +1101,7 @@ void ScimGroupMembers::getScimGroups(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+
 Users ScimGroupMembers::getUsers(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from users where id = $1";
     Result r(nullptr);
@@ -977,3 +1145,4 @@ void ScimGroupMembers::getUsers(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+

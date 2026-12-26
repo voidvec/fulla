@@ -23,7 +23,7 @@ RUN apt-get update && apt-get install -y \
     postgresql-client redis-tools iputils-ping netcat-openbsd \
     && rm -rf /var/lib/apt/lists/*
 
-# Conan 2.x resolves all C/C++ dependencies (drogon/1.9.13 per conanfile.py).
+# Conan 2.x resolves all C/C++ dependencies (drogon/1.9.14@fulla/patched per conanfile.py).
 # cmake also comes from pip (>= 3.23 for the Conan-generated
 # CMakeUserPresets.json schema v4), independent of the base image's apt
 # cmake; /usr/local/bin precedes /usr/bin so the pip cmake wins.
@@ -31,7 +31,7 @@ RUN apt-get update && apt-get install -y \
 # externally managed; in a throwaway builder image installing into it is
 # the intended use (a venv + PATH dance would buy nothing here).
 RUN pip3 install --no-cache-dir --break-system-packages \
-    "conan>=2,<3" "cmake>=3.23" && conan profile detect --force
+    "conan==2.22.1" "cmake>=3.23" && conan profile detect --force
 
 # --- Stage 2: Backend Development (Target: backend-dev) ---
 FROM backend-base AS backend-dev

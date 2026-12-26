@@ -1,3 +1,4 @@
+
 /**
  *
  *  RolePermissions.h
@@ -38,8 +39,12 @@ namespace drogon_model
 {
 namespace fulla_db
 {
+
+
 class Permissions;
+
 class Roles;
+
 
 class RolePermissions
 {
@@ -48,14 +53,18 @@ class RolePermissions
     {
         static const std::string _role_id;
         static const std::string _permission_id;
+
     };
 
     static const int primaryKeyNumber;
     static const std::string tableName;
     static const bool hasPrimaryKey;
+
     static const std::vector<std::string> primaryKeyName;
     using PrimaryKeyType = std::tuple<int32_t,int32_t>;//role_id,permission_id
+
     PrimaryKeyType getPrimaryKey() const;
+
 
     /**
      * @brief constructor
@@ -116,6 +125,7 @@ class RolePermissions
     void setPermissionId(const int32_t &pPermissionId) noexcept;
 
 
+
     static size_t getColumnNumber() noexcept {  return 2;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
@@ -123,14 +133,17 @@ class RolePermissions
     std::string toString() const;
     Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
     /// Relationship interfaces
+
     Roles getRoles(const drogon::orm::DbClientPtr &clientPtr) const;
     void getRoles(const drogon::orm::DbClientPtr &clientPtr,
                   const std::function<void(Roles)> &rcb,
                   const drogon::orm::ExceptionCallback &ecb) const;
+
     Permissions getPermissions(const drogon::orm::DbClientPtr &clientPtr) const;
     void getPermissions(const drogon::orm::DbClientPtr &clientPtr,
                         const std::function<void(Permissions)> &rcb,
                         const drogon::orm::ExceptionCallback &ecb) const;
+
   private:
     friend drogon::orm::Mapper<RolePermissions>;
     friend drogon::orm::BaseBuilder<RolePermissions, true, true>;
@@ -148,6 +161,7 @@ class RolePermissions
     void updateId(const uint64_t id);
     std::shared_ptr<int32_t> roleId_;
     std::shared_ptr<int32_t> permissionId_;
+
     struct MetaData
     {
         const std::string colName_;
@@ -163,13 +177,17 @@ class RolePermissions
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
+
         static const std::string sql="select * from " + tableName + " where role_id = $1 and permission_id = $2";
+
         return sql;
     }
 
     static const std::string &sqlForDeletingByPrimaryKey()
     {
+
         static const std::string sql="delete from " + tableName + " where role_id = $1 and permission_id = $2";
+
         return sql;
     }
     std::string sqlForInserting(bool &needSelection) const
@@ -177,16 +195,19 @@ class RolePermissions
         std::string sql="insert into " + tableName + " (";
         size_t parametersCount = 0;
         needSelection = false;
+
         if(dirtyFlag_[0])
         {
             sql += "role_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[1])
         {
             sql += "permission_id,";
             ++parametersCount;
         }
+
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -195,23 +216,32 @@ class RolePermissions
         else
             sql += ") values (";
 
+
         int placeholder=1;
         char placeholderStr[64];
         size_t n=0;
+
         if(dirtyFlag_[0])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[1])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(parametersCount > 0)
         {
             sql.resize(sql.length() - 1);
         }
+
         if(needSelection)
         {
             sql.append(") returning *");
@@ -220,9 +250,11 @@ class RolePermissions
         {
             sql.append(1, ')');
         }
+
         LOG_TRACE << sql;
         return sql;
     }
 };
 } // namespace fulla_db
+
 } // namespace drogon_model

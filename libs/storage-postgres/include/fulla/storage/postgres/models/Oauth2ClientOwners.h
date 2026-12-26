@@ -1,3 +1,4 @@
+
 /**
  *
  *  Oauth2ClientOwners.h
@@ -38,9 +39,14 @@ namespace drogon_model
 {
 namespace fulla_db
 {
+
+
 class Oauth2Clients;
+
 class Organizations;
+
 class Users;
+
 
 class Oauth2ClientOwners
 {
@@ -52,14 +58,19 @@ class Oauth2ClientOwners
         static const std::string _org_id;
         static const std::string _status;
         static const std::string _created_at;
+
     };
 
     static const int primaryKeyNumber;
     static const std::string tableName;
     static const bool hasPrimaryKey;
+
     static const std::string primaryKeyName;
+
     using PrimaryKeyType = std::string;
     const PrimaryKeyType &getPrimaryKey() const;
+
+
 
     /**
      * @brief constructor
@@ -148,6 +159,7 @@ class Oauth2ClientOwners
     void setCreatedAtToNull() noexcept;
 
 
+
     static size_t getColumnNumber() noexcept {  return 5;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
@@ -155,18 +167,22 @@ class Oauth2ClientOwners
     std::string toString() const;
     Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
     /// Relationship interfaces
+
     Oauth2Clients getOauth2Clients(const drogon::orm::DbClientPtr &clientPtr) const;
     void getOauth2Clients(const drogon::orm::DbClientPtr &clientPtr,
                           const std::function<void(Oauth2Clients)> &rcb,
                           const drogon::orm::ExceptionCallback &ecb) const;
+
     Users getUsers(const drogon::orm::DbClientPtr &clientPtr) const;
     void getUsers(const drogon::orm::DbClientPtr &clientPtr,
                   const std::function<void(Users)> &rcb,
                   const drogon::orm::ExceptionCallback &ecb) const;
+
     Organizations getOrganizations(const drogon::orm::DbClientPtr &clientPtr) const;
     void getOrganizations(const drogon::orm::DbClientPtr &clientPtr,
                           const std::function<void(Organizations)> &rcb,
                           const drogon::orm::ExceptionCallback &ecb) const;
+
   private:
     friend drogon::orm::Mapper<Oauth2ClientOwners>;
     friend drogon::orm::BaseBuilder<Oauth2ClientOwners, true, true>;
@@ -187,6 +203,7 @@ class Oauth2ClientOwners
     std::shared_ptr<int32_t> orgId_;
     std::shared_ptr<std::string> status_;
     std::shared_ptr<::trantor::Date> createdAt_;
+
     struct MetaData
     {
         const std::string colName_;
@@ -202,13 +219,19 @@ class Oauth2ClientOwners
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
+
         static const std::string sql="select * from " + tableName + " where client_id = $1";
+
+
         return sql;
     }
 
     static const std::string &sqlForDeletingByPrimaryKey()
     {
+
         static const std::string sql="delete from " + tableName + " where client_id = $1";
+
+
         return sql;
     }
     std::string sqlForInserting(bool &needSelection) const
@@ -216,16 +239,19 @@ class Oauth2ClientOwners
         std::string sql="insert into " + tableName + " (";
         size_t parametersCount = 0;
         needSelection = false;
+
         if(dirtyFlag_[0])
         {
             sql += "client_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[1])
         {
             sql += "creator_user_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[2])
         {
             sql += "org_id,";
@@ -233,16 +259,19 @@ class Oauth2ClientOwners
         }
         sql += "status,";
         ++parametersCount;
+
         if(!dirtyFlag_[3])
         {
             needSelection=true;
         }
         sql += "created_at,";
         ++parametersCount;
+
         if(!dirtyFlag_[4])
         {
             needSelection=true;
         }
+
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -251,46 +280,66 @@ class Oauth2ClientOwners
         else
             sql += ") values (";
 
+
         int placeholder=1;
         char placeholderStr[64];
         size_t n=0;
+
         if(dirtyFlag_[0])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[1])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[2])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[3])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[4])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(parametersCount > 0)
         {
             sql.resize(sql.length() - 1);
         }
+
         if(needSelection)
         {
             sql.append(") returning *");
@@ -299,9 +348,11 @@ class Oauth2ClientOwners
         {
             sql.append(1, ')');
         }
+
         LOG_TRACE << sql;
         return sql;
     }
 };
 } // namespace fulla_db
+
 } // namespace drogon_model

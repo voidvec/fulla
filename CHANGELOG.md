@@ -11,6 +11,19 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ## [Unreleased]
 
+### Added
+
+- **Machine-readable coroutine migration inventory (`DR-0.3`)**: added `tools/migration-inventory/coroutine-migration-inventory.json` (80 multi-step async orchestration units across W1–W4 indexed against 970 `DROGON_TEST` cases, selecting `PasswordResetService.cc` as Pilot 1) and `tools/migration-inventory/validate_inventory.py`.
+- **Architecture guard ratchets (`AR-1`)**: added `R4b` (`libs/drogon/src` `Mapper<T>` cap = 201), `R4c` (upper-layer `execSqlAsync` caps = 36 / 12), `R8` (prohibit new HTTP-coupled `*Service.h` pseudo-services with 15 frozen legacy exemptions), and `--selftest` to `tools/arch-guard/arch_guard.py`.
+- **Framework-level HTTP error & framing contract tests (`DR-1.4`)**: added `tests/integration/error/FrameworkErrorContractTest.cc` guarding string-only controller path parameters, Stage-1 default 404/405 responses (D9a), and Drogon 1.9.14 ambiguous `Content-Length` + `Transfer-Encoding` 400 rejection (`#2550`), and documented `getExceptionHandler()` vs `getCustomErrorHandler()` separation in `ExceptionHandlerSetup.cc`.
+
+### Changed
+
+- **Drogon upgraded from v1.9.13 to v1.9.14 with curated upstream security & coroutine backports (`DR-1.1`, `H-2`)**: introduced local Conan recipe `tools/conan/drogon/` (`drogon/1.9.14@fulla/patched`, `brotli/1.1.1`) applying `#2640` (`CallbackAwaiter` by-value return), `#2630` (CVE-2023-26137/26138), `#2645` (CRLF serialization hardening), `#2646` (strict decimal `Content-Length`), `#2665` (RFC 9112 HTTP framing hardening backport), `#2634` (spdlog build), and Windows static `_drogon_ctl` `rpcrt4` linkage; propagated `conan export tools/conan/drogon` and pinned `conan==2.22.1` across all CI workflows, Dockerfile, and local build scripts.
+- **Regenerated all 37 ORM models with `drogon_ctl` 1.9.14 (`DR-1.2`)**: added `stm.tm_isdst = -1;` before `strptime` (DST fix `#2536`) and replaced deprecated `std::wstring_convert` with `drogon::utils::utf8Length`, with zero `api-diff` breakage.
+- **Adopted Drogon 1.9.14 resilience & client APIs (`DR-1.5`)**: set `db_clients[0].reconnect_interval = 2.0` in `config.prod.json`, replaced `-1.0` DB timeouts with finite bounds (`30.0s` default/dev, `60.0s` bench/prod), guarded `IdentityAssembly` DB lookup with `app().hasDbClient()`, and consolidated `DrogonOAuthHttpClient` default headers via `HttpClient::addHeader()`.
+- **Audited 1.9.13 workarounds and synced version anchors (`DR-1.3`, `DR-1.6`, `DR-1.8`)**: updated `#382` / `#300` / metric-format workaround annotations to `Drogon <= 1.9.14`, updated live `1.9.13` references to `1.9.14`, and decoupled debug Docker image tags (`fulla-backend-debug:dev`) from Drogon version numbers.
+
 ### Fixed
 
 - **Admin API no longer returns 500 on malformed admin request bodies** (#571, #572, #573): `PUT /api/admin/roles/{id}/permissions` crashed with an unhandled jsoncpp exception on a non-object body and failed with a database error (`IN ()` SQL) on an empty permissions array — an empty array now clears the role's permissions, and a non-object body is a 400; `POST /api/admin/clients` and `PUT /api/admin/clients/{id}` rejected a wrong-typed field (e.g. `redirect_uris` as an array) with an unhandled conversion exception — they now answer 400 naming the field. Covered by admin HTTP integration tests.

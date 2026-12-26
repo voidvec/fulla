@@ -1,3 +1,4 @@
+
 /**
  *
  *  UserRoles.h
@@ -38,8 +39,12 @@ namespace drogon_model
 {
 namespace fulla_db
 {
+
+
 class Roles;
+
 class Users;
+
 
 class UserRoles
 {
@@ -49,14 +54,18 @@ class UserRoles
         static const std::string _user_id;
         static const std::string _role_id;
         static const std::string _assigned_at;
+
     };
 
     static const int primaryKeyNumber;
     static const std::string tableName;
     static const bool hasPrimaryKey;
+
     static const std::vector<std::string> primaryKeyName;
     using PrimaryKeyType = std::tuple<int32_t,int32_t>;//user_id,role_id
+
     PrimaryKeyType getPrimaryKey() const;
+
 
     /**
      * @brief constructor
@@ -126,6 +135,7 @@ class UserRoles
     void setAssignedAtToNull() noexcept;
 
 
+
     static size_t getColumnNumber() noexcept {  return 3;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
@@ -133,14 +143,17 @@ class UserRoles
     std::string toString() const;
     Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
     /// Relationship interfaces
+
     Users getUsers(const drogon::orm::DbClientPtr &clientPtr) const;
     void getUsers(const drogon::orm::DbClientPtr &clientPtr,
                   const std::function<void(Users)> &rcb,
                   const drogon::orm::ExceptionCallback &ecb) const;
+
     Roles getRoles(const drogon::orm::DbClientPtr &clientPtr) const;
     void getRoles(const drogon::orm::DbClientPtr &clientPtr,
                   const std::function<void(Roles)> &rcb,
                   const drogon::orm::ExceptionCallback &ecb) const;
+
   private:
     friend drogon::orm::Mapper<UserRoles>;
     friend drogon::orm::BaseBuilder<UserRoles, true, true>;
@@ -159,6 +172,7 @@ class UserRoles
     std::shared_ptr<int32_t> userId_;
     std::shared_ptr<int32_t> roleId_;
     std::shared_ptr<::trantor::Date> assignedAt_;
+
     struct MetaData
     {
         const std::string colName_;
@@ -174,13 +188,17 @@ class UserRoles
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
+
         static const std::string sql="select * from " + tableName + " where user_id = $1 and role_id = $2";
+
         return sql;
     }
 
     static const std::string &sqlForDeletingByPrimaryKey()
     {
+
         static const std::string sql="delete from " + tableName + " where user_id = $1 and role_id = $2";
+
         return sql;
     }
     std::string sqlForInserting(bool &needSelection) const
@@ -188,11 +206,13 @@ class UserRoles
         std::string sql="insert into " + tableName + " (";
         size_t parametersCount = 0;
         needSelection = false;
+
         if(dirtyFlag_[0])
         {
             sql += "user_id,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[1])
         {
             sql += "role_id,";
@@ -200,10 +220,12 @@ class UserRoles
         }
         sql += "assigned_at,";
         ++parametersCount;
+
         if(!dirtyFlag_[2])
         {
             needSelection=true;
         }
+
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -212,32 +234,45 @@ class UserRoles
         else
             sql += ") values (";
 
+
         int placeholder=1;
         char placeholderStr[64];
         size_t n=0;
+
         if(dirtyFlag_[0])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[1])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[2])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(parametersCount > 0)
         {
             sql.resize(sql.length() - 1);
         }
+
         if(needSelection)
         {
             sql.append(") returning *");
@@ -246,9 +281,11 @@ class UserRoles
         {
             sql.append(1, ')');
         }
+
         LOG_TRACE << sql;
         return sql;
     }
 };
 } // namespace fulla_db
+
 } // namespace drogon_model

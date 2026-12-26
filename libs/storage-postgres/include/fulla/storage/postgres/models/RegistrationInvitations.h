@@ -1,3 +1,4 @@
+
 /**
  *
  *  RegistrationInvitations.h
@@ -38,7 +39,10 @@ namespace drogon_model
 {
 namespace fulla_db
 {
+
+
 class Users;
+
 
 class RegistrationInvitations
 {
@@ -56,14 +60,19 @@ class RegistrationInvitations
         static const std::string _used_at;
         static const std::string _last_used_by;
         static const std::string _created_at;
+
     };
 
     static const int primaryKeyNumber;
     static const std::string tableName;
     static const bool hasPrimaryKey;
+
     static const std::string primaryKeyName;
+
     using PrimaryKeyType = int32_t;
     const PrimaryKeyType &getPrimaryKey() const;
+
+
 
     /**
      * @brief constructor
@@ -202,6 +211,7 @@ class RegistrationInvitations
     void setCreatedAt(const ::trantor::Date &pCreatedAt) noexcept;
 
 
+
     static size_t getColumnNumber() noexcept {  return 11;  }
     static const std::string &getColumnName(size_t index) noexcept(false);
 
@@ -209,10 +219,12 @@ class RegistrationInvitations
     std::string toString() const;
     Json::Value toMasqueradedJson(const std::vector<std::string> &pMasqueradingVector) const;
     /// Relationship interfaces
+
     Users getUsers(const drogon::orm::DbClientPtr &clientPtr) const;
     void getUsers(const drogon::orm::DbClientPtr &clientPtr,
                   const std::function<void(Users)> &rcb,
                   const drogon::orm::ExceptionCallback &ecb) const;
+
   private:
     friend drogon::orm::Mapper<RegistrationInvitations>;
     friend drogon::orm::BaseBuilder<RegistrationInvitations, true, true>;
@@ -239,6 +251,7 @@ class RegistrationInvitations
     std::shared_ptr<::trantor::Date> usedAt_;
     std::shared_ptr<int32_t> lastUsedBy_;
     std::shared_ptr<::trantor::Date> createdAt_;
+
     struct MetaData
     {
         const std::string colName_;
@@ -254,13 +267,19 @@ class RegistrationInvitations
   public:
     static const std::string &sqlForFindingByPrimaryKey()
     {
+
         static const std::string sql="select * from " + tableName + " where id = $1";
+
+
         return sql;
     }
 
     static const std::string &sqlForDeletingByPrimaryKey()
     {
+
         static const std::string sql="delete from " + tableName + " where id = $1";
+
+
         return sql;
     }
     std::string sqlForInserting(bool &needSelection) const
@@ -270,16 +289,19 @@ class RegistrationInvitations
         needSelection = false;
             sql += "id,";
             ++parametersCount;
+
         if(dirtyFlag_[1])
         {
             sql += "code_hash,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[2])
         {
             sql += "created_by,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[3])
         {
             sql += "email,";
@@ -287,31 +309,37 @@ class RegistrationInvitations
         }
         sql += "max_uses,";
         ++parametersCount;
+
         if(!dirtyFlag_[4])
         {
             needSelection=true;
         }
         sql += "used_count,";
         ++parametersCount;
+
         if(!dirtyFlag_[5])
         {
             needSelection=true;
         }
+
         if(dirtyFlag_[6])
         {
             sql += "expires_at,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[7])
         {
             sql += "revoked_at,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[8])
         {
             sql += "used_at,";
             ++parametersCount;
         }
+
         if(dirtyFlag_[9])
         {
             sql += "last_used_by,";
@@ -319,11 +347,13 @@ class RegistrationInvitations
         }
         sql += "created_at,";
         ++parametersCount;
+
         if(!dirtyFlag_[10])
         {
             needSelection=true;
         }
         needSelection=true;
+
         if(parametersCount > 0)
         {
             sql[sql.length()-1]=')';
@@ -332,76 +362,113 @@ class RegistrationInvitations
         else
             sql += ") values (";
 
+
         int placeholder=1;
         char placeholderStr[64];
         size_t n=0;
+
         sql +="default,";
+
         if(dirtyFlag_[1])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[2])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[3])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[4])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[5])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(dirtyFlag_[6])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[7])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[8])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[9])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         if(dirtyFlag_[10])
         {
+
             n = snprintf(placeholderStr,sizeof(placeholderStr),"$%d,",placeholder++);
             sql.append(placeholderStr, n);
+
         }
+
         else
         {
             sql +="default,";
         }
+
         if(parametersCount > 0)
         {
             sql.resize(sql.length() - 1);
         }
+
         if(needSelection)
         {
             sql.append(") returning *");
@@ -410,9 +477,11 @@ class RegistrationInvitations
         {
             sql.append(1, ')');
         }
+
         LOG_TRACE << sql;
         return sql;
     }
 };
 } // namespace fulla_db
+
 } // namespace drogon_model

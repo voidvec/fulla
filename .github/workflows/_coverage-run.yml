@@ -50,7 +50,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc g++ cmake ccache uuid-dev redis-tools gcovr
-          pip install conan
+          pip install "conan==2.22.1"
           conan profile detect --force
 
       - name: Cache Conan packages
@@ -76,6 +76,7 @@ jobs:
 
       - name: Configure CMake using Conan (Debug + FULLA_TEST_COVERAGE=ON)
         run: |
+          conan export tools/conan/drogon
           conan install . --output-folder=build/$PRESET --build=missing \
             -s build_type=Debug -s compiler.cppstd=17
           # drogon_ctl lives in the Conan package cache, not in $PATH;

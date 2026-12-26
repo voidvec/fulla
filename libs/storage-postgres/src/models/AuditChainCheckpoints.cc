@@ -1,3 +1,4 @@
+
 /**
  *
  *  AuditChainCheckpoints.cc
@@ -6,22 +7,38 @@
  */
 
 #include "AuditChainCheckpoints.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string AuditChainCheckpoints::Cols::_id = "\"id\"";
+
 const std::string AuditChainCheckpoints::Cols::_stream_id = "\"stream_id\"";
+
 const std::string AuditChainCheckpoints::Cols::_up_to_sequence = "\"up_to_sequence\"";
+
 const std::string AuditChainCheckpoints::Cols::_head_hash = "\"head_hash\"";
+
 const std::string AuditChainCheckpoints::Cols::_key_id = "\"key_id\"";
+
 const std::string AuditChainCheckpoints::Cols::_signature_b64url = "\"signature_b64url\"";
+
 const std::string AuditChainCheckpoints::Cols::_created_at = "\"created_at\"";
+
+
 const std::string AuditChainCheckpoints::primaryKeyName = "id";
+
+
 const bool AuditChainCheckpoints::hasPrimaryKey = true;
+
 const std::string AuditChainCheckpoints::tableName = "\"audit_chain_checkpoints\"";
 
 const std::vector<typename AuditChainCheckpoints::MetaData> AuditChainCheckpoints::metaData_={
@@ -32,6 +49,7 @@ const std::vector<typename AuditChainCheckpoints::MetaData> AuditChainCheckpoint
 {"key_id","std::string","character varying",128,0,0,1},
 {"signature_b64url","std::string","text",0,0,0,1},
 {"created_at","::trantor::Date","timestamp with time zone",0,0,0,1}
+
 };
 const std::string &AuditChainCheckpoints::getColumnName(size_t index) noexcept(false)
 {
@@ -42,35 +60,55 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Row &r, const ssize_t indexOf
 {
     if(indexOffset < 0)
     {
+
         if(!r["id"].isNull())
         {
+
             id_=std::make_shared<int64_t>(r["id"].as<int64_t>());
+
         }
+
         if(!r["stream_id"].isNull())
         {
+
             streamId_=std::make_shared<std::string>(r["stream_id"].as<std::string>());
+
         }
+
         if(!r["up_to_sequence"].isNull())
         {
+
             upToSequence_=std::make_shared<int64_t>(r["up_to_sequence"].as<int64_t>());
+
         }
+
         if(!r["head_hash"].isNull())
         {
+
             headHash_=std::make_shared<std::string>(r["head_hash"].as<std::string>());
+
         }
+
         if(!r["key_id"].isNull())
         {
+
             keyId_=std::make_shared<std::string>(r["key_id"].as<std::string>());
+
         }
+
         if(!r["signature_b64url"].isNull())
         {
+
             signatureB64url_=std::make_shared<std::string>(r["signature_b64url"].as<std::string>());
+
         }
+
         if(!r["created_at"].isNull())
         {
             auto timeStr = r["created_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -88,6 +126,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Row &r, const ssize_t indexOf
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
     else
     {
@@ -98,42 +137,62 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Row &r, const ssize_t indexOf
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             id_=std::make_shared<int64_t>(r[index].as<int64_t>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             streamId_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             upToSequence_=std::make_shared<int64_t>(r[index].as<int64_t>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             headHash_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
+
             keyId_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 5;
         if(!r[index].isNull())
         {
+
             signatureB64url_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 6;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -151,6 +210,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Row &r, const ssize_t indexOf
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
 
 }
@@ -162,6 +222,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson, const std
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -170,6 +231,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson, const std
             id_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -178,6 +240,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson, const std
             streamId_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -186,6 +249,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson, const std
             upToSequence_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[2]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -194,6 +258,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson, const std
             headHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -202,6 +267,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson, const std
             keyId_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -210,6 +276,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson, const std
             signatureB64url_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -218,6 +285,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson, const std
             auto timeStr = pJson[pMasqueradingVector[6]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -236,10 +304,12 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson, const std
             }
         }
     }
+
 }
 
 AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         dirtyFlag_[0]=true;
@@ -248,6 +318,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson) noexcept(
             id_=std::make_shared<int64_t>((int64_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("stream_id"))
     {
         dirtyFlag_[1]=true;
@@ -256,6 +327,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson) noexcept(
             streamId_=std::make_shared<std::string>(pJson["stream_id"].asString());
         }
     }
+
     if(pJson.isMember("up_to_sequence"))
     {
         dirtyFlag_[2]=true;
@@ -264,6 +336,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson) noexcept(
             upToSequence_=std::make_shared<int64_t>((int64_t)pJson["up_to_sequence"].asInt64());
         }
     }
+
     if(pJson.isMember("head_hash"))
     {
         dirtyFlag_[3]=true;
@@ -272,6 +345,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson) noexcept(
             headHash_=std::make_shared<std::string>(pJson["head_hash"].asString());
         }
     }
+
     if(pJson.isMember("key_id"))
     {
         dirtyFlag_[4]=true;
@@ -280,6 +354,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson) noexcept(
             keyId_=std::make_shared<std::string>(pJson["key_id"].asString());
         }
     }
+
     if(pJson.isMember("signature_b64url"))
     {
         dirtyFlag_[5]=true;
@@ -288,6 +363,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson) noexcept(
             signatureB64url_=std::make_shared<std::string>(pJson["signature_b64url"].asString());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[6]=true;
@@ -296,6 +372,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson) noexcept(
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -314,6 +391,7 @@ AuditChainCheckpoints::AuditChainCheckpoints(const Json::Value &pJson) noexcept(
             }
         }
     }
+
 }
 
 void AuditChainCheckpoints::updateByMasqueradedJson(const Json::Value &pJson,
@@ -324,6 +402,7 @@ void AuditChainCheckpoints::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -331,6 +410,7 @@ void AuditChainCheckpoints::updateByMasqueradedJson(const Json::Value &pJson,
             id_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[0]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -339,6 +419,7 @@ void AuditChainCheckpoints::updateByMasqueradedJson(const Json::Value &pJson,
             streamId_=std::make_shared<std::string>(pJson[pMasqueradingVector[1]].asString());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -347,6 +428,7 @@ void AuditChainCheckpoints::updateByMasqueradedJson(const Json::Value &pJson,
             upToSequence_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[2]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -355,6 +437,7 @@ void AuditChainCheckpoints::updateByMasqueradedJson(const Json::Value &pJson,
             headHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[3]].asString());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -363,6 +446,7 @@ void AuditChainCheckpoints::updateByMasqueradedJson(const Json::Value &pJson,
             keyId_=std::make_shared<std::string>(pJson[pMasqueradingVector[4]].asString());
         }
     }
+
     if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
     {
         dirtyFlag_[5] = true;
@@ -371,6 +455,7 @@ void AuditChainCheckpoints::updateByMasqueradedJson(const Json::Value &pJson,
             signatureB64url_=std::make_shared<std::string>(pJson[pMasqueradingVector[5]].asString());
         }
     }
+
     if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
     {
         dirtyFlag_[6] = true;
@@ -379,6 +464,7 @@ void AuditChainCheckpoints::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[6]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -397,10 +483,12 @@ void AuditChainCheckpoints::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
 }
 
 void AuditChainCheckpoints::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("id"))
     {
         if(!pJson["id"].isNull())
@@ -408,6 +496,7 @@ void AuditChainCheckpoints::updateByJson(const Json::Value &pJson) noexcept(fals
             id_=std::make_shared<int64_t>((int64_t)pJson["id"].asInt64());
         }
     }
+
     if(pJson.isMember("stream_id"))
     {
         dirtyFlag_[1] = true;
@@ -416,6 +505,7 @@ void AuditChainCheckpoints::updateByJson(const Json::Value &pJson) noexcept(fals
             streamId_=std::make_shared<std::string>(pJson["stream_id"].asString());
         }
     }
+
     if(pJson.isMember("up_to_sequence"))
     {
         dirtyFlag_[2] = true;
@@ -424,6 +514,7 @@ void AuditChainCheckpoints::updateByJson(const Json::Value &pJson) noexcept(fals
             upToSequence_=std::make_shared<int64_t>((int64_t)pJson["up_to_sequence"].asInt64());
         }
     }
+
     if(pJson.isMember("head_hash"))
     {
         dirtyFlag_[3] = true;
@@ -432,6 +523,7 @@ void AuditChainCheckpoints::updateByJson(const Json::Value &pJson) noexcept(fals
             headHash_=std::make_shared<std::string>(pJson["head_hash"].asString());
         }
     }
+
     if(pJson.isMember("key_id"))
     {
         dirtyFlag_[4] = true;
@@ -440,6 +532,7 @@ void AuditChainCheckpoints::updateByJson(const Json::Value &pJson) noexcept(fals
             keyId_=std::make_shared<std::string>(pJson["key_id"].asString());
         }
     }
+
     if(pJson.isMember("signature_b64url"))
     {
         dirtyFlag_[5] = true;
@@ -448,6 +541,7 @@ void AuditChainCheckpoints::updateByJson(const Json::Value &pJson) noexcept(fals
             signatureB64url_=std::make_shared<std::string>(pJson["signature_b64url"].asString());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[6] = true;
@@ -456,6 +550,7 @@ void AuditChainCheckpoints::updateByJson(const Json::Value &pJson) noexcept(fals
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -474,6 +569,7 @@ void AuditChainCheckpoints::updateByJson(const Json::Value &pJson) noexcept(fals
             }
         }
     }
+
 }
 
 const int64_t &AuditChainCheckpoints::getValueOfId() const noexcept
@@ -624,6 +720,7 @@ void AuditChainCheckpoints::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &AuditChainCheckpoints::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -633,12 +730,14 @@ const std::vector<std::string> &AuditChainCheckpoints::insertColumns() noexcept
         "key_id",
         "signature_b64url",
         "created_at"
+
     };
     return inCols;
 }
 
 void AuditChainCheckpoints::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getStreamId())
@@ -650,6 +749,7 @@ void AuditChainCheckpoints::outputArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getUpToSequence())
@@ -661,6 +761,7 @@ void AuditChainCheckpoints::outputArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getHeadHash())
@@ -672,6 +773,7 @@ void AuditChainCheckpoints::outputArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getKeyId())
@@ -683,6 +785,7 @@ void AuditChainCheckpoints::outputArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getSignatureB64url())
@@ -694,6 +797,7 @@ void AuditChainCheckpoints::outputArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getCreatedAt())
@@ -705,40 +809,49 @@ void AuditChainCheckpoints::outputArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> AuditChainCheckpoints::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     if(dirtyFlag_[5])
     {
         ret.push_back(getColumnName(5));
     }
+
     if(dirtyFlag_[6])
     {
         ret.push_back(getColumnName(6));
     }
+
     return ret;
 }
 
 void AuditChainCheckpoints::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[1])
     {
         if(getStreamId())
@@ -750,6 +863,7 @@ void AuditChainCheckpoints::updateArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getUpToSequence())
@@ -761,6 +875,7 @@ void AuditChainCheckpoints::updateArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getHeadHash())
@@ -772,6 +887,7 @@ void AuditChainCheckpoints::updateArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getKeyId())
@@ -783,6 +899,7 @@ void AuditChainCheckpoints::updateArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[5])
     {
         if(getSignatureB64url())
@@ -794,6 +911,7 @@ void AuditChainCheckpoints::updateArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[6])
     {
         if(getCreatedAt())
@@ -805,66 +923,89 @@ void AuditChainCheckpoints::updateArgs(drogon::orm::internal::SqlBinder &binder)
             binder << nullptr;
         }
     }
+
 }
 Json::Value AuditChainCheckpoints::toJson() const
 {
     Json::Value ret;
+
     if(getId())
     {
+
         ret["id"]=(Json::Int64)getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getStreamId())
     {
+
         ret["stream_id"]=getValueOfStreamId();
+
     }
     else
     {
         ret["stream_id"]=Json::Value();
     }
+
     if(getUpToSequence())
     {
+
         ret["up_to_sequence"]=(Json::Int64)getValueOfUpToSequence();
+
     }
     else
     {
         ret["up_to_sequence"]=Json::Value();
     }
+
     if(getHeadHash())
     {
+
         ret["head_hash"]=getValueOfHeadHash();
+
     }
     else
     {
         ret["head_hash"]=Json::Value();
     }
+
     if(getKeyId())
     {
+
         ret["key_id"]=getValueOfKeyId();
+
     }
     else
     {
         ret["key_id"]=Json::Value();
     }
+
     if(getSignatureB64url())
     {
+
         ret["signature_b64url"]=getValueOfSignatureB64url();
+
     }
     else
     {
         ret["signature_b64url"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -879,207 +1020,264 @@ Json::Value AuditChainCheckpoints::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 7)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getId())
             {
+
                 ret[pMasqueradingVector[0]]=(Json::Int64)getValueOfId();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getStreamId())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfStreamId();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getUpToSequence())
             {
+
                 ret[pMasqueradingVector[2]]=(Json::Int64)getValueOfUpToSequence();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getHeadHash())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfHeadHash();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getKeyId())
             {
+
                 ret[pMasqueradingVector[4]]=getValueOfKeyId();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[5].empty())
         {
             if(getSignatureB64url())
             {
+
                 ret[pMasqueradingVector[5]]=getValueOfSignatureB64url();
+
             }
             else
             {
                 ret[pMasqueradingVector[5]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[6].empty())
         {
             if(getCreatedAt())
             {
+
                 ret[pMasqueradingVector[6]]=getCreatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[6]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getId())
     {
+
         ret["id"]=(Json::Int64)getValueOfId();
+
     }
     else
     {
         ret["id"]=Json::Value();
     }
+
     if(getStreamId())
     {
+
         ret["stream_id"]=getValueOfStreamId();
+
     }
     else
     {
         ret["stream_id"]=Json::Value();
     }
+
     if(getUpToSequence())
     {
+
         ret["up_to_sequence"]=(Json::Int64)getValueOfUpToSequence();
+
     }
     else
     {
         ret["up_to_sequence"]=Json::Value();
     }
+
     if(getHeadHash())
     {
+
         ret["head_hash"]=getValueOfHeadHash();
+
     }
     else
     {
         ret["head_hash"]=Json::Value();
     }
+
     if(getKeyId())
     {
+
         ret["key_id"]=getValueOfKeyId();
+
     }
     else
     {
         ret["key_id"]=Json::Value();
     }
+
     if(getSignatureB64url())
     {
+
         ret["signature_b64url"]=getValueOfSignatureB64url();
+
     }
     else
     {
         ret["signature_b64url"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     return ret;
 }
 
 bool AuditChainCheckpoints::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, true))
             return false;
     }
+
     if(pJson.isMember("stream_id"))
     {
         if(!validJsonOfField(1, "stream_id", pJson["stream_id"], err, true))
             return false;
     }
+
     else
     {
         err="The stream_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("up_to_sequence"))
     {
         if(!validJsonOfField(2, "up_to_sequence", pJson["up_to_sequence"], err, true))
             return false;
     }
+
     else
     {
         err="The up_to_sequence column cannot be null";
         return false;
     }
+
     if(pJson.isMember("head_hash"))
     {
         if(!validJsonOfField(3, "head_hash", pJson["head_hash"], err, true))
             return false;
     }
+
     else
     {
         err="The head_hash column cannot be null";
         return false;
     }
+
     if(pJson.isMember("key_id"))
     {
         if(!validJsonOfField(4, "key_id", pJson["key_id"], err, true))
             return false;
     }
+
     else
     {
         err="The key_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("signature_b64url"))
     {
         if(!validJsonOfField(5, "signature_b64url", pJson["signature_b64url"], err, true))
             return false;
     }
+
     else
     {
         err="The signature_b64url column cannot be null";
         return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(6, "created_at", pJson["created_at"], err, true))
             return false;
     }
+
     return true;
 }
 bool AuditChainCheckpoints::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -1092,6 +1290,7 @@ bool AuditChainCheckpoints::validateMasqueradedJsonForCreation(const Json::Value
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -1099,7 +1298,9 @@ bool AuditChainCheckpoints::validateMasqueradedJsonForCreation(const Json::Value
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -1107,12 +1308,15 @@ bool AuditChainCheckpoints::validateMasqueradedJsonForCreation(const Json::Value
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -1120,12 +1324,15 @@ bool AuditChainCheckpoints::validateMasqueradedJsonForCreation(const Json::Value
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[2] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -1133,12 +1340,15 @@ bool AuditChainCheckpoints::validateMasqueradedJsonForCreation(const Json::Value
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[3] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -1146,12 +1356,15 @@ bool AuditChainCheckpoints::validateMasqueradedJsonForCreation(const Json::Value
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[4] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[5].empty())
       {
           if(pJson.isMember(pMasqueradingVector[5]))
@@ -1159,12 +1372,15 @@ bool AuditChainCheckpoints::validateMasqueradedJsonForCreation(const Json::Value
               if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[5] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[6].empty())
       {
           if(pJson.isMember(pMasqueradingVector[6]))
@@ -1172,7 +1388,9 @@ bool AuditChainCheckpoints::validateMasqueradedJsonForCreation(const Json::Value
               if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1183,46 +1401,55 @@ bool AuditChainCheckpoints::validateMasqueradedJsonForCreation(const Json::Value
 }
 bool AuditChainCheckpoints::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("id"))
     {
         if(!validJsonOfField(0, "id", pJson["id"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("stream_id"))
     {
         if(!validJsonOfField(1, "stream_id", pJson["stream_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("up_to_sequence"))
     {
         if(!validJsonOfField(2, "up_to_sequence", pJson["up_to_sequence"], err, false))
             return false;
     }
+
     if(pJson.isMember("head_hash"))
     {
         if(!validJsonOfField(3, "head_hash", pJson["head_hash"], err, false))
             return false;
     }
+
     if(pJson.isMember("key_id"))
     {
         if(!validJsonOfField(4, "key_id", pJson["key_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("signature_b64url"))
     {
         if(!validJsonOfField(5, "signature_b64url", pJson["signature_b64url"], err, false))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(6, "created_at", pJson["created_at"], err, false))
             return false;
     }
+
     return true;
 }
 bool AuditChainCheckpoints::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -1235,46 +1462,55 @@ bool AuditChainCheckpoints::validateMasqueradedJsonForUpdate(const Json::Value &
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[5].empty() && pJson.isMember(pMasqueradingVector[5]))
       {
           if(!validJsonOfField(5, pMasqueradingVector[5], pJson[pMasqueradingVector[5]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[6].empty() && pJson.isMember(pMasqueradingVector[6]))
       {
           if(!validJsonOfField(6, pMasqueradingVector[6], pJson[pMasqueradingVector[6]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1291,122 +1527,153 @@ bool AuditChainCheckpoints::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(isForCreation)
             {
                 err="The automatic primary key cannot be set";
                 return false;
             }
+
             if(!pJson.isInt64())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 64)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 64)";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt64())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 64)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 64)";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 128)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 128)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 128)";
                 return false;
             }
+
             break;
+
         case 5:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 6:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+

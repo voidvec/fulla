@@ -1,3 +1,4 @@
+
 /**
  *
  *  PasswordResetTokens.cc
@@ -6,21 +7,36 @@
  */
 
 #include "PasswordResetTokens.h"
+
 #include "Users.h"
+
 #include <drogon/utils/Utilities.h>
+
 #include <string>
+
 
 using namespace drogon;
 using namespace drogon::orm;
 using namespace drogon_model::fulla_db;
 
+
+
 const std::string PasswordResetTokens::Cols::_token_hash = "\"token_hash\"";
+
 const std::string PasswordResetTokens::Cols::_user_id = "\"user_id\"";
+
 const std::string PasswordResetTokens::Cols::_expires_at = "\"expires_at\"";
+
 const std::string PasswordResetTokens::Cols::_used = "\"used\"";
+
 const std::string PasswordResetTokens::Cols::_created_at = "\"created_at\"";
+
+
 const std::string PasswordResetTokens::primaryKeyName = "token_hash";
+
+
 const bool PasswordResetTokens::hasPrimaryKey = true;
+
 const std::string PasswordResetTokens::tableName = "\"password_reset_tokens\"";
 
 const std::vector<typename PasswordResetTokens::MetaData> PasswordResetTokens::metaData_={
@@ -29,6 +45,7 @@ const std::vector<typename PasswordResetTokens::MetaData> PasswordResetTokens::m
 {"expires_at","int64_t","bigint",8,0,0,1},
 {"used","bool","boolean",1,0,0,0},
 {"created_at","::trantor::Date","timestamp without time zone",0,0,0,0}
+
 };
 const std::string &PasswordResetTokens::getColumnName(size_t index) noexcept(false)
 {
@@ -39,27 +56,41 @@ PasswordResetTokens::PasswordResetTokens(const Row &r, const ssize_t indexOffset
 {
     if(indexOffset < 0)
     {
+
         if(!r["token_hash"].isNull())
         {
+
             tokenHash_=std::make_shared<std::string>(r["token_hash"].as<std::string>());
+
         }
+
         if(!r["user_id"].isNull())
         {
+
             userId_=std::make_shared<int32_t>(r["user_id"].as<int32_t>());
+
         }
+
         if(!r["expires_at"].isNull())
         {
+
             expiresAt_=std::make_shared<int64_t>(r["expires_at"].as<int64_t>());
+
         }
+
         if(!r["used"].isNull())
         {
+
             used_=std::make_shared<bool>(r["used"].as<bool>());
+
         }
+
         if(!r["created_at"].isNull())
         {
             auto timeStr = r["created_at"].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -77,6 +108,7 @@ PasswordResetTokens::PasswordResetTokens(const Row &r, const ssize_t indexOffset
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
     else
     {
@@ -87,32 +119,46 @@ PasswordResetTokens::PasswordResetTokens(const Row &r, const ssize_t indexOffset
             return;
         }
         size_t index;
+
         index = offset + 0;
         if(!r[index].isNull())
         {
+
             tokenHash_=std::make_shared<std::string>(r[index].as<std::string>());
+
         }
+
         index = offset + 1;
         if(!r[index].isNull())
         {
+
             userId_=std::make_shared<int32_t>(r[index].as<int32_t>());
+
         }
+
         index = offset + 2;
         if(!r[index].isNull())
         {
+
             expiresAt_=std::make_shared<int64_t>(r[index].as<int64_t>());
+
         }
+
         index = offset + 3;
         if(!r[index].isNull())
         {
+
             used_=std::make_shared<bool>(r[index].as<bool>());
+
         }
+
         index = offset + 4;
         if(!r[index].isNull())
         {
             auto timeStr = r[index].as<std::string>();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -130,6 +176,7 @@ PasswordResetTokens::PasswordResetTokens(const Row &r, const ssize_t indexOffset
                 createdAt_=std::make_shared<::trantor::Date>(t*1000000+decimalNum);
             }
         }
+
     }
 
 }
@@ -141,6 +188,7 @@ PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson, const std::ve
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         dirtyFlag_[0] = true;
@@ -149,6 +197,7 @@ PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson, const std::ve
             tokenHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[0]].asString());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -157,6 +206,7 @@ PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson, const std::ve
             userId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[1]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -165,6 +215,7 @@ PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson, const std::ve
             expiresAt_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[2]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -173,6 +224,7 @@ PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson, const std::ve
             used_=std::make_shared<bool>(pJson[pMasqueradingVector[3]].asBool());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -181,6 +233,7 @@ PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson, const std::ve
             auto timeStr = pJson[pMasqueradingVector[4]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -199,10 +252,12 @@ PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson, const std::ve
             }
         }
     }
+
 }
 
 PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("token_hash"))
     {
         dirtyFlag_[0]=true;
@@ -211,6 +266,7 @@ PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson) noexcept(fals
             tokenHash_=std::make_shared<std::string>(pJson["token_hash"].asString());
         }
     }
+
     if(pJson.isMember("user_id"))
     {
         dirtyFlag_[1]=true;
@@ -219,6 +275,7 @@ PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson) noexcept(fals
             userId_=std::make_shared<int32_t>((int32_t)pJson["user_id"].asInt64());
         }
     }
+
     if(pJson.isMember("expires_at"))
     {
         dirtyFlag_[2]=true;
@@ -227,6 +284,7 @@ PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson) noexcept(fals
             expiresAt_=std::make_shared<int64_t>((int64_t)pJson["expires_at"].asInt64());
         }
     }
+
     if(pJson.isMember("used"))
     {
         dirtyFlag_[3]=true;
@@ -235,6 +293,7 @@ PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson) noexcept(fals
             used_=std::make_shared<bool>(pJson["used"].asBool());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[4]=true;
@@ -243,6 +302,7 @@ PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson) noexcept(fals
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -261,6 +321,7 @@ PasswordResetTokens::PasswordResetTokens(const Json::Value &pJson) noexcept(fals
             }
         }
     }
+
 }
 
 void PasswordResetTokens::updateByMasqueradedJson(const Json::Value &pJson,
@@ -271,6 +332,7 @@ void PasswordResetTokens::updateByMasqueradedJson(const Json::Value &pJson,
         LOG_ERROR << "Bad masquerading vector";
         return;
     }
+
     if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
     {
         if(!pJson[pMasqueradingVector[0]].isNull())
@@ -278,6 +340,7 @@ void PasswordResetTokens::updateByMasqueradedJson(const Json::Value &pJson,
             tokenHash_=std::make_shared<std::string>(pJson[pMasqueradingVector[0]].asString());
         }
     }
+
     if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
     {
         dirtyFlag_[1] = true;
@@ -286,6 +349,7 @@ void PasswordResetTokens::updateByMasqueradedJson(const Json::Value &pJson,
             userId_=std::make_shared<int32_t>((int32_t)pJson[pMasqueradingVector[1]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
     {
         dirtyFlag_[2] = true;
@@ -294,6 +358,7 @@ void PasswordResetTokens::updateByMasqueradedJson(const Json::Value &pJson,
             expiresAt_=std::make_shared<int64_t>((int64_t)pJson[pMasqueradingVector[2]].asInt64());
         }
     }
+
     if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
     {
         dirtyFlag_[3] = true;
@@ -302,6 +367,7 @@ void PasswordResetTokens::updateByMasqueradedJson(const Json::Value &pJson,
             used_=std::make_shared<bool>(pJson[pMasqueradingVector[3]].asBool());
         }
     }
+
     if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
     {
         dirtyFlag_[4] = true;
@@ -310,6 +376,7 @@ void PasswordResetTokens::updateByMasqueradedJson(const Json::Value &pJson,
             auto timeStr = pJson[pMasqueradingVector[4]].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -328,10 +395,12 @@ void PasswordResetTokens::updateByMasqueradedJson(const Json::Value &pJson,
             }
         }
     }
+
 }
 
 void PasswordResetTokens::updateByJson(const Json::Value &pJson) noexcept(false)
 {
+
     if(pJson.isMember("token_hash"))
     {
         if(!pJson["token_hash"].isNull())
@@ -339,6 +408,7 @@ void PasswordResetTokens::updateByJson(const Json::Value &pJson) noexcept(false)
             tokenHash_=std::make_shared<std::string>(pJson["token_hash"].asString());
         }
     }
+
     if(pJson.isMember("user_id"))
     {
         dirtyFlag_[1] = true;
@@ -347,6 +417,7 @@ void PasswordResetTokens::updateByJson(const Json::Value &pJson) noexcept(false)
             userId_=std::make_shared<int32_t>((int32_t)pJson["user_id"].asInt64());
         }
     }
+
     if(pJson.isMember("expires_at"))
     {
         dirtyFlag_[2] = true;
@@ -355,6 +426,7 @@ void PasswordResetTokens::updateByJson(const Json::Value &pJson) noexcept(false)
             expiresAt_=std::make_shared<int64_t>((int64_t)pJson["expires_at"].asInt64());
         }
     }
+
     if(pJson.isMember("used"))
     {
         dirtyFlag_[3] = true;
@@ -363,6 +435,7 @@ void PasswordResetTokens::updateByJson(const Json::Value &pJson) noexcept(false)
             used_=std::make_shared<bool>(pJson["used"].asBool());
         }
     }
+
     if(pJson.isMember("created_at"))
     {
         dirtyFlag_[4] = true;
@@ -371,6 +444,7 @@ void PasswordResetTokens::updateByJson(const Json::Value &pJson) noexcept(false)
             auto timeStr = pJson["created_at"].asString();
             struct tm stm;
             memset(&stm,0,sizeof(stm));
+            stm.tm_isdst = -1;
             auto p = strptime(timeStr.c_str(),"%Y-%m-%d %H:%M:%S",&stm);
             time_t t = mktime(&stm);
             size_t decimalNum = 0;
@@ -389,6 +463,7 @@ void PasswordResetTokens::updateByJson(const Json::Value &pJson) noexcept(false)
             }
         }
     }
+
 }
 
 const std::string &PasswordResetTokens::getValueOfTokenHash() const noexcept
@@ -500,6 +575,7 @@ void PasswordResetTokens::updateId(const uint64_t id)
 {
 }
 
+
 const std::vector<std::string> &PasswordResetTokens::insertColumns() noexcept
 {
     static const std::vector<std::string> inCols={
@@ -508,12 +584,14 @@ const std::vector<std::string> &PasswordResetTokens::insertColumns() noexcept
         "expires_at",
         "used",
         "created_at"
+
     };
     return inCols;
 }
 
 void PasswordResetTokens::outputArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[0])
     {
         if(getTokenHash())
@@ -525,6 +603,7 @@ void PasswordResetTokens::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[1])
     {
         if(getUserId())
@@ -536,6 +615,7 @@ void PasswordResetTokens::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getExpiresAt())
@@ -547,6 +627,7 @@ void PasswordResetTokens::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getUsed())
@@ -558,6 +639,7 @@ void PasswordResetTokens::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getCreatedAt())
@@ -569,36 +651,44 @@ void PasswordResetTokens::outputArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
 }
 
 const std::vector<std::string> PasswordResetTokens::updateColumns() const
 {
     std::vector<std::string> ret;
+
     if(dirtyFlag_[0])
     {
         ret.push_back(getColumnName(0));
     }
+
     if(dirtyFlag_[1])
     {
         ret.push_back(getColumnName(1));
     }
+
     if(dirtyFlag_[2])
     {
         ret.push_back(getColumnName(2));
     }
+
     if(dirtyFlag_[3])
     {
         ret.push_back(getColumnName(3));
     }
+
     if(dirtyFlag_[4])
     {
         ret.push_back(getColumnName(4));
     }
+
     return ret;
 }
 
 void PasswordResetTokens::updateArgs(drogon::orm::internal::SqlBinder &binder) const
 {
+
     if(dirtyFlag_[0])
     {
         if(getTokenHash())
@@ -610,6 +700,7 @@ void PasswordResetTokens::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[1])
     {
         if(getUserId())
@@ -621,6 +712,7 @@ void PasswordResetTokens::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[2])
     {
         if(getExpiresAt())
@@ -632,6 +724,7 @@ void PasswordResetTokens::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[3])
     {
         if(getUsed())
@@ -643,6 +736,7 @@ void PasswordResetTokens::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
     if(dirtyFlag_[4])
     {
         if(getCreatedAt())
@@ -654,50 +748,67 @@ void PasswordResetTokens::updateArgs(drogon::orm::internal::SqlBinder &binder) c
             binder << nullptr;
         }
     }
+
 }
 Json::Value PasswordResetTokens::toJson() const
 {
     Json::Value ret;
+
     if(getTokenHash())
     {
+
         ret["token_hash"]=getValueOfTokenHash();
+
     }
     else
     {
         ret["token_hash"]=Json::Value();
     }
+
     if(getUserId())
     {
+
         ret["user_id"]=getValueOfUserId();
+
     }
     else
     {
         ret["user_id"]=Json::Value();
     }
+
     if(getExpiresAt())
     {
+
         ret["expires_at"]=(Json::Int64)getValueOfExpiresAt();
+
     }
     else
     {
         ret["expires_at"]=Json::Value();
     }
+
     if(getUsed())
     {
+
         ret["used"]=getValueOfUsed();
+
     }
     else
     {
         ret["used"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     return ret;
 }
 
@@ -712,149 +823,190 @@ Json::Value PasswordResetTokens::toMasqueradedJson(
     Json::Value ret;
     if(pMasqueradingVector.size() == 5)
     {
+
         if(!pMasqueradingVector[0].empty())
         {
             if(getTokenHash())
             {
+
                 ret[pMasqueradingVector[0]]=getValueOfTokenHash();
+
             }
             else
             {
                 ret[pMasqueradingVector[0]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[1].empty())
         {
             if(getUserId())
             {
+
                 ret[pMasqueradingVector[1]]=getValueOfUserId();
+
             }
             else
             {
                 ret[pMasqueradingVector[1]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[2].empty())
         {
             if(getExpiresAt())
             {
+
                 ret[pMasqueradingVector[2]]=(Json::Int64)getValueOfExpiresAt();
+
             }
             else
             {
                 ret[pMasqueradingVector[2]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[3].empty())
         {
             if(getUsed())
             {
+
                 ret[pMasqueradingVector[3]]=getValueOfUsed();
+
             }
             else
             {
                 ret[pMasqueradingVector[3]]=Json::Value();
             }
         }
+
         if(!pMasqueradingVector[4].empty())
         {
             if(getCreatedAt())
             {
+
                 ret[pMasqueradingVector[4]]=getCreatedAt()->toDbStringLocal();
+
             }
             else
             {
                 ret[pMasqueradingVector[4]]=Json::Value();
             }
         }
+
         return ret;
     }
     LOG_ERROR << "Masquerade failed";
+
     if(getTokenHash())
     {
+
         ret["token_hash"]=getValueOfTokenHash();
+
     }
     else
     {
         ret["token_hash"]=Json::Value();
     }
+
     if(getUserId())
     {
+
         ret["user_id"]=getValueOfUserId();
+
     }
     else
     {
         ret["user_id"]=Json::Value();
     }
+
     if(getExpiresAt())
     {
+
         ret["expires_at"]=(Json::Int64)getValueOfExpiresAt();
+
     }
     else
     {
         ret["expires_at"]=Json::Value();
     }
+
     if(getUsed())
     {
+
         ret["used"]=getValueOfUsed();
+
     }
     else
     {
         ret["used"]=Json::Value();
     }
+
     if(getCreatedAt())
     {
+
         ret["created_at"]=getCreatedAt()->toDbStringLocal();
+
     }
     else
     {
         ret["created_at"]=Json::Value();
     }
+
     return ret;
 }
 
 bool PasswordResetTokens::validateJsonForCreation(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("token_hash"))
     {
         if(!validJsonOfField(0, "token_hash", pJson["token_hash"], err, true))
             return false;
     }
+
     else
     {
         err="The token_hash column cannot be null";
         return false;
     }
+
     if(pJson.isMember("user_id"))
     {
         if(!validJsonOfField(1, "user_id", pJson["user_id"], err, true))
             return false;
     }
+
     else
     {
         err="The user_id column cannot be null";
         return false;
     }
+
     if(pJson.isMember("expires_at"))
     {
         if(!validJsonOfField(2, "expires_at", pJson["expires_at"], err, true))
             return false;
     }
+
     else
     {
         err="The expires_at column cannot be null";
         return false;
     }
+
     if(pJson.isMember("used"))
     {
         if(!validJsonOfField(3, "used", pJson["used"], err, true))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(4, "created_at", pJson["created_at"], err, true))
             return false;
     }
+
     return true;
 }
 bool PasswordResetTokens::validateMasqueradedJsonForCreation(const Json::Value &pJson,
@@ -867,6 +1019,7 @@ bool PasswordResetTokens::validateMasqueradedJsonForCreation(const Json::Value &
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty())
       {
           if(pJson.isMember(pMasqueradingVector[0]))
@@ -874,12 +1027,15 @@ bool PasswordResetTokens::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[0] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[1].empty())
       {
           if(pJson.isMember(pMasqueradingVector[1]))
@@ -887,12 +1043,15 @@ bool PasswordResetTokens::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[1] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[2].empty())
       {
           if(pJson.isMember(pMasqueradingVector[2]))
@@ -900,12 +1059,15 @@ bool PasswordResetTokens::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, true))
                   return false;
           }
+
         else
         {
             err="The " + pMasqueradingVector[2] + " column cannot be null";
             return false;
         }
+
       }
+
       if(!pMasqueradingVector[3].empty())
       {
           if(pJson.isMember(pMasqueradingVector[3]))
@@ -913,7 +1075,9 @@ bool PasswordResetTokens::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, true))
                   return false;
           }
+
       }
+
       if(!pMasqueradingVector[4].empty())
       {
           if(pJson.isMember(pMasqueradingVector[4]))
@@ -921,7 +1085,9 @@ bool PasswordResetTokens::validateMasqueradedJsonForCreation(const Json::Value &
               if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, true))
                   return false;
           }
+
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -932,36 +1098,43 @@ bool PasswordResetTokens::validateMasqueradedJsonForCreation(const Json::Value &
 }
 bool PasswordResetTokens::validateJsonForUpdate(const Json::Value &pJson, std::string &err)
 {
+
     if(pJson.isMember("token_hash"))
     {
         if(!validJsonOfField(0, "token_hash", pJson["token_hash"], err, false))
             return false;
     }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
     if(pJson.isMember("user_id"))
     {
         if(!validJsonOfField(1, "user_id", pJson["user_id"], err, false))
             return false;
     }
+
     if(pJson.isMember("expires_at"))
     {
         if(!validJsonOfField(2, "expires_at", pJson["expires_at"], err, false))
             return false;
     }
+
     if(pJson.isMember("used"))
     {
         if(!validJsonOfField(3, "used", pJson["used"], err, false))
             return false;
     }
+
     if(pJson.isMember("created_at"))
     {
         if(!validJsonOfField(4, "created_at", pJson["created_at"], err, false))
             return false;
     }
+
     return true;
 }
 bool PasswordResetTokens::validateMasqueradedJsonForUpdate(const Json::Value &pJson,
@@ -974,36 +1147,43 @@ bool PasswordResetTokens::validateMasqueradedJsonForUpdate(const Json::Value &pJ
         return false;
     }
     try {
+
       if(!pMasqueradingVector[0].empty() && pJson.isMember(pMasqueradingVector[0]))
       {
           if(!validJsonOfField(0, pMasqueradingVector[0], pJson[pMasqueradingVector[0]], err, false))
               return false;
       }
+
     else
     {
         err = "The value of primary key must be set in the json object for update";
         return false;
     }
+
       if(!pMasqueradingVector[1].empty() && pJson.isMember(pMasqueradingVector[1]))
       {
           if(!validJsonOfField(1, pMasqueradingVector[1], pJson[pMasqueradingVector[1]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[2].empty() && pJson.isMember(pMasqueradingVector[2]))
       {
           if(!validJsonOfField(2, pMasqueradingVector[2], pJson[pMasqueradingVector[2]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[3].empty() && pJson.isMember(pMasqueradingVector[3]))
       {
           if(!validJsonOfField(3, pMasqueradingVector[3], pJson[pMasqueradingVector[3]], err, false))
               return false;
       }
+
       if(!pMasqueradingVector[4].empty() && pJson.isMember(pMasqueradingVector[4]))
       {
           if(!validJsonOfField(4, pMasqueradingVector[4], pJson[pMasqueradingVector[4]], err, false))
               return false;
       }
+
     }
     catch(const Json::LogicError &e)
     {
@@ -1020,78 +1200,100 @@ bool PasswordResetTokens::validJsonOfField(size_t index,
 {
     switch(index)
     {
+
         case 0:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
-            if(pJson.isString() && std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>, wchar_t>{}
-                .from_bytes(pJson.asCString()).size() > 64)
+
+            if(pJson.isString() && drogon::utils::utf8Length(pJson.asCString()) > 64)
             {
                 err="String length exceeds limit for the " +
                     fieldName +
                     " field (the maximum value is 64)";
                 return false;
             }
+
             break;
+
         case 1:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 2:
+
             if(pJson.isNull())
             {
                 err="The " + fieldName + " column cannot be null";
                 return false;
             }
+
             if(!pJson.isInt64())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 3:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isBool())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         case 4:
+
             if(pJson.isNull())
             {
                 return true;
             }
+
             if(!pJson.isString())
             {
                 err="Type error in the "+fieldName+" field";
                 return false;
             }
+
             break;
+
         default:
             err="Internal error in the server";
             return false;
     }
     return true;
 }
+
 Users PasswordResetTokens::getUsers(const DbClientPtr &clientPtr) const {
     static const std::string sql = "select * from users where id = $1";
     Result r(nullptr);
@@ -1135,3 +1337,4 @@ void PasswordResetTokens::getUsers(const DbClientPtr &clientPtr,
                }
                >> ecb;
 }
+

@@ -1,0 +1,2291 @@
+{
+  "schema_version": 1,
+  "roadmap_version": "v1.10",
+  "baseline_commit": "ae3d2979",
+  "generated_for": "DR-0.3",
+  "pilot_selection": {
+    "pilot_0": {
+      "file": "libs/drogon/src/controllers/GitHubController.cc",
+      "symbol": "GitHubController::login",
+      "prerequisite": "D10: remove unreachable gitHubAuthService_ == nullptr raw HttpClient fallback in separate PR first"
+    },
+    "pilot_1": {
+      "file": "libs/drogon/src/services/PasswordResetService.cc",
+      "symbol": "PasswordResetService",
+      "rationale": "404 LOC, real multi-hop Postgres suspension (4 Mapper + 4 SQL + 28 sharedCb), covered by 4 live HTTP integration tests"
+    }
+  },
+  "exclusions_rationale": "Synchronous handlers (DiscoveryController, JwksController, HealthController), single-step repository primitives, and generated ORM models are excluded per DR-0.3.",
+  "summary": {
+    "total_entries": 80,
+    "by_wave": {
+      "W1": 50,
+      "W2": 7,
+      "W3": 7,
+      "W4": 16
+    },
+    "by_layer": {
+      "assembly": 9,
+      "adapter-drogon": 55,
+      "domain": 16
+    },
+    "total_drogon_tests_indexed": 966
+  },
+  "entries": [
+    {
+      "id": "W1-OrgMemberService",
+      "file": "apps/server/src/organization/OrgMemberService.cc",
+      "class_hint": "OrgMemberService",
+      "layer": "assembly",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 2529,
+      "deep_nesting_lines": 912,
+      "async_metrics": {
+        "mapper": 19,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 3
+      },
+      "requires_value_refactor": true,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_AdminUser_OrgId_WriteSurfaceRemoved",
+        "Integration_P0_Storage_TokenCache_OrgBindingSurvivesBothCacheHits",
+        "Integration_P1_Admin_OrgOwnerTransfer_SoftDeletedOwnerDeadlockResolved",
+        "Integration_P1_Branding_AuthorizeContext_CarriesClientLogoAndOrgBrand",
+        "Integration_P1_OidcBatch2_EndSession_ForgedHint_Returns400",
+        "Integration_P1_OpenPlatform_OrgSlug_Uniform404",
+        "Integration_P1_OpenPlatform_Org_CreateInviteAcceptFlow",
+        "Integration_P1_OrgConsentAtomicity_ConcurrentDecisionsSerialize"
+      ]
+    },
+    {
+      "id": "W1-UserSelfServiceController",
+      "file": "libs/drogon/src/controllers/UserSelfServiceController.cc",
+      "class_hint": "UserSelfServiceController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 2479,
+      "deep_nesting_lines": 650,
+      "async_metrics": {
+        "mapper": 21,
+        "exec_sql_async": 6,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 233,
+        "callback_param": 36
+      },
+      "requires_value_refactor": true,
+      "requires_ar4_decompose_first": true,
+      "test_cases": [
+        "Integration_P0_UserSelfService_ExportMyData_StrictAllowlistAndHeaders",
+        "Integration_P0_UserSelfService_GetProfile_ReturnsAdminProfile",
+        "Integration_P1_UserSelfService_ChangePassword_EmptyBody_Returns4xx",
+        "Integration_P1_UserSelfService_ExportMyData_NoToken_Returns401",
+        "Integration_P1_UserSelfService_GetProfile_InvalidToken_Returns401",
+        "Integration_P1_UserSelfService_GetProfile_NoToken_Returns401",
+        "Integration_P1_UserSelfService_ListAuthorizedApps_Returns200"
+      ]
+    },
+    {
+      "id": "W1-ApplicationService",
+      "file": "apps/server/src/openplatform/ApplicationService.cc",
+      "class_hint": "ApplicationService",
+      "layer": "assembly",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 1962,
+      "deep_nesting_lines": 631,
+      "async_metrics": {
+        "mapper": 24,
+        "exec_sql_async": 2,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 10
+      },
+      "requires_value_refactor": true,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_ApplicationEndpoint_AllCatalogCodes_BuildResponse_AreEnvelopes",
+        "Integration_P0_ApplicationEndpoint_Live_PasswordResetConfirmMissingFields_IsEnvelope",
+        "Integration_P0_ApplicationEndpoint_Live_PasswordResetRequestMissingEmail_IsEnvelope",
+        "Integration_P0_ApplicationEndpoint_ResponderEntries_AreEnvelopes",
+        "Integration_P0_ApplicationEndpoint_UnregisteredCode_FallsBackToEnvelope",
+        "Integration_P1_ApplicationList_ParallelOwnerFailuresRespondOnce",
+        "Integration_P1_UncaughtException_ApplicationPath_ReturnsErrorEnvelope",
+        "Unit_P0_ErrorCatalogDoc_ApplicationTableMatchesCatalog"
+      ]
+    },
+    {
+      "id": "W1-UserAdminService",
+      "file": "libs/drogon/src/admin/UserAdminService.cc",
+      "class_hint": "UserAdminService",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 2193,
+      "deep_nesting_lines": 570,
+      "async_metrics": {
+        "mapper": 29,
+        "exec_sql_async": 3,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 9
+      },
+      "requires_value_refactor": true,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_AdminUser_Create_ValidBody_Returns201",
+        "Integration_P0_AdminUser_Delete_RevokesRefreshToken",
+        "Integration_P0_AdminUser_Delete_SoftDelete_HidesUser",
+        "Integration_P0_AdminUser_GetRoles_AdminUser_Returns200WithAdminRole",
+        "Integration_P0_AdminUser_Get_AdminUser_Returns200",
+        "Integration_P0_AdminUser_LastAdminGuard_409",
+        "Integration_P0_AdminUser_List_Pagination",
+        "Integration_P0_AdminUser_List_WithAdminToken_Returns200"
+      ]
+    },
+    {
+      "id": "W1-ClientManagementService",
+      "file": "libs/drogon/src/admin/ClientManagementService.cc",
+      "class_hint": "ClientManagementService",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 1648,
+      "deep_nesting_lines": 332,
+      "async_metrics": {
+        "mapper": 22,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 2,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 2
+      },
+      "requires_value_refactor": true,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "E2E_P0_Token_RefreshWithoutClientAuth_Denied",
+        "E2E_P1_ErrorHandling_InvalidClientId_ReturnsError",
+        "Integration_P0_AdminClient_CreateGetDelete_RoundTrip",
+        "Integration_P0_AdminClient_List_WithAdminToken_Returns200",
+        "Integration_P0_Admin_WritePathCacheInvalidation_ClientCommitOrdered",
+        "Integration_P0_AuthorizeContext_KnownClient_ReturnsDisplayName",
+        "Integration_P0_AuthorizeContext_MissingClientId_Returns400",
+        "Integration_P0_AuthorizeContext_UnknownClient_Returns404"
+      ]
+    },
+    {
+      "id": "W1-OrganizationService",
+      "file": "apps/server/src/organization/OrganizationService.cc",
+      "class_hint": "OrganizationService",
+      "layer": "assembly",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 1111,
+      "deep_nesting_lines": 330,
+      "async_metrics": {
+        "mapper": 19,
+        "exec_sql_async": 7,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 0
+      },
+      "requires_value_refactor": true,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_AdminUser_OrgId_WriteSurfaceRemoved",
+        "Integration_P0_Storage_TokenCache_OrgBindingSurvivesBothCacheHits",
+        "Integration_P1_Admin_OrgOwnerTransfer_SoftDeletedOwnerDeadlockResolved",
+        "Integration_P1_Branding_AuthorizeContext_CarriesClientLogoAndOrgBrand",
+        "Integration_P1_OidcBatch2_EndSession_ForgedHint_Returns400",
+        "Integration_P1_OpenPlatform_OrgSlug_Uniform404",
+        "Integration_P1_OpenPlatform_Org_CreateInviteAcceptFlow",
+        "Integration_P1_OrgConsentAtomicity_ConcurrentDecisionsSerialize"
+      ]
+    },
+    {
+      "id": "W1-AuditService",
+      "file": "libs/drogon/src/admin/AuditService.cc",
+      "class_hint": "AuditService",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 841,
+      "deep_nesting_lines": 202,
+      "async_metrics": {
+        "mapper": 9,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_AdminAudit_DashboardStats_FailuresToday_ExcludesOlderThan24h",
+        "Integration_P0_AdminAudit_DashboardStats_Returns200",
+        "Integration_P0_AdminAudit_Dashboard_Returns200",
+        "Integration_P0_AdminAudit_ListLogs_Returns200",
+        "Integration_P0_AdminAudit_ListLogs_TotalIsFilteredCount",
+        "Integration_P0_Compliance_V055_MfaEncryptionBlindIndexAndAuditChain",
+        "Integration_P0_Contract_Functional_TokenRepository_Memory_RevokeAccessToken_SetsAuditFieldsAndAlsoRevokesRefresh",
+        "Integration_P1_AdminAudit_Dashboard_NoToken_Returns401"
+      ]
+    },
+    {
+      "id": "W1-RoleScopeAdminService",
+      "file": "libs/drogon/src/admin/RoleScopeAdminService.cc",
+      "class_hint": "RoleScopeAdminService",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 1256,
+      "deep_nesting_lines": 149,
+      "async_metrics": {
+        "mapper": 23,
+        "exec_sql_async": 2,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 2
+      },
+      "requires_value_refactor": true,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_AdminRole_CreateDelete_RoundTrip",
+        "Integration_P0_AdminRole_List_WithAdminToken_Returns200",
+        "Integration_P0_AdminScope_CreateDelete_RoundTrip",
+        "Integration_P0_AdminScope_List_WithAdminToken_Returns200",
+        "Integration_P0_AdminUser_GetRoles_AdminUser_Returns200WithAdminRole",
+        "Integration_P0_Admin_ScopesPreparationFailure_RollbackPreservesRows",
+        "Integration_P0_Admin_ScopesPut_RespondsAfterCommit",
+        "Integration_P0_ClientCredentials_ScopeValidation_RejectsUnregisteredScope"
+      ]
+    },
+    {
+      "id": "W1-ClientRegistrationService",
+      "file": "libs/drogon/src/services/ClientRegistrationService.cc",
+      "class_hint": "ClientRegistrationService",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 792,
+      "deep_nesting_lines": 141,
+      "async_metrics": {
+        "mapper": 3,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 39,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W1-WebAuthnController",
+      "file": "libs/drogon/src/controllers/WebAuthnController.cc",
+      "class_hint": "WebAuthnController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 980,
+      "deep_nesting_lines": 87,
+      "async_metrics": {
+        "mapper": 1,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 70,
+        "callback_param": 14
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_WebAuthn_AuthBegin_IssuesSessionChallenge",
+        "Integration_P0_WebAuthn_AuthFinish_CredentialIdOnlyOracle_Killed",
+        "Integration_P0_WebAuthn_AuthFinish_CrossOriginRejected401",
+        "Integration_P0_WebAuthn_AuthFinish_MustChangePassword_Rejected",
+        "Integration_P0_WebAuthn_AuthFinish_TamperedSignature_Rejected401",
+        "Integration_P0_WebAuthn_AuthFinish_VerifiedAssertion_EstablishesSession",
+        "Integration_P0_WebAuthn_AuthFinish_WrongOrigin_Rejected401",
+        "Integration_P0_WebAuthn_RegisterBegin_AdvertisesVerifiedPolicyOnly"
+      ]
+    },
+    {
+      "id": "W1-IdentityAssembly",
+      "file": "apps/server/src/bootstrap/IdentityAssembly.cc",
+      "class_hint": "IdentityAssembly",
+      "layer": "assembly",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 2282,
+      "deep_nesting_lines": 84,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 1,
+        "send_request": 0,
+        "shared_cb": 14,
+        "callback_param": 2
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W1-EmailTemplateAdminService",
+      "file": "libs/drogon/src/admin/EmailTemplateAdminService.cc",
+      "class_hint": "EmailTemplateAdminService",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 571,
+      "deep_nesting_lines": 75,
+      "async_metrics": {
+        "mapper": 6,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P1_AdminEmailTemplate_GetOne_AndNotFound",
+        "Integration_P1_AdminEmailTemplate_List_ReturnsSeeds",
+        "Integration_P1_AdminEmailTemplate_NoToken_Unauthorized",
+        "Integration_P1_AdminEmailTemplate_Put_EditRoundTrip",
+        "Integration_P1_AdminEmailTemplate_Put_RejectsForbiddenContent",
+        "Integration_P1_AdminEmailTemplate_TestSend_RecipientWhitelist",
+        "Integration_P1_AdminEmailTemplate_TestSend_Rolling24hQuota",
+        "Integration_P1_AdminEmailTemplate_TestSend_SpyCapturesEditedContent"
+      ]
+    },
+    {
+      "id": "W1-PasswordResetService",
+      "file": "libs/drogon/src/services/PasswordResetService.cc",
+      "class_hint": "PasswordResetService",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": "pilot-1-value",
+      "status": "pending",
+      "frozen_callback_lines": 411,
+      "deep_nesting_lines": 69,
+      "async_metrics": {
+        "mapper": 4,
+        "exec_sql_async": 4,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 28,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_ApplicationEndpoint_Live_PasswordResetConfirmMissingFields_IsEnvelope",
+        "Integration_P0_ApplicationEndpoint_Live_PasswordResetRequestMissingEmail_IsEnvelope",
+        "Integration_P1_Login_PasswordReset_LooksUpCanonicalEmail",
+        "Integration_P1_PasswordReset_RevokesTrackedBrowserSessionsByPublicSub"
+      ]
+    },
+    {
+      "id": "W1-WeChatController",
+      "file": "libs/drogon/src/controllers/WeChatController.cc",
+      "class_hint": "WeChatController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 400,
+      "deep_nesting_lines": 68,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 2,
+        "shared_cb": 12,
+        "callback_param": 7
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_WeChatLogin_FakeExchange_ReturnsTokens",
+        "Integration_P0_WeChatLogin_JsonCodeBody_ReturnsTokens",
+        "Integration_P0_WeChatLogin_LinkedUser_ReturnsTokens",
+        "Integration_P1_WeChatLogin_MissingCode_Returns400",
+        "Unit_P0_SubjectGenerator_ForWeChatUser_Works",
+        "Unit_P0_SubjectGenerator_ParseWeChatProvider_Works"
+      ]
+    },
+    {
+      "id": "W1-GoogleController",
+      "file": "libs/drogon/src/controllers/GoogleController.cc",
+      "class_hint": "GoogleController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 373,
+      "deep_nesting_lines": 58,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 2,
+        "shared_cb": 12,
+        "callback_param": 6
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_GoogleLogin_AutoCreateDisabled_Returns403",
+        "Integration_P0_GoogleLogin_FakeExchange_ReturnsTokens",
+        "Integration_P0_GoogleLogin_JsonCodeBody_ReturnsTokens",
+        "Integration_P0_GoogleLogin_UsernameCollision_RetriesWithSuffix",
+        "Integration_P1_GoogleLogin_MissingCode_Returns400",
+        "Integration_P1_GoogleLogin_NonStringCode_Returns400",
+        "Integration_P1_GoogleLogin_TransportFailure_Returns502",
+        "Unit_P0_ConfigManager_EnvOverride_GoogleRedirect"
+      ]
+    },
+    {
+      "id": "W1-GitHubController",
+      "file": "libs/drogon/src/controllers/GitHubController.cc",
+      "class_hint": "GitHubController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": "pilot-0-mechanism",
+      "status": "pending",
+      "frozen_callback_lines": 687,
+      "deep_nesting_lines": 52,
+      "async_metrics": {
+        "mapper": 5,
+        "exec_sql_async": 1,
+        "exec_cmd_async": 0,
+        "send_request": 2,
+        "shared_cb": 6,
+        "callback_param": 7
+      },
+      "requires_value_refactor": true,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_GitHubLogin_ConflictingUsername_RetriesWithoutAdoption",
+        "Integration_P0_GitHubLogin_DeletedLinkedUser_Rejected401",
+        "Integration_P0_GitHubLogin_FakeExchange_ReturnsTokens",
+        "Integration_P0_GitHubLogin_IssuedToken_AuthenticatedEndpointsWork",
+        "Integration_P0_GitHubLogin_IssuedToken_RefreshGrantWorks",
+        "Integration_P0_GitHubLogin_JsonCodeBody_ReturnsTokens",
+        "Integration_P0_GitHubLogin_RepoError_Returns5xx_NoCreation",
+        "Integration_P0_SocialLink_LinkGithubThenList_ShowsEntry"
+      ]
+    },
+    {
+      "id": "W1-AdminBootstrapper",
+      "file": "apps/server/src/bootstrap/AdminBootstrapper.cc",
+      "class_hint": "AdminBootstrapper",
+      "layer": "assembly",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 381,
+      "deep_nesting_lines": 46,
+      "async_metrics": {
+        "mapper": 7,
+        "exec_sql_async": 1,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W1-AuthorizeContextController",
+      "file": "libs/drogon/src/controllers/AuthorizeContextController.cc",
+      "class_hint": "AuthorizeContextController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 233,
+      "deep_nesting_lines": 40,
+      "async_metrics": {
+        "mapper": 1,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 9,
+        "callback_param": 3
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_AuthorizeContext_KnownClient_ReturnsDisplayName",
+        "Integration_P0_AuthorizeContext_MissingClientId_Returns400",
+        "Integration_P0_AuthorizeContext_UnknownClient_Returns404",
+        "Integration_P1_Branding_AuthorizeContext_CarriesClientLogoAndOrgBrand"
+      ]
+    },
+    {
+      "id": "W1-OrgContextGate",
+      "file": "libs/drogon/src/authz/OrgContextGate.cc",
+      "class_hint": "OrgContextGate",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 221,
+      "deep_nesting_lines": 37,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 12,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W1-UserImportService",
+      "file": "libs/drogon/src/admin/UserImportService.cc",
+      "class_hint": "UserImportService",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 1295,
+      "deep_nesting_lines": 29,
+      "async_metrics": {
+        "mapper": 5,
+        "exec_sql_async": 1,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 2
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P2_AdminUserImport_Partial_ReportAndIdempotency",
+        "Integration_P2_AdminUserImport_RequestValidation",
+        "Integration_P2_AdminUserImport_Strict_AllOrNothing"
+      ]
+    },
+    {
+      "id": "W1-ClientSeeder",
+      "file": "apps/server/src/bootstrap/ClientSeeder.cc",
+      "class_hint": "ClientSeeder",
+      "layer": "assembly",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 277,
+      "deep_nesting_lines": 23,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 2,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_ClientSeeder_ConfigClients_Seeded_Idempotent",
+        "Integration_P1_ClientSeeder_ExplicitAuthMethod_Seeded_IllegalCombinationRefused"
+      ]
+    },
+    {
+      "id": "W1-BackchannelLogoutNotifier",
+      "file": "libs/drogon/src/adapters/BackchannelLogoutNotifier.cc",
+      "class_hint": "BackchannelLogoutNotifier",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 283,
+      "deep_nesting_lines": 19,
+      "async_metrics": {
+        "mapper": 3,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 15,
+        "callback_param": 4
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_BackchannelLogoutUri_SsrfHardeningRejectsBypassForms",
+        "Integration_P1_OidcBatch2_BackchannelLogout_DualSubjectForm_CoversBothTokenRows",
+        "Unit_P0_Validation_BackchannelLogoutUri_AllScenarios"
+      ]
+    },
+    {
+      "id": "W1-RegistrationInvitationService",
+      "file": "libs/drogon/src/services/RegistrationInvitationService.cc",
+      "class_hint": "RegistrationInvitationService",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 568,
+      "deep_nesting_lines": 14,
+      "async_metrics": {
+        "mapper": 6,
+        "exec_sql_async": 3,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 5,
+        "callback_param": 3
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P2_AdminRegistrationInvitation_ConcurrentRedemptionIsAtomic",
+        "Integration_P2_AdminRegistrationInvitation_FlagOffIsBackwardCompatible",
+        "Integration_P2_AdminRegistrationInvitation_GateLifecycle"
+      ]
+    },
+    {
+      "id": "W1-WebhookAdminController",
+      "file": "libs/drogon/src/controllers/WebhookAdminController.cc",
+      "class_hint": "WebhookAdminController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 563,
+      "deep_nesting_lines": 11,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 46,
+        "callback_param": 7
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P2_Webhooks_AdminCrudAndValidation",
+        "Integration_P2_Webhooks_PostgresDeliveryAndRetrySchedule",
+        "Unit_P0_Webhook_CurlHeaders_BuildsMultipleHeadersWithoutSelfReset",
+        "Unit_P2_Webhook_AddressValidation_RejectsPrivateReservedAndMalformedAddresses",
+        "Unit_P2_Webhook_DnsPinning_BuildsPinnedEntriesWithBracketedIpv6",
+        "Unit_P2_Webhook_TransportUrl_ParsesHostnameAndEffectivePort"
+      ]
+    },
+    {
+      "id": "W1-EmailTemplateService",
+      "file": "libs/drogon/src/services/EmailTemplateService.cc",
+      "class_hint": "EmailTemplateService",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 764,
+      "deep_nesting_lines": 9,
+      "async_metrics": {
+        "mapper": 2,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 4
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P1_AdminEmailTemplate_GetOne_AndNotFound",
+        "Integration_P1_AdminEmailTemplate_List_ReturnsSeeds",
+        "Integration_P1_AdminEmailTemplate_NoToken_Unauthorized",
+        "Integration_P1_AdminEmailTemplate_Put_EditRoundTrip",
+        "Integration_P1_AdminEmailTemplate_Put_RejectsForbiddenContent",
+        "Integration_P1_AdminEmailTemplate_TestSend_RecipientWhitelist",
+        "Integration_P1_AdminEmailTemplate_TestSend_Rolling24hQuota",
+        "Integration_P1_AdminEmailTemplate_TestSend_SpyCapturesEditedContent"
+      ]
+    },
+    {
+      "id": "W1-EmailVerificationService",
+      "file": "libs/drogon/src/services/EmailVerificationService.cc",
+      "class_hint": "EmailVerificationService",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 497,
+      "deep_nesting_lines": 7,
+      "async_metrics": {
+        "mapper": 6,
+        "exec_sql_async": 1,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 33,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P1_EmailVerification_RegistrationSendsVerificationEmail",
+        "Integration_P1_EmailVerification_ResendByEmail_Unauthenticated",
+        "Integration_P1_EmailVerification_ResendByEmail_UnknownEmail_AntiEnumeration",
+        "Integration_P1_EmailVerification_VerifyTokenFlipsEmailVerified",
+        "Integration_P1_Login_EmailVerification_Field"
+      ]
+    },
+    {
+      "id": "W1-DeviceAuthController",
+      "file": "libs/drogon/src/controllers/DeviceAuthController.cc",
+      "class_hint": "DeviceAuthController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 624,
+      "deep_nesting_lines": 4,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 31,
+        "callback_param": 7
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_DeviceAuth_AdminConsoleClient_ReturnsDeviceCode",
+        "Integration_P0_DeviceAuth_ApprovePendingCode_ThenDeviceRedeemsToken",
+        "Integration_P0_DeviceAuth_ApproveUnknownUserCode_Returns400_ServerSurvives",
+        "Integration_P0_Security_DeviceAuth_EnforcesGrantAndMemorySafe",
+        "Integration_P1_DeviceAuth_MissingClientId_Returns400",
+        "Integration_P1_DeviceAuth_UnknownClientId_Returns4xxError"
+      ]
+    },
+    {
+      "id": "W1-UpstreamLoginController",
+      "file": "libs/drogon/src/controllers/UpstreamLoginController.cc",
+      "class_hint": "UpstreamLoginController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 193,
+      "deep_nesting_lines": 4,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 14,
+        "callback_param": 6
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W1-StorageOrgContextResolver",
+      "file": "libs/drogon/src/adapters/StorageOrgContextResolver.cc",
+      "class_hint": "StorageOrgContextResolver",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 81,
+      "deep_nesting_lines": 2,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 9,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W1-StorageClaimMappingsProvider",
+      "file": "libs/drogon/src/adapters/StorageClaimMappingsProvider.cc",
+      "class_hint": "StorageClaimMappingsProvider",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 128,
+      "deep_nesting_lines": 1,
+      "async_metrics": {
+        "mapper": 2,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 14,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W1-ApplicationController",
+      "file": "apps/server/src/openplatform/ApplicationController.cc",
+      "class_hint": "ApplicationController",
+      "layer": "assembly",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 192,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 18,
+        "callback_param": 18
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_ApplicationEndpoint_AllCatalogCodes_BuildResponse_AreEnvelopes",
+        "Integration_P0_ApplicationEndpoint_Live_PasswordResetConfirmMissingFields_IsEnvelope",
+        "Integration_P0_ApplicationEndpoint_Live_PasswordResetRequestMissingEmail_IsEnvelope",
+        "Integration_P0_ApplicationEndpoint_ResponderEntries_AreEnvelopes",
+        "Integration_P0_ApplicationEndpoint_UnregisteredCode_FallsBackToEnvelope",
+        "Integration_P1_ApplicationList_ParallelOwnerFailuresRespondOnce",
+        "Integration_P1_UncaughtException_ApplicationPath_ReturnsErrorEnvelope",
+        "Unit_P0_ErrorCatalogDoc_ApplicationTableMatchesCatalog"
+      ]
+    },
+    {
+      "id": "W1-OrgMemberController",
+      "file": "apps/server/src/organization/OrgMemberController.cc",
+      "class_hint": "OrgMemberController",
+      "layer": "assembly",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 333,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 36,
+        "callback_param": 36
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_AdminUser_OrgId_WriteSurfaceRemoved",
+        "Integration_P0_Storage_TokenCache_OrgBindingSurvivesBothCacheHits",
+        "Integration_P1_Admin_OrgOwnerTransfer_SoftDeletedOwnerDeadlockResolved",
+        "Integration_P1_Branding_AuthorizeContext_CarriesClientLogoAndOrgBrand",
+        "Integration_P1_OidcBatch2_EndSession_ForgedHint_Returns400",
+        "Integration_P1_OpenPlatform_OrgSlug_Uniform404",
+        "Integration_P1_OpenPlatform_Org_CreateInviteAcceptFlow",
+        "Integration_P1_OrgConsentAtomicity_ConcurrentDecisionsSerialize"
+      ]
+    },
+    {
+      "id": "W1-OrganizationController",
+      "file": "apps/server/src/organization/OrganizationController.cc",
+      "class_hint": "OrganizationController",
+      "layer": "assembly",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 180,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 16,
+        "callback_param": 16
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_AdminUser_OrgId_WriteSurfaceRemoved",
+        "Integration_P0_Storage_TokenCache_OrgBindingSurvivesBothCacheHits",
+        "Integration_P1_Admin_OrgOwnerTransfer_SoftDeletedOwnerDeadlockResolved",
+        "Integration_P1_Branding_AuthorizeContext_CarriesClientLogoAndOrgBrand",
+        "Integration_P1_OidcBatch2_EndSession_ForgedHint_Returns400",
+        "Integration_P1_OpenPlatform_OrgSlug_Uniform404",
+        "Integration_P1_OpenPlatform_Org_CreateInviteAcceptFlow",
+        "Integration_P1_OrgConsentAtomicity_ConcurrentDecisionsSerialize"
+      ]
+    },
+    {
+      "id": "W1-DrogonOAuthHttpClient",
+      "file": "libs/drogon/src/adapters/DrogonOAuthHttpClient.cc",
+      "class_hint": "DrogonOAuthHttpClient",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 245,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 2,
+        "shared_cb": 12,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W1-RedisSocialLinkStateStore",
+      "file": "libs/drogon/src/adapters/RedisSocialLinkStateStore.cc",
+      "class_hint": "RedisSocialLinkStateStore",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 137,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 2,
+        "send_request": 0,
+        "shared_cb": 11,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_SocialLink_LinkGithubThenList_ShowsEntry",
+        "Integration_P0_SocialLink_RelinkSameSubject_Returns409",
+        "Integration_P0_SocialLink_SubjectOwnedByOtherUser_Returns409",
+        "Integration_P0_SocialLogin_AuthorizeFailsClosed",
+        "Integration_P0_SocialLogin_DisconnectedRedisHasBoundedCompletion",
+        "Integration_P0_SocialLogin_NullRedisFailsClosed",
+        "Integration_P0_SocialLogin_ProductionCookieAndEmptyBinding",
+        "Integration_P0_SocialLogin_RedisAtomicCompareAndDelete"
+      ]
+    },
+    {
+      "id": "W1-RedisSocialLoginStateStore",
+      "file": "libs/drogon/src/adapters/RedisSocialLoginStateStore.cc",
+      "class_hint": "RedisSocialLoginStateStore",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 114,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 2,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W1-RedisWebAuthnChallengeStore",
+      "file": "libs/drogon/src/adapters/RedisWebAuthnChallengeStore.cc",
+      "class_hint": "RedisWebAuthnChallengeStore",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 154,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 2,
+        "send_request": 0,
+        "shared_cb": 4,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P2_SharedState_RedisWebAuthnChallengeLifecycle"
+      ]
+    },
+    {
+      "id": "W1-StorageOrgConsentResolver",
+      "file": "libs/drogon/src/adapters/StorageOrgConsentResolver.cc",
+      "class_hint": "StorageOrgConsentResolver",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 41,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 4,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W1-TokenManagementService",
+      "file": "libs/drogon/src/admin/TokenManagementService.cc",
+      "class_hint": "TokenManagementService",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 360,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 7,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_AdminClient_List_WithAdminToken_Returns200",
+        "Integration_P0_AdminRole_List_WithAdminToken_Returns200",
+        "Integration_P0_AdminScope_List_WithAdminToken_Returns200",
+        "Integration_P0_AdminToken_GetOidcKeys_Returns200",
+        "Integration_P0_AdminToken_List_WithAdminToken_Returns200",
+        "Integration_P0_AdminUser_List_WithAdminToken_Returns200",
+        "Integration_P1_AdminToken_List_NoToken_Returns401",
+        "Integration_P1_AdminToken_RevokeByClient_AdminConsole_Returns200"
+      ]
+    },
+    {
+      "id": "W1-AuditController",
+      "file": "libs/drogon/src/controllers/AuditController.cc",
+      "class_hint": "AuditController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 118,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 8,
+        "callback_param": 8
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_AdminAudit_DashboardStats_FailuresToday_ExcludesOlderThan24h",
+        "Integration_P0_AdminAudit_DashboardStats_Returns200",
+        "Integration_P0_AdminAudit_Dashboard_Returns200",
+        "Integration_P0_AdminAudit_ListLogs_Returns200",
+        "Integration_P0_AdminAudit_ListLogs_TotalIsFilteredCount",
+        "Integration_P0_Compliance_V055_MfaEncryptionBlindIndexAndAuditChain",
+        "Integration_P0_Contract_Functional_TokenRepository_Memory_RevokeAccessToken_SetsAuditFieldsAndAlsoRevokesRefresh",
+        "Integration_P1_AdminAudit_Dashboard_NoToken_Returns401"
+      ]
+    },
+    {
+      "id": "W1-ClientAdminController",
+      "file": "libs/drogon/src/controllers/ClientAdminController.cc",
+      "class_hint": "ClientAdminController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 164,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 16,
+        "callback_param": 16
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W1-EmailTemplateAdminController",
+      "file": "libs/drogon/src/controllers/EmailTemplateAdminController.cc",
+      "class_hint": "EmailTemplateAdminController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 115,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 8,
+        "callback_param": 8
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P1_AdminEmailTemplate_GetOne_AndNotFound",
+        "Integration_P1_AdminEmailTemplate_List_ReturnsSeeds",
+        "Integration_P1_AdminEmailTemplate_NoToken_Unauthorized",
+        "Integration_P1_AdminEmailTemplate_Put_EditRoundTrip",
+        "Integration_P1_AdminEmailTemplate_Put_RejectsForbiddenContent",
+        "Integration_P1_AdminEmailTemplate_TestSend_RecipientWhitelist",
+        "Integration_P1_AdminEmailTemplate_TestSend_Rolling24hQuota",
+        "Integration_P1_AdminEmailTemplate_TestSend_SpyCapturesEditedContent"
+      ]
+    },
+    {
+      "id": "W1-EmailVerificationController",
+      "file": "libs/drogon/src/controllers/EmailVerificationController.cc",
+      "class_hint": "EmailVerificationController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 92,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 6,
+        "callback_param": 6
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P1_EmailVerification_RegistrationSendsVerificationEmail",
+        "Integration_P1_EmailVerification_ResendByEmail_Unauthenticated",
+        "Integration_P1_EmailVerification_ResendByEmail_UnknownEmail_AntiEnumeration",
+        "Integration_P1_EmailVerification_VerifyTokenFlipsEmailVerified",
+        "Integration_P1_Login_EmailVerification_Field"
+      ]
+    },
+    {
+      "id": "W1-PasswordResetController",
+      "file": "libs/drogon/src/controllers/PasswordResetController.cc",
+      "class_hint": "PasswordResetController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 73,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 4,
+        "callback_param": 4
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_ApplicationEndpoint_Live_PasswordResetConfirmMissingFields_IsEnvelope",
+        "Integration_P0_ApplicationEndpoint_Live_PasswordResetRequestMissingEmail_IsEnvelope",
+        "Integration_P1_Login_PasswordReset_LooksUpCanonicalEmail",
+        "Integration_P1_PasswordReset_RevokesTrackedBrowserSessionsByPublicSub"
+      ]
+    },
+    {
+      "id": "W1-RegistrationInvitationController",
+      "file": "libs/drogon/src/controllers/RegistrationInvitationController.cc",
+      "class_hint": "RegistrationInvitationController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 105,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 6,
+        "callback_param": 6
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P2_AdminRegistrationInvitation_ConcurrentRedemptionIsAtomic",
+        "Integration_P2_AdminRegistrationInvitation_FlagOffIsBackwardCompatible",
+        "Integration_P2_AdminRegistrationInvitation_GateLifecycle"
+      ]
+    },
+    {
+      "id": "W1-RoleScopeAdminController",
+      "file": "libs/drogon/src/controllers/RoleScopeAdminController.cc",
+      "class_hint": "RoleScopeAdminController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 305,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 28,
+        "callback_param": 29
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_AdminRole_CreateDelete_RoundTrip",
+        "Integration_P0_AdminRole_List_WithAdminToken_Returns200",
+        "Integration_P0_AdminScope_CreateDelete_RoundTrip",
+        "Integration_P0_AdminScope_List_WithAdminToken_Returns200",
+        "Integration_P0_AdminUser_GetRoles_AdminUser_Returns200WithAdminRole",
+        "Integration_P0_Admin_ScopesPreparationFailure_RollbackPreservesRows",
+        "Integration_P0_Admin_ScopesPut_RespondsAfterCommit",
+        "Integration_P0_ClientCredentials_ScopeValidation_RejectsUnregisteredScope"
+      ]
+    },
+    {
+      "id": "W1-TokenAdminController",
+      "file": "libs/drogon/src/controllers/TokenAdminController.cc",
+      "class_hint": "TokenAdminController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 134,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 10,
+        "callback_param": 10
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W1-UpstreamProviderAdminController",
+      "file": "libs/drogon/src/controllers/UpstreamProviderAdminController.cc",
+      "class_hint": "UpstreamProviderAdminController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 396,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 29,
+        "callback_param": 6
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W1-UserAdminController",
+      "file": "libs/drogon/src/controllers/UserAdminController.cc",
+      "class_hint": "UserAdminController",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 221,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 20,
+        "callback_param": 20
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_AdminUser_Create_ValidBody_Returns201",
+        "Integration_P0_AdminUser_Delete_RevokesRefreshToken",
+        "Integration_P0_AdminUser_Delete_SoftDelete_HidesUser",
+        "Integration_P0_AdminUser_GetRoles_AdminUser_Returns200WithAdminRole",
+        "Integration_P0_AdminUser_Get_AdminUser_Returns200",
+        "Integration_P0_AdminUser_LastAdminGuard_409",
+        "Integration_P0_AdminUser_List_Pagination",
+        "Integration_P0_AdminUser_List_WithAdminToken_Returns200"
+      ]
+    },
+    {
+      "id": "W1-AuditLogger",
+      "file": "libs/drogon/src/observability/AuditLogger.cc",
+      "class_hint": "AuditLogger",
+      "layer": "adapter-drogon",
+      "wave": "W1",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 352,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 2,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 3,
+        "callback_param": 1
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_AdminAudit_DashboardStats_FailuresToday_ExcludesOlderThan24h",
+        "Integration_P0_AdminAudit_DashboardStats_Returns200",
+        "Integration_P0_AdminAudit_Dashboard_Returns200",
+        "Integration_P0_AdminAudit_ListLogs_Returns200",
+        "Integration_P0_AdminAudit_ListLogs_TotalIsFilteredCount",
+        "Integration_P0_Compliance_V055_MfaEncryptionBlindIndexAndAuditChain",
+        "Integration_P0_Contract_Functional_TokenRepository_Memory_RevokeAccessToken_SetsAuditFieldsAndAlsoRevokesRefresh",
+        "Integration_P1_AdminAudit_Dashboard_NoToken_Returns401"
+      ]
+    },
+    {
+      "id": "W2-TokenEndpointController",
+      "file": "libs/drogon/src/controllers/TokenEndpointController.cc",
+      "class_hint": "TokenEndpointController",
+      "layer": "adapter-drogon",
+      "wave": "W2",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 3582,
+      "deep_nesting_lines": 829,
+      "async_metrics": {
+        "mapper": 1,
+        "exec_sql_async": 3,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 80,
+        "callback_param": 29
+      },
+      "requires_value_refactor": true,
+      "requires_ar4_decompose_first": true,
+      "test_cases": [
+        "Integration_P0_Rfc8707_DualRsAudienceAndTokenEndpointEnforcement",
+        "Integration_P1_OAuth2TokenEndpoint_ClientCredentialsNoAuth_Rfc6749InvalidClient",
+        "Integration_P1_OAuth2TokenEndpoint_DeviceCodeMissingParams_Rfc6749InvalidRequest",
+        "Integration_P1_OAuth2TokenEndpoint_MalformedResourceIndicator_Rfc8707InvalidTarget",
+        "Integration_P1_OidcBatch3_TokenEndpoint_RateLimitsAfterFailureThreshold",
+        "Unit_P1_InitOrder_1_1_OpenApiTokenEndpoint_Snapshot_Baseline"
+      ]
+    },
+    {
+      "id": "W2-ConsentContextController",
+      "file": "libs/drogon/src/controllers/ConsentContextController.cc",
+      "class_hint": "ConsentContextController",
+      "layer": "adapter-drogon",
+      "wave": "W2",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 693,
+      "deep_nesting_lines": 180,
+      "async_metrics": {
+        "mapper": 2,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 39,
+        "callback_param": 7
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P1_OrgContext_ConsentContext_ServerDerived"
+      ]
+    },
+    {
+      "id": "W2-RedisSessionStore",
+      "file": "libs/drogon/src/adapters/RedisSessionStore.cc",
+      "class_hint": "RedisSessionStore",
+      "layer": "adapter-drogon",
+      "wave": "W2",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 807,
+      "deep_nesting_lines": 143,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 18,
+        "send_request": 0,
+        "shared_cb": 3,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P2_SharedState_RedisSessionStateBridge_CrossReplicaRoundTrip"
+      ]
+    },
+    {
+      "id": "W2-AuthService",
+      "file": "libs/drogon/src/AuthService.cc",
+      "class_hint": "AuthService",
+      "layer": "adapter-drogon",
+      "wave": "W2",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 489,
+      "deep_nesting_lines": 73,
+      "async_metrics": {
+        "mapper": 9,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 44,
+        "callback_param": 7
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "E2E_P0_AuthFlow_CompleteAuthorizationCodeFlow_Success",
+        "E2E_P0_OAuth2Flow_AuthCode_Works",
+        "E2E_P0_Rbac_UnauthorizedAccess_Denied",
+        "E2E_P0_Token_InvalidAuthorizationCode_Denied",
+        "E2E_P0_Token_RefreshWithoutClientAuth_Denied",
+        "E2E_P1_Endpoints_OAuth2EndpointsAvailable_Available",
+        "Integration_P0_AuthorizeContext_KnownClient_ReturnsDisplayName",
+        "Integration_P0_AuthorizeContext_MissingClientId_Returns400"
+      ]
+    },
+    {
+      "id": "W2-RedisFailureRateLimiter",
+      "file": "libs/drogon/src/adapters/RedisFailureRateLimiter.cc",
+      "class_hint": "RedisFailureRateLimiter",
+      "layer": "adapter-drogon",
+      "wave": "W2",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 264,
+      "deep_nesting_lines": 4,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 3,
+        "send_request": 0,
+        "shared_cb": 4,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "E2E_P1_RateLimit_DetectRateLimiting_Limited",
+        "Integration_P0_LegacyHash_LoginRejected_WindowClosedNoLockout",
+        "Integration_P0_MfaVerifyLogin_P24aAsyncFailureRateLimiterBlocksBruteForce",
+        "Integration_P0_MfaVerifyLogin_RateLimiterBlocksBruteForce",
+        "Integration_P1_Login_AccountLockout_Fields",
+        "Integration_P1_OidcBatch3_TokenEndpoint_RateLimitsAfterFailureThreshold",
+        "Integration_P2_SharedState_RedisRateLimiterLifecycle",
+        "Security_P1_RateLimit_DetectRateLimiting_Limited"
+      ]
+    },
+    {
+      "id": "W2-RedisConsentChallengeStore",
+      "file": "libs/drogon/src/adapters/RedisConsentChallengeStore.cc",
+      "class_hint": "RedisConsentChallengeStore",
+      "layer": "adapter-drogon",
+      "wave": "W2",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 544,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 6,
+        "send_request": 0,
+        "shared_cb": 4,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P2_SharedState_RedisConsentChallengeLifecycle"
+      ]
+    },
+    {
+      "id": "W2-RedisSessionStateBridge",
+      "file": "libs/drogon/src/adapters/RedisSessionStateBridge.cc",
+      "class_hint": "RedisSessionStateBridge",
+      "layer": "adapter-drogon",
+      "wave": "W2",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 582,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 4,
+        "send_request": 0,
+        "shared_cb": 3,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P2_SharedState_RedisSessionStateBridge_CrossReplicaRoundTrip"
+      ]
+    },
+    {
+      "id": "W3-SessionController",
+      "file": "libs/drogon/src/controllers/SessionController.cc",
+      "class_hint": "SessionController",
+      "layer": "adapter-drogon",
+      "wave": "W3",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 3800,
+      "deep_nesting_lines": 755,
+      "async_metrics": {
+        "mapper": 5,
+        "exec_sql_async": 2,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 78,
+        "callback_param": 19
+      },
+      "requires_value_refactor": true,
+      "requires_ar4_decompose_first": true,
+      "test_cases": [
+        "Integration_P0_PasswordLoginSession_ForcedThenMfaThenPasswordOnly",
+        "Integration_P0_PasswordLoginSession_GuardRejectionPreservesSession",
+        "Integration_P0_PasswordLoginSession_MfaGuardRejectionKeepsTransitionalSession",
+        "Integration_P0_PasswordLoginSession_ReloginAndRejectedCredentials",
+        "Integration_P0_Session_Management_Works",
+        "Integration_P0_WebAuthn_AuthBegin_IssuesSessionChallenge",
+        "Integration_P0_WebAuthn_AuthFinish_VerifiedAssertion_EstablishesSession",
+        "Integration_P1_Authorize_ValidRequest_NoSession_RedirectsToLogin"
+      ]
+    },
+    {
+      "id": "W3-AuthorizationEndpointController",
+      "file": "libs/drogon/src/controllers/AuthorizationEndpointController.cc",
+      "class_hint": "AuthorizationEndpointController",
+      "layer": "adapter-drogon",
+      "wave": "W3",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 1977,
+      "deep_nesting_lines": 427,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 40,
+        "callback_param": 10
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "E2E_P0_AuthFlow_CompleteAuthorizationCodeFlow_Success",
+        "E2E_P0_Rbac_UnauthorizedAccess_Denied",
+        "E2E_P0_Token_InvalidAuthorizationCode_Denied",
+        "Integration_P0_AuthorizeContext_KnownClient_ReturnsDisplayName",
+        "Integration_P0_AuthorizeContext_MissingClientId_Returns400",
+        "Integration_P0_AuthorizeContext_UnknownClient_Returns404",
+        "Integration_P0_AuthorizeDirectIssue_PkcePassthrough_TokenEnforcesVerifier",
+        "Integration_P0_Contract_Functional_GrantRepository_Memory_AuthorizationTransaction_Expired_GetReturnsNullopt_AndEvicts"
+      ]
+    },
+    {
+      "id": "W3-MfaController",
+      "file": "libs/drogon/src/controllers/MfaController.cc",
+      "class_hint": "MfaController",
+      "layer": "adapter-drogon",
+      "wave": "W3",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 1675,
+      "deep_nesting_lines": 400,
+      "async_metrics": {
+        "mapper": 10,
+        "exec_sql_async": 1,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 99,
+        "callback_param": 20
+      },
+      "requires_value_refactor": true,
+      "requires_ar4_decompose_first": true,
+      "test_cases": [
+        "Integration_P0_Compliance_V055_MfaEncryptionBlindIndexAndAuditChain",
+        "Integration_P0_MfaBackupCode_LoginFallback_EndToEnd",
+        "Integration_P0_MfaVerifyLogin_P24aAsyncFailureRateLimiterBlocksBruteForce",
+        "Integration_P0_MfaVerifyLogin_RateLimiterBlocksBruteForce",
+        "Integration_P0_MfaWrongCodeThenRelogin_IdTokenAmrStaysPwd",
+        "Integration_P0_Mfa_Setup_WithBearerToken_ReturnsSecret",
+        "Integration_P0_PasswordLoginSession_ForcedThenMfaThenPasswordOnly",
+        "Integration_P0_PasswordLoginSession_MfaGuardRejectionKeepsTransitionalSession"
+      ]
+    },
+    {
+      "id": "W3-OAuth2Plugin",
+      "file": "libs/drogon/src/plugin/OAuth2Plugin.cc",
+      "class_hint": "OAuth2Plugin",
+      "layer": "adapter-drogon",
+      "wave": "W3",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 2258,
+      "deep_nesting_lines": 179,
+      "async_metrics": {
+        "mapper": 4,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 10,
+        "callback_param": 37
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "E2E_P0_OAuth2Flow_AuthCode_Works",
+        "E2E_P1_Endpoints_OAuth2EndpointsAvailable_Available",
+        "Integration_P0_Rfc6750_OAuth2AuthFilter_AcceptsPostUserinfoFormToken",
+        "Integration_P1_OAuth2InvalidClient_IntrospectReturnsWWWAuthenticateHeader",
+        "Integration_P1_OAuth2InvalidClient_RevokeReturnsWWWAuthenticateHeader",
+        "Integration_P1_OAuth2ProtocolEndpoint_EntryPoint_InvalidClientIs401Rfc",
+        "Integration_P1_OAuth2ProtocolEndpoint_EntryPoint_Rfc6749Compliance",
+        "Integration_P1_OAuth2TokenEndpoint_ClientCredentialsNoAuth_Rfc6749InvalidClient"
+      ]
+    },
+    {
+      "id": "W3-RolePermissionResolver",
+      "file": "libs/drogon/src/authz/RolePermissionResolver.cc",
+      "class_hint": "RolePermissionResolver",
+      "layer": "adapter-drogon",
+      "wave": "W3",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 231,
+      "deep_nesting_lines": 71,
+      "async_metrics": {
+        "mapper": 3,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 4,
+        "callback_param": 1
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W3-OAuth2CleanupService",
+      "file": "libs/drogon/src/plugin/OAuth2CleanupService.cc",
+      "class_hint": "OAuth2CleanupService",
+      "layer": "adapter-drogon",
+      "wave": "W3",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 436,
+      "deep_nesting_lines": 6,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 4,
+        "exec_cmd_async": 1,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 2
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W3-DeviceCodeService",
+      "file": "libs/drogon/src/services/DeviceCodeService.cc",
+      "class_hint": "DeviceCodeService",
+      "layer": "adapter-drogon",
+      "wave": "W3",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 215,
+      "deep_nesting_lines": 3,
+      "async_metrics": {
+        "mapper": 4,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 32,
+        "callback_param": 7
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_DeviceAuth_AdminConsoleClient_ReturnsDeviceCode",
+        "Integration_P0_OfflineAccessPolicy_DeviceCodeStrictAndLegacy",
+        "Integration_P0_Rfc8707_DeviceCodeInvalidTargetDoesNotBurnApproval",
+        "Integration_P1_DeviceCode_ConcurrentRedemption_OnlyOneSucceeds",
+        "Integration_P1_DeviceCode_ConfidentialClient_RequiresSecret",
+        "Integration_P1_DeviceCode_ConfidentialClient_ValidSecretSucceeds",
+        "Integration_P1_DeviceCode_PublicClient_NoSecretSucceeds",
+        "Integration_P1_OAuth2TokenEndpoint_DeviceCodeMissingParams_Rfc6749InvalidRequest"
+      ]
+    },
+    {
+      "id": "W4-TokenService",
+      "file": "libs/oauth2/src/protocol/TokenService.cc",
+      "class_hint": "TokenService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 1348,
+      "deep_nesting_lines": 415,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 5,
+        "callback_param": 16
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "E2E_P0_Rbac_InvalidToken_Denied",
+        "E2E_P0_Token_InvalidAuthorizationCode_Denied",
+        "E2E_P0_Token_InvalidRefreshToken_Denied",
+        "E2E_P0_Token_MissingRefreshToken_Denied",
+        "E2E_P0_Token_RefreshWithoutClientAuth_Denied",
+        "Integration_P0_AdminClient_List_WithAdminToken_Returns200",
+        "Integration_P0_AdminRole_List_WithAdminToken_Returns200",
+        "Integration_P0_AdminScope_List_WithAdminToken_Returns200"
+      ]
+    },
+    {
+      "id": "W4-OidcUpstreamAuthService",
+      "file": "libs/identity/src/social/OidcUpstreamAuthService.cc",
+      "class_hint": "OidcUpstreamAuthService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 868,
+      "deep_nesting_lines": 134,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 32,
+        "callback_param": 8
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_SocialLogin_StateGuardRejectsBeforeUpstream",
+        "Integration_P2_UpstreamRegistry_AdminCrudLifecycle",
+        "Integration_P2_UpstreamRegistry_LegacySocialRowDrivesStaticSurface",
+        "Integration_P2_UpstreamRegistry_LoginExchangeValidation"
+      ]
+    },
+    {
+      "id": "W4-AuthorizationService",
+      "file": "libs/oauth2/src/protocol/AuthorizationService.cc",
+      "class_hint": "AuthorizationService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 336,
+      "deep_nesting_lines": 127,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 3
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "E2E_P0_AuthFlow_CompleteAuthorizationCodeFlow_Success",
+        "E2E_P0_Token_InvalidAuthorizationCode_Denied",
+        "Integration_P0_Contract_Functional_GrantRepository_Memory_AuthorizationTransaction_Expired_GetReturnsNullopt_AndEvicts",
+        "Integration_P0_Contract_Functional_GrantRepository_Memory_AuthorizationTransaction_SaveGetRoundTrip",
+        "Integration_P0_Discovery_OAuthAuthorizationServer_ReturnsRequiredFields",
+        "Integration_P1_Concurrency_1_4_AuthorizationFilter_LoadConfig_DataRace_Repro",
+        "Security_P0_Token_InvalidAuthorizationCode_Rejected",
+        "Security_P0_Token_MissingAuthorizationCode_Rejected"
+      ]
+    },
+    {
+      "id": "W4-SocialLinkService",
+      "file": "libs/identity/src/social/SocialLinkService.cc",
+      "class_hint": "SocialLinkService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 605,
+      "deep_nesting_lines": 126,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 47,
+        "callback_param": 8
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_SocialLink_LinkGithubThenList_ShowsEntry",
+        "Integration_P0_SocialLink_RelinkSameSubject_Returns409",
+        "Integration_P0_SocialLink_SubjectOwnedByOtherUser_Returns409",
+        "Integration_P1_SocialLink_Authorize_NoToken_Returns401",
+        "Integration_P1_SocialLink_BadProvider_Returns400",
+        "Integration_P1_SocialLink_ExchangeFailure_Returns502",
+        "Integration_P1_SocialLink_MissingCode_Returns400",
+        "Integration_P1_SocialLink_MissingState_Returns400"
+      ]
+    },
+    {
+      "id": "W4-ScimService",
+      "file": "libs/identity/src/scim/ScimService.cc",
+      "class_hint": "ScimService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 812,
+      "deep_nesting_lines": 101,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 88,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P2_Scim_PostgresOwnedLifecycle",
+        "Integration_P2_Scim_PublicMetadata"
+      ]
+    },
+    {
+      "id": "W4-TokenExchangeService",
+      "file": "libs/oauth2/src/protocol/TokenExchangeService.cc",
+      "class_hint": "TokenExchangeService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 569,
+      "deep_nesting_lines": 54,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 24,
+        "callback_param": 0
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_TokenExchange_D1EndToEndAndAdminCrud",
+        "Integration_P0_TokenExchange_D2SingleHopActorClaimAiWave3"
+      ]
+    },
+    {
+      "id": "W4-WebhookDeliveryService",
+      "file": "libs/identity/src/webhook/WebhookDeliveryService.cc",
+      "class_hint": "WebhookDeliveryService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 1006,
+      "deep_nesting_lines": 42,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 8
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P2_Webhooks_AdminCrudAndValidation",
+        "Integration_P2_Webhooks_PostgresDeliveryAndRetrySchedule",
+        "Unit_P0_Webhook_CurlHeaders_BuildsMultipleHeadersWithoutSelfReset",
+        "Unit_P2_Webhook_AddressValidation_RejectsPrivateReservedAndMalformedAddresses",
+        "Unit_P2_Webhook_DnsPinning_BuildsPinnedEntriesWithBracketedIpv6",
+        "Unit_P2_Webhook_TransportUrl_ParsesHostnameAndEffectivePort"
+      ]
+    },
+    {
+      "id": "W4-WeChatAuthService",
+      "file": "libs/identity/src/social/WeChatAuthService.cc",
+      "class_hint": "WeChatAuthService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 161,
+      "deep_nesting_lines": 2,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 11,
+        "callback_param": 2
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_SocialLogin_AuthorizeFailsClosed",
+        "Integration_P0_SocialLogin_DisconnectedRedisHasBoundedCompletion",
+        "Integration_P0_SocialLogin_NullRedisFailsClosed",
+        "Integration_P0_SocialLogin_ProductionCookieAndEmptyBinding",
+        "Integration_P0_SocialLogin_RedisAtomicCompareAndDelete",
+        "Integration_P0_SocialLogin_StateGuardRejectsBeforeUpstream",
+        "Integration_P0_WeChatLogin_FakeExchange_ReturnsTokens",
+        "Integration_P0_WeChatLogin_JsonCodeBody_ReturnsTokens"
+      ]
+    },
+    {
+      "id": "W4-AuthService",
+      "file": "libs/identity/src/AuthService.cc",
+      "class_hint": "AuthService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 433,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 15,
+        "callback_param": 6
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "E2E_P0_AuthFlow_CompleteAuthorizationCodeFlow_Success",
+        "E2E_P0_OAuth2Flow_AuthCode_Works",
+        "E2E_P0_Rbac_UnauthorizedAccess_Denied",
+        "E2E_P0_Token_InvalidAuthorizationCode_Denied",
+        "E2E_P0_Token_RefreshWithoutClientAuth_Denied",
+        "E2E_P1_Endpoints_OAuth2EndpointsAvailable_Available",
+        "Integration_P0_AuthorizeContext_KnownClient_ReturnsDisplayName",
+        "Integration_P0_AuthorizeContext_MissingClientId_Returns400"
+      ]
+    },
+    {
+      "id": "W4-MfaService",
+      "file": "libs/identity/src/mfa/MfaService.cc",
+      "class_hint": "MfaService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 290,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 9
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_Compliance_V055_MfaEncryptionBlindIndexAndAuditChain",
+        "Integration_P0_MfaBackupCode_LoginFallback_EndToEnd",
+        "Integration_P0_MfaVerifyLogin_P24aAsyncFailureRateLimiterBlocksBruteForce",
+        "Integration_P0_MfaVerifyLogin_RateLimiterBlocksBruteForce",
+        "Integration_P0_MfaWrongCodeThenRelogin_IdTokenAmrStaysPwd",
+        "Integration_P0_Mfa_Setup_WithBearerToken_ReturnsSecret",
+        "Integration_P0_PasswordLoginSession_ForcedThenMfaThenPasswordOnly",
+        "Integration_P0_PasswordLoginSession_MfaGuardRejectionKeepsTransitionalSession"
+      ]
+    },
+    {
+      "id": "W4-GitHubAuthService",
+      "file": "libs/identity/src/social/GitHubAuthService.cc",
+      "class_hint": "GitHubAuthService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 167,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 15,
+        "callback_param": 4
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_GitHubLogin_ConflictingUsername_RetriesWithoutAdoption",
+        "Integration_P0_GitHubLogin_DeletedLinkedUser_Rejected401",
+        "Integration_P0_GitHubLogin_FakeExchange_ReturnsTokens",
+        "Integration_P0_GitHubLogin_IssuedToken_AuthenticatedEndpointsWork",
+        "Integration_P0_GitHubLogin_IssuedToken_RefreshGrantWorks",
+        "Integration_P0_GitHubLogin_JsonCodeBody_ReturnsTokens",
+        "Integration_P0_GitHubLogin_RepoError_Returns5xx_NoCreation",
+        "Integration_P0_SocialLink_LinkGithubThenList_ShowsEntry"
+      ]
+    },
+    {
+      "id": "W4-GoogleAuthService",
+      "file": "libs/identity/src/social/GoogleAuthService.cc",
+      "class_hint": "GoogleAuthService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 154,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 11,
+        "callback_param": 2
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_GoogleLogin_AutoCreateDisabled_Returns403",
+        "Integration_P0_GoogleLogin_FakeExchange_ReturnsTokens",
+        "Integration_P0_GoogleLogin_JsonCodeBody_ReturnsTokens",
+        "Integration_P0_GoogleLogin_UsernameCollision_RetriesWithSuffix",
+        "Integration_P0_SocialLogin_AuthorizeFailsClosed",
+        "Integration_P0_SocialLogin_DisconnectedRedisHasBoundedCompletion",
+        "Integration_P0_SocialLogin_NullRedisFailsClosed",
+        "Integration_P0_SocialLogin_ProductionCookieAndEmptyBinding"
+      ]
+    },
+    {
+      "id": "W4-WebAuthnService",
+      "file": "libs/identity/src/webauthn/WebAuthnService.cc",
+      "class_hint": "WebAuthnService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 587,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 16,
+        "callback_param": 9
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Integration_P0_WebAuthn_AuthBegin_IssuesSessionChallenge",
+        "Integration_P0_WebAuthn_AuthFinish_CredentialIdOnlyOracle_Killed",
+        "Integration_P0_WebAuthn_AuthFinish_CrossOriginRejected401",
+        "Integration_P0_WebAuthn_AuthFinish_MustChangePassword_Rejected",
+        "Integration_P0_WebAuthn_AuthFinish_TamperedSignature_Rejected401",
+        "Integration_P0_WebAuthn_AuthFinish_VerifiedAssertion_EstablishesSession",
+        "Integration_P0_WebAuthn_AuthFinish_WrongOrigin_Rejected401",
+        "Integration_P0_WebAuthn_RegisterBegin_AdvertisesVerifiedPolicyOnly"
+      ]
+    },
+    {
+      "id": "W4-ClientAssertionVerifier",
+      "file": "libs/oauth2/src/protocol/ClientAssertionVerifier.cc",
+      "class_hint": "ClientAssertionVerifier",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 609,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 8,
+        "callback_param": 2
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    },
+    {
+      "id": "W4-ClientService",
+      "file": "libs/oauth2/src/protocol/ClientService.cc",
+      "class_hint": "ClientService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 131,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 0,
+        "callback_param": 4
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "E2E_P0_Token_RefreshWithoutClientAuth_Denied",
+        "E2E_P1_ErrorHandling_InvalidClientId_ReturnsError",
+        "Integration_P0_AdminClient_CreateGetDelete_RoundTrip",
+        "Integration_P0_AdminClient_List_WithAdminToken_Returns200",
+        "Integration_P0_Admin_WritePathCacheInvalidation_ClientCommitOrdered",
+        "Integration_P0_AuthorizeContext_KnownClient_ReturnsDisplayName",
+        "Integration_P0_AuthorizeContext_MissingClientId_Returns400",
+        "Integration_P0_AuthorizeContext_UnknownClient_Returns404"
+      ]
+    },
+    {
+      "id": "W4-ParService",
+      "file": "libs/oauth2/src/protocol/ParService.cc",
+      "class_hint": "ParService",
+      "layer": "domain",
+      "wave": "W4",
+      "pilot_role": null,
+      "status": "pending",
+      "frozen_callback_lines": 249,
+      "deep_nesting_lines": 0,
+      "async_metrics": {
+        "mapper": 0,
+        "exec_sql_async": 0,
+        "exec_cmd_async": 0,
+        "send_request": 0,
+        "shared_cb": 7,
+        "callback_param": 3
+      },
+      "requires_value_refactor": false,
+      "requires_ar4_decompose_first": false,
+      "test_cases": [
+        "Database_P0_Schema_Setup_Works"
+      ]
+    }
+  ]
+}

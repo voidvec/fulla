@@ -79,7 +79,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc g++ cmake ccache uuid-dev redis-tools
-          pip install conan
+          pip install "conan==2.22.1"
           conan profile detect --force
 
       - name: Cache Conan packages
@@ -104,6 +104,7 @@ jobs:
 
       - name: Configure CMake using Conan (Debug + address,undefined)
         run: |
+          conan export tools/conan/drogon
           conan install . --output-folder=build/$PRESET --build=missing \
             -s build_type=Debug -s compiler.cppstd=17
           # drogon_ctl lives in the Conan package cache, not in $PATH;
@@ -214,7 +215,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y gcc g++ cmake ccache uuid-dev redis-tools
-          pip install conan
+          pip install "conan==2.22.1"
           conan profile detect --force
 
       - name: Cache Conan packages
@@ -242,6 +243,7 @@ jobs:
           readlink -f /etc/localtime
           test "$(date +%z)" = "+0000"
           mkdir -p "build/$PRESET"
+          conan export tools/conan/drogon
           conan install . --output-folder=build/$PRESET --build=missing \
             -s build_type=Debug -s compiler.cppstd=17 \
             -pr:h default -pr:h tools/sanitizers/tsan-dependencies.profile \
