@@ -17,14 +17,15 @@
 #include <trantor/net/EventLoopThread.h>
 
 #include <atomic>
-#include <chrono>
+#include <cstddef>
 #include <deque>
+#include <exception>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -47,9 +48,22 @@ class BoundedAsyncPool : public std::enable_shared_from_this<BoundedAsyncPool>
 
     ~BoundedAsyncPool()
     {
-        if (auto *loop = loopThread_.getLoop())
+        stop();
+    }
+
+    // Must be called from the owning (non-EventLoop) thread while it still
+    // holds a strong shared_ptr to this pool, so CoroPoolSim finishes and is
+    // joined before the last shared_ptr is released (prevents self-join).
+    void stop()
+    {
+        bool expected = false;
+        if (stopped_.compare_exchange_strong(expected, true, std::memory_order_acq_rel))
         {
-            loop->quit();
+            if (auto *loop = loopThread_.getLoop())
+            {
+                loop->quit();
+            }
+            loopThread_.wait();
         }
     }
 
@@ -156,13 +170,27 @@ class BoundedAsyncPool : public std::enable_shared_from_this<BoundedAsyncPool>
     }
 
     std::size_t capacity_;
-    trantor::EventLoopThread loopThread_;
     std::size_t active_{0};
     std::deque<PendingJob> queue_;
     std::atomic<std::size_t> activeAtomic_{0};
     std::atomic<std::size_t> peakActive_{0};
     std::atomic<std::size_t> peakQueueDepth_{0};
     std::atomic<std::size_t> completed_{0};
+    std::atomic<bool> stopped_{false};
+    // Declared last so loopThread_ stops/destroys before any state it accesses.
+    trantor::EventLoopThread loopThread_;
+};
+
+struct PoolStopGuard
+{
+    std::shared_ptr<BoundedAsyncPool> pool;
+    ~PoolStopGuard()
+    {
+        if (pool)
+        {
+            pool->stop();
+        }
+    }
 };
 
 ::drogon::Task<int> poolQueryTask(
@@ -304,7 +332,9 @@ DROGON_TEST(Unit_P0_CoroPool_OversubscribedFanOut_NoDeadlockAndBoundedQueue)
     constexpr std::size_t kTotalQueries = kConcurrency * kFanOut;
 
     auto pool = std::make_shared<BoundedAsyncPool>(kPoolSize);
+    PoolStopGuard stopGuard{pool};
     const int totalSum = ::drogon::sync_wait(runOversubscribedFanOut(pool, kConcurrency));
+    pool->stop();
 
     CHECK(totalSum == static_cast<int>(kTotalQueries));
     CHECK(pool->completedCount() == kTotalQueries);
@@ -319,6 +349,7 @@ DROGON_TEST(Unit_P0_CoroPool_WhenAllFastErrorSlowSibling_ZeroUafAndOccupancy)
 {
     constexpr std::size_t kPoolSize = 4;
     auto pool = std::make_shared<BoundedAsyncPool>(kPoolSize);
+    PoolStopGuard stopGuard{pool};
     auto slowSiblingCompleted = std::make_shared<std::atomic<bool>>(false);
     auto callerObservedException = std::make_shared<std::atomic<bool>>(false);
 
@@ -338,6 +369,7 @@ DROGON_TEST(Unit_P0_CoroPool_WhenAllFastErrorSlowSibling_ZeroUafAndOccupancy)
     // 2. Result<T> value channel: both branches fail; BOTH errors are preserved
     // (unlike exception channel where drogon::when_all drops all errors after first).
     const int bothErrors = ::drogon::sync_wait(runBothResultErrors(pool));
+    pool->stop();
 
     CHECK(bothErrors == 2);
     CHECK(pool->activeCount() == 0);
