@@ -170,10 +170,10 @@ jobs:
         continue-on-error: ${{ env.GATING == 'false' }}
         run: |
           if [ "$GATING" = "true" ]; then
-            ctest -C Debug --output-on-failure --timeout 3600 -E '^OAuth2Tests$' -LE CoroDualMode
+            ctest -C Debug --output-on-failure --timeout 3600 -E '^OAuth2Tests$' -LE "CoroDualMode|CoroPhaseB"
             ctest -C Debug --output-on-failure --timeout 3600 -R '^OAuth2Tests$'
           else
-            ctest -C Debug --output-on-failure --timeout 1800 -E '^OAuth2Tests$' -LE CoroDualMode || true
+            ctest -C Debug --output-on-failure --timeout 1800 -E '^OAuth2Tests$' -LE "CoroDualMode|CoroPhaseB" || true
             ctest -C Debug --output-on-failure --timeout 1800 -R '^OAuth2Tests$' || true
           fi
 

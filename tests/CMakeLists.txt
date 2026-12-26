@@ -622,3 +622,24 @@ set_tests_properties(CoroDualMode.MigratedRoutesDisabled PROPERTIES
     RUN_SERIAL TRUE
     TIMEOUT 120
 )
+
+# FT-4.1 + CR-3.3 (Phase B): Exact-name CTest entry for thread-affinity and
+# bounded connection-pool stress tests (avoids drogon_test -r wildcard pitfalls).
+set(_CORO_PHASE_B_CASES
+    Unit_P0_CoroThreadAffinity_NonFastResumesOnWorkerAndSwitchesBack
+    Unit_P0_CoroThreadAffinity_HasFastDbClientFalseWhenNonFast
+    Unit_P0_CoroThreadAffinity_StoppedEventLoopGuard
+    Unit_P0_CoroPool_OversubscribedFanOut_NoDeadlockAndBoundedQueue
+    Unit_P0_CoroPool_WhenAllFastErrorSlowSibling_ZeroUafAndOccupancy
+    Integration_P0_CoroPool_LivePostgres_Pool4_ParallelFanOut
+)
+add_test(
+    NAME CoroPhaseB.ThreadAffinityAndPoolPressure
+    COMMAND ${PROJECT_NAME} -r ${_CORO_PHASE_B_CASES}
+    WORKING_DIRECTORY $<TARGET_FILE_DIR:${PROJECT_NAME}>
+)
+set_tests_properties(CoroPhaseB.ThreadAffinityAndPoolPressure PROPERTIES
+    LABELS "CoroPhaseB"
+    RUN_SERIAL TRUE
+    TIMEOUT 120
+)
