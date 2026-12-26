@@ -348,6 +348,20 @@ curl -X POST http://127.0.0.1:5555/oauth2/login \
 
 ---
 
+## 10. C++20 协程与双态测试（`ADR-0017` / `CR-3.5`）
+
+在 Stage 3 迁移窗口内，已迁移端点处于由 `custom_config.coroutines.migrated_routes_enabled`（默认 `true`，环境变量覆盖 `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1|0`）控制的**双态模式**：
+
+- **进程外双态 CTest**：`CoroDualMode.MigratedRoutesDisabled`（`ctest -L CoroDualMode`，标记 `RUN_SERIAL TRUE`）会以 `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=0` 启动 `fulla-tests`，先执行 `Unit_P0_CoroSwitch_AssertDisabledInDualMode` 硬断言运行期 `CoroSwitch::isMigratedRoutesEnabled() == false`（杜绝配置缺键导致静默假绿），再验证试点端点的回退路径（GitHub 试点用例受 `WITH_SOCIAL` 编译开关门控）。
+- **CI 腿隔离与覆盖率说明**：Sanitizer（`sanitizer.yml`）与覆盖率（`_coverage-run.yml`）腿通过 `-LE CoroDualMode` 排除双态条目，避免重复拉起整包二进制与污染 `.gcda` 计数。若后续 W1–W4 中 `gcov` 对编译器外提协程帧的行归因出现显著失真，优先评估切用 `llvm-cov` 而非放宽覆盖率 ratchet 地板。
+- **`DROGON_TEST` 协程用例纪律**：
+  - 禁止在 Drogon IO 循环线程上调用 `drogon::sync_wait` 或阻塞等待 `drogon::async_run`（会死锁）。
+  - 所有经 `drogon::async_run` 启动的协程体必须自带 `try/catch`（`AsyncTask` 未捕获异常会直接触发 `std::terminate()`）。
+  - 必须在 `DROGON_TEST` 用例返回前等待协程完成——`test_main.cc` 退出时调用 `std::_Exit`，未完成的后台协程会被直接终止而掩盖挂死。
+  - 每次迁移后确保 `tools/coro-guard/coro_guard.py`（`C1`–`C3` + `--selftest`）与 `tools/migration-inventory/validate_inventory.py` 均通过。
+
+---
+
 **相关文档**:
 - [Security Architecture](../architecture/security-architecture.md) - 安全加固与安全架构设计
 - [Data Consistency](../architecture/data-persistence.md) - 数据一致性和威胁模型

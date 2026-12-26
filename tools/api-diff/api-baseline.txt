@@ -3453,6 +3453,7 @@ std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 === libs/drogon/include/fulla/drogon/controllers/GitHubController.h
 #pragma once
 #include <drogon/HttpController.h>
+#include <drogon/utils/coroutine.h>
 #include <fulla/drogon/services/SocialLoginGuard.h>
 #include <functional>
 #include <memory>
@@ -3486,6 +3487,7 @@ std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
 private:
 std::shared_ptr<services::SocialLoginGuard> loginGuard_;
+::drogon::Task<::drogon::HttpResponsePtr> loginCoro(const ::drogon::HttpRequestPtr &req);
 void loginValidated(const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
 const std::string &code);
@@ -3704,6 +3706,7 @@ int64_t sessionTtlSeconds_ = 3600;
 === libs/drogon/include/fulla/drogon/controllers/PasswordResetController.h
 #pragma once
 #include <drogon/HttpController.h>
+#include <drogon/utils/coroutine.h>
 #include <memory>
 namespace fulla::identity
 {
@@ -3727,6 +3730,9 @@ const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
 void setSessionStore(std::shared_ptr<fulla::identity::ISessionStore> store);
+private:
+::drogon::Task<::drogon::HttpResponsePtr> requestCoro(const ::drogon::HttpRequestPtr &req);
+::drogon::Task<::drogon::HttpResponsePtr> confirmCoro(const ::drogon::HttpRequestPtr &req);
 };
 }
 === libs/drogon/include/fulla/drogon/controllers/RegistrationInvitationController.h
@@ -5016,6 +5022,128 @@ static void initApiDocsImpl();
 std::shared_ptr<fulla::identity::WebhookDeliveryService> service_;
 };
 }
+=== libs/drogon/include/fulla/drogon/coro/AwaitCb.h
+#pragma once
+#include <trantor/net/EventLoop.h>
+#include <atomic>
+#include <coroutine>
+#include <exception>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <type_traits>
+#include <utility>
+namespace fulla::drogon::coro
+{
+namespace detail
+{
+enum class AwaitPhase : int
+{
+kPending = 0,
+kSuspended = 1,
+kCompleted = 2,
+};
+template <typename T>
+struct AwaitCbState
+{
+static_assert(
+!std::is_reference_v<T>,
+"await_cb<T> forbids reference types; return by value"
+);
+std::atomic<bool> claimed{false};
+std::atomic<int> phase{static_cast<int>(AwaitPhase::kPending)};
+std::coroutine_handle<> handle{};
+std::optional<T> value;
+std::exception_ptr exception;
+void completeValue(T v) noexcept
+;
+void completeException(std::exception_ptr ep) noexcept
+;
+void finishAndMaybeResume() noexcept
+;
+};
+template <>
+struct AwaitCbState<void>
+{
+std::atomic<bool> claimed{false};
+std::atomic<int> phase{static_cast<int>(AwaitPhase::kPending)};
+std::coroutine_handle<> handle{};
+std::exception_ptr exception;
+void completeVoid() noexcept
+;
+void completeException(std::exception_ptr ep) noexcept
+;
+void finishAndMaybeResume() noexcept
+;
+};
+}
+template <typename T, typename StartFn>
+class [[nodiscard]] CallbackBridgeAwaiter
+{
+static_assert(
+!std::is_reference_v<T>,
+"await_cb<T> forbids reference types; return by value"
+);
+public:
+explicit CallbackBridgeAwaiter(StartFn startFn)
+: state_(std::make_shared<detail::AwaitCbState<T>>()),
+startFn_(std::move(startFn))
+;
+bool await_ready() const noexcept
+;
+bool await_suspend(std::coroutine_handle<> h)
+;
+T await_resume()
+;
+private:
+std::shared_ptr<detail::AwaitCbState<T>> state_;
+StartFn startFn_;
+};
+template <typename T, typename StartFn, typename TimeoutFn>
+class [[nodiscard]] TimeoutCallbackBridgeAwaiter
+{
+static_assert(
+!std::is_reference_v<T> && !std::is_void_v<T>,
+"await_cb_with_timeout<T> requires a non-void value type T"
+);
+public:
+TimeoutCallbackBridgeAwaiter(
+trantor::EventLoop *loop,
+double timeoutSeconds,
+StartFn startFn,
+TimeoutFn timeoutFn
+)
+: state_(std::make_shared<detail::AwaitCbState<T>>()),
+loop_(loop),
+timeoutSeconds_(timeoutSeconds),
+startFn_(std::move(startFn)),
+timeoutFactory_(std::make_shared<TimeoutFn>(std::move(timeoutFn)))
+;
+bool await_ready() const noexcept
+;
+bool await_suspend(std::coroutine_handle<> h)
+;
+T await_resume()
+;
+private:
+std::shared_ptr<detail::AwaitCbState<T>> state_;
+trantor::EventLoop *loop_;
+double timeoutSeconds_;
+StartFn startFn_;
+std::shared_ptr<TimeoutFn> timeoutFactory_;
+};
+template <typename T, typename StartFn>
+[[nodiscard]] auto await_cb(StartFn &&startFn)
+;
+template <typename T, typename StartFn, typename TimeoutFn>
+[[nodiscard]] auto await_cb_with_timeout(
+trantor::EventLoop *loop,
+double timeoutSeconds,
+StartFn &&startFn,
+TimeoutFn &&onTimeout
+)
+;
+}
 === libs/drogon/include/fulla/drogon/coro/CoroSwitch.h
 #pragma once
 #include <atomic>
@@ -5054,7 +5182,7 @@ class OnceResponse
 public:
 explicit OnceResponse(HttpCallback &&cb) : cb_(std::move(cb))
 ;
-bool respond(const ::drogon::HttpResponsePtr &resp)
+bool respond(const ::drogon::HttpResponsePtr &resp) noexcept
 ;
 bool hasResponded() const noexcept
 ;

@@ -10734,6 +10734,20 @@ curl -X POST http://127.0.0.1:5555/oauth2/login \
 
 ---
 
+## 10. C++20 Coroutines & Dual-Mode Testing (`ADR-0017` / `CR-3.5`)
+
+During the Stage 3 migration window, migrated endpoints run in **dual mode** controlled by `custom_config.coroutines.migrated_routes_enabled` (default `true`, env override `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1|0`):
+
+- **Out-of-process dual-mode CTest**: `CoroDualMode.MigratedRoutesDisabled` (`ctest -L CoroDualMode`, marked `RUN_SERIAL TRUE`) launches `fulla-tests` with `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=0` and runs `Unit_P0_CoroSwitch_AssertDisabledInDualMode` first to hard-assert that `CoroSwitch::isMigratedRoutesEnabled()` actually evaluated to `false` (preventing silent false-green runs), followed by the migrated pilot cases (GitHub pilot cases are gated by `WITH_SOCIAL`).
+- **CI leg isolation & coverage note**: Sanitizer (`sanitizer.yml`) and Coverage (`_coverage-run.yml`) legs exclude dual-mode entries via `-LE CoroDualMode` to avoid redundant full-binary launches and `.gcda` skew. If `gcov` line attribution on compiler-outlined coroutine frames causes ratchet distortion during W1–W4, evaluate switching coroutine TUs or the coverage leg to `llvm-cov` rather than weakening the ratchet floor.
+- **Rules for `DROGON_TEST` coroutine cases**:
+  - Never call `drogon::sync_wait` or block on `drogon::async_run` from an active Drogon IO loop thread (deadlock).
+  - Any coroutine launched via `drogon::async_run` MUST wrap its body in `try/catch` (unhandled exceptions in `AsyncTask` call `std::terminate()`).
+  - Always await coroutine completion before returning from a `DROGON_TEST` body — `test_main.cc` exits via `std::_Exit`, so unfinished background coroutines are killed without reporting hangs.
+  - Keep `tools/coro-guard/coro_guard.py` green (`C1`–`C3` + `--selftest`) and verify `tools/migration-inventory/validate_inventory.py` after updating any inventory entry.
+
+---
+
 **Related documentation**:
 - [Security Architecture](../architecture/security-architecture.md) - security hardening and security architecture design
 - [Data Consistency](../architecture/data-persistence.md) - data consistency and the threat model

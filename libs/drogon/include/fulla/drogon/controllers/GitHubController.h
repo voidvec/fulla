@@ -6,6 +6,7 @@
 // pattern verified in slice 3 (HealthController) -- see PROGRESS.md.
 
 #include <drogon/HttpController.h>
+#include <drogon/utils/coroutine.h>
 #include <fulla/drogon/services/SocialLoginGuard.h>
 #include <functional>
 #include <memory>
@@ -42,13 +43,12 @@ class GitHubController : public ::drogon::HttpController<GitHubController, false
     }
 
 #ifdef WITH_SOCIAL
-    // Task 24 slice 5: identity-layer service injection, same pattern as
-    // GoogleController::setGoogleAuthService(). Falls back to the
-    // pre-Task-24 raw-SQL + drogon::HttpClient path when unset --
-    // GitHubAuthService::login() stops at "local user identified or
-    // created" (see SocialAuthService.h's own scope-boundary comment);
-    // this controller still owns minting/persisting the OAuth2 tokens
-    // for the resulting user either way.
+    // Task 24 slice 5 / D10: identity-layer service injection, same pattern as
+    // GoogleController::setGoogleAuthService(). When unset, login() fails
+    // closed with INTERNAL_ERROR (the legacy raw-SQL + drogon::HttpClient
+    // fallback was removed per D10). GitHubAuthService::login() stops at
+    // "local user identified or created"; this controller owns minting and
+    // persisting the OAuth2 tokens for the resulting user.
     void setGitHubAuthService(fulla::identity::GitHubAuthService *service)
     {
         gitHubAuthService_ = service;
@@ -66,6 +66,10 @@ class GitHubController : public ::drogon::HttpController<GitHubController, false
 
   private:
     std::shared_ptr<services::SocialLoginGuard> loginGuard_;
+    // Pilot 0 (CR-3.1): coroutine twin invoked via dispatchCoro when
+    // CoroSwitch::isMigratedRoutesEnabled() is true (defined in
+    // GitHubController.coro.cc).
+    ::drogon::Task<::drogon::HttpResponsePtr> loginCoro(const ::drogon::HttpRequestPtr &req);
     void loginValidated(const ::drogon::HttpRequestPtr &req,
       std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
       const std::string &code);

@@ -230,3 +230,21 @@ DROGON_TEST(Unit_P0_OAuth2Plugin_Ar2aContextsMatchLegacyAccessors)
     CHECK(stor.storageType == plugin->getStorageType());
     CHECK(obs.metrics == plugin->getMetrics());
 }
+
+DROGON_TEST(Unit_P0_CoroSwitch_AssertDisabledInDualMode)
+{
+    // CR-3.5 anti-false-green guard: when launched by the CoroDualMode CTest
+    // entry with FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=0, the runtime
+    // CoroSwitch MUST read false (proving config/env wiring did not silently
+    // drop the override).
+    const char *env =
+      fulla::common::config::ConfigManager::getEnv("FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED");
+    if (env && (std::string(env) == "0" || std::string(env) == "false"))
+    {
+        CHECK(CoroSwitch::isMigratedRoutesEnabled() == false);
+    }
+    else
+    {
+        CHECK(CoroSwitch::isMigratedRoutesEnabled() == true);
+    }
+}
