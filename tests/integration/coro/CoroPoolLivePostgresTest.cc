@@ -2,10 +2,11 @@
 // when_all fast-error/slow-sibling verification.
 //
 // Uses an isolated 4-connection DbClient::newPgClient(connInfo, 4, true)
-// (matching config.prod.json) so it NEVER contends with drogon::app()'s
-// shared test pool or triggers lock_timeout=3s in neighboring OAuth2Tests.
-// In memory-only builds/runs (empty pgConnInfoStorage), exits cleanly with
-// zero skipped tests to stay compatible with check_ctest_junit.py.
+// (matching config.prod.json) kept process-static via std::call_once (mirroring
+// tests/common/DbDiagnostics.h) so it NEVER contends with drogon::app()'s
+// shared test pool and NEVER races DbLoop teardown / self-join at test exit.
+// In memory-only runs (empty pgConnInfoStorage), returns cleanly with zero
+// skipped tests to stay compatible with check_ctest_junit.py.
 
 #include <drogon/drogon.h>
 #include <drogon/drogon_test.h>
@@ -16,11 +17,15 @@
 #include "common/DbDiagnostics.h"
 
 #include <atomic>
+#include <exception>
+#include <functional>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <stdexcept>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace
@@ -28,12 +33,29 @@ namespace
 
 using ::fulla::drogon::coro::await_cb;
 
+// Process-lifetime isolated 4-connection client (avoids DbClientImpl::DbLoop
+// self-join SIGABRT if a local shared_ptr were released on DbLoop during
+// TaskTimeoutFlag/idleCb unwind -- see tests/common/DbDiagnostics.h).
+::drogon::orm::DbClientPtr getIsolatedPool4(const std::string &connInfo)
+{
+    static ::drogon::orm::DbClientPtr client;
+    static std::once_flag once;
+    std::call_once(once, [&connInfo]() {
+        client = ::drogon::orm::DbClient::newPgClient(connInfo, 4, true);
+        if (client)
+        {
+            client->setTimeout(15.0);
+        }
+    });
+    return client;
+}
+
 ::drogon::Task<int> execSelectOne(
   ::drogon::orm::DbClientPtr db,
-  std::shared_ptr<std::atomic<int>> workerResumeCount,
-  std::thread::id callerTid
+  std::shared_ptr<std::atomic<int>> workerResumeCount
 )
 {
+    const auto startTid = std::this_thread::get_id();
     auto outcome = co_await await_cb<std::pair<int, std::exception_ptr>>(
       [db = std::move(db)](
         std::function<void(std::pair<int, std::exception_ptr>)> &&cb
@@ -59,7 +81,7 @@ using ::fulla::drogon::coro::await_cb;
     {
         std::rethrow_exception(outcome.second);
     }
-    if (std::this_thread::get_id() != callerTid)
+    if (std::this_thread::get_id() != startTid)
     {
         workerResumeCount->fetch_add(1, std::memory_order_relaxed);
     }
@@ -98,28 +120,26 @@ using ::fulla::drogon::coro::await_cb;
 
 ::drogon::Task<int> twoWayPgFanOut(
   ::drogon::orm::DbClientPtr db,
-  std::shared_ptr<std::atomic<int>> workerResumeCount,
-  std::thread::id callerTid
+  std::shared_ptr<std::atomic<int>> workerResumeCount
 )
 {
     auto [a, b] = co_await ::drogon::when_all(
-      execSelectOne(db, workerResumeCount, callerTid),
-      execSelectOne(db, workerResumeCount, callerTid)
+      execSelectOne(db, workerResumeCount),
+      execSelectOne(db, workerResumeCount)
     );
     co_return a + b;
 }
 
 ::drogon::Task<int> runPgOversubscribedFanOut(
   ::drogon::orm::DbClientPtr db,
-  std::shared_ptr<std::atomic<int>> workerResumeCount,
-  std::thread::id callerTid
+  std::shared_ptr<std::atomic<int>> workerResumeCount
 )
 {
     std::vector<::drogon::Task<int>> tasks;
     tasks.reserve(8);
     for (int i = 0; i < 8; ++i)
     {
-        tasks.push_back(twoWayPgFanOut(db, workerResumeCount, callerTid));
+        tasks.push_back(twoWayPgFanOut(db, workerResumeCount));
     }
     auto results = co_await ::drogon::when_all(std::move(tasks));
     int acc = 0;
@@ -164,29 +184,21 @@ using ::fulla::drogon::coro::await_cb;
 
 DROGON_TEST(Integration_P0_CoroPool_LivePostgres_Pool4_ParallelFanOut)
 {
-#ifdef FULLA_MEMORY_TESTS_ONLY
-    // Memory-only build: no PostgreSQL backend configured.
-    CHECK(true);
-    return;
-#else
     const std::string connInfo = ::fulla::test::diag::pgConnInfoStorage();
     if (connInfo.empty())
     {
-        // Runtime is memory-only (FULLA_DB_HOST unset); return cleanly without skipping.
+        // Runtime is memory-only (no db_clients configured); return cleanly without skipping.
         CHECK(true);
         return;
     }
 
-    // Isolated 4-connection pool matching config.prod.json (auto_batch=true).
-    auto pool4 = ::drogon::orm::DbClient::newPgClient(connInfo, 4, true);
+    auto pool4 = getIsolatedPool4(connInfo);
     REQUIRE(pool4 != nullptr);
-    pool4->setTimeout(15.0);
 
     // 1. Oversubscribed read-only fan-out: 8 concurrent coroutines x 2 queries = 16 > 4.
-    const auto callerTid = std::this_thread::get_id();
     auto workerResumeCount = std::make_shared<std::atomic<int>>(0);
     const int sum = ::drogon::sync_wait(
-      runPgOversubscribedFanOut(pool4, workerResumeCount, callerTid)
+      runPgOversubscribedFanOut(pool4, workerResumeCount)
     );
 
     CHECK(sum == 16);
@@ -203,5 +215,4 @@ DROGON_TEST(Integration_P0_CoroPool_LivePostgres_Pool4_ParallelFanOut)
     std::cout << "[coro-pool-pg4] 16/16 SELECT 1 passed, workerResumes="
               << workerResumeCount->load(std::memory_order_relaxed)
               << ", fastError+slowSibling verified" << std::endl;
-#endif
 }
