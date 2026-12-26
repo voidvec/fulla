@@ -23,7 +23,8 @@ Apply these rules to ALL C++ code generated or modified in this project. Loaded 
 |---------|--------|
 | Async callbacks (`Mapper::findOne`, `execSqlAsync`) | REQUIRED -- always prefer |
 | Synchronous (`Mapper::findBy` with future) | RESTRICTED -- only when necessary |
-| Coroutines (`CoroMapper`) | FORBIDDEN -- never use |
+| C++20 Coroutines (`fulla::common::coro::Task<T>` / `dispatchCoro`) | ALLOWED per ADR-0017 (`coro-guard` enforced; `CoroMapper` remains FORBIDDEN) |
+| `CoroMapper<T>` | FORBIDDEN -- never use (ADR-0017 D3) |
 
 ### Lambda Capture Rules
 - `[sharedCb]` -- REQUIRED for callback lifetime
@@ -65,7 +66,7 @@ auto sharedCb = std::make_shared<std::function<void(const ResultType &)>>(
 
 ## Code Style
 
-- C++17 standard, Google style, 100 char line limit
+- C++20 standard (ADR-0017), Google style, 100 char line limit
 - clang-format runs automatically on edit (hook configured)
 - ASCII only in code: use `[+]`, `[-]`, `[!]` instead of emoji
 - No comments explaining WHAT -- name variables/functions to be self-documenting

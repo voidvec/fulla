@@ -8,7 +8,7 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 
 
-@unittest.skipUnless(shutil.which('g++'), 'C++17 compiler required for route subset probe')
+@unittest.skipUnless(shutil.which('g++'), 'C++20 compiler required for route subset probe')
 class ExpectedRouteTest(unittest.TestCase):
     def test_upstream_routes_follow_social_but_shared_routes_remain(self):
         source = r'''
@@ -49,7 +49,7 @@ int main() {
             (root / 'probe.cc').write_text(source)
             for social in (False, True):
                 exe = root / ('probe-on' if social else 'probe-off')
-                command = ['g++', '-std=c++17', '-Wall', '-Wextra', '-Werror', '-DWITH_WEBAUTHN',
+                command = ['g++', '-std=c++20', '-Wall', '-Wextra', '-Werror', '-DWITH_WEBAUTHN',
                            '-I', str(REPO / 'tests/common'), str(root / 'probe.cc'), '-o', str(exe)]
                 if social:
                     command.append('-DWITH_SOCIAL')

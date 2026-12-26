@@ -12,7 +12,7 @@ hand.
 
 ## Prerequisites (one-time)
 
-- A C++17 toolchain: MSVC (Windows), GCC/Clang (Linux), Apple Clang (macOS)
+- A C++20 toolchain: MSVC (Windows), GCC/Clang (Linux), Apple Clang (macOS)
 - CMake ≥ 3.21 (required for the preset schema used here)
 - [Conan](https://conan.io/) 2.x (`pipx install conan` or `pip install conan`)
 
@@ -61,7 +61,7 @@ Sanitizers map to `linux-release-{asan,tsan}` / `macos-arm64-{asan,tsan}`.
 ```bash
 # Example: Linux release
 conan export tools/conan/drogon --user=fulla --channel=patched
-conan install . --output-folder=build/linux-release -s build_type=Release -s compiler.cppstd=17 --build=missing
+conan install . --output-folder=build/linux-release -s build_type=Release -s compiler.cppstd=20 --build=missing
 cmake --preset linux-release
 cmake --build --preset linux-release
 ```

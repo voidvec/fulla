@@ -25,9 +25,10 @@
 - 服务对象持有 `shared_ptr` 仓储句柄保证生命周期；异步续体一律捕获
   `auto self = shared_from_this()`，禁止 `[this]` / `[&]`。
 
-## 2. ABI 稳定性
+## 2. ABI 与工具链稳定性
 
-- v1.x **仅支持 `find_package` 源码集成，不承诺二进制 ABI**。
+- **最低工具链要求（v2.0.0 MAJOR，见 [ADR-0017](../adr/ADR-0017.md)）**：fulla 无条件要求 **C++20**（`CMAKE_CXX_STANDARD 20`、Conan `-s compiler.cppstd=20`，并由 `tools/conan/check_cppstd_abi.py` 强制校验依赖图无残留 `cppstd=17` 框架包）。自 Stage 3 W4 起，Domain SDK 公共头通过 `fulla::common::coro::Task<T>`（`libs/common/include/fulla/common/coro/Task.h`）引入 `<coroutine>`，同时保持零 Drogon 依赖的框架中立边界。
+- v1.x / v2.0 **仅支持 `find_package` 源码集成，不承诺二进制 ABI**。
 - 语义化版本只覆盖**源码级 API**：公共头 `include/fulla/**` 遵循
   SemVer，破坏性变更必须升 major（由 api-diff 工具在 CI 强制）。
 - 跨编译器 / 跨 STL 混用预编译二进制不在支持范围；进入 Conan 二进制包

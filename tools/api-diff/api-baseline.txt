@@ -98,7 +98,150 @@ false},
 {"plugins[name=OAuth2Plugin].config.clients.fulla-portal.redirect_uri",
 "FULLA_VUE_REDIRECT_URI",
 false},
+{"custom_config.coroutines.migrated_routes_enabled",
+"FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED",
+true},
 {"custom_config.cors.allow_origins", "FULLA_CORS_ALLOW_ORIGINS", false, true}};
+}
+=== libs/common/include/fulla/common/coro/Task.h
+#pragma once
+#include <coroutine>
+#include <exception>
+#include <optional>
+#include <type_traits>
+#include <utility>
+namespace fulla::common::coro
+{
+template <typename T = void>
+class [[nodiscard]] Task
+{
+static_assert(!std::is_reference_v<T>,
+"fulla::common::coro::Task<T&> is forbidden; return by value or pointer");
+public:
+struct promise_type
+{
+std::optional<T> value_;
+std::exception_ptr exception_;
+std::coroutine_handle<> continuation_{std::noop_coroutine()};
+Task get_return_object() noexcept
+;
+std::suspend_always initial_suspend() noexcept
+;
+struct FinalAwaiter
+{
+bool await_ready() const noexcept
+;
+std::coroutine_handle<> await_suspend(
+std::coroutine_handle<promise_type> h
+) noexcept
+;
+void await_resume() const noexcept
+;
+};
+FinalAwaiter final_suspend() noexcept
+;
+template <typename U>
+void return_value(U &&val) noexcept(std::is_nothrow_constructible_v<T, U &&>)
+;
+void unhandled_exception() noexcept
+;
+};
+using handle_type = std::coroutine_handle<promise_type>;
+Task() noexcept = default;
+explicit Task(handle_type h) noexcept : handle_(h)
+;
+Task(Task &&other) noexcept : handle_(std::exchange(other.handle_, nullptr))
+;
+Task &operator=(Task &&other) noexcept
+;
+Task(const Task &) = delete;
+Task &operator=(const Task &) = delete;
+~Task()
+;
+bool valid() const noexcept
+;
+bool done() const noexcept
+;
+struct Awaiter
+{
+handle_type handle_;
+bool await_ready() const noexcept
+;
+std::coroutine_handle<> await_suspend(std::coroutine_handle<> awaiting) noexcept
+;
+T await_resume()
+;
+};
+Awaiter operator co_await() && noexcept
+;
+Awaiter operator co_await() & noexcept
+;
+private:
+handle_type handle_{nullptr};
+};
+template <>
+class [[nodiscard]] Task<void>
+{
+public:
+struct promise_type
+{
+std::exception_ptr exception_;
+std::coroutine_handle<> continuation_{std::noop_coroutine()};
+Task<void> get_return_object() noexcept
+;
+std::suspend_always initial_suspend() noexcept
+;
+struct FinalAwaiter
+{
+bool await_ready() const noexcept
+;
+std::coroutine_handle<> await_suspend(
+std::coroutine_handle<promise_type> h
+) noexcept
+;
+void await_resume() const noexcept
+;
+};
+FinalAwaiter final_suspend() noexcept
+;
+void return_void() noexcept
+;
+void unhandled_exception() noexcept
+;
+};
+using handle_type = std::coroutine_handle<promise_type>;
+Task() noexcept = default;
+explicit Task(handle_type h) noexcept : handle_(h)
+;
+Task(Task &&other) noexcept : handle_(std::exchange(other.handle_, nullptr))
+;
+Task &operator=(Task &&other) noexcept
+;
+Task(const Task &) = delete;
+Task &operator=(const Task &) = delete;
+~Task()
+;
+bool valid() const noexcept
+;
+bool done() const noexcept
+;
+struct Awaiter
+{
+handle_type handle_;
+bool await_ready() const noexcept
+;
+std::coroutine_handle<> await_suspend(std::coroutine_handle<> awaiting) noexcept
+;
+void await_resume()
+;
+};
+Awaiter operator co_await() && noexcept
+;
+Awaiter operator co_await() & noexcept
+;
+private:
+handle_type handle_{nullptr};
+};
 }
 === libs/common/include/fulla/common/crypto/DataEncryptor.h
 #pragma once
@@ -4873,6 +5016,76 @@ static void initApiDocsImpl();
 std::shared_ptr<fulla::identity::WebhookDeliveryService> service_;
 };
 }
+=== libs/drogon/include/fulla/drogon/coro/CoroSwitch.h
+#pragma once
+#include <atomic>
+namespace fulla::drogon::coro
+{
+class CoroSwitch
+{
+public:
+static void setMigratedRoutesEnabled(bool enabled) noexcept
+;
+static bool isMigratedRoutesEnabled() noexcept
+;
+private:
+inline static std::atomic<bool> enabled_{true};
+};
+}
+=== libs/drogon/include/fulla/drogon/coro/CoroTrampoline.h
+#pragma once
+#include <drogon/HttpAppFramework.h>
+#include <drogon/HttpRequest.h>
+#include <drogon/HttpResponse.h>
+#include <drogon/utils/coroutine.h>
+#include <trantor/utils/Logger.h>
+#include <atomic>
+#include <exception>
+#include <functional>
+#include <memory>
+#include <tuple>
+#include <type_traits>
+#include <utility>
+namespace fulla::drogon::coro
+{
+using HttpCallback = std::function<void(const ::drogon::HttpResponsePtr &)>;
+class OnceResponse
+{
+public:
+explicit OnceResponse(HttpCallback &&cb) : cb_(std::move(cb))
+;
+bool respond(const ::drogon::HttpResponsePtr &resp)
+;
+bool hasResponded() const noexcept
+;
+private:
+std::atomic<bool> responded_{false};
+HttpCallback cb_;
+};
+namespace detail
+{
+inline ::drogon::HttpResponsePtr makeFallback500Response()
+;
+inline void handleCoroException(
+const std::exception &ex,
+const ::drogon::HttpRequestPtr &req,
+const std::shared_ptr<OnceResponse> &once
+)
+;
+}
+template <typename Ctrl, typename... MethodParams, typename... CallArgs>
+void dispatchCoro(
+const ::drogon::HttpRequestPtr &req,
+HttpCallback &&callback,
+::drogon::Task<::drogon::HttpResponsePtr> (Ctrl::*method)(
+const ::drogon::HttpRequestPtr &,
+MethodParams...
+),
+Ctrl *ctrl,
+CallArgs &&...args
+)
+;
+}
 === libs/drogon/include/fulla/drogon/error/ErrorHandler.h
 #pragma once
 #include <fulla/common/error/ErrorTypes.h>
@@ -5329,6 +5542,7 @@ void doPurge();
 #pragma once
 #include <fulla/oauth2/protocol/RefreshScope.h>
 #include <fulla/drogon/plugin/OwnerStatusResult.h>
+#include <fulla/drogon/plugin/PluginContexts.h>
 #include <drogon/plugins/Plugin.h>
 #include <fulla/drogon/plugin/OAuth2CleanupService.h>
 #include <fulla/drogon/services/IdentityService.h>
@@ -5626,6 +5840,14 @@ const std::string &clientId,
 int64_t authTime = 0,
 const std::string &amr = ""
 ) const;
+fulla::drogon::plugin::ProtocolContext protocolContext() const
+;
+fulla::drogon::plugin::IdentityContext identityContext() const
+;
+fulla::drogon::plugin::StorageContext storageContext() const
+;
+fulla::drogon::plugin::ObservabilityContext observabilityContext() const
+;
 private:
 std::shared_ptr<fulla::oauth2::repository::IClientRepository> clientRepo_;
 std::shared_ptr<fulla::oauth2::repository::IGrantRepository> grantRepo_;
@@ -5712,6 +5934,95 @@ static OwnerStatusResult fromStatus(std::optional<std::string> status)
 ;
 bool permitsIntrospection() const
 ;
+};
+}
+=== libs/drogon/include/fulla/drogon/plugin/PluginContexts.h
+#pragma once
+#include <cstdint>
+#include <memory>
+#include <string>
+namespace fulla::common::ports
+{
+class IAuditSink;
+class IClaimMappingsProvider;
+class IMetrics;
+class ISubjectResolver;
+}
+namespace fulla::identity
+{
+class IdentityService;
+class IRoleRepository;
+class ISubjectMappingRepository;
+class IUserRepository;
+}
+namespace fulla::oauth2
+{
+class JwkManager;
+class KeyRotationCoordinator;
+namespace protocol
+{
+class AuthorizationService;
+class ClientAssertionVerifier;
+class ClientService;
+class ParService;
+class TokenExchangeService;
+class TokenService;
+}
+namespace repository
+{
+class IClientRepository;
+class IConsentRepository;
+class IDelegationPolicyRepository;
+class IGrantRepository;
+class ITokenRepository;
+}
+}
+namespace fulla::drogon::authz
+{
+class RolePermissionResolver;
+}
+namespace fulla::drogon::plugin
+{
+struct ProtocolContext
+{
+std::shared_ptr<fulla::oauth2::protocol::TokenService> tokenService;
+std::shared_ptr<fulla::oauth2::protocol::AuthorizationService> authorizationService;
+std::shared_ptr<fulla::oauth2::protocol::ParService> parService;
+std::shared_ptr<fulla::oauth2::protocol::TokenExchangeService> tokenExchangeService;
+std::shared_ptr<fulla::oauth2::protocol::ClientAssertionVerifier> clientAssertionVerifier;
+std::shared_ptr<fulla::oauth2::repository::IDelegationPolicyRepository> delegationPolicyRepo;
+std::shared_ptr<const fulla::oauth2::JwkManager> jwkManager;
+std::shared_ptr<fulla::oauth2::KeyRotationCoordinator> keyRotationCoordinator;
+std::string issuer;
+long long authCodeTtl{600};
+long long accessTokenTtl{3600};
+long long refreshTokenTtl{3600 * 24 * 30};
+int64_t jwksCacheMaxAgeSeconds{3600};
+bool tokenExchangeEnabled{false};
+};
+struct IdentityContext
+{
+std::shared_ptr<fulla::identity::IdentityService> identityService;
+std::shared_ptr<fulla::oauth2::protocol::ClientService> clientService;
+std::shared_ptr<fulla::drogon::authz::RolePermissionResolver> rolePermissionResolver;
+std::shared_ptr<fulla::common::ports::IClaimMappingsProvider> claimMappingsProvider;
+std::shared_ptr<fulla::common::ports::ISubjectResolver> subjectResolver;
+};
+struct StorageContext
+{
+std::string storageType;
+std::shared_ptr<fulla::oauth2::repository::IClientRepository> clientRepo;
+std::shared_ptr<fulla::oauth2::repository::IGrantRepository> grantRepo;
+std::shared_ptr<fulla::oauth2::repository::ITokenRepository> tokenRepo;
+std::shared_ptr<fulla::oauth2::repository::IConsentRepository> consentRepo;
+std::shared_ptr<fulla::identity::IUserRepository> userRepo;
+std::shared_ptr<fulla::identity::IRoleRepository> roleRepo;
+std::shared_ptr<fulla::identity::ISubjectMappingRepository> subjectMappingRepo;
+};
+struct ObservabilityContext
+{
+std::shared_ptr<fulla::common::ports::IAuditSink> auditSink;
+std::shared_ptr<fulla::common::ports::IMetrics> metrics;
 };
 }
 === libs/drogon/include/fulla/drogon/services/ClientRegistrationService.h

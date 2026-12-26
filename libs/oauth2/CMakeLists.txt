@@ -1,10 +1,10 @@
 cmake_minimum_required(VERSION 3.16)
 
 # libs/oauth2 (fulla::oauth2) -- Task 17, fulla-sdk-refactor
-# (design.md §8/§17). Domain-layer OAuth2/OIDC protocol package: pure
+# (design.md 搂8/搂17). Domain-layer OAuth2/OIDC protocol package: pure
 # protocol logic (PKCE, authorization/token services, consent+scope
 # decision engine, aggregates), with zero Drogon dependency (design.md
-# §4.1 rule 1) and zero dependency on OAuth2Plugin (the dependency
+# 搂4.1 rule 1) and zero dependency on OAuth2Plugin (the dependency
 # direction is the other way: OAuth2Plugin/apps/server eventually depends
 # on libs/oauth2).
 #
@@ -15,9 +15,9 @@ cmake_minimum_required(VERSION 3.16)
 # design.md's own H6 guidance: small, independently-buildable/testable
 # increments rather than one large migration).
 #
-# Dependency rule: same as libs/common (design.md §4.1 rule 1) -- this
-# target MUST NOT depend on Drogon, and per design.md §4.1 rule 2 must not
-# depend on libs/identity either (oauth2 <-> identity 互不依赖). It DOES
+# Dependency rule: same as libs/common (design.md 搂4.1 rule 1) -- this
+# target MUST NOT depend on Drogon, and per design.md 搂4.1 rule 2 must not
+# depend on libs/identity either (oauth2 <-> identity 浜掍笉渚濊禆). It DOES
 # depend on libs/common (value objects + ports).
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake")
@@ -36,7 +36,7 @@ project(fulla-oauth2 VERSION ${FULLA_PROJECT_VERSION} LANGUAGES CXX)
 # OpenSSL (M2b Task 17 slice 10): JwkManager (jwk/JwkManager.cc) signs
 # RS256 JWTs and does RSA key loading/generation directly against
 # OpenSSL, mirroring OAuth2Plugin's own find_package(OpenSSL REQUIRED) +
-# OpenSSL::Crypto link (design.md §4.1 rule 1 allows OpenSSL in the
+# OpenSSL::Crypto link (design.md 搂4.1 rule 1 allows OpenSSL in the
 # Domain layer -- it is the one non-Drogon exception already established
 # by libs/common's ICryptoProvider adapters).
 find_package(OpenSSL REQUIRED)
@@ -55,7 +55,11 @@ target_sources(${PROJECT_NAME} PRIVATE ${FULLA_FULLA_SOURCES})
 
 target_link_libraries(${PROJECT_NAME} PUBLIC fulla::common OpenSSL::Crypto)
 
-set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+if(NOT DEFINED CMAKE_CXX_STANDARD OR CMAKE_CXX_STANDARD STREQUAL "")
+    set(CMAKE_CXX_STANDARD 20)
+endif()
+set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD ${CMAKE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)
+target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_20)
 
 oauth2_apply_compat(${PROJECT_NAME})
 oauth2_apply_warnings(${PROJECT_NAME})

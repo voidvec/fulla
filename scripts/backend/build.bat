@@ -48,7 +48,7 @@ if %errorlevel% neq 0 (
     echo [Error] Conan export of local patched drogon recipe failed!
     exit /b 1
 )
-conan install . -s compiler="msvc" -s compiler.version=194 -s compiler.cppstd=17 -s build_type=%BUILD_TYPE% --output-folder="%BUILD_DIR%\%CMAKE_PRESET%" --build=missing
+conan install . -s compiler="msvc" -s compiler.version=194 -s compiler.cppstd=20 -s build_type=%BUILD_TYPE% --output-folder="%BUILD_DIR%\%CMAKE_PRESET%" --build=missing
 if %errorlevel% neq 0 (
     echo [Error] Conan install failed!
     exit /b 1

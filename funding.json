@@ -6,14 +6,14 @@
     "role": "maintainer",
     "name": "Luca (voidvec)",
     "email": "luca@c0ding.cc",
-    "description": "Independent maintainer of fulla, a high-performance C++17 open-source IAM core (OAuth2/OIDC authorization server and embeddable SDK).",
+    "description": "Independent maintainer of fulla, a high-performance C++20 open-source IAM core (OAuth2/OIDC authorization server and embeddable SDK).",
     "webpageUrl": { "url": "https://fulla.dev" }
   },
   "projects": [
     {
       "guid": "fulla",
       "name": "fulla",
-      "description": "High-performance open-source IAM core in C++17: production-grade OAuth2/OIDC authorization server and embeddable SDK.",
+      "description": "High-performance open-source IAM core in C++20: production-grade OAuth2/OIDC authorization server and embeddable SDK.",
       "webpageUrl": { "url": "https://fulla.dev" },
       "repositoryUrl": { "url": "https://github.com/voidvec/fulla" },
       "licenses": ["spdx:AGPL-3.0-only", "spdx:MIT"],

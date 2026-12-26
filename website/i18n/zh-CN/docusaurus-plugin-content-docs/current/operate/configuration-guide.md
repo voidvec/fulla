@@ -599,3 +599,9 @@ Fulla 默认开放注册（任何人都可以创建账户）。需要限定注�
 - **`db_clients[].reconnect_interval`**（秒，Drogon 1.9.14 `#2611`，Drogon 默认 `1.0`）：PostgreSQL 不可达时自动重连的间隔时间。`config.prod.json` 默认设为 `2.0`，用于降低数据库故障切换期间的重连风暴与日志量。
 - **`db_clients[].timeout`**（秒）：排队等待连接池分配连接的 SQL 请求最长等待时间。所有随仓配置文件均已统一为有限值（`config.json` / `config.dev.json` 为 `30.0`，`config.bench.json` / `config.prod.json` 为 `60.0`），不再使用 `-1.0`（永不超时），避免连接池耗尽时请求静默堆积。
 
+## 20. 协程迁移开关（v2.0.0+，临时迁移开关）
+
+- **`custom_config.coroutines.migrated_routes_enabled`**（布尔值，默认 `true`；环境变量覆盖 `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1|0`）：依据 [ADR-0017](../adr/ADR-0017.md) 与 [版本发布政策 §10](../contribute/versioning-and-release.md#临时迁移开关transition--migration-flags) 引入的**临时迁移开关**，仅在进程启动时读取一次。
+- **精确作用范围**：置为 `false` / `0` 仅将**迁移清单内的存量路由**（`tools/migration-inventory/coroutine-migration-inventory.json`）切回冻结的回调版；新写的纯协程处理器不在名单内、仍正常运行协程（如需回退请通过镜像回滚或 `git revert` 处置）。
+- **日落计划**：迁移清单清零并稳定运行 ≥ 2 个 MINOR 版本且满 30 天后，保留 1 个 MINOR 版本的启动弃用告警，随后在下一 MINOR 版本移除。
+

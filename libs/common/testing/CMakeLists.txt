@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.16)
 
 # libs/common/testing (fulla::common::testing) -- Task 15,
-# fulla-sdk-refactor (design.md §6/§8). Fake ("test double")
+# fulla-sdk-refactor (design.md 搂6/搂8). Fake ("test double")
 # implementations of every fulla::common::ports interface, kept in a
 # SEPARATE library from both:
 #   - libs/common itself (which only declares the ports, no implementations)
@@ -9,15 +9,15 @@ cmake_minimum_required(VERSION 3.16)
 #     OAuth2Plugin/{include,src}/adapters/ (OpenSslCryptoProvider/
 #     OpenSslUuidGenerator/SystemClock/DrogonLogger)
 #
-# Rationale (design.md: "生产实现放 Adapter；假实现放测试支持库"): production
+# Rationale (design.md: "鐢熶骇瀹炵幇鏀?Adapter锛涘亣瀹炵幇鏀炬祴璇曟敮鎸佸簱"): production
 # binaries must never link test doubles, and this test-support library must
 # stay independent of OAuth2Plugin (which depends on Drogon) so that future
 # standalone Domain packages (libs/oauth2, libs/identity -- M2b/M2.5) can
 # depend on it for deterministic unit tests without ever pulling in Drogon,
-# which is the actual acceptance criterion this task targets: "Domain 可用
-# 假时钟/假 crypto 做确定性单测".
+# which is the actual acceptance criterion this task targets: "Domain 鍙敤
+# 鍋囨椂閽?鍋?crypto 鍋氱‘瀹氭€у崟娴?.
 #
-# Dependency rule: same as libs/common (design.md §4.1 rule 1) -- this
+# Dependency rule: same as libs/common (design.md 搂4.1 rule 1) -- this
 # target MUST NOT depend on Drogon. It depends on libs/common (for the
 # port interfaces it implements) and OpenSSL (FakeCryptoProvider still
 # performs REAL cryptographic operations for everything except
@@ -53,7 +53,7 @@ target_sources(${PROJECT_NAME} PRIVATE ${FULLA_COMMON_TESTING_SOURCES})
 
 target_link_libraries(${PROJECT_NAME} PUBLIC fulla::common OpenSSL::Crypto)
 
-set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD ${CMAKE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)
 
 oauth2_apply_compat(${PROJECT_NAME})
 oauth2_apply_warnings(${PROJECT_NAME})

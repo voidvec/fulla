@@ -28,7 +28,7 @@ include(Warnings)
 # source/build/SQL/config paths, review H2) and exposes FULLA_PATH_* vars.
 include(Paths)
 
-set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 

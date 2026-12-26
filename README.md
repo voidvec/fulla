@@ -1,4 +1,4 @@
-# Fulla — High-Performance Open-Source IAM Core (C++17)
+# Fulla — High-Performance Open-Source IAM Core (C++20)
 
 [中文文档](README.zh-CN.md)
 
@@ -8,13 +8,13 @@
 [![PyPI](https://img.shields.io/pypi/v/fulla-oauth2.svg)](https://pypi.org/project/fulla-oauth2/)
 [![Go Reference](https://pkg.go.dev/badge/github.com/voidvec/fulla/clients/go.svg)](https://pkg.go.dev/github.com/voidvec/fulla/clients/go)
 [![npm](https://img.shields.io/npm/v/@fulla/client.svg)](https://www.npmjs.com/package/@fulla/client)
-![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C.svg)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)
 ![Conan](https://img.shields.io/badge/Conan-2.x-6699CB.svg)
 ![License](https://img.shields.io/badge/license-AGPL_v3-blue.svg)
 [![Benchmark](https://img.shields.io/badge/benchmark-5%2F5%20scenarios%20lead-brightgreen)](benchmarks/competitors/results/COMPARISON.md)
 
 Fulla is a high-performance **open-source identity & access management (IAM) core** built in
-C++17: a production-grade OAuth2.0/OIDC authorization server (RFC 6749/7662/7009/8414) with
+C++20: a production-grade OAuth2.0/OIDC authorization server (RFC 6749/7662/7009/8414) with
 full support for user authentication, MFA, WebAuthn, RBAC and multi-tenancy — usable as a
 **ready-to-run product** (Docker/Helm) or as an **embeddable C++ SDK**
 (`find_package(fulla-*)`). Includes admin console, user-facing frontend, and a comprehensive
@@ -106,7 +106,7 @@ Conan/CMake options `with_social` / `with_webauthn` disable their corresponding 
 
 | Layer | Technology |
 |-------|------------|
-| Backend Framework | Drogon (C++17) |
+| Backend Framework | Drogon (C++20) |
 | Database | PostgreSQL 14+ |
 | Cache | Redis 7+ |
 | Admin Console | Vue 3 + Vite + Pinia + TailwindCSS |
@@ -270,7 +270,7 @@ The canonical build is Conan 2 + CMake presets (identical to CI):
 # 1. Export the local patched Drogon recipe once (clean Conan cache) and resolve locked dependencies
 conan export tools/conan/drogon --user=fulla --channel=patched
 conan install . --output-folder=build/linux-release --build=missing \
-  -s build_type=Release -s compiler.cppstd=17
+  -s build_type=Release -s compiler.cppstd=20
 
 # 2. Configure + build
 #    Presets: linux-release / windows-msvc / macos-arm64 (+ -debug / -asan / -tsan variants)
@@ -469,7 +469,7 @@ Full index: [docs/README.md](docs/README.md)
 
 | Component | Minimum Version |
 |-----------|-----------------|
-| C++ Compiler | C++17 (MSVC 2019+ / GCC 9+ / Clang 10+) |
+| C++ Compiler | C++20 (MSVC 2022 19.29+ / GCC 11+ / Clang 15+) |
 | CMake | 3.21+ |
 | PostgreSQL | 14+ |
 | Redis | 7+ |

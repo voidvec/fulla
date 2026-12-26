@@ -1,14 +1,14 @@
 cmake_minimum_required(VERSION 3.16)
 
 # libs/common (fulla::common) -- Task 13, fulla-sdk-refactor
-# (design.md §4.1/§5.1/§6). Domain-layer shared kernel: Result<T,Error>,
+# (design.md 搂4.1/搂5.1/搂6). Domain-layer shared kernel: Result<T,Error>,
 # framework-agnostic ErrorCatalog/ErrorEnvelope, value objects (Subject,
 # Scope, ClientId, RedirectUri, PkceChallenge, TokenValue, TenantId), ports
 # (ISubjectResolver, IRoleProvider, IUserInfoProvider, IClock,
 # ICryptoProvider, IUuidGenerator, IEmailSender, ILogger, IMetrics), and the
 # AuditEvent observability model.
 #
-# Dependency rule (design.md §4.1 rule 1): this target MUST NOT depend on
+# Dependency rule (design.md 搂4.1 rule 1): this target MUST NOT depend on
 # Drogon. It is allowed to depend on jsoncpp (Json::Value appears in
 # Error::toJson/AuditEvent::details/IUserInfoProvider's claims bag).
 #
@@ -46,7 +46,11 @@ target_sources(${PROJECT_NAME} PRIVATE ${FULLA_COMMON_SOURCES})
 
 target_link_libraries(${PROJECT_NAME} PUBLIC JsonCpp::JsonCpp PRIVATE OpenSSL::Crypto)
 
-set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+if(NOT DEFINED CMAKE_CXX_STANDARD OR CMAKE_CXX_STANDARD STREQUAL "")
+    set(CMAKE_CXX_STANDARD 20)
+endif()
+set_target_properties(${PROJECT_NAME} PROPERTIES CXX_STANDARD ${CMAKE_CXX_STANDARD} CXX_STANDARD_REQUIRED ON)
+target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_20)
 
 # Silence MSVC C4996 for std::getenv (ConfigManager, the only raw
 # environment reader). PRIVATE so the definition never leaks into the
@@ -88,5 +92,5 @@ fulla_package(
     DEPENDENCIES jsoncpp OpenSSL
 )
 
-# --- Tests (pure unit, no DB/no Drogon; design.md §6's libs/common/test/) ---
+# --- Tests (pure unit, no DB/no Drogon; design.md 搂6's libs/common/test/) ---
 add_subdirectory(test)

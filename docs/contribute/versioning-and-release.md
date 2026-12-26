@@ -255,6 +255,26 @@ Non-SDK deprecations (config options, endpoint parameters) follow the same
 "annotate → transition → remove" process, using Release Notes plus a
 LOG_WARNING at config load time as the annotation mechanism.
 
+### Transition / Migration Flags
+
+Runtime flags introduced solely as a temporary safety net for an explicit,
+bounded migration (such as `coroutines.migrated_routes_enabled` in
+[ADR-0017](../adr/ADR-0017.md)) follow a dedicated **Transition Flag**
+lifecycle instead of requiring a MAJOR bump for removal:
+
+1. **Declare sunset at introduction**: the introducing release notes and
+   configuration guide explicitly label the key as a temporary transition flag
+   and state its retirement criteria (e.g. inventory empty + >= 2 MINOR
+   releases and 30 days of stable operation).
+2. **Deprecation warning cycle**: once the migration completes, keep the key
+   accepted as a no-op for **at least one MINOR release**, emitting a startup
+   `LOG_WARN` stating the flag is retired and ignored.
+3. **MINOR removal**: remove the key in a subsequent MINOR release with a
+   corresponding CHANGELOG entry.
+
+Toolchain floor increases (such as C++17 → C++20) remain **MAJOR** changes and
+must still pass through the pre-release channel (§5).
+
 ---
 
 ## 11. Release Standard Operating Procedure (SOP)

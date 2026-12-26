@@ -17,7 +17,7 @@ const darkCodeTheme = require('prism-react-renderer').themes.dracula;
 /** @type {import('@docusaurus/types').Config} */
 const config = {
   title: 'fulla',
-  tagline: 'High-performance open-source IAM core · C++17',
+  tagline: 'High-performance open-source IAM core · C++20',
   url: 'https://fulla.dev',
   baseUrl: '/',
   onBrokenLinks: 'throw',
@@ -70,11 +70,11 @@ const config = {
           postsPerPage: 8,
           blogSidebarCount: 'ALL',
           blogTitle: 'Fulla Blog',
-          blogDescription: 'Engineering notes on building a C++17 IAM core — benchmarks, OAuth2/OIDC internals, and the road to production.',
+          blogDescription: 'Engineering notes on building a C++20 IAM core — benchmarks, OAuth2/OIDC internals, and the road to production.',
           feedOptions: {
             type: ['rss', 'atom'],
             title: 'Fulla Blog',
-            description: 'Engineering notes on building a C++17 IAM core',
+            description: 'Engineering notes on building a C++20 IAM core',
             copyright: 'Copyright © 2026 Luca · AGPL-3.0',
             language: 'en',
           },

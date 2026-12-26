@@ -32,7 +32,7 @@
 
 - **v1.x 只承诺源码级 SemVer，不承诺二进制 ABI**（契约 §2）。发布的
   `linux-x86_64` 静态库按 Release 流水线的工具链编译（ubuntu-24.04 /
-  gcc / libstdc++ / C++17 / Conan 锁定依赖）；工具链不匹配时**请改用源码
+  gcc / libstdc++ / C++20（自 v2.0.0 起工具链升至 C++20，Stage 3 W4 起 Domain 公共头引入 `<coroutine>`）/ Conan 锁定依赖）；工具链不匹配时**请改用源码
   集成**（`add_subdirectory` 或自行 `cmake --install`，同一 SDK 面）。
 - 第三方依赖（Drogon / OpenSSL / jsoncpp 等）**不在包内**。消费方用仓库根
   的 `conanfile.py` + `conan.lock` 解析同版本依赖，保证 `find_dependency`
@@ -47,7 +47,7 @@ tar xzf fulla-sdk-1.9.0-linux-x86_64.tar.gz   # -> fulla-sdk-1.9.0-linux-x86_64/
 # 2) 先导出本地补丁版 Drogon 配方（干净 Conan 缓存首次必需），再用仓库的 conanfile.py 解析依赖（生成 toolchain + 各依赖的 CMake config）
 conan export <fulla-repo>/tools/conan/drogon --user=fulla --channel=patched
 conan install <fulla-repo> --output-folder=deps --build=missing \
-  -s build_type=Release -s compiler.cppstd=17
+  -s build_type=Release -s compiler.cppstd=20
 
 # 3) 配置消费工程：toolchain 供依赖解析，PREFIX_PATH 指向解包目录
 cmake -S . -B build \

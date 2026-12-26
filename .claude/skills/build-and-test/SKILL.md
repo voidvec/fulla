@@ -34,7 +34,7 @@ disable-model-invocation: true
 
 - **构建后端走 Conan + `cmake --preset`**。`CMakePresets.json` 定义了多个 preset，每个 preset 把构建产物输出到 `build/<preset>`（例如 `build/windows-msvc`、`build/linux-release`、`build/macos-arm64`；另有 `-debug` / `-asan` / `-tsan` 变体）。
 - **不要在 `build/apps/server` 或 `build/tests` 下跑 ctest**——`CTestTestfile.cmake` 在 `build/<preset>` 根目录，必须从那里运行才能覆盖 `tests/` 和 `libs/**` 的全部用例。
-- **C++ 标准 = 17**（顶层 `CMakeLists.txt` 的 `CMAKE_CXX_STANDARD 17`，Conan `compiler.cppstd=17`）。不要传 `cppstd=20` / `-DCMAKE_CXX_STANDARD=20`。
+- **C++ 标准 = 20**（顶层 `CMakeLists.txt` 的 `CMAKE_CXX_STANDARD 20`，Conan `compiler.cppstd=20`，见 `ADR-0017`）。构建前须先执行 `conan export tools/conan/drogon`，禁止传 `cppstd=17`。
 - **服务器二进制**：`fulla-server`（`fulla-server.exe` on Windows）。所在路径：
   - Windows（多配置生成器）：`build/windows-msvc/apps/server/Release/fulla-server.exe`
   - Linux/macOS（单配置生成器）：`build/linux-release/apps/server/fulla-server`
@@ -68,13 +68,16 @@ Conan 在仓库根目录运行，把依赖安装到对应 preset 的输出目录
 
 ```bash
 # Windows MSVC (Release)
-conan install . --output-folder=build/windows-msvc -s build_type=Release -s compiler.cppstd=17 --build=missing
+conan export tools/conan/drogon
+conan install . --output-folder=build/windows-msvc -s build_type=Release -s compiler.cppstd=20 --build=missing
 
 # Linux GCC (Release)
-conan install . --output-folder=build/linux-release -s build_type=Release -s compiler.cppstd=17 --build=missing
+conan export tools/conan/drogon
+conan install . --output-folder=build/linux-release -s build_type=Release -s compiler.cppstd=20 --build=missing
 
 # macOS Clang ARM64 (Release)
-conan install . --output-folder=build/macos-arm64 -s build_type=Release -s compiler.cppstd=17 --build=missing
+conan export tools/conan/drogon
+conan install . --output-folder=build/macos-arm64 -s build_type=Release -s compiler.cppstd=20 --build=missing
 ```
 
 ### 4. CMake 配置与构建
