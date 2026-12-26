@@ -52,9 +52,16 @@ import { join, resolve } from 'node:path'
 // so the next change starts from the current size. user.total 418.6KB ->
 // 458.6KB, main 155.2KB -> 171.7KB; admin.total 456.0KB -> 503.6KB, main
 // 156.2KB -> 171.5KB.
+// Re-baselined 2026-12-26 for the admin-frontend-minor group (#567): 20
+// dependency minors (vue, vue-i18n, vue-router, axios, pinia, vite 8.4 /
+// rolldown 1.5) plus explicit axios/errorAdapter chunk splitting in
+// frontends/admin/vite.config.ts (keeping index-*.js at 185.9KB inside the
+// 188.6KB AOT guard) bring admin.total to 557.8KB vs the 554.0KB cap (+3.8KB
+// over headroom; extra chunk wrappers + dependency minors). admin.total base
+// 503.6KB -> 557.8KB; admin.main stays at 171.5KB so the AOT guard stays tight.
 const BUDGETS = {
   user: { total: 469603, main: 175842 },
-  admin: { total: 515692, main: 175578 },
+  admin: { total: 571145, main: 175578 },
 }
 const HEADROOM = 1.1
 
