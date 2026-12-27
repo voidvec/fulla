@@ -609,6 +609,17 @@ if(WITH_SOCIAL)
         Integration_P0_GitHubLogin_DeletedLinkedUser_Rejected401
         Integration_P0_GitHubLogin_RepoError_Returns5xx_NoCreation
         Integration_P0_GitHubLogin_ConflictingUsername_RetriesWithoutAdoption
+        Integration_P0_GoogleLogin_FakeExchange_ReturnsTokens
+        Integration_P0_GoogleLogin_AutoCreateDisabled_Returns403
+        Integration_P1_GoogleLogin_MissingCode_Returns400
+        Integration_P0_GoogleLogin_JsonCodeBody_ReturnsTokens
+        Integration_P1_GoogleLogin_NonStringCode_Returns400
+        Integration_P1_GoogleLogin_TransportFailure_Returns502
+        Integration_P0_GoogleLogin_UsernameCollision_RetriesWithSuffix
+        Integration_P0_WeChatLogin_FakeExchange_ReturnsTokens
+        Integration_P0_WeChatLogin_JsonCodeBody_ReturnsTokens
+        Integration_P0_WeChatLogin_LinkedUser_ReturnsTokens
+        Integration_P1_WeChatLogin_MissingCode_Returns400
     )
 endif()
 add_test(

@@ -3557,6 +3557,7 @@ const std::string &subject
 === libs/drogon/include/fulla/drogon/controllers/GoogleController.h
 #pragma once
 #include <drogon/HttpController.h>
+#include <drogon/utils/coroutine.h>
 #include <fulla/drogon/services/SocialLoginGuard.h>
 class OAuth2Plugin;
 #ifdef WITH_SOCIAL
@@ -3584,6 +3585,7 @@ const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
 private:
+::drogon::Task<::drogon::HttpResponsePtr> loginCoro(const ::drogon::HttpRequestPtr &req);
 std::shared_ptr<services::SocialLoginGuard> loginGuard_;
 void loginValidated(const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
@@ -4835,6 +4837,7 @@ std::shared_ptr<::fulla::identity::ISessionStore> sessionStore_;
 === libs/drogon/include/fulla/drogon/controllers/WeChatController.h
 #pragma once
 #include <drogon/HttpController.h>
+#include <drogon/utils/coroutine.h>
 #include <fulla/drogon/services/SocialLoginGuard.h>
 class OAuth2Plugin;
 #ifdef WITH_SOCIAL
@@ -4862,6 +4865,7 @@ const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
 private:
+::drogon::Task<::drogon::HttpResponsePtr> loginCoro(const ::drogon::HttpRequestPtr &req);
 std::shared_ptr<services::SocialLoginGuard> loginGuard_;
 void loginValidated(const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
