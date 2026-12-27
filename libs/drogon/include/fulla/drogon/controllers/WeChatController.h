@@ -6,6 +6,7 @@
 // pattern verified in slice 3 (HealthController) -- see PROGRESS.md.
 
 #include <drogon/HttpController.h>
+#include <drogon/utils/coroutine.h>
 #include <fulla/drogon/services/SocialLoginGuard.h>
 
 // #70: forward declaration for the token-issuance path (see the private
@@ -53,6 +54,8 @@ class WeChatController : public ::drogon::HttpController<WeChatController, false
     );
 
   private:
+    ::drogon::Task<::drogon::HttpResponsePtr> loginCoro(const ::drogon::HttpRequestPtr &req);
+
     std::shared_ptr<services::SocialLoginGuard> loginGuard_;
     void loginValidated(const ::drogon::HttpRequestPtr &req,
       std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
