@@ -368,6 +368,8 @@ TEST(ScimFilterCoverageTest, GroupAttributesAndStringComparisonsAreActuallyEvalu
       {R"(displayName ge "Operations")", true}, {R"(displayName lt "Z")", true},
       {R"(displayName le "Operations")", true}, {R"(members.value eq "user-2")", true},
       {R"(members.display eq "Alice")", true}, {R"(members.display eq "bob")", true},
+      {R"(members pr)", true},
+      {R"(meta pr)", true},
       {R"(members.value eq "absent")", false},
       {R"(id eq "absent" or displayName eq "Operations")", true},
       {R"(not (displayName eq "Operations"))", false},
@@ -385,6 +387,8 @@ TEST(ScimFilterCoverageTest, GroupAttributesAndStringComparisonsAreActuallyEvalu
     ScimFilter presence;
     std::string error;
     ASSERT_TRUE(ScimFilter::parse("members.value pr or externalId pr", presence, error));
+    EXPECT_FALSE(presence.matchesGroup(group));
+    ASSERT_TRUE(ScimFilter::parse("members pr", presence, error));
     EXPECT_FALSE(presence.matchesGroup(group));
 }
 
@@ -433,6 +437,8 @@ TEST(ScimFilterCoverageTest, EvaluatesSubAttributesAgainstRecordAndBaseUrl)
       {R"(emails pr)", true},
       {R"(name pr)", true},
       {R"(name.formatted eq "Alice Engineer")", true},
+      {R"(groups pr)", true},
+      {R"(meta pr)", true},
       {R"(groups.$ref ew "/scim/v2/Groups/group-1")", true},
       // An email-less user has no emails block: type/primary are absent.
       {R"(emails.type pr)", true},
@@ -447,7 +453,8 @@ TEST(ScimFilterCoverageTest, EvaluatesSubAttributesAgainstRecordAndBaseUrl)
     }
 
     // Absent attributes evaluate honestly: no email -> no type/primary,
-    // and an empty record has no meta.location (location needs an id).
+    // no groups -> the root complex attribute is absent too, and an empty
+    // record has no meta.location (location needs an id).
     alice.email.clear();
     alice.publicSub.clear();
     alice.groups.clear();
@@ -455,6 +462,8 @@ TEST(ScimFilterCoverageTest, EvaluatesSubAttributesAgainstRecordAndBaseUrl)
       {R"(emails.type pr)", false},
       {R"(emails.primary eq true)", false},
       {R"(meta.location pr)", false},
+      {R"(groups pr)", false},
+      {R"(meta pr)", false},
       {R"(emails.value ne "x@y.invalid")", true},
     };
     for (const auto &entry : absentCases)
