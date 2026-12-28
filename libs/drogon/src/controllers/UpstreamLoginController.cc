@@ -5,6 +5,8 @@
 // src-local shared helper (not part of the installed SDK surface).
 #include "SocialAuthorizeUrl.h"
 #include <fulla/drogon/controllers/SocialTokenIssuer.h>
+#include <fulla/drogon/coro/CoroSwitch.h>
+#include <fulla/drogon/coro/CoroTrampoline.h>
 #include <fulla/drogon/error/ErrorResponder.h>
 #include <fulla/drogon/observability/openapi/OpenApiGenerator.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
@@ -91,6 +93,13 @@ void UpstreamLoginController::login(
     if (req->method() == ::drogon::Options)
     {
         callback(::drogon::HttpResponse::newHttpResponse());
+        return;
+    }
+    if (coro::CoroSwitch::isMigratedRoutesEnabled())
+    {
+        coro::dispatchCoro(
+          req, std::move(callback), &UpstreamLoginController::loginCoro, this, provider
+        );
         return;
     }
     auto sharedCb = std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(

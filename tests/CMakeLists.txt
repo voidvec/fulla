@@ -600,6 +600,10 @@ set(_CORO_DUAL_MODE_CASES
     Integration_P0_ApplicationEndpoint_Live_PasswordResetConfirmMissingFields_IsEnvelope
     Integration_P1_Login_PasswordReset_LooksUpCanonicalEmail
     Integration_P1_PasswordReset_RevokesTrackedBrowserSessionsByPublicSub
+    Integration_P0_AuthorizeContext_KnownClient_ReturnsDisplayName
+    Integration_P0_AuthorizeContext_UnknownClient_Returns404
+    Integration_P0_AuthorizeContext_MissingClientId_Returns400
+    Integration_P1_Branding_AuthorizeContext_CarriesClientLogoAndOrgBrand
 )
 if(WITH_SOCIAL)
     list(APPEND _CORO_DUAL_MODE_CASES
@@ -621,6 +625,7 @@ if(WITH_SOCIAL)
         Integration_P0_WeChatLogin_LinkedUser_ReturnsTokens
         Integration_P1_WeChatLogin_MissingCode_Returns400
         Integration_P0_SocialLogin_StateGuardRejectsBeforeUpstream
+        Integration_P2_UpstreamRegistry_LoginExchangeValidation
     )
 endif()
 add_test(

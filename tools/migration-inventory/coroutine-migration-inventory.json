@@ -538,9 +538,9 @@
       "layer": "adapter-drogon",
       "wave": "W1",
       "pilot_role": null,
-      "status": "pending",
-      "frozen_callback_lines": 233,
-      "deep_nesting_lines": 40,
+      "status": "dual_mode",
+      "frozen_callback_lines": 277,
+      "deep_nesting_lines": 0,
       "async_metrics": {
         "mapper": 1,
         "exec_sql_async": 0,
@@ -809,9 +809,9 @@
       "layer": "adapter-drogon",
       "wave": "W1",
       "pilot_role": null,
-      "status": "pending",
-      "frozen_callback_lines": 193,
-      "deep_nesting_lines": 4,
+      "status": "dual_mode",
+      "frozen_callback_lines": 202,
+      "deep_nesting_lines": 0,
       "async_metrics": {
         "mapper": 0,
         "exec_sql_async": 0,
@@ -823,7 +823,8 @@
       "requires_value_refactor": false,
       "requires_ar4_decompose_first": false,
       "test_cases": [
-        "Database_P0_Schema_Setup_Works"
+        "Database_P0_Schema_Setup_Works",
+        "Integration_P2_UpstreamRegistry_LoginExchangeValidation"
       ]
     },
     {

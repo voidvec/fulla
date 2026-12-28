@@ -9,6 +9,7 @@
 // oauth2_subject_mappings.provider = provider_key.
 
 #include <drogon/HttpController.h>
+#include <drogon/utils/coroutine.h>
 
 #include <functional>
 #include <memory>
@@ -67,6 +68,10 @@ class UpstreamLoginController : public ::drogon::HttpController<UpstreamLoginCon
 
   private:
     OAuth2Plugin *resolvePlugin() const;
+    ::drogon::Task<::drogon::HttpResponsePtr> loginCoro(
+      const ::drogon::HttpRequestPtr &req,
+      std::string provider
+    );
     void loginValidated(
       const ::drogon::HttpRequestPtr &req,
       std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,

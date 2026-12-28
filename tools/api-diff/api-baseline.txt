@@ -3023,6 +3023,10 @@ std::shared_ptr<fulla::common::ports::IFailureRateLimiter> failureRateLimiter_;
 === libs/drogon/include/fulla/drogon/controllers/AuthorizeContextController.h
 #pragma once
 #include <drogon/HttpController.h>
+#include <drogon/orm/DbClient.h>
+#include <drogon/utils/coroutine.h>
+#include <functional>
+#include <string>
 class OAuth2Plugin;
 namespace fulla::drogon::controllers
 {
@@ -3040,6 +3044,21 @@ std::function<void(const ::drogon::HttpResponsePtr &)> &&callback
 );
 static void initApiDocs();
 private:
+struct ActiveClientLookup
+{
+bool dbError = false;
+bool found = false;
+std::string name;
+std::string logoUri;
+};
+static void findActiveClient(
+const ::drogon::orm::DbClientPtr &db,
+const std::string &clientId,
+std::function<void(ActiveClientLookup)> &&cb
+);
+::drogon::Task<::drogon::HttpResponsePtr> contextCoro(
+const ::drogon::HttpRequestPtr &req
+);
 OAuth2Plugin *plugin_ = nullptr;
 OAuth2Plugin *resolvePlugin() const;
 };
@@ -4393,6 +4412,7 @@ std::shared_ptr<fulla::common::ports::IFailureRateLimiter> failureRateLimiter_;
 === libs/drogon/include/fulla/drogon/controllers/UpstreamLoginController.h
 #pragma once
 #include <drogon/HttpController.h>
+#include <drogon/utils/coroutine.h>
 #include <functional>
 #include <memory>
 #include <string>
@@ -4430,6 +4450,10 @@ const std::string &provider
 );
 private:
 OAuth2Plugin *resolvePlugin() const;
+::drogon::Task<::drogon::HttpResponsePtr> loginCoro(
+const ::drogon::HttpRequestPtr &req,
+std::string provider
+);
 void loginValidated(
 const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
