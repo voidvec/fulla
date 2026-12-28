@@ -491,7 +491,90 @@ struct AttrValues
     bool boolVal = false;
 };
 
-AttrValues extractUserAttr(const ScimUserRecord &user, const std::string &attr)
+// #584: the attribute paths each resource type can actually evaluate.
+// Anything outside the set answers 400 scimType: invalidPath instead of a
+// silent empty match. Keys are NORMALIZED paths (lowercase; bracketed
+// value-selection predicates already stripped).
+bool userPathKnown(const std::string &attr)
+{
+    static const std::vector<std::string> kPaths{
+      "id",
+      "username",
+      "externalid",
+      "displayname",
+      "active",
+      "name",
+      "name.formatted",
+      "emails",
+      "emails.value",
+      "emails.type",
+      "emails.primary",
+      "groups",
+      "groups.value",
+      "groups.display",
+      "groups.$ref",
+      "meta",
+      "meta.resourcetype",
+      "meta.created",
+      "meta.lastmodified",
+      "meta.location",
+      "meta.version",
+    };
+    return std::find(kPaths.begin(), kPaths.end(), attr) != kPaths.end();
+}
+
+bool groupPathKnown(const std::string &attr)
+{
+    static const std::vector<std::string> kPaths{
+      "id",
+      "displayname",
+      "externalid",
+      "members",
+      "members.value",
+      "members.display",
+      "members.$ref",
+      "meta",
+      "meta.resourcetype",
+      "meta.created",
+      "meta.lastmodified",
+      "meta.location",
+      "meta.version",
+    };
+    return std::find(kPaths.begin(), kPaths.end(), attr) != kPaths.end();
+}
+
+// Walk the parsed tree; every Compare/Present node's attrPath must be known.
+bool allPathsKnown(const std::shared_ptr<ScimFilter::Node> &node,
+                   bool (*known)(const std::string &),
+                   std::string &unknown)
+{
+    if (!node)
+    {
+        return true;
+    }
+    switch (node->kind)
+    {
+        case ScimFilter::Node::Kind::And:
+        case ScimFilter::Node::Kind::Or:
+            return allPathsKnown(node->left, known, unknown) &&
+                   allPathsKnown(node->right, known, unknown);
+        case ScimFilter::Node::Kind::Not:
+            return allPathsKnown(node->left, known, unknown);
+        case ScimFilter::Node::Kind::Present:
+        case ScimFilter::Node::Kind::Compare:
+            if (!known(node->attrPath))
+            {
+                unknown = node->attrPath;
+                return false;
+            }
+            return true;
+    }
+    return true;
+}
+
+AttrValues extractUserAttr(const ScimUserRecord &user,
+                           const std::string &attr,
+                           const std::string &baseUrl)
 {
     AttrValues res;
     if (attr == "id")
@@ -514,10 +597,30 @@ AttrValues extractUserAttr(const ScimUserRecord &user, const std::string &attr)
         if (!user.displayName.empty())
             res.strings.push_back(user.displayName);
     }
+    else if (attr == "name")
+    {
+        // Presence of the complex name block == a displayName to format it from.
+        if (!user.displayName.empty())
+            res.strings.push_back(user.displayName);
+    }
     else if (attr == "emails" || attr == "emails.value")
     {
         if (!user.email.empty())
             res.strings.push_back(user.email);
+    }
+    else if (attr == "emails.type")
+    {
+        // The single email is serialized as type "work" (#584).
+        if (!user.email.empty())
+            res.strings.push_back("work");
+    }
+    else if (attr == "emails.primary")
+    {
+        if (!user.email.empty())
+        {
+            res.isBool = true;
+            res.boolVal = true;
+        }
     }
     else if (attr == "active")
     {
@@ -538,10 +641,42 @@ AttrValues extractUserAttr(const ScimUserRecord &user, const std::string &attr)
             res.strings.push_back(g.displayName);
         }
     }
+    else if (attr == "groups.$ref" || attr == "groups.ref")
+    {
+        // "$ref" normalizes unchanged; "ref" covers a caller stripping '$'.
+        for (const auto &g : user.groups)
+        {
+            res.strings.push_back(baseUrl + "/scim/v2/Groups/" + g.publicId);
+        }
+    }
+    else if (attr == "meta.resourcetype")
+    {
+        if (!user.publicSub.empty())
+            res.strings.push_back("User");
+    }
+    else if (attr == "meta.created")
+    {
+        if (!user.createdAt.empty())
+            res.strings.push_back(user.createdAt);
+    }
+    else if (attr == "meta.lastmodified")
+    {
+        if (!user.updatedAt.empty())
+            res.strings.push_back(user.updatedAt);
+    }
+    else if (attr == "meta.location")
+    {
+        if (!user.publicSub.empty())
+            res.strings.push_back(baseUrl + "/scim/v2/Users/" + user.publicSub);
+    }
+    // "meta.version": known but never emitted -- an absent attribute, so the
+    // empty AttrValues below is the honest answer (eq -> no match, ne -> match).
     return res;
 }
 
-AttrValues extractGroupAttr(const ScimGroupRecord &group, const std::string &attr)
+AttrValues extractGroupAttr(const ScimGroupRecord &group,
+                            const std::string &attr,
+                            const std::string &baseUrl)
 {
     AttrValues res;
     if (attr == "id")
@@ -573,6 +708,34 @@ AttrValues extractGroupAttr(const ScimGroupRecord &group, const std::string &att
             res.strings.push_back(m.displayName.empty() ? m.username : m.displayName);
         }
     }
+    else if (attr == "members.$ref" || attr == "members.ref")
+    {
+        for (const auto &m : group.members)
+        {
+            res.strings.push_back(baseUrl + "/scim/v2/Users/" + m.userPublicSub);
+        }
+    }
+    else if (attr == "meta.resourcetype")
+    {
+        if (!group.publicId.empty())
+            res.strings.push_back("Group");
+    }
+    else if (attr == "meta.created")
+    {
+        if (!group.createdAt.empty())
+            res.strings.push_back(group.createdAt);
+    }
+    else if (attr == "meta.lastmodified")
+    {
+        if (!group.updatedAt.empty())
+            res.strings.push_back(group.updatedAt);
+    }
+    else if (attr == "meta.location")
+    {
+        if (!group.publicId.empty())
+            res.strings.push_back(baseUrl + "/scim/v2/Groups/" + group.publicId);
+    }
+    // "meta.version": known but never emitted (honest absence, see above).
     return res;
 }
 
@@ -710,16 +873,50 @@ bool ScimFilter::parse(const std::string &expression,
 
 bool ScimFilter::matchesUser(const ScimUserRecord &user) const
 {
-    return evalNode(root_, [&user](const std::string &attr) {
-        return extractUserAttr(user, attr);
+    return matchesUser(user, "");
+}
+
+bool ScimFilter::matchesUser(const ScimUserRecord &user, const std::string &baseUrl) const
+{
+    return evalNode(root_, [&user, &baseUrl](const std::string &attr) {
+        return extractUserAttr(user, attr, baseUrl);
     });
 }
 
 bool ScimFilter::matchesGroup(const ScimGroupRecord &group) const
 {
-    return evalNode(root_, [&group](const std::string &attr) {
-        return extractGroupAttr(group, attr);
+    return matchesGroup(group, "");
+}
+
+bool ScimFilter::matchesGroup(const ScimGroupRecord &group, const std::string &baseUrl) const
+{
+    return evalNode(root_, [&group, &baseUrl](const std::string &attr) {
+        return extractGroupAttr(group, attr, baseUrl);
     });
+}
+
+bool ScimFilter::pathsValidForUser(std::string &errorOut) const
+{
+    errorOut.clear();
+    std::string unknown;
+    if (!allPathsKnown(root_, &userPathKnown, unknown))
+    {
+        errorOut = "Unsupported attribute path in SCIM filter: '" + unknown + "'";
+        return false;
+    }
+    return true;
+}
+
+bool ScimFilter::pathsValidForGroup(std::string &errorOut) const
+{
+    errorOut.clear();
+    std::string unknown;
+    if (!allPathsKnown(root_, &groupPathKnown, unknown))
+    {
+        errorOut = "Unsupported attribute path in SCIM filter: '" + unknown + "'";
+        return false;
+    }
+    return true;
 }
 
 }  // namespace fulla::identity

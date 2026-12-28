@@ -7835,6 +7835,10 @@ bool empty() const
 ;
 bool matchesUser(const ScimUserRecord &user) const;
 bool matchesGroup(const ScimGroupRecord &group) const;
+bool matchesUser(const ScimUserRecord &user, const std::string &baseUrl) const;
+bool matchesGroup(const ScimGroupRecord &group, const std::string &baseUrl) const;
+bool pathsValidForUser(std::string &errorOut) const;
+bool pathsValidForGroup(std::string &errorOut) const;
 private:
 std::shared_ptr<Node> root_;
 };

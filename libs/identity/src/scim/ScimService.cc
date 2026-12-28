@@ -124,6 +124,13 @@ void ScimService::listUsers(const std::string &filterExpr,
         (*sharedCb)(makeError(400, filterErr, "invalidFilter"));
         return;
     }
+    // #584 (RFC 7644 §3.4.2.2): an attribute path the server cannot evaluate
+    // must be rejected with scimType: invalidPath, not silently matched-empty.
+    if (!filter.pathsValidForUser(filterErr))
+    {
+        (*sharedCb)(makeError(400, filterErr, "invalidPath"));
+        return;
+    }
 
     size_t start1 = 1;
     size_t pageCount = kDefaultPageCount;
@@ -140,7 +147,7 @@ void ScimService::listUsers(const std::string &filterExpr,
         matched.reserve(res.users.size());
         for (auto &u : res.users)
         {
-            if (filter.matchesUser(u))
+            if (filter.matchesUser(u, baseUrl))
             {
                 matched.push_back(std::move(u));
             }
@@ -472,6 +479,12 @@ void ScimService::listGroups(const std::string &filterExpr,
         (*sharedCb)(makeError(400, filterErr, "invalidFilter"));
         return;
     }
+    // #584 (RFC 7644 §3.4.2.2): see listUsers.
+    if (!filter.pathsValidForGroup(filterErr))
+    {
+        (*sharedCb)(makeError(400, filterErr, "invalidPath"));
+        return;
+    }
 
     size_t start1 = 1;
     size_t pageCount = kDefaultPageCount;
@@ -488,7 +501,7 @@ void ScimService::listGroups(const std::string &filterExpr,
         matched.reserve(res.groups.size());
         for (auto &g : res.groups)
         {
-            if (filter.matchesGroup(g))
+            if (filter.matchesGroup(g, baseUrl))
             {
                 matched.push_back(std::move(g));
             }
