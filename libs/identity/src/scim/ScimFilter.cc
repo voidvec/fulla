@@ -649,6 +649,23 @@ AttrValues extractUserAttr(const ScimUserRecord &user,
             res.strings.push_back(baseUrl + "/scim/v2/Groups/" + g.publicId);
         }
     }
+    else if (attr == "groups")
+    {
+        // #584 review P2: root complex attributes must evaluate for presence
+        // filters (`groups pr`) — one entry per member, same value space as
+        // groups.value.
+        for (const auto &g : user.groups)
+        {
+            res.strings.push_back(g.publicId);
+        }
+    }
+    else if (attr == "meta")
+    {
+        // The meta block is serialized unconditionally alongside the
+        // resource; its resourceType is the representative scalar.
+        if (!user.publicSub.empty())
+            res.strings.push_back("User");
+    }
     else if (attr == "meta.resourcetype")
     {
         if (!user.publicSub.empty())
@@ -714,6 +731,20 @@ AttrValues extractGroupAttr(const ScimGroupRecord &group,
         {
             res.strings.push_back(baseUrl + "/scim/v2/Users/" + m.userPublicSub);
         }
+    }
+    else if (attr == "members")
+    {
+        // #584 review P2: root complex presence (`members pr`) — one entry
+        // per member, same value space as members.value.
+        for (const auto &m : group.members)
+        {
+            res.strings.push_back(m.userPublicSub);
+        }
+    }
+    else if (attr == "meta")
+    {
+        if (!group.publicId.empty())
+            res.strings.push_back("Group");
     }
     else if (attr == "meta.resourcetype")
     {
