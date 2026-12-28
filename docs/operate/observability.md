@@ -33,6 +33,7 @@ Other IMetrics counters and gauges are registered lazily and need no configurati
 | `oauth2_revocation_requests_total` | Counter | `client_id` | Total token revocation requests |
 | `oauth2_revocation_errors_total` | Counter | `client_id`, `error` | Revocation errors |
 | `oauth2_active_tokens` | Gauge | — | Current estimate of active (unexpired) tokens |
+| `fulla_coro_migrated_routes_enabled` | Gauge | — | Coroutine runtime switch state (`1` = migrated dual-mode routes run coroutines, `0` = rolled back to callbacks) |
 
 Generic Counter/Gauge samples reuse a collector only when the complete, case-sensitive label-name set matches its registered schema. Registration order may differ from caller order: values are matched by name and emitted in the registered order. Equal-size different keys or duplicate registered names are rejected without creating tuples or changing existing values; the INFO metric-log path remains independent. This does not change the dedicated cache/latency family rules, label-value policies or business count points.
 
@@ -152,7 +153,7 @@ Retention and the export row cap are configurable — see [Configuration Guide �
 
 - **JSON logs (`FULLA_LOG_FORMAT=json`)**: emits single-line JSON entries preserving original Trantor severity levels (`TRACE`/`DEBUG`/`INFO`/`WARN`/`ERROR`/`FATAL`) with automatic redaction of passwords, tokens, secrets, and `Authorization` headers.
 - **Request correlation & W3C Trace Context**: every HTTP request resolves `X-Request-Id` and parses/propagates W3C `traceparent` headers.
-- **OTLP HTTP tracing (`FULLA_OTEL_ENABLED=true`)**: exports HTTP spans with low-cardinality normalized route names to `FULLA_OTEL_EXPORTER_ENDPOINT` (e.g. Tempo/Jaeger/OTel Collector) with configurable `FULLA_OTEL_SAMPLE_RATIO` and zero hot-path mutex contention.
+- **OTLP HTTP tracing (`FULLA_OTEL_ENABLED=true`)**: exports HTTP spans with low-cardinality normalized route names to `FULLA_OTEL_ENDPOINT` (e.g. Tempo/Jaeger/OTel Collector) with configurable `FULLA_OTEL_SAMPLE_RATIO` and zero hot-path mutex contention.
 
 ## 3. Configuration and Integration
 
@@ -196,3 +197,74 @@ The system uses six log levels throughout, mapping one-to-one to Drogon/Trantor'
 - Six-level mapping: `LogLevel::Trace`→`LOG_TRACE`, `Debug`→`LOG_DEBUG`, `Info`→`LOG_INFO`, `Warn`→`LOG_WARN`, `Error`→`LOG_ERROR`, `Fatal`→`LOG_FATAL`.
 
 > For the test-output minimization strategy (ctest prints only failed cases and a summary by default), see [testing-guide.md](../contribute/testing-guide.md).
+
+## 4. Coroutine Runtime Observability & Multi-Replica Rollback
+
+During the gradual C++20 coroutine migration, migrated endpoints operate in dual-mode controlled by `custom_config.coroutines.migrated_routes_enabled` (default `true`). Operators can verify the active mode on every replica and perform an emergency rollback without rebuilding binaries.
+
+### 4.1 Always-On Verification Signals
+
+Both signals work in default production deployments (`FULLA_LOG_FORMAT=text`, OTLP disabled):
+
+1. **Startup log summary**: emitted immediately after observability initialization (so `FULLA_LOG_FORMAT=json` formats it as valid JSON):
+
+   ```text
+   Coroutines runtime switch: migrated_routes_enabled=true effective_mode=coro dual_mode_count=4 dual_mode_entries=[...] inventory_still_callback=76 (pending=75,value_refactored=1) inventory_total=80
+   ```
+
+   When rolled back, `migrated_routes_enabled=false effective_mode=callback` appears on every restarted replica.
+
+2. **Prometheus Gauge (`/metrics`)**: `fulla_coro_migrated_routes_enabled` is exported automatically once `PromExporter` is running (`1` = coroutine path active, `0` = callback fallback active). Note that `PromExporter` caches scrape responses for up to 5 seconds.
+
+### 4.2 Per-Request `async.mode` Tagging (Opt-In)
+
+When structured JSON access logging (`FULLA_LOG_FORMAT=json`) or OTLP HTTP tracing (`FULLA_OTEL_ENABLED=true`) is enabled, requests dispatched through the coroutine trampoline are tagged with `async.mode="coro"` and all other requests report `async.mode="callback"`:
+
+- **JSON access logs**: emitted as `"async.mode":"coro"` or `"async.mode":"callback"` in the structured HTTP access log line.
+- **OTLP HTTP spans**: emitted as the `async.mode` span attribute (`coro` or `callback`) alongside `http.method`, `http.route`, and `http.status_code`.
+- **Zero-overhead default**: when neither JSON logging nor OTLP tracing is enabled, per-request attribute insertion is skipped completely.
+
+### 4.3 Multi-Replica Rollback Runbook
+
+> **Important (numeric vs YAML boolean)**: Environment variable `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED` is parsed as an integer (`1` or `0`). Passing string `"true"` parses as `0` (`false`). Use numeric `1`/`0` for Docker Compose and bare-metal env files; use YAML boolean `true`/`false` for Helm `values.yaml`.
+
+#### Kubernetes / Helm
+
+The Helm chart maps `backend.coroutines.migratedRoutesEnabled` into the ConfigMap and triggers a rolling restart via `checksum/config`:
+
+```bash
+# 1. Roll back all replicas to legacy callback paths
+helm upgrade <release> deploy/helm/fulla \
+  --reuse-values \
+  --set backend.coroutines.migratedRoutesEnabled=false
+
+# 2. Wait for rolling update to complete
+kubectl rollout status deployment/<release>-fulla-backend
+
+# 3. Verify every pod reports effective_mode=callback and gauge 0
+kubectl logs -l app.kubernetes.io/component=backend --tail=50 | grep "Coroutines runtime switch"
+```
+
+To re-enable coroutines after the incident is resolved, re-run `helm upgrade` with `--set backend.coroutines.migratedRoutesEnabled=true`.
+
+#### Docker Compose (Single-Node & Multi-Replica HA)
+
+Always use `up -d --no-deps` (never `docker compose restart`, which does not reload updated environment variables):
+
+```bash
+# 1. Set numeric 0 in your env file (or export in shell)
+# FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=0
+
+# 2. Recreate backend replicas with the updated environment
+# Single-node production compose:
+docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker up -d --no-deps fulla-backend
+
+# Multi-replica HA compose:
+docker compose -f deploy/docker/docker-compose.ha.yml up -d --no-deps fulla-backend-1 fulla-backend-2
+
+# 3. Verify startup logs and /metrics gauge on each replica
+docker compose -f deploy/docker/docker-compose.ha.yml logs --tail=50 fulla-backend-1 fulla-backend-2 | grep "Coroutines runtime switch"
+curl -fsS http://127.0.0.1:5555/metrics | grep fulla_coro_migrated_routes_enabled
+```
+
+To restore coroutine execution, set `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1` and repeat `up -d --no-deps`. See [Configuration Guide](configuration-guide.md) for general environment variable precedence.

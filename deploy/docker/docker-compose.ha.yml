@@ -93,6 +93,8 @@ services:
       FULLA_EMAIL_BLIND_INDEX_KEY: ${FULLA_EMAIL_BLIND_INDEX_KEY:-}
       # Optional stream prefix; empty = node-<id> per replica.
       FULLA_AUDIT_CHAIN_STREAM_ID: ${FULLA_AUDIT_CHAIN_STREAM_ID:-}
+      # Coroutine migration runtime switch (numeric 1=coro, 0=callback rollback).
+      FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED: ${FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED:-1}
     volumes:
       - ${FULLA_HA_KEY_FILE:?Set FULLA_HA_KEY_FILE to a shared RSA PEM path}:/app/keys/signing.pem:ro
     depends_on:

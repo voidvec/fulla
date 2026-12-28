@@ -4,8 +4,10 @@
 
 #include <fulla/common/config/ConfigManager.h>
 #include <fulla/common/config/ConfigTypes.h>
+#include <fulla/common/observability/StructuredLogger.h>
 #include <fulla/drogon/coro/CoroSwitch.h>
 #include <fulla/drogon/coro/CoroTrampoline.h>
+#include <fulla/drogon/observability/RequestContextHelper.h>
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 
 #include <drogon/drogon.h>
@@ -246,5 +248,83 @@ DROGON_TEST(Unit_P0_CoroSwitch_AssertDisabledInDualMode)
     else
     {
         CHECK(CoroSwitch::isMigratedRoutesEnabled() == true);
+    }
+}
+
+DROGON_TEST(Unit_P0_CoroObservability_DispatchMarksRequestOnlyWhenTaggingEnabled)
+{
+    namespace obs = fulla::drogon::observability;
+
+    struct ScopedTaggingGuard
+    {
+        bool prev;
+        explicit ScopedTaggingGuard(bool next) : prev(obs::isAsyncModeTaggingEnabled())
+        {
+            obs::setAsyncModeTaggingEnabled(next);
+        }
+        ~ScopedTaggingGuard()
+        {
+            obs::setAsyncModeTaggingEnabled(prev);
+        }
+    };
+
+    // Null and untouched requests default safely to "callback".
+    CHECK(std::string(obs::getRequestAsyncMode(nullptr)) == "callback");
+    auto untouched = drogon::HttpRequest::newHttpRequest();
+    CHECK(std::string(obs::getRequestAsyncMode(untouched)) == "callback");
+
+    FakeCoroController ctrl;
+
+    // 1. Tagging disabled (default fast path): counter increments, attribute not allocated.
+    {
+        ScopedTaggingGuard guard(false);
+        const auto before = obs::coroDispatchedCount();
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setPath("/test/obs/tagging-off");
+        auto prom = std::make_shared<std::promise<drogon::HttpResponsePtr>>();
+        auto fut = prom->get_future();
+        dispatchCoro(
+          req,
+          [prom](const drogon::HttpResponsePtr &resp) { prom->set_value(resp); },
+          &FakeCoroController::echoAfterSuspend,
+          &ctrl,
+          std::string("t1"),
+          std::string("u1")
+        );
+        REQUIRE(fut.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+        (void)fut.get();
+        CHECK(obs::coroDispatchedCount() >= before + 1);
+        CHECK(std::string(obs::getRequestAsyncMode(req)) == "callback");
+    }
+
+    // 2. Tagging enabled (JSON log or OTLP active): request marked "coro" and serializes into JSON log.
+    {
+        ScopedTaggingGuard guard(true);
+        const auto before = obs::coroDispatchedCount();
+        auto req = drogon::HttpRequest::newHttpRequest();
+        req->setPath("/test/obs/tagging-on");
+        auto prom = std::make_shared<std::promise<drogon::HttpResponsePtr>>();
+        auto fut = prom->get_future();
+        dispatchCoro(
+          req,
+          [prom](const drogon::HttpResponsePtr &resp) { prom->set_value(resp); },
+          &FakeCoroController::echoAfterSuspend,
+          &ctrl,
+          std::string("t2"),
+          std::string("u2")
+        );
+        REQUIRE(fut.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+        (void)fut.get();
+        CHECK(obs::coroDispatchedCount() >= before + 1);
+        CHECK(std::string(obs::getRequestAsyncMode(req)) == "coro");
+
+        const std::string jsonLine = fulla::common::observability::formatStructuredLogJson(
+          fulla::common::ports::LogLevel::Info,
+          "http",
+          "GET /test/obs/tagging-on -> 200",
+          nullptr,
+          {{"http.method", "GET"}, {"async.mode", obs::getRequestAsyncMode(req)}}
+        );
+        CHECK(jsonLine.find("\"async.mode\":\"coro\"") != std::string::npos);
     }
 }

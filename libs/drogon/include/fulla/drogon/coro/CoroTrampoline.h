@@ -18,6 +18,8 @@
 #include <drogon/HttpRequest.h>
 #include <drogon/HttpResponse.h>
 #include <drogon/utils/coroutine.h>
+#include <fulla/drogon/observability/RequestContextHelper.h>
+#include <json/json.h>
 #include <trantor/utils/Logger.h>
 
 #include <atomic>
@@ -138,6 +140,10 @@ void dispatchCoro(
 
     auto once = std::make_shared<OnceResponse>(std::move(callback));
     auto ownedArgs = std::make_tuple(std::decay_t<CallArgs>(std::forward<CallArgs>(args))...);
+
+    // H-5: tag request on the calling IO thread before async_run so
+    // PostHandlingAdvice always observes the attribute via happens-before.
+    fulla::drogon::observability::markRequestCoroDispatched(req);
 
     ::drogon::async_run(
       [req, once, method, ctrl, ownedArgs = std::move(ownedArgs)]() mutable -> ::drogon::Task<> {

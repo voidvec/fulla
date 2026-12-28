@@ -3,6 +3,7 @@
 #include <drogon/HttpRequest.h>
 #include <fulla/common/observability/TraceContext.h>
 
+#include <atomic>
 #include <cstdint>
 #include <string>
 
@@ -17,6 +18,74 @@ inline constexpr const char *kAttrSpanId = "fulla.span_id";
 inline constexpr const char *kAttrParentSpanId = "fulla.parent_span_id";
 inline constexpr const char *kAttrTraceSampled = "fulla.trace_sampled";
 inline constexpr const char *kAttrReqStartNs = "fulla.req_start_ns";
+// H-5: 10-byte key fits SSO on MSVC/libstdc++/libc++; marks requests
+// dispatched through CoroTrampoline::dispatchCoro() when tagging is enabled.
+inline constexpr const char *kAttrAsyncModeCoro = "fulla.coro";
+
+namespace detail
+{
+
+inline std::atomic<bool> &asyncModeTaggingFlag() noexcept
+{
+    static std::atomic<bool> enabled{false};
+    return enabled;
+}
+
+inline std::atomic<std::uint64_t> &coroDispatchedCounter() noexcept
+{
+    static std::atomic<std::uint64_t> count{0};
+    return count;
+}
+
+}  // namespace detail
+
+inline void setAsyncModeTaggingEnabled(bool enabled) noexcept
+{
+    detail::asyncModeTaggingFlag().store(enabled, std::memory_order_relaxed);
+}
+
+inline bool isAsyncModeTaggingEnabled() noexcept
+{
+    return detail::asyncModeTaggingFlag().load(std::memory_order_relaxed);
+}
+
+inline std::uint64_t coroDispatchedCount() noexcept
+{
+    return detail::coroDispatchedCounter().load(std::memory_order_relaxed);
+}
+
+inline void markRequestCoroDispatched(const ::drogon::HttpRequestPtr &req) noexcept
+{
+    detail::coroDispatchedCounter().fetch_add(1, std::memory_order_relaxed);
+    if (!isAsyncModeTaggingEnabled() || !req)
+        return;
+    try
+    {
+        if (auto attrs = req->attributes())
+            attrs->insert(kAttrAsyncModeCoro, true);
+    }
+    catch (...)
+    {
+    }
+}
+
+inline const char *getRequestAsyncMode(const ::drogon::HttpRequestPtr &req) noexcept
+{
+    if (!req)
+        return "callback";
+    try
+    {
+        if (auto attrs = req->attributes(); attrs && attrs->find(kAttrAsyncModeCoro))
+        {
+            if (attrs->get<bool>(kAttrAsyncModeCoro))
+                return "coro";
+        }
+    }
+    catch (...)
+    {
+    }
+    return "callback";
+}
 
 inline void storeRequestContext(
   const ::drogon::HttpRequestPtr &req,
