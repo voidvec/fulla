@@ -492,6 +492,19 @@ struct AttrValues
     bool boolVal = false;
 };
 
+// #584 review: meta.location / *. $ref filters must compare against the SAME
+// base URL form the serializer emits — ScimSchema::trimTrailingSlash strips
+// one trailing '/' before building URLs, so an untrimmed caller-supplied
+// baseUrl here would silently mismatch ("//scim/v2/..." vs "/scim/v2/...").
+std::string normalizeBaseUrl(const std::string &baseUrl)
+{
+    if (!baseUrl.empty() && baseUrl.back() == '/')
+    {
+        return baseUrl.substr(0, baseUrl.size() - 1);
+    }
+    return baseUrl;
+}
+
 // #584: the attribute paths each resource type can actually evaluate.
 // Anything outside the set answers 400 scimType: invalidPath instead of a
 // silent empty match. Keys are NORMALIZED paths (lowercase; bracketed
@@ -577,8 +590,9 @@ bool allPathsKnown(const std::shared_ptr<ScimFilter::Node> &node,
 
 AttrValues extractUserAttr(const ScimUserRecord &user,
                            const std::string &attr,
-                           const std::string &baseUrl)
+                           const std::string &rawBaseUrl)
 {
+    const std::string baseUrl = normalizeBaseUrl(rawBaseUrl);
     AttrValues res;
     if (attr == "id")
     {
@@ -703,8 +717,9 @@ AttrValues extractUserAttr(const ScimUserRecord &user,
 
 AttrValues extractGroupAttr(const ScimGroupRecord &group,
                             const std::string &attr,
-                            const std::string &baseUrl)
+                            const std::string &rawBaseUrl)
 {
+    const std::string baseUrl = normalizeBaseUrl(rawBaseUrl);
     AttrValues res;
     if (attr == "id")
     {

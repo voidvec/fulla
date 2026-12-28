@@ -432,6 +432,10 @@ TEST(ScimFilterCoverageTest, EvaluatesSubAttributesAgainstRecordAndBaseUrl)
       {R"(meta.lastModified eq "2026-02-03T04:05:06Z")", true},
       {R"(meta.location co "/scim/v2/Users/user-1")", true},
       {R"(meta.location co "https://other.invalid")", false},
+      // #584 review: a caller-supplied baseUrl with a trailing slash must
+      // normalize the same way the serializer does, or location/$ref filters
+      // would silently mismatch against "//scim/v2/...".
+      {R"(meta.location co "https://scim.example.invalid//scim/v2/Users/user-1")", false},
       {R"(emails.type eq "work")", true},
       {R"(emails.type eq "home")", false},
       {R"(emails.primary eq true)", true},
@@ -454,6 +458,19 @@ TEST(ScimFilterCoverageTest, EvaluatesSubAttributesAgainstRecordAndBaseUrl)
         std::string error;
         ASSERT_TRUE(ScimFilter::parse(entry.expression, filter, error));
         EXPECT_EQ(filter.matchesUser(alice, base), entry.match);
+    }
+
+    // The trailing-slash normalization mirrors the serializer: filtering
+    // with base "https://host/" must match locations serialized from
+    // "https://host" (and vice versa).
+    {
+        SCOPED_TRACE("trailing-slash base");
+        ScimFilter filter;
+        std::string error;
+        ASSERT_TRUE(
+          ScimFilter::parse(R"(meta.location co "https://scim.example.invalid/scim/v2")", filter, error)
+        );
+        EXPECT_TRUE(filter.matchesUser(alice, base + "/"));
     }
 
     // Absent attributes evaluate honestly: no email -> no type/primary,
