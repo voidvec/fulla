@@ -11,6 +11,8 @@
 #include <json/json.h>
 #include <fulla/common/config/ConfigManager.h>
 #include <fulla/drogon/coro/CoroSwitch.h>
+#include <fulla/drogon/plugin/OAuth2Plugin.h>
+#include "CoroInventorySummary.h"
 #include <fulla/common/error/ErrorCatalog.h>
 #include <fulla/drogon/error/ErrorResponder.h>
 #include <fulla/common/error/ErrorTypes.h>
@@ -325,8 +327,8 @@ int main(int argc, char *argv[])
     // bootstrap from custom_config.coroutines.migrated_routes_enabled
     // (env override: FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1/0).
     // Never call asBool() on a string; accept native JSON bool or numeric 1/0.
+    bool coroMigratedEnabled = true;
     {
-        bool coroMigratedEnabled = true;
         const auto &coroCfg = config["custom_config"]["coroutines"];
         if (coroCfg.isObject() && coroCfg.isMember("migrated_routes_enabled"))
         {
@@ -337,14 +339,23 @@ int main(int argc, char *argv[])
                 coroMigratedEnabled = (val.asInt64() != 0);
         }
         fulla::drogon::coro::CoroSwitch::setMigratedRoutesEnabled(coroMigratedEnabled);
-        LOG_INFO << "Coroutines runtime switch: migrated_routes_enabled="
-                 << (coroMigratedEnabled ? "true" : "false");
     }
 
     bootstrap::setupCors();
     bootstrap::setupSecurityHeaders();
     bootstrap::setupObservability(config);
     bootstrap::setupExceptionHandler();
+
+    // H-5: emit coroutine runtime summary AFTER setupObservability so JSON
+    // logging (FULLA_LOG_FORMAT=json) formats this startup line consistently.
+    LOG_INFO << "Coroutines runtime switch: migrated_routes_enabled="
+             << (coroMigratedEnabled ? "true" : "false")
+             << " effective_mode=" << (coroMigratedEnabled ? "coro" : "callback")
+             << " dual_mode_count=" << fulla::server::generated::kCoroDualModeCount
+             << " dual_mode_entries=[" << fulla::server::generated::kCoroDualModeEntries << "]"
+             << " inventory_still_callback=" << fulla::server::generated::kCoroStillCallbackCount
+             << " (" << fulla::server::generated::kCoroStillCallbackBreakdown << ")"
+             << " inventory_total=" << fulla::server::generated::kCoroInventoryTotal;
 
     // Fail fast on a defective Error Catalog: validate the single source of
     // truth invariants at startup (Requirement 3.5). A violation aborts the
@@ -374,6 +385,18 @@ int main(int argc, char *argv[])
     drogon::app().registerBeginningAdvice([]() {
         bootstrap::wireControllerPluginDependencies();
         LOG_INFO << "Controller/filter plugin dependencies wired";
+
+        // H-5: export always-on Prometheus gauge for coroutine rollout state
+        // once plugins (OAuth2Plugin + PromExporter) are active in run().
+        if (auto *oauth2Plugin = drogon::app().getPlugin<OAuth2Plugin>();
+            oauth2Plugin && oauth2Plugin->getMetrics())
+        {
+            oauth2Plugin->getMetrics()->setGauge(
+              "fulla_coro_migrated_routes_enabled",
+              {},
+              fulla::drogon::coro::CoroSwitch::isMigratedRoutesEnabled() ? 1.0 : 0.0
+            );
+        }
     });
 
     // Task 24 slice 4 (fulla-sdk-refactor): construct the identity-layer

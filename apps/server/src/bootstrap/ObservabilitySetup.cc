@@ -152,6 +152,9 @@ void setupObservability(const Json::Value &config)
         obsState().logFormat.store(static_cast<int>(logFmt), std::memory_order_release);
         obsState().tracingEnabled.store(tcfg.enabled, std::memory_order_release);
     }
+    fulla::drogon::observability::setAsyncModeTaggingEnabled(
+      tcfg.enabled || logFmt == fulla::common::observability::LogFormat::Json
+    );
 
     ::drogon::app().registerPreRoutingAdvice([](const ::drogon::HttpRequestPtr &req) {
         if (!req)
@@ -218,6 +221,7 @@ void setupObservability(const Json::Value &config)
           const std::string route =
             fulla::common::observability::normalizeHttpRouteTemplate(req->path());
           const int status = static_cast<int>(resp->getStatusCode());
+          const char *asyncMode = fulla::drogon::observability::getRequestAsyncMode(req);
 
           if (activeTracer && ctx.trace.isValid())
           {
@@ -242,6 +246,7 @@ void setupObservability(const Json::Value &config)
                   span.attributes.emplace_back("http.route", route);
                   span.attributes.emplace_back("http.status_code", std::to_string(status));
                   span.attributes.emplace_back("request_id", ctx.requestId);
+                  span.attributes.emplace_back("async.mode", asyncMode);
                   activeTracer->recordSpan(std::move(span));
               }
           }
@@ -258,7 +263,8 @@ void setupObservability(const Json::Value &config)
                 &ctx,
                 {{"http.method", std::string(req->methodString())},
                  {"http.route", route},
-                 {"http.status_code", std::to_string(status)}}
+                 {"http.status_code", std::to_string(status)},
+                 {"async.mode", asyncMode}}
               );
               writeAtomicJsonLine(std::move(line));
           }
@@ -268,6 +274,7 @@ void setupObservability(const Json::Value &config)
 
 void shutdownObservability()
 {
+    fulla::drogon::observability::setAsyncModeTaggingEnabled(false);
     std::shared_ptr<fulla::drogon::adapters::OtlpHttpTracer> tracer;
     {
         std::lock_guard<std::mutex> lock(obsState().mutex);

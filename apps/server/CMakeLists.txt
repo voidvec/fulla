@@ -57,10 +57,93 @@ drogon_create_views(${PROJECT_NAME} ${CMAKE_CURRENT_SOURCE_DIR}/views
 target_link_libraries(${PROJECT_NAME} PRIVATE fulla::drogon CURL::libcurl)
 
 # Additional includes
+# H-5: generate CoroInventorySummary.h at configure time from the canonical
+# migration inventory so startup logs never drift from dual_mode status.
+set(_coro_inventory_json "${CMAKE_SOURCE_DIR}/tools/migration-inventory/coroutine-migration-inventory.json")
+set(_coro_summary_dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(_coro_summary_header "${_coro_summary_dir}/CoroInventorySummary.h")
+file(MAKE_DIRECTORY "${_coro_summary_dir}")
+
+set(_coro_total 0)
+set(_coro_dual_count 0)
+set(_coro_dual_ids "")
+set(_coro_coro_only_count 0)
+set(_coro_still_cb_count 0)
+set(_coro_still_cb_statuses "")
+if(EXISTS "${_coro_inventory_json}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_coro_inventory_json}")
+    file(READ "${_coro_inventory_json}" _coro_inv_content)
+    string(JSON _coro_total LENGTH "${_coro_inv_content}" "entries")
+    if(_coro_total GREATER 0)
+        math(EXPR _coro_last "${_coro_total} - 1")
+        foreach(_idx RANGE 0 ${_coro_last})
+            string(JSON _entry_status GET "${_coro_inv_content}" "entries" ${_idx} "status")
+            string(JSON _entry_id GET "${_coro_inv_content}" "entries" ${_idx} "id")
+            if(_entry_status STREQUAL "dual_mode")
+                math(EXPR _coro_dual_count "${_coro_dual_count} + 1")
+                list(APPEND _coro_dual_ids "${_entry_id}")
+            elseif(_entry_status STREQUAL "coro_only")
+                math(EXPR _coro_coro_only_count "${_coro_coro_only_count} + 1")
+            else()
+                math(EXPR _coro_still_cb_count "${_coro_still_cb_count} + 1")
+                if(DEFINED _coro_status_cnt_${_entry_status})
+                    math(EXPR _coro_status_cnt_${_entry_status} "${_coro_status_cnt_${_entry_status}} + 1")
+                else()
+                    set(_coro_status_cnt_${_entry_status} 1)
+                    list(APPEND _coro_still_cb_statuses "${_entry_status}")
+                endif()
+            endif()
+        endforeach()
+    endif()
+endif()
+list(SORT _coro_dual_ids)
+if(_coro_dual_ids)
+    string(JOIN "," _coro_dual_entries_str ${_coro_dual_ids})
+else()
+    set(_coro_dual_entries_str "none")
+endif()
+list(SORT _coro_still_cb_statuses)
+set(_coro_breakdown_parts "")
+foreach(_st IN LISTS _coro_still_cb_statuses)
+    list(APPEND _coro_breakdown_parts "${_st}=${_coro_status_cnt_${_st}}")
+endforeach()
+if(_coro_breakdown_parts)
+    string(JOIN "," _coro_breakdown_str ${_coro_breakdown_parts})
+else()
+    set(_coro_breakdown_str "none")
+endif()
+
+set(_coro_summary_text "// Auto-generated from tools/migration-inventory/coroutine-migration-inventory.json by apps/server/CMakeLists.txt.
+#pragma once
+
+#include <cstddef>
+
+namespace fulla::server::generated
+{
+inline constexpr std::size_t kCoroInventoryTotal = ${_coro_total};
+inline constexpr std::size_t kCoroDualModeCount = ${_coro_dual_count};
+inline constexpr const char *kCoroDualModeEntries = \"${_coro_dual_entries_str}\";
+inline constexpr std::size_t kCoroCoroOnlyCount = ${_coro_coro_only_count};
+inline constexpr std::size_t kCoroStillCallbackCount = ${_coro_still_cb_count};
+inline constexpr const char *kCoroStillCallbackBreakdown = \"${_coro_breakdown_str}\";
+}  // namespace fulla::server::generated
+")
+set(_coro_write_needed TRUE)
+if(EXISTS "${_coro_summary_header}")
+    file(READ "${_coro_summary_header}" _coro_existing_text)
+    if(_coro_existing_text STREQUAL _coro_summary_text)
+        set(_coro_write_needed FALSE)
+    endif()
+endif()
+if(_coro_write_needed)
+    file(WRITE "${_coro_summary_header}" "${_coro_summary_text}")
+endif()
+
 target_include_directories(${PROJECT_NAME} PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/src
     ${CMAKE_CURRENT_SOURCE_DIR}/src/organization
     ${CMAKE_CURRENT_SOURCE_DIR}/src/openplatform
+    ${_coro_summary_dir}
 )
 
 # Compiler compatibility (shared module)
