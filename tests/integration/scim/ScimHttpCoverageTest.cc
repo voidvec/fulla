@@ -310,6 +310,25 @@ DROGON_TEST(Integration_P2_Scim_PostgresOwnedLifecycle)
         CHECK(document(response)["displayName"].asString() == "Patched coverage user");
     }
 
+    // #584: a meta.* sub-attribute filter evaluates against the SAME base
+    // URL the serializer uses (no more silent empty match), and an attribute
+    // path the server neither persists nor advertises answers 400
+    // scimType: invalidPath instead of a silent empty ListResponse.
+    response = sendOnce(::drogon::Get, "/scim/v2/Users", token, nullptr,
+      {{"filter", "meta.location co \"/scim/v2/Users/" + userIds[0] + "\""},
+       {"startIndex", "1"}, {"count", "5"}});
+    REQUIRE(isScim(response, 200));
+    value = document(response);
+    CHECK(value["totalResults"].asUInt64() == 1U);
+    REQUIRE(value["Resources"].size() == 1U);
+    CHECK(value["Resources"][0]["id"].asString() == userIds[0]);
+
+    response = sendOnce(::drogon::Get, "/scim/v2/Users", token, nullptr,
+      {{"filter", "name.givenName eq \"Given\""}});
+    REQUIRE(response != nullptr);
+    CHECK(response->getStatusCode() == ::drogon::k400BadRequest);
+    CHECK(document(response)["scimType"].asString() == "invalidPath");
+
     Json::Value group(Json::objectValue);
     group["schemas"].append("urn:ietf:params:scim:schemas:core:2.0:Group");
     group["displayName"] = "cov-group-" + suffix;

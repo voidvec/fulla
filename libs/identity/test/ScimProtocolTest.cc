@@ -399,6 +399,123 @@ TEST(ScimFilterCoverageTest, DecodesSupportedQuotedStringEscapes)
     EXPECT_TRUE(filter.matchesUser(user));
 }
 
+// #584: sub-attributes that the record can actually evaluate (meta.*,
+// emails.type/primary, name presence, groups.$ref) now MATCH instead of
+// silently returning empty. meta.location/groups.$ref need the baseUrl the
+// caller serializes with.
+TEST(ScimFilterCoverageTest, EvaluatesSubAttributesAgainstRecordAndBaseUrl)
+{
+    ScimUserRecord alice;
+    alice.publicSub = "user-1";
+    alice.username = "alice@example.invalid";
+    alice.displayName = "Alice Engineer";
+    alice.email = "alice@example.invalid";
+    alice.createdAt = "2026-01-02T03:04:05Z";
+    alice.updatedAt = "2026-02-03T04:05:06Z";
+    alice.groups = {{"group-1", "Ops"}};
+    const std::string base = "https://scim.example.invalid";
+
+    struct Case
+    {
+        const char *expression;
+        bool match;
+    };
+    const std::vector<Case> cases{
+      {R"(meta.resourcetype eq "User")", true},
+      {R"(meta.resourcetype eq "Group")", false},
+      {R"(meta.created eq "2026-01-02T03:04:05Z")", true},
+      {R"(meta.lastModified eq "2026-02-03T04:05:06Z")", true},
+      {R"(meta.location co "/scim/v2/Users/user-1")", true},
+      {R"(meta.location co "https://other.invalid")", false},
+      {R"(emails.type eq "work")", true},
+      {R"(emails.type eq "home")", false},
+      {R"(emails.primary eq true)", true},
+      {R"(emails pr)", true},
+      {R"(name pr)", true},
+      {R"(name.formatted eq "Alice Engineer")", true},
+      {R"(groups.$ref ew "/scim/v2/Groups/group-1")", true},
+      // An email-less user has no emails block: type/primary are absent.
+      {R"(emails.type pr)", true},
+    };
+    for (const auto &entry : cases)
+    {
+        SCOPED_TRACE(entry.expression);
+        ScimFilter filter;
+        std::string error;
+        ASSERT_TRUE(ScimFilter::parse(entry.expression, filter, error));
+        EXPECT_EQ(filter.matchesUser(alice, base), entry.match);
+    }
+
+    // Absent attributes evaluate honestly: no email -> no type/primary,
+    // and an empty record has no meta.location (location needs an id).
+    alice.email.clear();
+    alice.publicSub.clear();
+    alice.groups.clear();
+    const std::vector<Case> absentCases{
+      {R"(emails.type pr)", false},
+      {R"(emails.primary eq true)", false},
+      {R"(meta.location pr)", false},
+      {R"(emails.value ne "x@y.invalid")", true},
+    };
+    for (const auto &entry : absentCases)
+    {
+        SCOPED_TRACE(entry.expression);
+        ScimFilter filter;
+        std::string error;
+        ASSERT_TRUE(ScimFilter::parse(entry.expression, filter, error));
+        EXPECT_EQ(filter.matchesUser(alice, base), entry.match);
+    }
+}
+
+// #584 (RFC 7644 §3.4.2.2): an attribute path the server neither persists
+// nor evaluates must answer 400 scimType: invalidPath instead of a silent
+// empty match. name.givenName is NOT advertised by this server's User
+// schema (only name.formatted) and is NOT persisted -- it is unknown, and
+// so is every other path outside the supported set.
+TEST(ScimFilterCoverageTest, UnknownAttributePathsAreFlaggedInvalidPath)
+{
+    struct Case
+    {
+        const char *expression;
+        bool userValid;
+        bool groupValid;
+    };
+    const std::vector<Case> cases{
+      {R"(userName eq "x")", true, false},
+      {R"(name.givenName eq "Given")", false, false},
+      {R"(name.familyName pr)", false, false},
+      {R"(meta.location co "/Users")", true, true},
+      {R"(meta.version ne "1")", true, true},
+      {R"(emails[type eq "work"].value eq "x@y.invalid")", true, false},
+      {R"(members.$ref ew "/Users")", false, true},
+      {R"(nickname eq "x")", false, false},
+    };
+    for (const auto &entry : cases)
+    {
+        SCOPED_TRACE(entry.expression);
+        ScimFilter filter;
+        std::string error;
+        ASSERT_TRUE(ScimFilter::parse(entry.expression, filter, error));
+        std::string userErr;
+        std::string groupErr;
+        EXPECT_EQ(filter.pathsValidForUser(userErr), entry.userValid) << userErr;
+        EXPECT_EQ(filter.pathsValidForGroup(groupErr), entry.groupValid) << groupErr;
+        if (!entry.userValid)
+        {
+            EXPECT_FALSE(userErr.empty());
+        }
+    }
+
+    // The unknown path is NAMED in the error so the provisioning client can
+    // correct its query.
+    ScimFilter filter;
+    std::string error;
+    ASSERT_TRUE(ScimFilter::parse(R"(name.givenName eq "Given")", filter, error));
+    std::string userErr;
+    EXPECT_FALSE(filter.pathsValidForUser(userErr));
+    EXPECT_NE(userErr.find("name.givenname"), std::string::npos) << userErr;
+}
+
 TEST(ScimFilterCoverageTest, RejectsMalformedSyntaxRatherThanMatchingAll)
 {
     const std::vector<std::string> cases{

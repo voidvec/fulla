@@ -33,6 +33,18 @@ class ScimFilter
     bool matchesUser(const ScimUserRecord &user) const;
     bool matchesGroup(const ScimGroupRecord &group) const;
 
+    // #584 overloads: meta.location / groups.$ref / members.$ref evaluate
+    // against the SAME base URL the serializer uses.
+    bool matchesUser(const ScimUserRecord &user, const std::string &baseUrl) const;
+    bool matchesGroup(const ScimGroupRecord &group, const std::string &baseUrl) const;
+
+    // #584 (RFC 7644 §3.4.2.2): a filter referencing an attribute path the
+    // server neither persists nor evaluates must answer 400 scimType:
+    // invalidPath instead of a silent empty match. Walks the parsed tree and
+    // checks every attribute path against the per-type supported set.
+    bool pathsValidForUser(std::string &errorOut) const;
+    bool pathsValidForGroup(std::string &errorOut) const;
+
   private:
     std::shared_ptr<Node> root_;
 };
