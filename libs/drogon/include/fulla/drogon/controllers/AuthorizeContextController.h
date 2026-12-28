@@ -14,6 +14,11 @@
 // URL in sub_limits; dev/CI baselines run unlimited like the rest of it).
 
 #include <drogon/HttpController.h>
+#include <drogon/orm/DbClient.h>
+#include <drogon/utils/coroutine.h>
+
+#include <functional>
+#include <string>
 
 class OAuth2Plugin;
 
@@ -40,6 +45,24 @@ class AuthorizeContextController : public ::drogon::HttpController<AuthorizeCont
     static void initApiDocs();
 
   private:
+    struct ActiveClientLookup
+    {
+        bool dbError = false;
+        bool found = false;
+        std::string name;
+        std::string logoUri;
+    };
+
+    static void findActiveClient(
+      const ::drogon::orm::DbClientPtr &db,
+      const std::string &clientId,
+      std::function<void(ActiveClientLookup)> &&cb
+    );
+
+    ::drogon::Task<::drogon::HttpResponsePtr> contextCoro(
+      const ::drogon::HttpRequestPtr &req
+    );
+
     OAuth2Plugin *plugin_ = nullptr;
     OAuth2Plugin *resolvePlugin() const;
 };
