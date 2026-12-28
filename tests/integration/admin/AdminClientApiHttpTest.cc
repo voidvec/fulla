@@ -166,6 +166,63 @@ DROGON_TEST(Integration_P0_AdminClient_CreateGetDelete_RoundTrip)
 }
 
 // ---------------------------------------------------------------------------
+// #577: PUBLIC clients authenticate without a secret — creating one must NOT
+// mint/echo a client_secret (the old unconditional mint produced a credential
+// with NO lifecycle: never sent on the wire, never rotatable, echoed once),
+// and a PUBLIC create with a secret-bearing auth method is rejected 400
+// (the same contract DCR's registerClient enforces). CONFIDENTIAL creation
+// is unchanged (the RoundTrip test above pins client_secret's presence).
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P1_AdminClient_PublicCreate_NoSecretLifecycle)
+{
+    ADMIN_CLIENT_SKIP_GUARD;
+
+    auto token = loginAsAdmin();
+    REQUIRE(token.has_value());
+
+    // PUBLIC create with the method OMITTED: defaults to "none", no secret.
+    Json::Value publicBody;
+    publicBody["name"] = "public-no-secret-" + token->substr(0, 8);
+    publicBody["redirect_uris"] = "http://localhost:9999/callback";
+    publicBody["allowed_grant_types"] = "authorization_code";
+    publicBody["client_type"] = "PUBLIC";
+    auto createResp = sendPostJson("/api/admin/clients", publicBody, *token);
+    REQUIRE(createResp != nullptr);
+    CHECK(statusIs(createResp, drogon::k201Created));
+    Json::Value created;
+    REQUIRE(parseJsonBody(createResp, created));
+    REQUIRE(created.isMember("client_id"));
+    CHECK(created.isMember("client_secret") == false);
+    CHECK(created.get("token_endpoint_auth_method", "").asString() == "none");
+    CHECK(created.isMember("note") == false);
+    const std::string publicClientId = created["client_id"].asString();
+    REQUIRE(!publicClientId.empty());
+
+    // The client row carries no usable credential: GET echoes the type and
+    // the "none" method; cleanup via DELETE.
+    auto getResp = sendGet("/api/admin/clients/" + publicClientId, *token);
+    REQUIRE(getResp != nullptr);
+    CHECK(statusIs(getResp, drogon::k200OK));
+    Json::Value fetched;
+    REQUIRE(parseJsonBody(getResp, fetched));
+    CHECK(fetched["client_type"].asString() == "PUBLIC");
+    CHECK(fetched.get("token_endpoint_auth_method", "").asString() == "none");
+    auto delResp = sendDelete("/api/admin/clients/" + publicClientId, *token);
+    REQUIRE(delResp != nullptr);
+    CHECK(statusIs(delResp, drogon::k200OK));
+
+    // PUBLIC + secret-bearing method -> 400 (fail closed, nothing created).
+    Json::Value mismatchBody;
+    mismatchBody["name"] = "public-secret-mismatch-" + token->substr(0, 8);
+    mismatchBody["redirect_uris"] = "http://localhost:9999/callback";
+    mismatchBody["client_type"] = "PUBLIC";
+    mismatchBody["token_endpoint_auth_method"] = "client_secret_basic";
+    auto mismatchResp = sendPostJson("/api/admin/clients", mismatchBody, *token);
+    REQUIRE(mismatchResp != nullptr);
+    CHECK(statusIs(mismatchResp, drogon::k400BadRequest));
+}
+
+// ---------------------------------------------------------------------------
 // getClient not-found branch (independent of the round-trip, for ctest -r
 // filtering): an unknown client_id returns 404 VALIDATION_RESOURCE_NOT_FOUND.
 // ---------------------------------------------------------------------------
