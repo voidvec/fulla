@@ -7599,7 +7599,7 @@ Retention and the export row cap are configurable â€” see [Configuration Guide Â
 
 - **JSON logs (`FULLA_LOG_FORMAT=json`)**: emits single-line JSON entries preserving original Trantor severity levels (`TRACE`/`DEBUG`/`INFO`/`WARN`/`ERROR`/`FATAL`) with automatic redaction of passwords, tokens, secrets, and `Authorization` headers.
 - **Request correlation & W3C Trace Context**: every HTTP request resolves `X-Request-Id` and parses/propagates W3C `traceparent` headers.
-- **OTLP HTTP tracing (`FULLA_OTEL_ENABLED=true`)**: exports HTTP spans with low-cardinality normalized route names to `FULLA_OTEL_ENDPOINT` (e.g. Tempo/Jaeger/OTel Collector) with configurable `FULLA_OTEL_SAMPLE_RATIO` and zero hot-path mutex contention.
+- **OTLP HTTP tracing (`FULLA_OTEL_ENABLED=true`)**: exports HTTP spans with low-cardinality normalized route names to `FULLA_OTEL_ENDPOINT` (e.g. Tempo/Jaeger/OTel Collector) with configurable `custom_config.observability.tracing.sample_ratio` and zero hot-path mutex contention.
 
 ## 3. Configuration and Integration
 
@@ -7655,7 +7655,7 @@ Both signals work in default production deployments (`FULLA_LOG_FORMAT=text`, OT
 1. **Startup log summary**: emitted immediately after observability initialization (so `FULLA_LOG_FORMAT=json` formats it as valid JSON):
 
    ```text
-   Coroutines runtime switch: migrated_routes_enabled=true effective_mode=coro dual_mode_count=4 dual_mode_entries=[...] inventory_still_callback=76 (pending=75,value_refactored=1) inventory_total=80
+   Coroutines runtime switch: migrated_routes_enabled=true effective_mode=coro dual_mode_count=4 dual_mode_entries=[...] coro_only_count=0 sunset_count=0 inventory_still_callback=76 (pending=75,value_refactored=1) inventory_total=80
    ```
 
    When rolled back, `migrated_routes_enabled=false effective_mode=callback` appears on every restarted replica.
@@ -7684,18 +7684,26 @@ helm upgrade <release> deploy/helm/fulla \
   --reuse-values \
   --set backend.coroutines.migratedRoutesEnabled=false
 
-# 2. Wait for rolling update to complete
-kubectl rollout status deployment/<release>-fulla-backend
+# 2. Wait for rolling update to complete (selector works whether <release> is "fulla" or custom)
+kubectl rollout status deployment \
+  -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=backend
 
-# 3. Verify every pod reports effective_mode=callback and gauge 0
-kubectl logs -l app.kubernetes.io/component=backend --tail=50 | grep "Coroutines runtime switch"
+# 3. Verify every pod startup log reports effective_mode=callback
+kubectl logs -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=backend \
+  --prefix=true --max-log-requests=20 --tail=50 | grep "Coroutines runtime switch"
+
+# 4. Verify the Prometheus gauge reports 0 on each backend pod
+for pod in $(kubectl get pods -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=backend -o name); do
+  echo "=== $pod ==="
+  kubectl exec "$pod" -- curl -fsS http://127.0.0.1:5555/metrics | grep fulla_coro_migrated_routes_enabled
+done
 ```
 
 To re-enable coroutines after the incident is resolved, re-run `helm upgrade` with `--set backend.coroutines.migratedRoutesEnabled=true`.
 
 #### Docker Compose (Single-Node & Multi-Replica HA)
 
-Always use `up -d --no-deps` (never `docker compose restart`, which does not reload updated environment variables):
+Always use `up -d --no-deps` (never `docker compose restart`, which does not reload updated environment variables). Port `5555` is internal to the Compose network, so probe `/metrics` via `docker compose exec`:
 
 ```bash
 # 1. Set numeric 0 in your env file (or export in shell)
@@ -7705,12 +7713,18 @@ Always use `up -d --no-deps` (never `docker compose restart`, which does not rel
 # Single-node production compose:
 docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker up -d --no-deps fulla-backend
 
-# Multi-replica HA compose:
+# Multi-replica HA compose (ensure FULLA_HA_KEY_FILE is set in the shell or .env):
 docker compose -f deploy/docker/docker-compose.ha.yml up -d --no-deps fulla-backend-1 fulla-backend-2
 
-# 3. Verify startup logs and /metrics gauge on each replica
+# 3. Verify startup logs and /metrics gauge inside each replica
+# Single-node production compose:
+docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker logs --tail=50 fulla-backend | grep "Coroutines runtime switch"
+docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker exec -T fulla-backend curl -fsS http://127.0.0.1:5555/metrics | grep fulla_coro_migrated_routes_enabled
+
+# Multi-replica HA compose:
 docker compose -f deploy/docker/docker-compose.ha.yml logs --tail=50 fulla-backend-1 fulla-backend-2 | grep "Coroutines runtime switch"
-curl -fsS http://127.0.0.1:5555/metrics | grep fulla_coro_migrated_routes_enabled
+docker compose -f deploy/docker/docker-compose.ha.yml exec -T fulla-backend-1 curl -fsS http://127.0.0.1:5555/metrics | grep fulla_coro_migrated_routes_enabled
+docker compose -f deploy/docker/docker-compose.ha.yml exec -T fulla-backend-2 curl -fsS http://127.0.0.1:5555/metrics | grep fulla_coro_migrated_routes_enabled
 ```
 
 To restore coroutine execution, set `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1` and repeat `up -d --no-deps`. See [Configuration Guide](configuration-guide.md) for general environment variable precedence.

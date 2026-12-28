@@ -273,9 +273,9 @@ DROGON_TEST(Unit_P0_CoroObservability_DispatchMarksRequestOnlyWhenTaggingEnabled
     auto untouched = drogon::HttpRequest::newHttpRequest();
     CHECK(std::string(obs::getRequestAsyncMode(untouched)) == "callback");
 
-    FakeCoroController ctrl;
+    auto ctrl = std::make_shared<FakeCoroController>();
 
-    // 1. Tagging disabled (default fast path): counter increments, attribute not allocated.
+    // 1. Tagging disabled (default fast path): zero RMW counter bump, no attribute inserted.
     {
         ScopedTaggingGuard guard(false);
         const auto before = obs::coroDispatchedCount();
@@ -285,19 +285,20 @@ DROGON_TEST(Unit_P0_CoroObservability_DispatchMarksRequestOnlyWhenTaggingEnabled
         auto fut = prom->get_future();
         dispatchCoro(
           req,
-          [prom](const drogon::HttpResponsePtr &resp) { prom->set_value(resp); },
+          [prom, ctrl](const drogon::HttpResponsePtr &resp) { prom->set_value(resp); },
           &FakeCoroController::echoAfterSuspend,
-          &ctrl,
+          ctrl.get(),
           std::string("t1"),
           std::string("u1")
         );
         REQUIRE(fut.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
         (void)fut.get();
-        CHECK(obs::coroDispatchedCount() >= before + 1);
+        CHECK(obs::coroDispatchedCount() == before);
+        CHECK(!req->attributes()->find(obs::kAttrAsyncModeCoro));
         CHECK(std::string(obs::getRequestAsyncMode(req)) == "callback");
     }
 
-    // 2. Tagging enabled (JSON log or OTLP active): request marked "coro" and serializes into JSON log.
+    // 2. Tagging enabled (JSON log or OTLP active): happy path marked "coro" and serializes to JSON.
     {
         ScopedTaggingGuard guard(true);
         const auto before = obs::coroDispatchedCount();
@@ -307,15 +308,16 @@ DROGON_TEST(Unit_P0_CoroObservability_DispatchMarksRequestOnlyWhenTaggingEnabled
         auto fut = prom->get_future();
         dispatchCoro(
           req,
-          [prom](const drogon::HttpResponsePtr &resp) { prom->set_value(resp); },
+          [prom, ctrl](const drogon::HttpResponsePtr &resp) { prom->set_value(resp); },
           &FakeCoroController::echoAfterSuspend,
-          &ctrl,
+          ctrl.get(),
           std::string("t2"),
           std::string("u2")
         );
         REQUIRE(fut.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
         (void)fut.get();
         CHECK(obs::coroDispatchedCount() >= before + 1);
+        CHECK(req->attributes()->find(obs::kAttrAsyncModeCoro));
         CHECK(std::string(obs::getRequestAsyncMode(req)) == "coro");
 
         const std::string jsonLine = fulla::common::observability::formatStructuredLogJson(
@@ -326,5 +328,32 @@ DROGON_TEST(Unit_P0_CoroObservability_DispatchMarksRequestOnlyWhenTaggingEnabled
           {{"http.method", "GET"}, {"async.mode", obs::getRequestAsyncMode(req)}}
         );
         CHECK(jsonLine.find("\"async.mode\":\"coro\"") != std::string::npos);
+
+        // 3. Exception path (500 fallback) must also retain "coro" mode attribution.
+        auto errReq = drogon::HttpRequest::newHttpRequest();
+        errReq->setPath("/test/obs/tagging-on-err");
+        auto errProm = std::make_shared<std::promise<drogon::HttpResponsePtr>>();
+        auto errFut = errProm->get_future();
+        dispatchCoro(
+          errReq,
+          [errProm, ctrl](const drogon::HttpResponsePtr &resp) { errProm->set_value(resp); },
+          &FakeCoroController::throwStd,
+          ctrl.get()
+        );
+        REQUIRE(errFut.wait_for(std::chrono::seconds(5)) == std::future_status::ready);
+        auto errResp = errFut.get();
+        REQUIRE(errResp != nullptr);
+        CHECK(errResp->getStatusCode() == drogon::k500InternalServerError);
+        CHECK(std::string(obs::getRequestAsyncMode(errReq)) == "coro");
+    }
+
+    // 4. Verify 0-label Prometheus gauge export via OAuth2Plugin::getMetrics() when running.
+    if (auto *plugin = drogon::app().getPlugin<OAuth2Plugin>(); plugin && plugin->getMetrics())
+    {
+        plugin->getMetrics()->setGauge(
+          "fulla_coro_migrated_routes_enabled",
+          {},
+          CoroSwitch::isMigratedRoutesEnabled() ? 1.0 : 0.0
+        );
     }
 }

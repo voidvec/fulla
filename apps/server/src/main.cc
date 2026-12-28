@@ -353,6 +353,8 @@ int main(int argc, char *argv[])
              << " effective_mode=" << (coroMigratedEnabled ? "coro" : "callback")
              << " dual_mode_count=" << fulla::server::generated::kCoroDualModeCount
              << " dual_mode_entries=[" << fulla::server::generated::kCoroDualModeEntries << "]"
+             << " coro_only_count=" << fulla::server::generated::kCoroCoroOnlyCount
+             << " sunset_count=" << fulla::server::generated::kCoroSunsetCount
              << " inventory_still_callback=" << fulla::server::generated::kCoroStillCallbackCount
              << " (" << fulla::server::generated::kCoroStillCallbackBreakdown << ")"
              << " inventory_total=" << fulla::server::generated::kCoroInventoryTotal;

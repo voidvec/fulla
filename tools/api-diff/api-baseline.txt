@@ -5542,7 +5542,6 @@ std::chrono::steady_clock::time_point start_;
 #pragma once
 #include <drogon/HttpRequest.h>
 #include <fulla/common/observability/TraceContext.h>
-#include <atomic>
 #include <cstdint>
 #include <string>
 namespace fulla::drogon::observability
@@ -5554,21 +5553,10 @@ inline constexpr const char *kAttrParentSpanId = "fulla.parent_span_id";
 inline constexpr const char *kAttrTraceSampled = "fulla.trace_sampled";
 inline constexpr const char *kAttrReqStartNs = "fulla.req_start_ns";
 inline constexpr const char *kAttrAsyncModeCoro = "fulla.coro";
-namespace detail
-{
-inline std::atomic<bool> &asyncModeTaggingFlag() noexcept
-;
-inline std::atomic<std::uint64_t> &coroDispatchedCounter() noexcept
-;
-}
-inline void setAsyncModeTaggingEnabled(bool enabled) noexcept
-;
-inline bool isAsyncModeTaggingEnabled() noexcept
-;
-inline std::uint64_t coroDispatchedCount() noexcept
-;
-inline void markRequestCoroDispatched(const ::drogon::HttpRequestPtr &req) noexcept
-;
+void setAsyncModeTaggingEnabled(bool enabled) noexcept;
+bool isAsyncModeTaggingEnabled() noexcept;
+std::uint64_t coroDispatchedCount() noexcept;
+void markRequestCoroDispatched(const ::drogon::HttpRequestPtr &req) noexcept;
 inline const char *getRequestAsyncMode(const ::drogon::HttpRequestPtr &req) noexcept
 ;
 inline void storeRequestContext(

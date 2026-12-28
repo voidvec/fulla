@@ -280,6 +280,10 @@ void shutdownObservability()
         std::lock_guard<std::mutex> lock(obsState().mutex);
         obsState().activeTracer.store(nullptr, std::memory_order_release);
         tracer = std::move(obsState().tracer);
+        obsState().logFormat.store(
+          static_cast<int>(fulla::common::observability::LogFormat::Text),
+          std::memory_order_release
+        );
         obsState().tracingEnabled.store(false, std::memory_order_release);
     }
     if (tracer)

@@ -146,7 +146,7 @@ PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_
 
 - **JSON 日志（`FULLA_LOG_FORMAT=json`）**：输出单行 JSON，完整保留原始 Trantor 日志级别（`TRACE`/`DEBUG`/`INFO`/`WARN`/`ERROR`/`FATAL`），自动对密码、令牌、密钥与 `Authorization` 请求头脱敏。
 - **请求关联与 W3C Trace Context**：所有 HTTP 请求解析并传播 `X-Request-Id` 与 W3C `traceparent` 头。
-- **OTLP HTTP 追踪（`FULLA_OTEL_ENABLED=true`）**：导出低基数归一化路由的 HTTP Span 到 `FULLA_OTEL_ENDPOINT`（如 Tempo/Jaeger/OTel Collector），支持 `FULLA_OTEL_SAMPLE_RATIO` 采样率且热路径零锁竞争。
+- **OTLP HTTP 追踪（`FULLA_OTEL_ENABLED=true`）**：导出低基数归一化路由的 HTTP Span 到 `FULLA_OTEL_ENDPOINT`（如 Tempo/Jaeger/OTel Collector），支持 `custom_config.observability.tracing.sample_ratio` 采样率且热路径零锁竞争。
 
 ## 3. 配置与集成
 
@@ -202,7 +202,7 @@ PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_
 1. **启动汇总日志**：在可观测性初始化完成后输出（因此 `FULLA_LOG_FORMAT=json` 时也会被格式化为合法 JSON）：
 
    ```text
-   Coroutines runtime switch: migrated_routes_enabled=true effective_mode=coro dual_mode_count=4 dual_mode_entries=[...] inventory_still_callback=76 (pending=75,value_refactored=1) inventory_total=80
+   Coroutines runtime switch: migrated_routes_enabled=true effective_mode=coro dual_mode_count=4 dual_mode_entries=[...] coro_only_count=0 sunset_count=0 inventory_still_callback=76 (pending=75,value_refactored=1) inventory_total=80
    ```
 
    回滚重启后，每个副本都会输出 `migrated_routes_enabled=false effective_mode=callback`。
@@ -231,18 +231,26 @@ helm upgrade <release> deploy/helm/fulla \
   --reuse-values \
   --set backend.coroutines.migratedRoutesEnabled=false
 
-# 2. 等待滚动更新完成
-kubectl rollout status deployment/<release>-fulla-backend
+# 2. 等待滚动更新完成（使用标签选择器，无论 <release> 是否为 fulla 均适用）
+kubectl rollout status deployment \
+  -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=backend
 
-# 3. 核验每个 Pod 启动日志均为 effective_mode=callback 且指标为 0
-kubectl logs -l app.kubernetes.io/component=backend --tail=50 | grep "Coroutines runtime switch"
+# 3. 核验每个 Pod 启动日志均为 effective_mode=callback
+kubectl logs -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=backend \
+  --prefix=true --max-log-requests=20 --tail=50 | grep "Coroutines runtime switch"
+
+# 4. 逐 Pod 核验 /metrics 中 Prometheus Gauge 为 0
+for pod in $(kubectl get pods -l app.kubernetes.io/instance=<release>,app.kubernetes.io/component=backend -o name); do
+  echo "=== $pod ==="
+  kubectl exec "$pod" -- curl -fsS http://127.0.0.1:5555/metrics | grep fulla_coro_migrated_routes_enabled
+done
 ```
 
 故障排除后，使用 `--set backend.coroutines.migratedRoutesEnabled=true` 重新执行 `helm upgrade` 即可恢复协程路径。
 
 #### Docker Compose（单节点与多副本 HA）
 
-务必使用 `up -d --no-deps`（不要使用 `docker compose restart`，后者不会重新加载修改后的环境变量）：
+务必使用 `up -d --no-deps`（不要使用 `docker compose restart`，后者不会重新加载修改后的环境变量）。端口 `5555` 仅在 Compose 内部网络监听，请通过 `docker compose exec` 探查 `/metrics`：
 
 ```bash
 # 1. 在环境文件中设置为数字 0（或在 shell 中导出）
@@ -252,12 +260,18 @@ kubectl logs -l app.kubernetes.io/component=backend --tail=50 | grep "Coroutines
 # 单节点生产 Compose：
 docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker up -d --no-deps fulla-backend
 
-# 多副本 HA Compose：
+# 多副本 HA Compose（请确保 shell 或 .env 已设置 FULLA_HA_KEY_FILE）：
 docker compose -f deploy/docker/docker-compose.ha.yml up -d --no-deps fulla-backend-1 fulla-backend-2
 
-# 3. 核验各副本启动日志与 /metrics Gauge
+# 3. 在各副本容器内核验启动日志与 /metrics Gauge
+# 单节点生产 Compose：
+docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker logs --tail=50 fulla-backend | grep "Coroutines runtime switch"
+docker compose -f deploy/docker/docker-compose.prod.yml --env-file .env.docker exec -T fulla-backend curl -fsS http://127.0.0.1:5555/metrics | grep fulla_coro_migrated_routes_enabled
+
+# 多副本 HA Compose：
 docker compose -f deploy/docker/docker-compose.ha.yml logs --tail=50 fulla-backend-1 fulla-backend-2 | grep "Coroutines runtime switch"
-curl -fsS http://127.0.0.1:5555/metrics | grep fulla_coro_migrated_routes_enabled
+docker compose -f deploy/docker/docker-compose.ha.yml exec -T fulla-backend-1 curl -fsS http://127.0.0.1:5555/metrics | grep fulla_coro_migrated_routes_enabled
+docker compose -f deploy/docker/docker-compose.ha.yml exec -T fulla-backend-2 curl -fsS http://127.0.0.1:5555/metrics | grep fulla_coro_migrated_routes_enabled
 ```
 
 恢复协程执行时，将 `FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1` 并重复执行 `up -d --no-deps`。环境变量覆盖优先级见[配置指南](configuration-guide.md)。
