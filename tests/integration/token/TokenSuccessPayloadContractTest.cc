@@ -209,9 +209,20 @@ DROGON_TEST(Integration_P1_TokenSuccessPayload_HttpContract)
         REQUIRE(response->getStatusCode() == ::drogon::k201Created);
         REQUIRE(::fulla::test::http::parseJsonBody(response, body));
         REQUIRE(body["client_id"].isString());
-        REQUIRE(body["client_secret"].isString());
+        if (i == 0)
+        {
+            // CONFIDENTIAL: the secret is minted and echoed exactly once.
+            REQUIRE(body["client_secret"].isString());
+            secrets[i] = body["client_secret"].asString();
+            REQUIRE(!secrets[i].empty());
+        }
+        else
+        {
+            // #577: a PUBLIC client authenticates with "none" — no secret is
+            // minted, stored, or echoed.
+            REQUIRE(body.isMember("client_secret") == false);
+        }
         clientIds[i] = body["client_id"].asString();
-        secrets[i] = body["client_secret"].asString();
         REQUIRE(!clientIds[i].empty());
         REQUIRE(
           body["token_endpoint_auth_method"].asString() == (i == 0 ? "client_secret_basic" : "none")
