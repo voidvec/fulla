@@ -370,6 +370,7 @@ TEST(ScimFilterCoverageTest, GroupAttributesAndStringComparisonsAreActuallyEvalu
       {R"(members.display eq "Alice")", true}, {R"(members.display eq "bob")", true},
       {R"(members pr)", true},
       {R"(meta pr)", true},
+      {R"(schemas pr)", true},
       {R"(members.value eq "absent")", false},
       {R"(id eq "absent" or displayName eq "Operations")", true},
       {R"(not (displayName eq "Operations"))", false},
@@ -439,6 +440,9 @@ TEST(ScimFilterCoverageTest, EvaluatesSubAttributesAgainstRecordAndBaseUrl)
       {R"(name.formatted eq "Alice Engineer")", true},
       {R"(groups pr)", true},
       {R"(meta pr)", true},
+      {R"(schemas pr)", true},
+      {R"(schemas eq "urn:ietf:params:scim:schemas:core:2.0:User")", true},
+      {R"(schemas eq "urn:ietf:params:scim:schemas:core:2.0:Group")", false},
       {R"(groups.$ref ew "/scim/v2/Groups/group-1")", true},
       // An email-less user has no emails block: type/primary are absent.
       {R"(emails.type pr)", true},
@@ -464,6 +468,7 @@ TEST(ScimFilterCoverageTest, EvaluatesSubAttributesAgainstRecordAndBaseUrl)
       {R"(meta.location pr)", false},
       {R"(groups pr)", false},
       {R"(meta pr)", false},
+      {R"(schemas pr)", false},
       {R"(emails.value ne "x@y.invalid")", true},
     };
     for (const auto &entry : absentCases)
