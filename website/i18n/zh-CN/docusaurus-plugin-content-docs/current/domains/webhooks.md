@@ -108,8 +108,9 @@ def verify_fulla_webhook(secret: str, raw_body: bytes, ts_header: str, sig_heade
 ## 4. 安全与 SSRF 防护
 
 - 订阅目标强制要求 `https://`，禁止空白符、控制字符及 URL 用户信息段（`@`）。
-- 默认策略（`custom_config.webhooks.allow_private_targets = false`）拒绝 `localhost`、`*.localhost`、`*.local`、回环地址（`127.0.0.0/8`、`::1`）、RFC 1918 内网（`10/8`、`172.16/12`、`192.168/16`）、链路本地 / 云元数据地址（`169.254.0.0/16`、`fe80::/10`）、CGNAT（`100.64.0.0/10`）、ULA（`fc00::/7`）、未指定地址（`0.0.0.0/8`、`::`）及组播/保留网段。
+- 默认策略（`custom_config.webhooks.allow_private_targets = false`）拒绝 `localhost`、`*.localhost`、`*.local`、回环地址（`127.0.0.0/8`、`::1`）、RFC 1918 内网（`10/8`、`172.16/12`、`192.168/16`）、链路本地 / 云元数据地址（`169.254.0.0/16`、`fe80::/10`）、CGNAT（`100.64.0.0/10`）、ULA（`fc00::/7`）、基准测试网段 `198.18.0.0/15`、未指定地址（`0.0.0.0/8`、`::`）及组播/保留网段。
 - 除注册/更新时校外网解析外，**每次实际发送前均重新执行 DNS 解析与 IP 校验**（缓解 DNS Rebinding）；解析失败或命中私网 IP 时拒绝发包并记录失败重试。
+- **Fake-IP DNS 代理（#579）**：透明代理工具（Clash、Surge、sing-box 等）在 fake-IP 模式下会把**所有**域名解析为 `198.18.0.0/15` 内的合成地址。运行在此类代理之后的 fulla 会因此拒绝所有 webhook 目标——包括完全合法的公网接收端——并报投递错误 `blocked target URL: private or reserved target address`。诊断方法：在 fulla 宿主机上解析接收端域名（`getent hosts <host>` / `nslookup`）；若返回 `198.18.x.x` 或 `198.19.x.x`，根因是 fake-IP 地址池而非接收端。处置方式：把接收端域名从代理的 fake-IP 池排除，或让 fulla 的出站流量绕开透明代理。防护按设计 fail-closed——此场景开 `allow_private_targets: true` 是错误处置（它会同时放行真正的私网目标）。
 - 如确需投递到内网接收端，可在 `custom_config` 中显式开启：
 
 ```json
