@@ -615,6 +615,21 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
           (clientType == "PUBLIC") ? "none" : "client_secret_basic";
     }
 
+    // #577: PUBLIC clients authenticate without a secret — the same contract
+    // DCR's registerClient already enforces. (updateClient cannot change
+    // client_type, so creation is the only vector.)
+    if (clientType == "PUBLIC" && tokenEndpointAuthMethod != "none")
+    {
+        respondError(
+          req,
+          cb,
+          "VALIDATION_INVALID_INPUT",
+          "createClient: PUBLIC clients must use token_endpoint_auth_method='none' "
+          "(or omit it), or create a CONFIDENTIAL client"
+        );
+        return;
+    }
+
     // RFC 7591 §2.2: client_name is a REQUIRED field of a registration
     // request. Reject empty/missing names with 400 rather than silently
     // creating a nameless client (which the test Test 6d correctly expects
@@ -641,7 +656,7 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
     // §2.3). Empty is allowed == "not configured".
     if (auto bcError = ::fulla::drogon::validation::RuleSet::validateBackchannelLogoutUri(backchannelLogoutUri))
     {
-        respondError(req, cb, "VALIDATION_FORMAT_ERROR", "createClient: " + *bcError);
+        respondError(req, cb, "VALIDATION_FORMAT_ERROR", "createClient: " + bcError);
         return;
     }
 
@@ -656,12 +671,23 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
     }
 
     std::string clientId = ::drogon::utils::getUuid();
-    std::string clientSecret = ::fulla::drogon::utils::generateSecureToken();
-    // F-002: salt FIRST, then salted hash -- validateClient computes
-    // sha256(secret + salt); an unsalted stored hash never matches.
-    std::string salt = ::drogon::utils::getUuid().substr(0, 36);
-    std::string secretHash =
-      ::fulla::drogon::utils::hashClientSecretWithSalt(clientSecret, salt);
+    // #577: mint a secret ONLY when the auth method consumes one (same rule
+    // as DCR). The old unconditional mint handed PUBLIC clients a credential
+    // with NO lifecycle: never sent on the wire, never rotatable through any
+    // API, echoed once — pure dead weight (and a stored-secret liability).
+    const bool issueSecret = (tokenEndpointAuthMethod != "none");
+    std::string clientSecret;
+    std::string salt;
+    std::string secretHash;
+    if (issueSecret)
+    {
+        clientSecret = ::fulla::drogon::utils::generateSecureToken();
+        // F-002: salt FIRST, then salted hash -- validateClient computes
+        // sha256(secret + salt); an unsalted stored hash never matches.
+        salt = ::drogon::utils::getUuid().substr(0, 36);
+        secretHash =
+          ::fulla::drogon::utils::hashClientSecretWithSalt(clientSecret, salt);
+    }
 
     auto db = getDbOrRespond(req, cb);
     if (!db)
@@ -694,21 +720,26 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
     Mapper<Oauth2Clients> mapper(db);
     mapper.insert(
       row,
-      [cb, clientId, clientSecret, tokenEndpointAuthMethod, allowedResources, offlineAccessPolicy](
-        const Oauth2Clients &
-      ) {
+      [cb, clientId, clientSecret, tokenEndpointAuthMethod, allowedResources, offlineAccessPolicy,
+       issueSecret](const Oauth2Clients &) {
           Json::Value json;
           json["status"] = "success";
           json["message"] = "Client created successfully";
           json["client_id"] = clientId;
-          json["client_secret"] = clientSecret;  // Only returned once at creation time
+          if (issueSecret)
+          {
+              json["client_secret"] = clientSecret;  // Only returned once at creation time
+          }
           json["token_endpoint_auth_method"] = tokenEndpointAuthMethod;
           Json::Value resArr(Json::arrayValue);
           for (const auto &r : allowedResources)
               resArr.append(r);
           json["allowed_resources"] = resArr;
           json["offline_access_policy"] = offlineAccessPolicy;
-          json["note"] = "Store the client_secret securely. It will not be shown again.";
+          if (issueSecret)
+          {
+              json["note"] = "Store the client_secret securely. It will not be shown again.";
+          }
           auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
           resp->setStatusCode(::drogon::k201Created);
           (*cb)(resp);
