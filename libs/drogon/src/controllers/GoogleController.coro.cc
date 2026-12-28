@@ -2,18 +2,22 @@
 // Dispatched via fulla::drogon::coro::dispatchCoro when
 // CoroSwitch::isMigratedRoutesEnabled() is true; shares SocialLoginGuard,
 // GoogleAuthService, and SocialTokenIssuer with the frozen callback twin.
+// Intentional D10 fail-closed policy: returns INTERNAL_ERROR when
+// googleAuthService_ is unwired rather than using the legacy inline HttpClient
+// fallback in the frozen callback twin.
 
 #include <fulla/drogon/controllers/GoogleController.h>
-#include <fulla/drogon/controllers/SocialTokenIssuer.h>
 #include <fulla/drogon/coro/AwaitCb.h>
 #include <fulla/drogon/error/ErrorResponder.h>
-#include <fulla/drogon/plugin/OAuth2Plugin.h>
-#include <json/json.h>
 
 #ifdef WITH_SOCIAL
+#include <fulla/drogon/controllers/SocialTokenIssuer.h>
+#include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/identity/SocialAuthService.h>
+#include <json/json.h>
 #endif  // WITH_SOCIAL
 
+#include <exception>
 #include <functional>
 #include <memory>
 #include <string>
@@ -67,84 +71,96 @@ struct GuardValidationResult
 {
     using fulla::drogon::coro::await_cb;
 
-    auto validated = co_await await_cb<GuardValidationResult>(
-      [this, req](std::function<void(GuardValidationResult)> &&cb) {
-          auto shared = std::make_shared<std::function<void(GuardValidationResult)>>(std::move(cb));
-          loginGuard_->validate(
-            req,
-            "google",
-            [shared](const std::string &code, const std::string &error) {
-                (*shared)(GuardValidationResult{code, error});
-            }
-          );
-      }
-    );
-    if (!validated.error.empty())
+    try
     {
-        co_return buildGuardError(req, validated.error);
-    }
-
-#ifdef WITH_SOCIAL
-    if (!googleAuthService_)
-    {
-        co_return buildEnvelopeError(
-          req, "INTERNAL_ERROR", "google login: GoogleAuthService is not wired"
-        );
-    }
-
-    auto loginRes = co_await await_cb<fulla::identity::GoogleLoginResult>(
-      [this, code = validated.code](std::function<void(fulla::identity::GoogleLoginResult)> &&cb) {
-          googleAuthService_->login(code, std::move(cb));
-      }
-    );
-    if (!loginRes.errorCode.empty())
-    {
-        co_return buildEnvelopeError(
-          req, loginRes.errorCode, "google login: " + loginRes.errorCode
-        );
-    }
-
-    if (!loginRes.publicSub.empty())
-    {
-        auto *plugin = resolvePlugin();
-        if (!plugin)
-        {
-            co_return buildEnvelopeError(
-              req, "INTERNAL_ERROR", "google login: OAuth2Plugin not available"
-            );
-        }
-
-        auto resp = co_await await_cb<::drogon::HttpResponsePtr>(
-          [req, plugin, userId = loginRes.userId, publicSub = loginRes.publicSub](
-            std::function<void(::drogon::HttpResponsePtr)> &&cb
-          ) {
-              auto shared =
-                std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
-                  [inner = std::move(cb)](const ::drogon::HttpResponsePtr &r) mutable {
-                      inner(r);
-                  }
-                );
-              ::fulla::drogon::controllers::SocialTokenIssuer::issueTokensForUser(
-                req, shared, plugin, "google", userId, publicSub
+        auto validated = co_await await_cb<GuardValidationResult>(
+          [this, req](std::function<void(GuardValidationResult)> &&cb) {
+              loginGuard_->validate(
+                req,
+                "google",
+                [cb = std::move(cb)](const std::string &code, const std::string &error) {
+                    cb(GuardValidationResult{code, error});
+                }
               );
           }
         );
-        co_return resp;
-    }
+        if (!validated.error.empty())
+        {
+            co_return buildGuardError(req, validated.error);
+        }
 
-    // Degraded (service constructed without a repository -- direct
-    // construction/tests): preserve the pre-#70 profile-only response shape.
-    Json::Value filteredJson;
-    filteredJson["sub"] = loginRes.profile.sub;
-    filteredJson["name"] = loginRes.profile.name;
-    filteredJson["email"] = loginRes.profile.email;
-    filteredJson["picture"] = loginRes.profile.picture;
-    co_return ::drogon::HttpResponse::newHttpJsonResponse(filteredJson);
+#ifdef WITH_SOCIAL
+        if (!googleAuthService_)
+        {
+            co_return buildEnvelopeError(
+              req, "INTERNAL_ERROR", "google login: GoogleAuthService is not wired"
+            );
+        }
+
+        auto loginRes = co_await await_cb<fulla::identity::GoogleLoginResult>(
+          [this, code = std::move(validated.code)](
+            std::function<void(fulla::identity::GoogleLoginResult)> &&cb
+          ) { googleAuthService_->login(code, std::move(cb)); }
+        );
+        if (!loginRes.errorCode.empty())
+        {
+            co_return buildEnvelopeError(
+              req, loginRes.errorCode, "google login: " + loginRes.errorCode
+            );
+        }
+
+        if (!loginRes.publicSub.empty())
+        {
+            auto *plugin = resolvePlugin();
+            if (!plugin)
+            {
+                co_return buildEnvelopeError(
+                  req, "INTERNAL_ERROR", "google login: OAuth2Plugin not available"
+                );
+            }
+
+            auto resp = co_await await_cb<::drogon::HttpResponsePtr>(
+              [req, plugin, userId = loginRes.userId, publicSub = std::move(loginRes.publicSub)](
+                std::function<void(::drogon::HttpResponsePtr)> &&cb
+              ) {
+                  auto shared =
+                    std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(
+                      [inner = std::move(cb)](const ::drogon::HttpResponsePtr &r) { inner(r); }
+                    );
+                  ::fulla::drogon::controllers::SocialTokenIssuer::issueTokensForUser(
+                    req, shared, plugin, "google", userId, publicSub
+                  );
+              }
+            );
+            co_return resp;
+        }
+
+        // Degraded (service constructed without a repository -- direct
+        // construction/tests): preserve the pre-#70 profile-only response shape.
+        Json::Value filteredJson;
+        filteredJson["sub"] = loginRes.profile.sub;
+        filteredJson["name"] = loginRes.profile.name;
+        filteredJson["email"] = loginRes.profile.email;
+        filteredJson["picture"] = loginRes.profile.picture;
+        co_return ::drogon::HttpResponse::newHttpJsonResponse(filteredJson);
 #else
-    co_return buildEnvelopeError(
-      req, "INTERNAL_ERROR", "google login: GoogleAuthService is not wired"
-    );
+        co_return buildEnvelopeError(
+          req, "INTERNAL_ERROR", "google login: GoogleAuthService is not wired"
+        );
 #endif  // WITH_SOCIAL
+    }
+    catch (const std::exception &e)
+    {
+        LOG_ERROR << "GoogleController::loginCoro exception: " << e.what();
+        co_return buildEnvelopeError(
+          req, "INTERNAL_ERROR", "google login: " + std::string(e.what())
+        );
+    }
+    catch (...)
+    {
+        LOG_ERROR << "GoogleController::loginCoro unknown exception";
+        co_return buildEnvelopeError(req, "INTERNAL_ERROR", "google login: unknown error");
+    }
 }
 
 }  // namespace fulla::drogon::controllers

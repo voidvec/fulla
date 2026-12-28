@@ -79,6 +79,7 @@ def check_build(repo: Path, build: Path, graph: Path, social: bool, webauthn: bo
     social_sources += [f"libs/identity/test/{name}.cc" for name in
                        ("SocialAuthServiceTest", "SocialLinkServiceTest", "SocialLoginStateServiceTest")]
     social_sources += [f"libs/drogon/src/controllers/{name}Controller.cc" for name in ("Google", "WeChat", "GitHub")]
+    social_sources += [f"libs/drogon/src/controllers/{name}Controller.coro.cc" for name in ("Google", "WeChat", "GitHub")]
     social_sources += [f"tests/integration/controllers/{name}.cc" for name in ("SocialLoginHttpTest", "SocialLinkEndpointHttpTest")]
     social_sources += ["tests/integration/social/SoftDeleteSocialRepoTest.cc"]
     social_sources += ["tests/integration/admin/UpstreamProviderAdminHttpTest.cc"]

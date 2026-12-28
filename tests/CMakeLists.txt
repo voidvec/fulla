@@ -620,6 +620,7 @@ if(WITH_SOCIAL)
         Integration_P0_WeChatLogin_JsonCodeBody_ReturnsTokens
         Integration_P0_WeChatLogin_LinkedUser_ReturnsTokens
         Integration_P1_WeChatLogin_MissingCode_Returns400
+        Integration_P0_SocialLogin_StateGuardRejectsBeforeUpstream
     )
 endif()
 add_test(
