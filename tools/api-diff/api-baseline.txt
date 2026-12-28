@@ -9682,6 +9682,16 @@ int64_t &outExp
 std::shared_ptr<IJtiReplayCache> replayCache_;
 };
 }
+=== libs/oauth2/include/fulla/oauth2/protocol/ClientPolicy.h
+#pragma once
+#include <string>
+namespace fulla::oauth2::protocol
+{
+inline bool clientAuthMethodConsumesSecret(const std::string &method)
+;
+inline bool publicClientMayUseAuthMethod(const std::string &method)
+;
+}
 === libs/oauth2/include/fulla/oauth2/protocol/ClientService.h
 #pragma once
 #include <fulla/oauth2/model/Client.h>

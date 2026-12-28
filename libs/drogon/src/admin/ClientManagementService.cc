@@ -13,6 +13,7 @@
 #include <fulla/drogon/utils/BrandValidator.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/validation/RuleSet.h>
+#include <fulla/oauth2/protocol/ClientPolicy.h>
 #include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
 #include <fulla/oauth2/protocol/TokenExchangePolicy.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
@@ -615,10 +616,14 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
           (clientType == "PUBLIC") ? "none" : "client_secret_basic";
     }
 
-    // #577: PUBLIC clients authenticate without a secret — the same contract
-    // DCR's registerClient already enforces. (updateClient cannot change
+    // #577: PUBLIC clients authenticate without a secret — the invariant
+    // lives in the domain layer (ClientPolicy.h, PR #596 review P1) and is
+    // shared with DCR's registerClient. (updateClient cannot change
     // client_type, so creation is the only vector.)
-    if (clientType == "PUBLIC" && tokenEndpointAuthMethod != "none")
+    if (
+      clientType == "PUBLIC" &&
+      !fulla::oauth2::protocol::publicClientMayUseAuthMethod(tokenEndpointAuthMethod)
+    )
     {
         respondError(
           req,
@@ -656,7 +661,7 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
     // §2.3). Empty is allowed == "not configured".
     if (auto bcError = ::fulla::drogon::validation::RuleSet::validateBackchannelLogoutUri(backchannelLogoutUri))
     {
-        respondError(req, cb, "VALIDATION_FORMAT_ERROR", "createClient: " + bcError);
+        respondError(req, cb, "VALIDATION_FORMAT_ERROR", "createClient: " + *bcError);
         return;
     }
 
@@ -671,11 +676,13 @@ void ClientManagementService::createClient(const ::drogon::HttpRequestPtr &req, 
     }
 
     std::string clientId = ::drogon::utils::getUuid();
-    // #577: mint a secret ONLY when the auth method consumes one (same rule
-    // as DCR). The old unconditional mint handed PUBLIC clients a credential
-    // with NO lifecycle: never sent on the wire, never rotatable through any
-    // API, echoed once — pure dead weight (and a stored-secret liability).
-    const bool issueSecret = (tokenEndpointAuthMethod != "none");
+    // #577: mint a secret ONLY when the auth method consumes one (domain
+    // invariant, ClientPolicy.h — same rule as DCR). The old unconditional
+    // mint handed PUBLIC clients a credential with NO lifecycle: never sent
+    // on the wire, never rotatable through any API, echoed once — pure dead
+    // weight (and a stored-secret liability).
+    const bool issueSecret =
+      fulla::oauth2::protocol::clientAuthMethodConsumesSecret(tokenEndpointAuthMethod);
     std::string clientSecret;
     std::string salt;
     std::string secretHash;

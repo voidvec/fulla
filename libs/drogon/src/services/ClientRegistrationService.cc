@@ -9,6 +9,7 @@
 #include <fulla/drogon/plugin/OAuth2Plugin.h>
 #include <fulla/drogon/utils/CryptoUtils.h>
 #include <fulla/drogon/validation/RuleSet.h>
+#include <fulla/oauth2/protocol/ClientPolicy.h>
 #include <fulla/oauth2/protocol/OfflineAccessPolicy.h>
 #include <fulla/oauth2/protocol/ResourceIndicator.h>
 #include <fulla/oauth2/protocol/TokenExchangePolicy.h>
@@ -95,7 +96,12 @@ void ClientRegistrationService::registerClient(
         return;
     }
     // PUBLIC clients cannot declare a secret-bearing method (they have none).
-    if (clientType == "PUBLIC" && tokenEndpointAuthMethod != "none")
+    // #577 review P1: the invariant lives in the domain layer
+    // (ClientPolicy.h) shared with the admin create path.
+    if (
+      clientType == "PUBLIC" &&
+      !fulla::oauth2::protocol::publicClientMayUseAuthMethod(tokenEndpointAuthMethod)
+    )
     {
         respondError(
           req,
@@ -428,8 +434,11 @@ void ClientRegistrationService::registerClient(
     }
 
     std::string clientId = ::drogon::utils::getUuid();
+    // #577 review P1: the secret-minting rule is the domain invariant
+    // (ClientPolicy.h) shared with the admin create path — "private_key_jwt"
+    // authenticates with a client_assertion, so it consumes no secret.
     const bool issueSecret =
-      (tokenEndpointAuthMethod != "private_key_jwt" && tokenEndpointAuthMethod != "none");
+      fulla::oauth2::protocol::clientAuthMethodConsumesSecret(tokenEndpointAuthMethod);
     std::string clientSecret;
     std::string salt;
     std::string secretHash;
