@@ -1,4 +1,5 @@
 #include <fulla/identity/ScimFilter.h>
+#include <fulla/identity/ScimSchema.h>
 
 #include <algorithm>
 #include <cctype>
@@ -519,6 +520,7 @@ bool userPathKnown(const std::string &attr)
       "meta.lastmodified",
       "meta.location",
       "meta.version",
+      "schemas",
     };
     return std::find(kPaths.begin(), kPaths.end(), attr) != kPaths.end();
 }
@@ -539,6 +541,7 @@ bool groupPathKnown(const std::string &attr)
       "meta.lastmodified",
       "meta.location",
       "meta.version",
+      "schemas",
     };
     return std::find(kPaths.begin(), kPaths.end(), attr) != kPaths.end();
 }
@@ -666,6 +669,13 @@ AttrValues extractUserAttr(const ScimUserRecord &user,
         if (!user.publicSub.empty())
             res.strings.push_back("User");
     }
+    else if (attr == "schemas")
+    {
+        // Every serialized resource carries the non-empty schemas array
+        // (#584 review): the core User URN is its only entry today.
+        if (!user.publicSub.empty())
+            res.strings.push_back(kScimSchemaUser);
+    }
     else if (attr == "meta.resourcetype")
     {
         if (!user.publicSub.empty())
@@ -745,6 +755,11 @@ AttrValues extractGroupAttr(const ScimGroupRecord &group,
     {
         if (!group.publicId.empty())
             res.strings.push_back("Group");
+    }
+    else if (attr == "schemas")
+    {
+        if (!group.publicId.empty())
+            res.strings.push_back(kScimSchemaGroup);
     }
     else if (attr == "meta.resourcetype")
     {
