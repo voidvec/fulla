@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.21)
 # Phase 5 (A7, directory restructure): OAuth2Server/ became apps/server/ and
 # the target/binary was renamed OAuth2Server -> fulla-server. Sources now
 # live under src/ (main.cc, SchemaManager.*, bootstrap/, organization/);
@@ -57,9 +57,11 @@ drogon_create_views(${PROJECT_NAME} ${CMAKE_CURRENT_SOURCE_DIR}/views
 target_link_libraries(${PROJECT_NAME} PRIVATE fulla::drogon CURL::libcurl)
 
 # Additional includes
-# H-5: generate CoroInventorySummary.h at configure time from the canonical
-# migration inventory so startup logs never drift from dual_mode status.
-set(_coro_inventory_json "${CMAKE_SOURCE_DIR}/tools/migration-inventory/coroutine-migration-inventory.json")
+# H-5 (CR-3.10 sunset: remove with CoroSwitch): generate CoroInventorySummary.h
+# at configure time from the canonical migration inventory so startup logs
+# never drift from dual_mode / coro_only / sunset status.
+get_filename_component(_fulla_repo_root "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+set(_coro_inventory_json "${_fulla_repo_root}/tools/migration-inventory/coroutine-migration-inventory.json")
 set(_coro_summary_dir "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(_coro_summary_header "${_coro_summary_dir}/CoroInventorySummary.h")
 file(MAKE_DIRECTORY "${_coro_summary_dir}")
@@ -68,6 +70,7 @@ set(_coro_total 0)
 set(_coro_dual_count 0)
 set(_coro_dual_ids "")
 set(_coro_coro_only_count 0)
+set(_coro_sunset_count 0)
 set(_coro_still_cb_count 0)
 set(_coro_still_cb_statuses "")
 if(EXISTS "${_coro_inventory_json}")
@@ -84,34 +87,47 @@ if(EXISTS "${_coro_inventory_json}")
                 list(APPEND _coro_dual_ids "${_entry_id}")
             elseif(_entry_status STREQUAL "coro_only")
                 math(EXPR _coro_coro_only_count "${_coro_coro_only_count} + 1")
+            elseif(_entry_status STREQUAL "sunset")
+                math(EXPR _coro_sunset_count "${_coro_sunset_count} + 1")
             else()
                 math(EXPR _coro_still_cb_count "${_coro_still_cb_count} + 1")
-                if(DEFINED _coro_status_cnt_${_entry_status})
-                    math(EXPR _coro_status_cnt_${_entry_status} "${_coro_status_cnt_${_entry_status}} + 1")
+                string(MAKE_C_IDENTIFIER "${_entry_status}" _st_key)
+                if(DEFINED _coro_status_cnt_${_st_key})
+                    math(EXPR _coro_status_cnt_${_st_key} "${_coro_status_cnt_${_st_key}} + 1")
                 else()
-                    set(_coro_status_cnt_${_entry_status} 1)
-                    list(APPEND _coro_still_cb_statuses "${_entry_status}")
+                    set(_coro_status_cnt_${_st_key} 1)
+                    set(_coro_status_label_${_st_key} "${_entry_status}")
+                    list(APPEND _coro_still_cb_statuses "${_st_key}")
                 endif()
             endif()
         endforeach()
     endif()
+else()
+    message(WARNING "CoroInventorySummary: ${_coro_inventory_json} not found; startup summary will report 0 entries")
 endif()
-list(SORT _coro_dual_ids)
 if(_coro_dual_ids)
+    list(SORT _coro_dual_ids)
     string(JOIN "," _coro_dual_entries_str ${_coro_dual_ids})
 else()
     set(_coro_dual_entries_str "none")
 endif()
-list(SORT _coro_still_cb_statuses)
 set(_coro_breakdown_parts "")
-foreach(_st IN LISTS _coro_still_cb_statuses)
-    list(APPEND _coro_breakdown_parts "${_st}=${_coro_status_cnt_${_st}}")
-endforeach()
+if(_coro_still_cb_statuses)
+    list(SORT _coro_still_cb_statuses)
+    foreach(_st_key IN LISTS _coro_still_cb_statuses)
+        list(APPEND _coro_breakdown_parts "${_coro_status_label_${_st_key}}=${_coro_status_cnt_${_st_key}}")
+    endforeach()
+endif()
 if(_coro_breakdown_parts)
     string(JOIN "," _coro_breakdown_str ${_coro_breakdown_parts})
 else()
     set(_coro_breakdown_str "none")
 endif()
+
+string(REPLACE "\\" "\\\\" _coro_dual_entries_esc "${_coro_dual_entries_str}")
+string(REPLACE "\"" "\\\"" _coro_dual_entries_esc "${_coro_dual_entries_esc}")
+string(REPLACE "\\" "\\\\" _coro_breakdown_esc "${_coro_breakdown_str}")
+string(REPLACE "\"" "\\\"" _coro_breakdown_esc "${_coro_breakdown_esc}")
 
 set(_coro_summary_text "// Auto-generated from tools/migration-inventory/coroutine-migration-inventory.json by apps/server/CMakeLists.txt.
 #pragma once
@@ -122,10 +138,11 @@ namespace fulla::server::generated
 {
 inline constexpr std::size_t kCoroInventoryTotal = ${_coro_total};
 inline constexpr std::size_t kCoroDualModeCount = ${_coro_dual_count};
-inline constexpr const char *kCoroDualModeEntries = \"${_coro_dual_entries_str}\";
+inline constexpr const char *kCoroDualModeEntries = \"${_coro_dual_entries_esc}\";
 inline constexpr std::size_t kCoroCoroOnlyCount = ${_coro_coro_only_count};
+inline constexpr std::size_t kCoroSunsetCount = ${_coro_sunset_count};
 inline constexpr std::size_t kCoroStillCallbackCount = ${_coro_still_cb_count};
-inline constexpr const char *kCoroStillCallbackBreakdown = \"${_coro_breakdown_str}\";
+inline constexpr const char *kCoroStillCallbackBreakdown = \"${_coro_breakdown_esc}\";
 }  // namespace fulla::server::generated
 ")
 set(_coro_write_needed TRUE)

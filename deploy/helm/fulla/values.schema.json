@@ -24,6 +24,12 @@
         "logFormat": { "type": "string", "enum": ["", "text", "json"] },
         "otelEnabled": { "type": ["boolean", "string"] },
         "otelEndpoint": { "type": "string" },
+        "coroutines": {
+          "type": "object",
+          "properties": {
+            "migratedRoutesEnabled": { "type": "boolean" }
+          }
+        },
         "dataEncryptionActiveKid": { "type": "string" },
         "auditChainStreamId": { "type": "string" },
         "auditRetentionMonths": { "type": ["integer", "string"] },
