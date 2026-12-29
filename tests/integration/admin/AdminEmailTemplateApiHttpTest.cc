@@ -35,6 +35,7 @@
 using fulla::test::http::loginAsAdmin;
 using fulla::test::http::parseJsonBody;
 using fulla::test::http::postgresAvailable;
+using fulla::test::http::sendDelete;
 using fulla::test::http::sendGet;
 using fulla::test::http::sendPutJson;
 using fulla::test::http::sendPostJson;
@@ -293,6 +294,61 @@ DROGON_TEST(Integration_P1_AdminEmailTemplate_Put_EditRoundTrip)
     auto restoreResp = sendPutJson(path, restore, *token);
     REQUIRE(restoreResp != nullptr);
     CHECK(statusIs(restoreResp, drogon::k200OK));
+}
+
+// ---------------------------------------------------------------------------
+// #578: DELETE reverts an override — PUT creates a row for a never-seeded
+// pair (email_verification/xx), DELETE removes it (200), a follow-up GET
+// 404s (no row = the built-in default applies again), a second DELETE 404s
+// (nothing to revert), and an invalid key 400s. Uses a NON-seeded pair so
+// the shipped seed rows stay untouched on the persistent dev DB.
+// ---------------------------------------------------------------------------
+DROGON_TEST(Integration_P1_AdminEmailTemplate_Delete_RevertsOverride)
+{
+    ADMIN_EMAIL_TEMPLATE_SKIP_GUARD;
+
+    auto token = loginAsAdmin();
+    REQUIRE(token.has_value());
+
+    const std::string path = "/api/admin/email-templates/email_verification/xx";
+
+    // PUT creates the override row.
+    Json::Value payload;
+    payload["subject"] = "Override to be deleted";
+    payload["body_html"] = "<p>Override body {{verify_link}}</p>";
+    payload["body_text"] = "Override plain body";
+    auto put = sendPutJson(path, payload, *token);
+    REQUIRE(put != nullptr);
+    CHECK(statusIs(put, drogon::k200OK));
+    auto got = sendGet(path, *token);
+    REQUIRE(got != nullptr);
+    CHECK(statusIs(got, drogon::k200OK));
+
+    // DELETE removes it -> 200 success.
+    auto del = sendDelete(path, *token);
+    REQUIRE(del != nullptr);
+    CHECK(statusIs(del, drogon::k200OK));
+    Json::Value delBody;
+    REQUIRE(parseJsonBody(del, delBody));
+    CHECK(delBody["status"].asString() == "success");
+
+    // GET now 404s: no row = the built-in default applies again.
+    auto after = sendGet(path, *token);
+    REQUIRE(after != nullptr);
+    CHECK(statusIs(after, drogon::k404NotFound));
+    Json::Value afterBody;
+    REQUIRE(parseJsonBody(after, afterBody));
+    CHECK(afterBody["error"]["code"].asString() == "EMAIL_TEMPLATE_NOT_FOUND");
+
+    // Double DELETE -> 404 (nothing left to revert).
+    auto delAgain = sendDelete(path, *token);
+    REQUIRE(delAgain != nullptr);
+    CHECK(statusIs(delAgain, drogon::k404NotFound));
+
+    // Invalid key format -> 400 before any DB touch.
+    auto badKey = sendDelete("/api/admin/email-templates/bad%21key/en", *token);
+    REQUIRE(badKey != nullptr);
+    CHECK(statusIs(badKey, drogon::k400BadRequest));
 }
 
 // ---------------------------------------------------------------------------

@@ -57,6 +57,11 @@ void EmailTemplateAdminController::initApiDocsImpl()
                  "outbound links only to configured email.allowed_link_domains.",
                  {"roles:write"}));
     openapi::OpenApiGenerator::addEndpoint(
+      templateEp("/api/admin/email-templates/{key}/{locale}", "DELETE", "Delete Email Template",
+                 "#578: delete a template override so the built-in default takes effect again. "
+                 "Unknown override (no row for the pair) answers 404 EMAIL_TEMPLATE_NOT_FOUND.",
+                 {"roles:write"}));
+    openapi::OpenApiGenerator::addEndpoint(
       templateEp("/api/admin/email-templates/{key}/{locale}/test-send", "POST",
                  "Test-send Email Template",
                  "Render a template with synthetic variables and send it to a whitelisted "
@@ -98,6 +103,18 @@ void EmailTemplateAdminController::upsertTemplate(
     auto sharedCb =
       std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
     TemplateAdminService::upsertTemplate(req, sharedCb, key, locale);
+}
+
+void EmailTemplateAdminController::deleteTemplate(
+  const ::drogon::HttpRequestPtr &req,
+  std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+  const std::string &key,
+  const std::string &locale
+)
+{
+    auto sharedCb =
+      std::make_shared<std::function<void(const ::drogon::HttpResponsePtr &)>>(std::move(callback));
+    TemplateAdminService::deleteTemplate(req, sharedCb, key, locale);
 }
 
 void EmailTemplateAdminController::testSend(

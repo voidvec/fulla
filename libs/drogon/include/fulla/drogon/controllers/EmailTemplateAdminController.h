@@ -29,6 +29,9 @@ class EmailTemplateAdminController : public ::drogon::HttpController<EmailTempla
       EmailTemplateAdminController::upsertTemplate, "/api/admin/email-templates/{key}/{locale}",
       ::drogon::Put, "fulla::drogon::filters::AuthorizationFilter");
     ADD_METHOD_TO(
+      EmailTemplateAdminController::deleteTemplate, "/api/admin/email-templates/{key}/{locale}",
+      ::drogon::Delete, "fulla::drogon::filters::AuthorizationFilter");
+    ADD_METHOD_TO(
       EmailTemplateAdminController::testSend,
       "/api/admin/email-templates/{key}/{locale}/test-send", ::drogon::Post,
       "fulla::drogon::filters::AuthorizationFilter");
@@ -45,6 +48,12 @@ class EmailTemplateAdminController : public ::drogon::HttpController<EmailTempla
       const std::string &locale
     );
     void upsertTemplate(
+      const ::drogon::HttpRequestPtr &req,
+      std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+      const std::string &key,
+      const std::string &locale
+    );
+    void deleteTemplate(
       const ::drogon::HttpRequestPtr &req,
       std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
       const std::string &key,

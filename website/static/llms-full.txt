@@ -7574,6 +7574,9 @@ Key security event highlights:
   `DELETE /api/me/webauthn/credentials/{credentialId}` (v1.5.0; the delete
   predicate binds ownership, so foreign and unknown ids answer the same 404).
 - `jwk_rotated` / `jwk_revoked`, `webhook_*`, `upstream_provider_*`, `par_submitted` / `par_rejected`, `mfa_disabled`, `user_roles_assigned`, `session_revoked` — full operational and security trail coverage (v1.9.0).
+- `email_template_deleted` — a template override removed via
+  `DELETE /api/admin/email-templates/{key}/{locale}` (#578: the built-in
+  default applies again after the delete).
 
 Retention and the export row cap are configurable — see [Configuration Guide §13](configuration-guide.md).
 

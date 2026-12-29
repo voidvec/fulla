@@ -1893,6 +1893,36 @@ export type GetApiAdminEmailTemplatesResponses = {
 
 export type GetApiAdminEmailTemplatesResponse = GetApiAdminEmailTemplatesResponses[keyof GetApiAdminEmailTemplatesResponses];
 
+export type DeleteApiAdminEmailTemplatesKeyLocaleData = {
+    body?: never;
+    path: {
+        /**
+         * Template key
+         */
+        key: string;
+        /**
+         * Locale tag (e.g. en, zh-CN)
+         */
+        locale: string;
+    };
+    query?: never;
+    url: '/api/admin/email-templates/{key}/{locale}';
+};
+
+export type DeleteApiAdminEmailTemplatesKeyLocaleErrors = {
+    /**
+     * No override row for key/locale (EMAIL_TEMPLATE_NOT_FOUND)
+     */
+    404: unknown;
+};
+
+export type DeleteApiAdminEmailTemplatesKeyLocaleResponses = {
+    /**
+     * Override deleted; the built-in default applies again
+     */
+    200: unknown;
+};
+
 export type GetApiAdminEmailTemplatesKeyLocaleData = {
     body?: never;
     path: {
