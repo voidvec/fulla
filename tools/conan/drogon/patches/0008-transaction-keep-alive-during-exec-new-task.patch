@@ -1,0 +1,12 @@
+diff --git a/orm_lib/src/TransactionImpl.cc b/orm_lib/src/TransactionImpl.cc
+index 1111111..2222222 100644
+--- a/orm_lib/src/TransactionImpl.cc
++++ b/orm_lib/src/TransactionImpl.cc
+@@ -276,6 +276,7 @@ void TransactionImpl::execNewTask()
+         {
+             auto cmd = std::move(sqlCmdBuffer_.front());
+             sqlCmdBuffer_.pop_front();
++            thisPtr_ = thisPtr;
+             auto conn = connectionPtr_;
+             conn->execSql(
+                 std::move(cmd->sql_),

@@ -28,3 +28,6 @@ patches:
     - patch_file: "patches/0007-session-manager-shutdown-null-deref.patch"
       patch_description: "Guard sessionMapPtr_ in SessionManager::changeSessionId timer callback during ~SessionManager() shutdown"
       patch_type: "bugfix"
+    - patch_file: "patches/0008-transaction-keep-alive-during-exec-new-task.patch"
+      patch_description: "Keep TransactionImpl alive via thisPtr_ in execNewTask() until idleCb_() runs after PgConnection DEALLOCATE eviction"
+      patch_type: "bugfix"
