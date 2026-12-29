@@ -260,10 +260,10 @@ void OAuth2CleanupService::doPurge()
         purgeSql("oauth2_client_assertion_jtis",
                  "DELETE FROM oauth2_client_assertion_jtis WHERE expires_at < $1", nowSecs);
         purgeSql("organization_invitations",
-                 "DELETE FROM organization_invitations WHERE status = 'pending' AND expires_at < $1",
+                 "DELETE FROM organization_invitations WHERE accepted_at IS NULL AND expires_at < to_timestamp($1)",
                  nowSecs);
         purgeSql("registration_invitations",
-                 "DELETE FROM registration_invitations WHERE expires_at IS NOT NULL AND expires_at < $1",
+                 "DELETE FROM registration_invitations WHERE expires_at IS NOT NULL AND expires_at < to_timestamp($1)",
                  nowSecs);
     }
     // #83: keep the audit_logs partition horizon advancing on the same cycle

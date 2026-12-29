@@ -1222,18 +1222,37 @@ void PostgresTokenRepository::purgeExpired()
 
     try
     {
-        // Access Tokens
-        Mapper<Oauth2AccessTokens> atMapper(dbClientMaster_);
-        atMapper.deleteBy(
-          Criteria(Oauth2AccessTokens::Cols::_expires_at, CompareOperator::LT, now),
-          [](const size_t count) {
-              if (count > 0)
-                  LOG_INFO << "Cleaned " << count << " expired access tokens";
-          },
-          [](const DrogonDbException &e) {
-              LOG_ERROR << "Cleanup AccessTokens Error: " << e.base().what();
-          }
-        );
+        // #597: archive expired/revoked tokens older than 30 days BEFORE the
+        // direct expired-AT sweep so aged rows reach oauth2_access_tokens_archive.
+        // Always run the direct sweep in both success and error callbacks so
+        // expired tokens are never left behind if archival fails.
+        auto dbMaster = dbClientMaster_;
+        auto deleteExpiredAccessTokens = [dbMaster, now]() {
+            try
+            {
+                Mapper<Oauth2AccessTokens> atMapper(dbMaster);
+                atMapper.deleteBy(
+                  Criteria(Oauth2AccessTokens::Cols::_expires_at, CompareOperator::LT, now),
+                  [](const size_t count) {
+                      if (count > 0)
+                          LOG_INFO << "Cleaned " << count << " expired access tokens";
+                  },
+                  [](const DrogonDbException &e) {
+                      LOG_ERROR << "Cleanup AccessTokens Error: " << e.base().what();
+                  }
+                );
+            }
+            catch (const std::exception &e)
+            {
+                LOG_ERROR << "PostgresTokenRepository::purgeExpired AccessTokens Mapper Exception: "
+                          << e.what();
+            }
+            catch (...)
+            {
+                LOG_ERROR
+                  << "PostgresTokenRepository::purgeExpired AccessTokens Mapper Unknown Exception";
+            }
+        };
 
         // Documented batch-operation exemption: the cross-token predicate
         // preserves family revocation reachability when RT TTL is shorter
@@ -1256,17 +1275,19 @@ void PostgresTokenRepository::purgeExpired()
           now
         );
 
-        // Archive old tokens (older than 30 days)
+        // Archive old tokens (older than 30 days) before sweeping remaining expired ATs
         dbClientMaster_->execSqlAsync(
           "SELECT archive_expired_tokens(30)",
-          [](const ::drogon::orm::Result &r) {
+          [deleteExpiredAccessTokens](const ::drogon::orm::Result &r) {
               if (!r.empty() && r[0][0].as<int>() > 0)
               {
                   LOG_INFO << "Archived " << r[0][0].as<int>() << " expired tokens";
               }
+              deleteExpiredAccessTokens();
           },
-          [](const DrogonDbException &e) {
-              LOG_WARN << "Token archival skipped (function may not exist): " << e.base().what();
+          [deleteExpiredAccessTokens](const DrogonDbException &e) {
+              LOG_WARN << "Token archival failed: " << e.base().what();
+              deleteExpiredAccessTokens();
           }
         );
     }
