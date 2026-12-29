@@ -51,6 +51,26 @@ TEST(TraceContextTest, NormalizesDynamicRouteSegmentsToLowCardinality)
       normalizeHttpRouteTemplate("/oauth2/token?secret=abc"),
       "/oauth2/token"
     );
+    EXPECT_EQ(
+      normalizeHttpRouteTemplate("/api/verify-email/resend-by-email"),
+      "/api/verify-email/resend-by-email"
+    );
+    EXPECT_EQ(
+      normalizeHttpRouteTemplate("/api/verify-email/resend"),
+      "/api/verify-email/resend"
+    );
+    EXPECT_EQ(
+      normalizeHttpRouteTemplate("/api/password-reset/request"),
+      "/api/password-reset/request"
+    );
+    EXPECT_EQ(
+      normalizeHttpRouteTemplate("/api/password-reset/confirm"),
+      "/api/password-reset/confirm"
+    );
+    EXPECT_EQ(
+      normalizeHttpRouteTemplate("/oauth2/password/change"),
+      "/oauth2/password/change"
+    );
 }
 
 TEST(StructuredLoggerTest, SanitizesSecretsAndFormatsTrustedJsonEnvelope)

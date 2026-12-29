@@ -303,10 +303,18 @@ int main(int argc, char *argv[])
     LOG_INFO
       << "Database port: "
       << fulla::common::config::ConfigManager::get<int>(config, "db_clients.0.port", 5432);
-    LOG_INFO << "Redis host: "
-             << fulla::common::config::ConfigManager::get<std::string>(
-                  config, "redis_clients.0.host", "localhost"
-                );
+    if (config.isMember("redis_clients") && config["redis_clients"].isArray() &&
+        !config["redis_clients"].empty())
+    {
+        LOG_INFO << "Redis host: "
+                 << fulla::common::config::ConfigManager::get<std::string>(
+                      config, "redis_clients.0.host", "localhost"
+                    );
+    }
+    else
+    {
+        LOG_INFO << "Redis: not configured";
+    }
 
     // 2. Register every AutoCreation=false controller (must precede run())
     bootstrap::registerAllControllers();
