@@ -1,3 +1,4 @@
+import axios from 'axios'
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 import router from './router'
@@ -14,6 +15,10 @@ import '@fontsource/noto-sans-sc/700.css'
 import '@fontsource-variable/archivo'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
+
+if (import.meta.env.VITE_API_BASE_URL) {
+  axios.defaults.baseURL = import.meta.env.VITE_API_BASE_URL
+}
 
 const app = createApp(App)
 const pinia = createPinia()

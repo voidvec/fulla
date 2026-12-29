@@ -353,18 +353,19 @@ export const useAuthStore = defineStore('auth', () => {
       const access = accessToken.value
       const refresh = refreshToken.value
       const requests: Promise<Response>[] = []
+      const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || ''
       if (access) {
         // #55: /oauth2/logout revokes the access token AND fans a signed
         // logout_token out to RPs with a backchannel_logout_uri (plain
         // /oauth2/revoke does not trigger backchannel notification).
-        requests.push(fetch('/oauth2/logout', {
+        requests.push(fetch(`${apiBase}/oauth2/logout`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${access}` },
           keepalive: true,
         }))
       }
       if (refresh) {
-        requests.push(fetch('/oauth2/revoke', {
+        requests.push(fetch(`${apiBase}/oauth2/revoke`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ token: refresh, client_id: 'fulla-admin-console' }),
