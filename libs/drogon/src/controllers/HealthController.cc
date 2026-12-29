@@ -137,6 +137,16 @@ void HealthController::healthReady(
     try
     {
         auto db = ::drogon::app().getDbClient();
+        if (!db)
+        {
+            Json::Value json;
+            json["status"] = "unhealthy";
+            json["database"] = "unavailable";
+            auto resp = ::drogon::HttpResponse::newHttpJsonResponse(json);
+            resp->setStatusCode(::drogon::k503ServiceUnavailable);
+            (*sharedCb)(resp);
+            return;
+        }
         // Exemption (db-operations.md §3): Connectivity probe, not CRUD.
         // SELECT 1 is the standard DB readiness check pattern.
         db->execSqlAsync(
@@ -182,6 +192,15 @@ void HealthController::healthReady(
               try
               {
                   auto redis = ::drogon::app().getRedisClient("default");
+                  if (!redis)
+                  {
+                      // In Release builds (-DNDEBUG), Drogon returns a null
+                      // shared_ptr instead of throwing when no Redis client
+                      // is configured. Single-node deployments may run without
+                      // Redis; HA mode requires Redis and MUST fail closed (503).
+                      answer(!haMode, "not_configured");
+                      return;
+                  }
                   // Schedule timeout BEFORE dispatching Redis command so
                   // answer() never reads an uninitialized timerId.
                   timerId->store(
