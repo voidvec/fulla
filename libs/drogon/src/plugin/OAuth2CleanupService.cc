@@ -114,88 +114,103 @@ void OAuth2CleanupService::runCleanup()
 
     // Distributed lock: only one instance should run cleanup at a time
     // Try to acquire Redis lock (if Redis is available)
+    ::drogon::nosql::RedisClientPtr redis;
     try
     {
-        auto redis = ::drogon::app().getRedisClient("default");
-        // SET key value NX EX ttl (acquire lock with TTL)
-        int lockTtl = static_cast<int>(interval_ * 0.8);  // 80% of interval
-        if (lockTtl < 60)
-            lockTtl = 60;
-
-        // Defect 1.10 fix: the Redis callbacks may fire AFTER this service has
-        // been destroyed (the command is dispatched on the Redis client's loop
-        // and the reply arrives later). Capturing a raw `this` here — while
-        // start()'s runEvery timer already uses weak_from_this() — was an
-        // implementation inconsistency that could dereference a dangling `this`
-        // (use-after-free on this->running_ / this->storage_). Capture a
-        // weak_ptr and lock() at the top of each callback, matching start():
-        // if the service is gone (or no longer running), skip the cleanup
-        // safely. A periodic cleanup is droppable, so weak_ptr (skip-if-gone)
-        // is the correct choice rather than shared_ptr (extend-lifetime).
-        std::weak_ptr<OAuth2CleanupService> weakSelf = weak_from_this();
-
-        redis->execCommandAsync(
-          [weakSelf](const ::drogon::nosql::RedisResult &r) {
-              auto self = weakSelf.lock();
-              if (!self || !self->running_)
-                  return;
-              if (r.isNil())
-              {
-                  // Lock not acquired - another instance is running cleanup
-                  LOG_DEBUG << "Cleanup lock not acquired (another instance is running)";
-                  return;
-              }
-              // Lock acquired - proceed with cleanup
-              LOG_INFO << "Running periodic data cleanup (lock acquired)...";
-              try
-              {
-                  self->doPurge();
-              }
-              catch (const std::exception &e)
-              {
-                  // Recoverable: background task retries on the next tick.
-                  LOG_WARN << "Error during OAuth2 cleanup: " << e.what();
-              }
-          },
-          [weakSelf](const std::exception & /*e*/) {
-              auto self = weakSelf.lock();
-              if (!self || !self->running_)
-                  return;
-              // Redis not available - run cleanup anyway (single instance mode)
-              LOG_INFO << "Running periodic data cleanup (no Redis lock)...";
-              try
-              {
-                  self->doPurge();
-              }
-              catch (const std::exception &ex)
-              {
-                  // Recoverable: background task retries on the next tick.
-                  LOG_WARN << "Error during OAuth2 cleanup: " << ex.what();
-              }
-          },
-          "SET oauth2:cleanup:lock %s NX EX %d",
-          "locked",
-          lockTtl
-        );
+        redis = ::drogon::app().getRedisClient("default");
     }
     catch (...)
     {
-        // Redis not configured - run cleanup without lock
-        LOG_INFO << "Running periodic data cleanup (no Redis)...";
+        redis.reset();
+    }
+
+    if (redis)
+    {
         try
         {
-            doPurge();
-        }
-        catch (const std::exception &e)
-        {
-            // Recoverable: doPurge() already ran; next tick retries.
-            LOG_WARN << "Error during OAuth2 cleanup: " << e.what();
+            // SET key value NX EX ttl (acquire lock with TTL)
+            int lockTtl = static_cast<int>(interval_ * 0.8);  // 80% of interval
+            if (lockTtl < 60)
+                lockTtl = 60;
+
+            // Defect 1.10 fix: the Redis callbacks may fire AFTER this service has
+            // been destroyed (the command is dispatched on the Redis client's loop
+            // and the reply arrives later). Capturing a raw `this` here — while
+            // start()'s runEvery timer already uses weak_from_this() — was an
+            // implementation inconsistency that could dereference a dangling `this`
+            // (use-after-free on this->running_ / this->storage_). Capture a
+            // weak_ptr and lock() at the top of each callback, matching start():
+            // if the service is gone (or no longer running), skip the cleanup
+            // safely. A periodic cleanup is droppable, so weak_ptr (skip-if-gone)
+            // is the correct choice rather than shared_ptr (extend-lifetime).
+            std::weak_ptr<OAuth2CleanupService> weakSelf = weak_from_this();
+
+            redis->execCommandAsync(
+              [weakSelf](const ::drogon::nosql::RedisResult &r) {
+                  auto self = weakSelf.lock();
+                  if (!self || !self->running_)
+                      return;
+                  if (r.isNil())
+                  {
+                      // Lock not acquired - another instance is running cleanup
+                      LOG_DEBUG << "Cleanup lock not acquired (another instance is running)";
+                      return;
+                  }
+                  // Lock acquired - proceed with cleanup
+                  LOG_INFO << "Running periodic data cleanup (lock acquired)...";
+                  try
+                  {
+                      self->doPurge();
+                  }
+                  catch (const std::exception &e)
+                  {
+                      // Recoverable: background task retries on the next tick.
+                      LOG_WARN << "Error during OAuth2 cleanup: " << e.what();
+                  }
+              },
+              [weakSelf](const std::exception & /*e*/) {
+                  auto self = weakSelf.lock();
+                  if (!self || !self->running_)
+                      return;
+                  // Redis not available - run cleanup anyway (single instance mode)
+                  LOG_INFO << "Running periodic data cleanup (no Redis lock)...";
+                  try
+                  {
+                      self->doPurge();
+                  }
+                  catch (const std::exception &ex)
+                  {
+                      // Recoverable: background task retries on the next tick.
+                      LOG_WARN << "Error during OAuth2 cleanup: " << ex.what();
+                  }
+              },
+              "SET oauth2:cleanup:lock %s NX EX %d",
+              "locked",
+              lockTtl
+            );
+            return;
         }
         catch (...)
         {
-            // Recoverable: same swallow-and-continue as above.
-            LOG_WARN << "Unknown error during OAuth2 cleanup";
+            // Fall through to single-instance cleanup without lock.
         }
+    }
+
+    // Redis not configured (or returned null in Release build) - run cleanup without lock
+    LOG_INFO << "Running periodic data cleanup (no Redis)...";
+    try
+    {
+        doPurge();
+    }
+    catch (const std::exception &e)
+    {
+        // Recoverable: doPurge() already ran; next tick retries.
+        LOG_WARN << "Error during OAuth2 cleanup: " << e.what();
+    }
+    catch (...)
+    {
+        // Recoverable: same swallow-and-continue as above.
+        LOG_WARN << "Unknown error during OAuth2 cleanup";
     }
 }
 
