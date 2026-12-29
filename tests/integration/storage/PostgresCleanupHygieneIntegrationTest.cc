@@ -39,8 +39,8 @@ DROGON_TEST(Integration_P1_Cleanup_ArchiveExpiredTokensAndInvitations)
     try
     {
         db->execSqlSync(
-          "INSERT INTO oauth2_clients (client_id, client_name, redirect_uris, client_type) "
-          "VALUES ($1, $2, $3, 'PUBLIC')",
+          "INSERT INTO oauth2_clients (client_id, client_type, client_secret, salt, name, redirect_uris) "
+          "VALUES ($1, 'PUBLIC', '', 'dummy_salt', $2, $3)",
           clientId,
           "Cleanup Test Client",
           "http://localhost/cb"
@@ -100,20 +100,18 @@ DROGON_TEST(Integration_P1_Cleanup_ArchiveExpiredTokensAndInvitations)
     try
     {
         auto u = db->execSqlSync(
-          "INSERT INTO users (username, public_sub, email, password_hash, salt) "
-          "VALUES ($1, $2, $3, 'dummy', 'dummy') RETURNING id",
+          "INSERT INTO users (username, email, password_hash, salt) "
+          "VALUES ($1, $2, 'dummy', 'dummy') RETURNING id",
           "cleanup_u_" + suffix,
-          "sub-cleanup-" + suffix,
           "cleanup_" + suffix + "@example.com"
         );
         userId = u[0][0].as<int32_t>();
 
         auto o = db->execSqlSync(
-          "INSERT INTO organizations (slug, name, created_by) "
-          "VALUES ($1, $2, $3) RETURNING id",
+          "INSERT INTO organizations (slug, name) "
+          "VALUES ($1, $2) RETURNING id",
           "cleanup-org-" + suffix,
-          "Cleanup Org",
-          userId
+          "Cleanup Org"
         );
         orgId = o[0][0].as<int32_t>();
 
