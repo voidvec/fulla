@@ -26,7 +26,7 @@ The images also carry a `latest` tag; `<ver>-amd64` / `<ver>-arm64` are single-a
 
 ```bash
 # 1) 解包
-tar xzf fulla-sdk-1.9.0-linux-x86_64.tar.gz   # -> fulla-sdk-1.9.0-linux-x86_64/
+tar xzf fulla-sdk-1.10.0-linux-x86_64.tar.gz   # -> fulla-sdk-1.10.0-linux-x86_64/
 
 # 2) 先导出本地补丁版 Drogon 配方（干净 Conan 缓存首次必需），再用仓库的 conanfile.py 解析依赖（生成 toolchain + 各依赖的 CMake config）
 conan export <fulla-repo>/tools/conan/drogon --user=fulla --channel=patched
@@ -37,7 +37,7 @@ conan install <fulla-repo> --output-folder=deps --build=missing \
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_TOOLCHAIN_FILE=$PWD/deps/conan_toolchain.cmake \
-  -DCMAKE_PREFIX_PATH=$PWD/fulla-sdk-1.9.0-linux-x86_64
+  -DCMAKE_PREFIX_PATH=$PWD/fulla-sdk-1.10.0-linux-x86_64
 cmake --build build -j
 ```
 
@@ -80,7 +80,7 @@ for configuration compatibility guarantees.
 ## 5. Using the Images
 
 ```bash
-docker pull ghcr.io/voidvec/fulla-backend:1.9.0
+docker pull ghcr.io/voidvec/fulla-backend:1.10.0
 ```
 
 The three images correspond one-to-one to the build targets in `deploy/docker/docker-compose.yml` (`backend-runtime` / `frontend-runtime` / `frontends/admin/Dockerfile`); environment variables and mount conventions are taken directly from the compose file's `fulla-backend` service section (`FULLA_DB_HOST` / `FULLA_REDIS_HOST` / `FULLA_AUTO_MIGRATE`, etc.).
