@@ -312,18 +312,21 @@ export const authService = {
       // itself revokes the access token (SessionController::logout ->
       // plugin->revokeAccessToken), so a separate revoke call is redundant.
       // The refresh token is a different credential with no such conflict.
+      const apiBase = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '')
       if (access) {
-        revokes.push(fetch('/oauth2/logout', {
+        revokes.push(fetch(`${apiBase}/oauth2/logout`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${access}` },
+          credentials: 'include',
           keepalive: true,
         }))
       }
       if (refresh) {
-        revokes.push(fetch('/oauth2/revoke', {
+        revokes.push(fetch(`${apiBase}/oauth2/revoke`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ token: refresh, client_id: CLIENT_ID }),
+          credentials: 'include',
           keepalive: true,
         }))
       }
