@@ -68,9 +68,16 @@ void setupCors()
       }
     );
 
-    // Register post-handling advice to add CORS headers to all responses
-    drogon::app().registerPostHandlingAdvice(
+    // Register pre-sending advice so CORS headers are attached to ALL responses,
+    // including short-circuit rejections from HttpFilters (401/403/429), where
+    // Drogon skips registerPostHandlingAdvice.
+    drogon::app().registerPreSendingAdvice(
       [isAllowed](const drogon::HttpRequestPtr &req, const drogon::HttpResponsePtr &resp) {
+          if (!req || !resp)
+              return;
+          // Preserve exact preflight headers already set by registerSyncAdvice.
+          if (!resp->getHeader("Access-Control-Allow-Origin").empty())
+              return;
           const auto &origin = req->getHeader("Origin");
           if (isAllowed(origin))
           {

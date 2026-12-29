@@ -27,15 +27,14 @@ void ErrorHandler::logError(const Error &error, const std::string &context)
         ss << " | " << error.details;
     }
 
-    // Use appropriate log level based on category
+    // Use appropriate log level based on category: routine 4xx client/auth
+    // failures are logged at WARN so server-side ERROR alerts stay actionable.
     switch (error.category)
     {
         case ErrorCategory::VALIDATION:
-            LOG_WARN << ss.str();
-            break;
         case ErrorCategory::AUTHENTICATION:
         case ErrorCategory::AUTHORIZATION:
-            LOG_ERROR << ss.str();
+            LOG_WARN << ss.str();
             break;
         default:
             LOG_ERROR << ss.str();

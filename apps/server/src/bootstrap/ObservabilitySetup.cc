@@ -183,7 +183,7 @@ void setupObservability(const Json::Value &config)
         );
     });
 
-    ::drogon::app().registerPostHandlingAdvice(
+    ::drogon::app().registerPreSendingAdvice(
       [](const ::drogon::HttpRequestPtr &req, const ::drogon::HttpResponsePtr &resp) {
           if (!req || !resp)
               return;

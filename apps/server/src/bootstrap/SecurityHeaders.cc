@@ -7,8 +7,12 @@ namespace bootstrap
 
 void setupSecurityHeaders()
 {
-    drogon::app().registerPostHandlingAdvice(
+    // Use pre-sending advice so security headers also cover responses
+    // short-circuited by HttpFilters (401/403/429).
+    drogon::app().registerPreSendingAdvice(
       [](const drogon::HttpRequestPtr &req, const drogon::HttpResponsePtr &resp) {
+          if (!req || !resp)
+              return;
           resp->addHeader("X-Content-Type-Options", "nosniff");
           resp->addHeader("X-Frame-Options", "SAMEORIGIN");
 
