@@ -235,7 +235,7 @@ inline constexpr std::array<std::string_view, 95> kAllEvents{
   kWebhookUpdated,
 };
 
-static_assert(kAllEvents.size() == 94, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 95, "register new audit events in kAllEvents");
 
 // True iff `name` is a registered event value. No production caller yet;
 // emitters should use the constants directly instead of validating strings.
