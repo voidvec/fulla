@@ -361,6 +361,7 @@ export const useAuthStore = defineStore('auth', () => {
         requests.push(fetch(`${apiBase}/oauth2/logout`, {
           method: 'POST',
           headers: { Authorization: `Bearer ${access}` },
+          credentials: 'include',
           keepalive: true,
         }))
       }
@@ -369,6 +370,7 @@ export const useAuthStore = defineStore('auth', () => {
           method: 'POST',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ token: refresh, client_id: 'fulla-admin-console' }),
+          credentials: 'include',
           keepalive: true,
         }))
       }

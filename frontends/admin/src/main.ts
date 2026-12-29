@@ -18,6 +18,7 @@ import './style.css'
 
 if (import.meta.env.VITE_API_BASE_URL) {
   axios.defaults.baseURL = import.meta.env.VITE_API_BASE_URL
+  axios.defaults.withCredentials = true
 }
 
 const app = createApp(App)
