@@ -627,7 +627,7 @@ kWebhookDeleted,
 kWebhookSecretRotated,
 kWebhookUpdated,
 };
-static_assert(kAllEvents.size() == 94, "register new audit events in kAllEvents");
+static_assert(kAllEvents.size() == 95, "register new audit events in kAllEvents");
 inline constexpr bool isKnownEvent(std::string_view name)
 ;
 }
