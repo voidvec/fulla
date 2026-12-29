@@ -377,6 +377,71 @@ void EmailTemplateAdminService::upsertTemplate(
     }
 }
 
+// #578: remove an override row so the BUILT-IN default takes effect again.
+// Rendering already falls back when no row exists, so deletion is the revert
+// the admin UI needs. No row for the pair -> EMAIL_TEMPLATE_NOT_FOUND (same
+// 404 contract as DELETE /clients/{id}), mirroring getTemplate's lookup.
+void EmailTemplateAdminService::deleteTemplate(
+  const ::drogon::HttpRequestPtr &req,
+  ResponseCallback cb,
+  const std::string &key,
+  const std::string &locale
+)
+{
+    if (!validKey(key) || !validLocale(locale))
+    {
+        respondError(req, cb, "VALIDATION_INVALID_INPUT", "invalid template key or locale");
+        return;
+    }
+    if (memoryMode())
+    {
+        respondError(req, cb, "VALIDATION_RESOURCE_NOT_FOUND", "email templates require a database");
+        return;
+    }
+    ::drogon::orm::DbClientPtr db;
+    try
+    {
+        db = ::drogon::app().getDbClient();
+    }
+    catch (...)
+    {
+        respondError(req, cb, "DB_CONNECTION_ERROR", "Database unavailable");
+        return;
+    }
+
+    try
+    {
+        Mapper<TemplateModel> mapper(db);
+        mapper.deleteBy(
+          Criteria(TemplateModel::Cols::_template_key, CompareOperator::EQ, key) &&
+            Criteria(TemplateModel::Cols::_locale, CompareOperator::EQ, locale),
+          [req, cb, key, locale](const std::size_t removed) {
+              if (removed == 0)
+              {
+                  // Nothing to revert: the pair was never overridden.
+                  respondError(
+                    req, cb, "EMAIL_TEMPLATE_NOT_FOUND", "no override row for " + key + "/" + locale);
+                  return;
+              }
+              audit(req, ae::kEmailTemplateDeleted, key + "/" + locale);
+              Json::Value out;
+              out["status"] = "success";
+              out["message"] = "Template override deleted; the built-in default applies again";
+              out["template_key"] = key;
+              out["locale"] = locale;
+              (*cb)(::drogon::HttpResponse::newHttpJsonResponse(out));
+          },
+          [req, cb](const DrogonDbException &e) {
+              respondError(
+                req, cb, "DB_QUERY_ERROR", std::string("delete template: ") + e.base().what());
+          });
+    }
+    catch (...)
+    {
+        respondError(req, cb, "DB_QUERY_ERROR", "delete template: Mapper construction failed");
+    }
+}
+
 void EmailTemplateAdminService::testSend(
   const ::drogon::HttpRequestPtr &req,
   ResponseCallback cb,

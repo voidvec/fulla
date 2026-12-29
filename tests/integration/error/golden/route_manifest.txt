@@ -1,6 +1,7 @@
 DELETE /api/admin/claim-mappings/{mappingId}
 DELETE /api/admin/clients/{clientId}
 DELETE /api/admin/delegation-policies/{id}
+DELETE /api/admin/email-templates/{key}/{locale}
 DELETE /api/admin/organizations/{slug}
 DELETE /api/admin/organizations/{slug}/members/{userId}
 DELETE /api/admin/registration-invitations/{invitationId}

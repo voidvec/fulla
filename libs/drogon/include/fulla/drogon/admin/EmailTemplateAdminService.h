@@ -6,6 +6,7 @@
 //   GET  /api/admin/email-templates              — list all (key x locale)
 //   GET  /api/admin/email-templates/{key}/{locale}
 //   PUT  /api/admin/email-templates/{key}/{locale}     (content-policy gate)
+//   DELETE /api/admin/email-templates/{key}/{locale}   (#578: revert to built-in)
 //   POST /api/admin/email-templates/{key}/{locale}/test-send
 //
 // Storage: Postgres-only. Memory deployments get a clean 404 (the
@@ -46,6 +47,15 @@ class EmailTemplateAdminService
     );
 
     static void upsertTemplate(
+      const ::drogon::HttpRequestPtr &req,
+      ResponseCallback cb,
+      const std::string &key,
+      const std::string &locale
+    );
+
+    // #578: remove an override row so the built-in default takes effect
+    // again. No row for the pair -> EMAIL_TEMPLATE_NOT_FOUND.
+    static void deleteTemplate(
       const ::drogon::HttpRequestPtr &req,
       ResponseCallback cb,
       const std::string &key,

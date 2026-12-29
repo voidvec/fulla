@@ -590,6 +590,10 @@ export default {
       testRecipientRequired: 'Enter a test recipient address first',
       testSent: 'Test email sent (subject: {subject})',
       editTitle: 'Edit template {key} / {locale}',
+      revert: 'Revert to default',
+      revertConfirm:
+        'Delete the override for {key} / {locale}? The built-in default template applies again.',
+      reverted: 'Override deleted; the built-in default applies again',
     },
     invitations: {
       title: 'Registration Invitations',

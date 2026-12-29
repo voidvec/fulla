@@ -2551,6 +2551,36 @@ paths:
       tags:
       - Admin
       - Email
+    delete:
+      description: '#578: delete a template override so the BUILT-IN default
+        takes effect again (rendering already falls back when no row exists).
+        Unknown override answers 404 EMAIL_TEMPLATE_NOT_FOUND. Audited as
+        email_template_deleted.'
+      operationId: delete_api_admin_email_templates_{key}_{locale}
+      parameters:
+      - description: Template key
+        in: path
+        name: key
+        required: true
+        schema:
+          type: string
+      - description: Locale tag (e.g. en, zh-CN)
+        in: path
+        name: locale
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Override deleted; the built-in default applies again
+        '404':
+          description: 'No override row for key/locale (EMAIL_TEMPLATE_NOT_FOUND)'
+      security:
+      - bearerAuth: []
+      summary: Delete Email Template Override
+      tags:
+      - Admin
+      - Email
   /api/admin/email-templates/{key}/{locale}/test-send:
     post:
       description: 'Render a template with synthetic sample variables (no real user

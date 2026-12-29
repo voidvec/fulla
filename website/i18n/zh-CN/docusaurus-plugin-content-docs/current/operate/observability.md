@@ -137,6 +137,7 @@ PromExporter 可用时，`DrogonMetrics::observeHistogram` 原生导出 `oauth2_
 - `webauthn_credential_deleted`——经 `DELETE /api/me/webauthn/credentials/{credentialId}`
   删除了一个 passkey（v1.5.0；删除谓词绑定归属，因此他人的 id 与不存在的 id 返回同样的 404）。
 - `jwk_rotated` / `jwk_revoked`、`webhook_*`、`upstream_provider_*`、`par_submitted` / `par_rejected`、`mfa_disabled`、`user_roles_assigned`、`session_revoked`——v1.9.0 补齐的运维与安全审计覆盖。
+- `email_template_deleted`——经 `DELETE /api/admin/email-templates/{key}/{locale}` 删除了一条模板覆盖（#578：删除后恢复为内建默认模板）。
 
 保留策略与导出行数上限可配置——见[配置指南 §13](configuration-guide.md)；开箱即用的 Grafana 面板位于 `deploy/observability/grafana-dashboard.json`。
 

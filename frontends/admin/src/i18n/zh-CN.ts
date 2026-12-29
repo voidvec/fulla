@@ -575,6 +575,9 @@ export default {
       testRecipientRequired: '请先填写测试收件邮箱',
       testSent: '测试邮件已发送（主题：{subject}）',
       editTitle: '编辑模板 {key} / {locale}',
+      revert: '恢复默认',
+      revertConfirm: '删除 {key} / {locale} 的模板覆盖？将恢复为内建默认模板。',
+      reverted: '已删除覆盖，恢复为内建默认模板',
     },
     invitations: {
       title: '注册邀请码',

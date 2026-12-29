@@ -478,6 +478,7 @@ inline constexpr char kScopeUpdated[] = "scope_updated";
 inline constexpr char kClaimMappingCreated[] = "claim_mapping_created";
 inline constexpr char kClaimMappingUpdated[] = "claim_mapping_updated";
 inline constexpr char kClaimMappingDeleted[] = "claim_mapping_deleted";
+inline constexpr char kEmailTemplateDeleted[] = "email_template_deleted";
 inline constexpr char kEmailTemplateUpdated[] = "email_template_updated";
 inline constexpr char kEmailTestSent[] = "email_test_sent";
 inline constexpr char kAuditExported[] = "audit_exported";
@@ -529,7 +530,7 @@ inline constexpr char kScimUserDeleted[] = "scim_user_deleted";
 inline constexpr char kScimGroupCreated[] = "scim_group_created";
 inline constexpr char kScimGroupUpdated[] = "scim_group_updated";
 inline constexpr char kScimGroupDeleted[] = "scim_group_deleted";
-inline constexpr std::array<std::string_view, 94> kAllEvents{
+inline constexpr std::array<std::string_view, 95> kAllEvents{
 kSocialLoginTokenIssued,
 kAccountDeleted,
 kAppAuthorizationRevoked,
@@ -548,6 +549,7 @@ kClientSuspended,
 kDelegationPolicyCreated,
 kDelegationPolicyDeleted,
 kDelegationPolicyUpdated,
+kEmailTemplateDeleted,
 kEmailTemplateUpdated,
 kEmailTestSent,
 kJwkRevoked,
@@ -2362,6 +2364,12 @@ ResponseCallback cb,
 const std::string &key,
 const std::string &locale
 );
+static void deleteTemplate(
+const ::drogon::HttpRequestPtr &req,
+ResponseCallback cb,
+const std::string &key,
+const std::string &locale
+);
 static void testSend(
 const ::drogon::HttpRequestPtr &req,
 ResponseCallback cb,
@@ -3244,6 +3252,9 @@ ADD_METHOD_TO(
 EmailTemplateAdminController::upsertTemplate, "/api/admin/email-templates/{key}/{locale}",
 ::drogon::Put, "fulla::drogon::filters::AuthorizationFilter");
 ADD_METHOD_TO(
+EmailTemplateAdminController::deleteTemplate, "/api/admin/email-templates/{key}/{locale}",
+::drogon::Delete, "fulla::drogon::filters::AuthorizationFilter");
+ADD_METHOD_TO(
 EmailTemplateAdminController::testSend,
 "/api/admin/email-templates/{key}/{locale}/test-send", ::drogon::Post,
 "fulla::drogon::filters::AuthorizationFilter");
@@ -3259,6 +3270,12 @@ const std::string &key,
 const std::string &locale
 );
 void upsertTemplate(
+const ::drogon::HttpRequestPtr &req,
+std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
+const std::string &key,
+const std::string &locale
+);
+void deleteTemplate(
 const ::drogon::HttpRequestPtr &req,
 std::function<void(const ::drogon::HttpResponsePtr &)> &&callback,
 const std::string &key,

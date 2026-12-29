@@ -2,12 +2,14 @@
 import { ref, onMounted, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import axios from 'axios'
+import AppConfirmDialog from '../../components/ui/AppConfirmDialog.vue'
 import { normalizeError, type NormalizedError } from '../../services/errorAdapter'
 import { getErrorMessage } from '../../services/messages'
 
 // P1-2 (#278): email-template management. List (key x locale), edit
 // (subject / body_html / body_text with the save-time content policy
-// enforced server-side), and test-send to a whitelisted recipient.
+// enforced server-side), test-send to a whitelisted recipient, and
+// #578: revert an override to the built-in default (DELETE).
 const { t } = useI18n()
 
 interface TemplateRow {
@@ -106,6 +108,36 @@ async function testSend(row: TemplateRow) {
       { to: testTo.value },
     )
     showSuccess(t('admin.emailTemplates.testSent', { subject: resp.data.subject ?? row.subject }))
+  } catch (e) {
+    showError(normalizeError(e))
+  }
+}
+
+// #578: revert an override to the built-in default. Inline confirm modal
+// (NOT native confirm() — that needed page.on('dialog') shims in the e2e
+// suite), same pattern as ScopesPage.
+const confirmOpen = ref(false)
+const confirmMessage = ref('')
+const confirmTarget = ref<TemplateRow | null>(null)
+function askRevert(row: TemplateRow) {
+  confirmTarget.value = row
+  confirmMessage.value = t('admin.emailTemplates.revertConfirm', {
+    key: row.template_key,
+    locale: row.locale,
+  })
+  confirmOpen.value = true
+}
+async function runRevert() {
+  const row = confirmTarget.value
+  confirmOpen.value = false
+  confirmTarget.value = null
+  if (!row) return
+  try {
+    await axios.delete(
+      `/api/admin/email-templates/${encodeURIComponent(row.template_key)}/${encodeURIComponent(row.locale)}`,
+    )
+    showSuccess(t('admin.emailTemplates.reverted'))
+    await fetchTemplates()
   } catch (e) {
     showError(normalizeError(e))
   }
@@ -232,6 +264,12 @@ function formatUpdatedAt(ts: string): string {
                 >
                   {{ t('admin.emailTemplates.testSend') }}
                 </button>
+                <button
+                  class="text-error-600 hover:text-error-900 transition-colors"
+                  @click="askRevert(row)"
+                >
+                  {{ t('admin.emailTemplates.revert') }}
+                </button>
               </td>
             </tr>
             <tr v-if="templates.length === 0">
@@ -303,5 +341,14 @@ function formatUpdatedAt(ts: string): string {
         </div>
       </div>
     </div>
+
+    <!-- #578 revert-to-default confirm -->
+    <AppConfirmDialog
+      :open="confirmOpen"
+      :message="confirmMessage"
+      danger
+      @confirm="runRevert"
+      @cancel="confirmOpen = false"
+    />
   </div>
 </template>

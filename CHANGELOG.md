@@ -11,6 +11,10 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ## [Unreleased]
 
+### Added
+
+- **Email template overrides can be reverted (#578)**: new `DELETE /api/admin/email-templates/{key}/{locale}` removes an override row so the BUILT-IN default template applies again (rendering already falls back when no row exists — previously an override could never be undone through any API or the admin UI, and DB surgery was the only revert). Unknown override answers 404 `EMAIL_TEMPLATE_NOT_FOUND`; invalid key/locale answers 400. The delete is audited as `email_template_deleted`, synced to OpenAPI + the Python/Go/TypeScript SDKs, and the admin SPA's Email Templates page gained a confirm-guarded "Revert to default" action.
+
 ### Fixed
 
 - **SCIM 2.0 sub-attribute filters now evaluate instead of silently matching empty (#584)**: filter expressions on complex sub-attributes (`meta.location`, `meta.created`, `meta.lastModified`, `meta.resourceType`, `emails.type`, `emails.primary`, `name` presence, `groups.$ref`, `members.$ref`) evaluate against the same record/base-URL pair the serializer uses, and an attribute path the server neither persists nor advertises (e.g. `name.givenName` — the User schema advertises `name.formatted` only) answers `400 scimType: invalidPath` per RFC 7644 §3.4.2.2 instead of a silent empty ListResponse that made provisioning clients create duplicates. Covered by filter unit tests (descent truth table + invalidPath validation naming the unknown path) and SCIM HTTP coverage tests.

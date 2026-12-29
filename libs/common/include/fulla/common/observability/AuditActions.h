@@ -72,6 +72,7 @@ inline constexpr char kScopeUpdated[] = "scope_updated";
 inline constexpr char kClaimMappingCreated[] = "claim_mapping_created";
 inline constexpr char kClaimMappingUpdated[] = "claim_mapping_updated";
 inline constexpr char kClaimMappingDeleted[] = "claim_mapping_deleted";
+inline constexpr char kEmailTemplateDeleted[] = "email_template_deleted";
 inline constexpr char kEmailTemplateUpdated[] = "email_template_updated";
 inline constexpr char kEmailTestSent[] = "email_test_sent";
 inline constexpr char kAuditExported[] = "audit_exported";
@@ -136,7 +137,7 @@ inline constexpr char kScimGroupDeleted[] = "scim_group_deleted";
 // by VALUE (uppercase SOCIAL_LOGIN_TOKEN_ISSUED sorts first); AuditActionsTest
 // and the arch-guard both enforce membership and ordering, so binary-search
 // validation stays available.
-inline constexpr std::array<std::string_view, 94> kAllEvents{
+inline constexpr std::array<std::string_view, 95> kAllEvents{
   kSocialLoginTokenIssued,
   kAccountDeleted,
   kAppAuthorizationRevoked,
@@ -155,6 +156,7 @@ inline constexpr std::array<std::string_view, 94> kAllEvents{
   kDelegationPolicyCreated,
   kDelegationPolicyDeleted,
   kDelegationPolicyUpdated,
+  kEmailTemplateDeleted,
   kEmailTemplateUpdated,
   kEmailTestSent,
   kJwkRevoked,

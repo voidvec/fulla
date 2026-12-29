@@ -112,6 +112,7 @@ const std::string &expectedFingerprint()
       "DELETE /api/admin/claim-mappings/{mappingId}\n"
       "DELETE /api/admin/clients/{clientId}\n"
       "DELETE /api/admin/delegation-policies/{id}\n"
+      "DELETE /api/admin/email-templates/{key}/{locale}\n"
       "DELETE /api/admin/organizations/{slug}\n"
       "DELETE /api/admin/organizations/{slug}/members/{userId}\n"
       "DELETE /api/admin/registration-invitations/{invitationId}\n"

@@ -2952,6 +2952,13 @@ type ClientInterface interface {
 	// Corresponds with GET /api/admin/email-templates (the `GetApiAdminEmailTemplates` operationId).
 	GetApiAdminEmailTemplates(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteApiAdminEmailTemplatesKeyLocale Delete Email Template Override
+	//
+	// #578: delete a template override so the BUILT-IN default takes effect again (rendering already falls back when no row exists). Unknown override answers 404 EMAIL_TEMPLATE_NOT_FOUND. Audited as email_template_deleted.
+	//
+	// Corresponds with DELETE /api/admin/email-templates/{key}/{locale} (the `DeleteApiAdminEmailTemplatesKeyLocale` operationId).
+	DeleteApiAdminEmailTemplatesKeyLocale(ctx context.Context, key string, locale string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetApiAdminEmailTemplatesKeyLocale Get Email Template
 	//
 	// Fetch one email template by key and locale.
@@ -5537,6 +5544,23 @@ func (c *Client) PutApiAdminDelegationPoliciesById(ctx context.Context, id int64
 // Corresponds with GET /api/admin/email-templates (the `GetApiAdminEmailTemplates` operationId).
 func (c *Client) GetApiAdminEmailTemplates(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetApiAdminEmailTemplatesRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteApiAdminEmailTemplatesKeyLocale Delete Email Template Override
+//
+// #578: delete a template override so the BUILT-IN default takes effect again (rendering already falls back when no row exists). Unknown override answers 404 EMAIL_TEMPLATE_NOT_FOUND. Audited as email_template_deleted.
+//
+// Corresponds with DELETE /api/admin/email-templates/{key}/{locale} (the `DeleteApiAdminEmailTemplatesKeyLocale` operationId).
+func (c *Client) DeleteApiAdminEmailTemplatesKeyLocale(ctx context.Context, key string, locale string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteApiAdminEmailTemplatesKeyLocaleRequest(c.Server, key, locale)
 	if err != nil {
 		return nil, err
 	}
@@ -10772,6 +10796,47 @@ func NewGetApiAdminEmailTemplatesRequest(server string) (*http.Request, error) {
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDeleteApiAdminEmailTemplatesKeyLocaleRequest constructs an http.Request for the DeleteApiAdminEmailTemplatesKeyLocale method
+func NewDeleteApiAdminEmailTemplatesKeyLocaleRequest(server string, key string, locale string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "key", key, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "locale", locale, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/admin/email-templates/%s/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
 	}
@@ -17752,6 +17817,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /api/admin/email-templates (the `GetApiAdminEmailTemplates` operationId).
 	GetApiAdminEmailTemplatesWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetApiAdminEmailTemplatesResponse, error)
 
+	// DeleteApiAdminEmailTemplatesKeyLocaleWithResponse Delete Email Template Override
+	//
+	// #578: delete a template override so the BUILT-IN default takes effect again (rendering already falls back when no row exists). Unknown override answers 404 EMAIL_TEMPLATE_NOT_FOUND. Audited as email_template_deleted.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /api/admin/email-templates/{key}/{locale} (the `DeleteApiAdminEmailTemplatesKeyLocale` operationId).
+	DeleteApiAdminEmailTemplatesKeyLocaleWithResponse(ctx context.Context, key string, locale string, reqEditors ...RequestEditorFn) (*DeleteApiAdminEmailTemplatesKeyLocaleResponse, error)
+
 	// GetApiAdminEmailTemplatesKeyLocaleWithResponse Get Email Template
 	//
 	// Fetch one email template by key and locale.
@@ -20907,6 +20981,40 @@ func (r GetApiAdminEmailTemplatesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetApiAdminEmailTemplatesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteApiAdminEmailTemplatesKeyLocaleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteApiAdminEmailTemplatesKeyLocaleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteApiAdminEmailTemplatesKeyLocaleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteApiAdminEmailTemplatesKeyLocaleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteApiAdminEmailTemplatesKeyLocaleResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -29180,6 +29288,21 @@ func (c *ClientWithResponses) GetApiAdminEmailTemplatesWithResponse(ctx context.
 	return ParseGetApiAdminEmailTemplatesResponse(rsp)
 }
 
+// DeleteApiAdminEmailTemplatesKeyLocaleWithResponse Delete Email Template Override
+//
+// #578: delete a template override so the BUILT-IN default takes effect again (rendering already falls back when no row exists). Unknown override answers 404 EMAIL_TEMPLATE_NOT_FOUND. Audited as email_template_deleted.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /api/admin/email-templates/{key}/{locale} (the `DeleteApiAdminEmailTemplatesKeyLocale` operationId).
+func (c *ClientWithResponses) DeleteApiAdminEmailTemplatesKeyLocaleWithResponse(ctx context.Context, key string, locale string, reqEditors ...RequestEditorFn) (*DeleteApiAdminEmailTemplatesKeyLocaleResponse, error) {
+	rsp, err := c.DeleteApiAdminEmailTemplatesKeyLocale(ctx, key, locale, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteApiAdminEmailTemplatesKeyLocaleResponse(rsp)
+}
+
 // GetApiAdminEmailTemplatesKeyLocaleWithResponse Get Email Template
 //
 // Fetch one email template by key and locale.
@@ -33341,6 +33464,22 @@ func ParseGetApiAdminEmailTemplatesResponse(rsp *http.Response) (*GetApiAdminEma
 	case rsp.StatusCode == 404:
 		break // No content-type
 
+	}
+
+	return response, nil
+}
+
+// ParseDeleteApiAdminEmailTemplatesKeyLocaleResponse parses an HTTP response from a DeleteApiAdminEmailTemplatesKeyLocaleWithResponse call
+func ParseDeleteApiAdminEmailTemplatesKeyLocaleResponse(rsp *http.Response) (*DeleteApiAdminEmailTemplatesKeyLocaleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteApiAdminEmailTemplatesKeyLocaleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
 	}
 
 	return response, nil
