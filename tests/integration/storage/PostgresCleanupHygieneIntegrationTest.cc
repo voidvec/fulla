@@ -118,7 +118,7 @@ DROGON_TEST(Integration_P1_Cleanup_ArchiveExpiredTokensAndInvitations)
         db->execSqlSync(
           "INSERT INTO organization_invitations "
           "(organization_id, email, role, token, invited_by, expires_at, accepted_at) "
-          "VALUES ($1, $2, 'member', $3, $4, to_timestamp($5), NULL)",
+          "VALUES ($1, $2, 'member', $3, $4, to_timestamp($5::bigint), NULL)",
           orgId,
           "exp_" + suffix + "@example.com",
           expiredOrgTok,
@@ -128,7 +128,7 @@ DROGON_TEST(Integration_P1_Cleanup_ArchiveExpiredTokensAndInvitations)
         db->execSqlSync(
           "INSERT INTO organization_invitations "
           "(organization_id, email, role, token, invited_by, expires_at, accepted_at) "
-          "VALUES ($1, $2, 'member', $3, $4, to_timestamp($5), NULL)",
+          "VALUES ($1, $2, 'member', $3, $4, to_timestamp($5::bigint), NULL)",
           orgId,
           "act_" + suffix + "@example.com",
           activeOrgTok,
@@ -138,7 +138,7 @@ DROGON_TEST(Integration_P1_Cleanup_ArchiveExpiredTokensAndInvitations)
         db->execSqlSync(
           "INSERT INTO organization_invitations "
           "(organization_id, email, role, token, invited_by, expires_at, accepted_at) "
-          "VALUES ($1, $2, 'member', $3, $4, to_timestamp($5), to_timestamp($6))",
+          "VALUES ($1, $2, 'member', $3, $4, to_timestamp($5::bigint), to_timestamp($6::bigint))",
           orgId,
           "acc_" + suffix + "@example.com",
           acceptedOrgTok,
@@ -149,7 +149,7 @@ DROGON_TEST(Integration_P1_Cleanup_ArchiveExpiredTokensAndInvitations)
 
         db->execSqlSync(
           "DELETE FROM organization_invitations "
-          "WHERE accepted_at IS NULL AND expires_at < to_timestamp($1)",
+          "WHERE accepted_at IS NULL AND expires_at < to_timestamp($1::bigint)",
           now
         );
 
@@ -168,14 +168,14 @@ DROGON_TEST(Integration_P1_Cleanup_ArchiveExpiredTokensAndInvitations)
 
         db->execSqlSync(
           "INSERT INTO registration_invitations (code_hash, created_by, expires_at) "
-          "VALUES ($1, $2, to_timestamp($3))",
+          "VALUES ($1, $2, to_timestamp($3::bigint))",
           expiredRegHash,
           userId,
           oneHourAgo
         );
         db->execSqlSync(
           "INSERT INTO registration_invitations (code_hash, created_by, expires_at) "
-          "VALUES ($1, $2, to_timestamp($3))",
+          "VALUES ($1, $2, to_timestamp($3::bigint))",
           activeRegHash,
           userId,
           oneHourLater
@@ -183,7 +183,7 @@ DROGON_TEST(Integration_P1_Cleanup_ArchiveExpiredTokensAndInvitations)
 
         db->execSqlSync(
           "DELETE FROM registration_invitations "
-          "WHERE expires_at IS NOT NULL AND expires_at < to_timestamp($1)",
+          "WHERE expires_at IS NOT NULL AND expires_at < to_timestamp($1::bigint)",
           now
         );
 
