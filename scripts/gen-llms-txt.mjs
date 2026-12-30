@@ -99,7 +99,9 @@ function parseDoc(rel, raw) {
 }
 
 async function main() {
-  const rels = (await walkMarkdown(docsDir)).filter((r) => r !== 'README.md');
+  const rels = (await walkMarkdown(docsDir)).filter(
+    (r) => r !== 'README.md' && !r.startsWith('internal/')
+  );
   const docs = [];
   for (const rel of rels) {
     // Normalize CRLF -> LF on read: Windows checkouts (core.autocrlf=true)
