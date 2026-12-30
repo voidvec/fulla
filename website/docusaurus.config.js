@@ -51,6 +51,9 @@ const config = {
           showLastUpdateTime: true,
           exclude: [
             'README.md',
+            // Internal design/engineering docs stay tracked in git under
+            // docs/internal/ without publishing to the public docs site.
+            'internal/**',
           ],
         },
         // Blog lives at the repo root (`../blog`), mirroring the docs-tree
