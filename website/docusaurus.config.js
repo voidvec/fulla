@@ -3,7 +3,7 @@
 // ARE the site source (docs.path below points one level up for the default
 // en locale; the zh-CN translation tree lives under website/i18n/zh-CN/).
 // No content copies between locales' structure — same layout, same URLs.
-// Local-only process docs live in docs-local/ (outside the trees, gitignored).
+// Internal maintainer docs live in docs/internal/ (tracked; excluded below).
 //
 // i18n note: the config module is evaluated ONCE per process even when
 // building all locales, so per-locale strings (navbar/footer labels, sidebar

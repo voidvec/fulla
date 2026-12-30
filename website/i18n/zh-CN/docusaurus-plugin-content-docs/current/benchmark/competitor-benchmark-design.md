@@ -3,9 +3,9 @@
 > **版本**: v1.2（2026-08-28 修订：GC 抖动根因分析——WSL2 I/O 调度停顿而非运行时 GC；run-gc-jitter.sh 新增 `--discard-spikes` / `--env-monitor`；COMPARISON.md 新增 Cleaned P99 统计）
 > **日期**: 2026-08-15
 > **文档性质**: 技术设计（Phase 0.5 落地蓝图，**非代码**——实施见 §七 milestone）
-> **上游规划**: [演进方案 §三 Phase 0]（productization-evolution-plan：本地维护档案） P0「自托管竞品对比基准」
-> **前置依赖**: 基准设施设计（内部档案，已随 productization-evolution 目录转为本地维护） M1–M4 已交付（S1–S6 自测数据已入仓 `benchmarks/results/`）
-> **验证对象**: 调研报告 §3.1（内部档案，已转本地维护） 竞品列（Keycloak/Ory）的量级参考数字
+> **上游规划**: [演进方案 §三 Phase 0]（演进方案为维护者文档，已于 2026-12-30 退役） P0「自托管竞品对比基准」
+> **前置依赖**: 基准设施设计（入库于 `docs/internal/designs/platform/benchmark-facility-design.md`） M1–M4 已交付（S1–S6 自测数据已入仓 `benchmarks/results/`）
+> **验证对象**: 2026-08 调研报告 §3.1（维护者文档，已于 2026-12-30 退役） 竞品列（Keycloak/Ory）的量级参考数字
 
 ---
 

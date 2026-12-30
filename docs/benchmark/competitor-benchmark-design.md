@@ -3,9 +3,9 @@
 > **Version**: v1.2 (2026-08-28 revision: GC-jitter root cause analysis — WSL2 I/O scheduling pauses, not runtime GC; adds `--discard-spikes` / `--env-monitor` to run-gc-jitter.sh; Cleaned P99 stats in COMPARISON.md)
 > **Date**: 2026-08-15
 > **Document type**: Technical design (Phase 0.5 implementation blueprint, **not code** — for implementation see the §7 milestones)
-> **Upstream planning**: [Evolution Plan §3 Phase 0] (productization-evolution-plan: locally maintained archive), item P0 "self-hosted competitor comparison benchmark"
-> **Prerequisites**: Benchmark infrastructure design (internal archive, moved to local maintenance along with the productization-evolution directory), M1–M4 delivered (S1–S6 self-test data committed under `benchmarks/results/`)
-> **Verification target**: The competitor column (Keycloak/Ory) order-of-magnitude reference numbers in survey report §3.1 (internal archive, moved to local maintenance)
+> **Upstream planning**: [Evolution Plan §3 Phase 0] (the evolution plan was a maintainer document retired on 2026-12-30), item P0 "self-hosted competitor comparison benchmark"
+> **Prerequisites**: Benchmark infrastructure design (tracked at `docs/internal/designs/platform/benchmark-facility-design.md`), M1–M4 delivered (S1–S6 self-test data committed under `benchmarks/results/`)
+> **Verification target**: The competitor column (Keycloak/Ory) order-of-magnitude reference numbers in the 2026-08 survey report §3.1 (maintainer document retired on 2026-12-30)
 
 ---
 

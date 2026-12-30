@@ -134,7 +134,9 @@ clients/python/.venv/
 .workbuddy/
 frontends/user/scratch/scratch-output/
 
-# Maintainer-local docs (out of repo & out of site source; governance §2.4)
+# docs-local/ was retired on 2026-12-30 (maintainer docs now live, tracked, in
+# docs/internal/ — see docs/documentation-governance.md §4A Layer 3). The rule
+# stays so that a stray re-creation by an outdated tool copy never gets committed.
 docs-local/
 
 # Docusaurus build cache

@@ -21,7 +21,7 @@ sidebar_label: 档案 · 合规尽调报告
 | 不在范围 | 动态渗透测试、性能/可用性评估、前端 SPA 实现审查 |
 | 评级分档 | 核心规范按 MUST/SHOULD 分档；OIDC profile 按「核心 MUST」「扩展 SHOULD」分档 |
 
-> 配套文档：审查计划（检查要点、检查方法、判定标准）见 `oauth-oidc-compliance-audit-plan.md`。本报告为评估结果（符合性评级、发现、整改）。
+> 配套文档：审查计划（检查要点、检查方法、判定标准）`oauth-oidc-compliance-audit-plan.md` 已随 2026-12-30 的维护者文档退役删除（原件可从 git 历史 `326db28e^:docs/productization-evolution/done/oauth-oidc-compliance-audit-plan.md` 恢复）。本报告为评估结果（符合性评级、发现、整改），自含全部发现与处置。
 
 ---
 

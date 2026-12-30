@@ -91,7 +91,7 @@ combination (Python 3.10+, Conan, CMake and the native toolchain required):
 python3 tools/feature-matrix/run.py \
   --social ON --webauthn OFF \
   --build-dir build/social-on-webauthn-off \
-  --evidence-dir docs-local/feature-matrix/social-on-webauthn-off
+  --evidence-dir build/feature-matrix/social-on-webauthn-off
 ```
 
 Use a new evidence directory for each attempt; earlier results are never

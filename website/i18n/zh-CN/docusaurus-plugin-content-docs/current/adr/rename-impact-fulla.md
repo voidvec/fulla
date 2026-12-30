@@ -12,7 +12,7 @@ sidebar_label: 档案 · 改名影响分析
 # authforge → fulla 改名影响范围分析
 
 > 分析日期：2026-08-25（第一轮 + 同日第二轮补充审查，见 §2bis）｜ 方法：`git grep` 全仓实测 + 外部 registry/API 实查
-> 前置文档：rename-candidates.md（本地维护副本）（命名调研，fulla 排名第 9）
+> 前置文档：rename-candidates.md（命名调研，fulla 排名第 9；本地副本已于 2026-12-30 随 `docs-local/` 退役，原件见 git 历史 `a8e80efe^:docs/branding/rename-candidates.md`）
 >
 > **版本策略（2026-08-25 已定）**：改名视为**新产品身份**，版本序列**重置为 v1.0.0**（而非 v2.0.0）。依据：SemVer 约束的是包身份而非仓库——`fulla-oauth2`/`fulla-*` 镜像/`fulla` CMake 包均为新身份，1.0.0 起步是唯一自然选择；项目零外部用户，v2.0.0 的"破坏性升级"信号无处安放，反而让新项目首发 2.0 显得来历不明。先例：OpenSearch fork 自 ES 7.10 仍以 1.0.0 首发。直接 1.0.0（不用 0.x）是因为代码库已有 353 ctest + 完整 CI 矩阵 + benchmark 体系，0.x 会低估成熟度。红线（不可随之重置）见 §6 末尾。
 
@@ -201,7 +201,7 @@ sidebar_label: 档案 · 改名影响分析
 
 ## 5. 建议执行顺序（13 步）
 
-1. **前置外部资产**：域名与包名等外部资产于改名日前置办理（具体清单见本地维护副本）；
+1. **前置外部资产**：域名与包名等外部资产于改名日前置办理（具体清单见前置调研报告，git 历史 `a8e80efe^:docs/branding/rename-candidates.md`）；
 2. 开改名分支，写替换脚本（按 §3 映射表，含拼接变体），先 `git mv` 八个 `include/authforge/` 目录与 `benchmarks/authforge/`；
 3. 跑替换（排除 benchmarks/results、CHANGELOG 历史区、docs/branding/）；替换模式 = §3 映射表全表，**含 `OAUTH2_`→`FULLA_` 前缀替换与 §2bis B 的 DB/容器名规范化**（只替全大写 `OAUTH2_`，不动驼峰 `OAuth2` 类名）；
 4. 重生成 ORM 模型（orm-gen，路径联动）与 **api-diff 基线**，`--force` 批准记录在 PR 描述；

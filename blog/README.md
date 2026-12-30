@@ -20,8 +20,7 @@ the site builds straight from it, no copies.
 - **Images**: co-locate under the post's directory, reference relatively.
 - **Numbers discipline**: every performance figure must be traceable to
   `benchmarks/competitors/results/COMPARISON.md` (or the raw JSONs under
-  `benchmarks/results/`) and stated with its scope limits. No unscoped
-  claims — see `docs-local/blog/` working notes for the launch-post red lines.
+  `benchmarks/results/`) and stated with its scope limits. No unscoped claims.
 
 ## Building locally
 

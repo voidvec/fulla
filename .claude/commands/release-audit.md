@@ -1,6 +1,6 @@
 ---
 name: release-audit
-description: 发版前/里程碑收官 9 维全面审计标准 SOP——一键跑全量本地自动化门禁 + 9 维并行代码深度审查 + CI 动态证据核验，产出分级报告落盘 docs-local/audits/ 并输出放行与修复裁定清单
+description: 发版前/里程碑收官 9 维全面审计标准 SOP——一键跑全量本地自动化门禁 + 9 维并行代码深度审查 + CI 动态证据核验，产出分级报告落盘 docs/internal/audits/ 并输出放行与修复裁定清单
 ---
 
 # /release-audit — 发版前 9 维全面审计 SOP
@@ -27,7 +27,7 @@ description: 发版前/里程碑收官 9 维全面审计标准 SOP——一键�
    - Track D：D4 质量与工程分析 + D7 性能与容量基线 + D8 部署、运维与升级路径
 4. **复核与分级（Phase 3）**：主代理逐条复核所有 P0/P1 原始代码行以剔除误报，输出 Go / Conditional Go / No-Go 判定及版本号级别评估（PATCH vs MINOR）。
 5. **落盘与裁定（Phase 4–5）**：
-   - 将完整报告写入 `docs-local/audits/release-audit-<vX.Y.Z>-<YYYY-MM-DD>.md` 并更新 `docs-local/audits/README.md`；
+   - 将完整报告写入 `docs/internal/audits/release-audit-<vX.Y.Z>-<YYYY-MM-DD>.md` 并更新 `docs/internal/audits/README.md`；
    - 向用户呈现 9 维评分卡、关键发现表、建议本版修复项 vs 建议转 tracking issue 项、以及发版前待补跑的动态项；
    - **暂停等待用户裁定**；裁定后再执行修复，修复闭环后交接 `.claude/skills/release-engineering/SKILL.md` 发版。
 

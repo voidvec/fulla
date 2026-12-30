@@ -61,7 +61,7 @@ criteria / Out of scope）——issue forms 只在网页流程生效，CLI 会�
 ## bug/issue 分诊（接手时的三分类）
 
 1. **direct fix**：事实清楚、修法唯一、影响面小 → 直接修。
-2. **plan-then-implement**：涉及架构/多文件/契约 → 先出方案（docs-local 计划文档 + 子代理
+2. **plan-then-implement**：涉及架构/多文件/契约 → 先出方案（`docs/internal/plans/` 计划文档 + 子代理
    评审）再实施。
 3. **decision-required**：有真取舍（版本号、行为语义、对外契约）→ **方案摆好后停下问用户**，
    不要替用户拍板。
