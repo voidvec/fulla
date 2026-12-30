@@ -23,6 +23,9 @@ test suite.
 > **Live Demo:**
 > - **Admin Console (Interactive Preview, no login required):** [admin.fulla.dev/admin/?demo=1](https://admin.fulla.dev/admin/?demo=1)
 > - **User Portal (Live Instance, invite-only registration):** [app.fulla.dev](https://app.fulla.dev) — [request an invite code](https://github.com/voidvec/fulla/discussions)
+> - **60s Product Walkthrough Video:** [Watch on fulla.dev/#demo](https://fulla.dev/#demo) ([direct MP4](https://fulla.dev/media/fulla-demo.mp4))
+>
+> [![Fulla 60s Product Walkthrough](website/static/media/fulla-demo-poster.png)](https://fulla.dev/#demo)
 >
 > **Roadmap — open core:** the open-source core is the base for optional commercial
 > enhancement modules (enterprise integration & support offerings, planned). Everything

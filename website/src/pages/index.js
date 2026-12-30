@@ -280,10 +280,29 @@ export default function Home() {
         </section>
 
         {/* ---------------- Live Demo ---------------- */}
-        <section className={clsx(styles.section, styles.featuresSection)}>
+        <section id="demo" className={clsx(styles.section, styles.featuresSection)}>
           <div className="container">
             <h2 className={styles.sectionTitle}>{t.demoTitle}</h2>
             <p className={styles.sectionSubtitle}>{t.demoSubtitle}</p>
+            <div style={{ maxWidth: '960px', margin: '0 auto 2rem' }}>
+              <video
+                controls
+                muted
+                loop
+                playsInline
+                preload="metadata"
+                poster="/media/fulla-demo-poster.png"
+                style={{
+                  width: '100%',
+                  borderRadius: '12px',
+                  border: '1px solid var(--ifm-color-emphasis-200)',
+                  boxShadow: '0 8px 30px rgba(0, 0, 0, 0.08)',
+                  display: 'block',
+                }}
+              >
+                <source src="/media/fulla-demo.mp4" type="video/mp4" />
+              </video>
+            </div>
             <div className="row">
               <div className={clsx('col col--6', styles.featureCard)}>
                 <h3>{t.demoAdminTitle}</h3>
