@@ -11,6 +11,16 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-30
+
+### Added
+
+- **Read-only Admin Console Demo Mode & Live Demo entry points (#613)**: added an interactive read-only Admin Console demo (`?demo=1`) backed by an in-memory Axios mock adapter (`frontends/admin/src/demo/demoMode.ts`) with full page coverage and CSV/JSONL audit log export; added Live Demo CTAs to the `fulla.dev` homepage/navbar and `README.md`, and embedded a 60-second HD product walkthrough video (`website/static/media/fulla-demo.mp4`).
+
+### Documentation
+
+- **Internal documentation & Transition Flags policy**: retired `docs-local` into tracked `docs/internal/` (excluded from the public site), documented the Transition Flags policy, and documented Drogon patch `0008` in `tools/conan/drogon/README.md`.
+
 ## [1.10.0] - 2026-12-29
 
 ### ⚠️ Breaking (security hardening)
