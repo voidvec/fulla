@@ -100,11 +100,12 @@ const SAMPLE_CLIENTS = [
     name: 'Fulla User Portal',
     client_type: 'public',
     status: 'active',
-    redirect_uris: ['https://app.fulla.dev/callback'],
-    allowed_grant_types: ['authorization_code', 'refresh_token'],
+    redirect_uris: 'https://app.fulla.dev/callback',
+    allowed_grant_types: 'authorization_code,refresh_token',
+    token_endpoint_auth_method: 'none',
     scopes: ['openid', 'profile', 'email', 'offline_access'],
     allowed_resources: ['https://api.acme.example'],
-    offline_access_policy: 'allowed',
+    offline_access_policy: 'allow',
     backchannel_logout_uri: '',
     logo_uri: '',
     created_at: WEEK_AGO,
@@ -114,8 +115,9 @@ const SAMPLE_CLIENTS = [
     name: 'Acme Web Console',
     client_type: 'public',
     status: 'active',
-    redirect_uris: ['https://console.acme.example/oauth/callback'],
-    allowed_grant_types: ['authorization_code', 'refresh_token'],
+    redirect_uris: 'https://console.acme.example/oauth/callback',
+    allowed_grant_types: 'authorization_code,refresh_token',
+    token_endpoint_auth_method: 'none',
     scopes: ['openid', 'profile', 'email'],
     allowed_resources: ['https://api.acme.example'],
     offline_access_policy: 'consent',
@@ -128,11 +130,12 @@ const SAMPLE_CLIENTS = [
     name: 'Billing Sync Service (M2M)',
     client_type: 'confidential',
     status: 'active',
-    redirect_uris: [],
-    allowed_grant_types: ['client_credentials'],
+    redirect_uris: '',
+    allowed_grant_types: 'client_credentials',
+    token_endpoint_auth_method: 'client_secret_basic',
     scopes: ['users:read', 'audit:read'],
     allowed_resources: ['https://billing.acme.example'],
-    offline_access_policy: 'denied',
+    offline_access_policy: 'deny',
     backchannel_logout_uri: '',
     logo_uri: '',
     created_at: WEEK_AGO,
@@ -269,14 +272,16 @@ const SAMPLE_WEBHOOKS = [
 
 const SAMPLE_EMAIL_TEMPLATES = [
   {
-    name: 'email_verification',
+    template_key: 'email_verification',
+    locale: 'en',
     subject: 'Verify your Fulla email address',
     body_html: '<p>Hello {{username}}, click <a href="{{verify_url}}">here</a> to verify your email.</p>',
     body_text: 'Hello {{username}}, visit {{verify_url}} to verify your email.',
     updated_at: WEEK_AGO,
   },
   {
-    name: 'password_reset',
+    template_key: 'password_reset',
+    locale: 'en',
     subject: 'Reset your Fulla password',
     body_html: '<p>Hello {{username}}, reset your password using <a href="{{reset_url}}">this link</a>.</p>',
     body_text: 'Hello {{username}}, reset your password at {{reset_url}}.',
@@ -294,7 +299,19 @@ function normalizePath(url: string | undefined): string {
   }
 }
 
-function resolveDemoGet(path: string): unknown {
+function buildDemoAuditExportBlob(format: string | undefined): Blob {
+  if (format === 'jsonl') {
+    const lines = SAMPLE_LOGS.map((entry) => JSON.stringify(entry)).join('\n') + '\n'
+    return new Blob([lines], { type: 'application/x-ndjson' })
+  }
+  const header = 'id,timestamp,action,actor,target,outcome,ip_address'
+  const rows = SAMPLE_LOGS.map((entry) =>
+    [entry.id, entry.timestamp, entry.action, entry.actor, entry.target, entry.outcome, entry.ip_address].join(','),
+  )
+  return new Blob([[header, ...rows].join('\n') + '\n'], { type: 'text/csv;charset=utf-8' })
+}
+
+function resolveDemoGet(path: string, config?: InternalAxiosRequestConfig): unknown {
   if (path === '/health/ready') {
     return { status: 'ok', database: 'connected', redis: 'connected' }
   }
@@ -358,8 +375,24 @@ function resolveDemoGet(path: string): unknown {
   if (path === '/api/admin/upstream-providers') {
     return {
       providers: [
-        { id: 'up-demo-001', name: 'github', display_name: 'GitHub', protocol: 'oauth2', enabled: true, issuer: 'https://github.com' },
-        { id: 'up-demo-002', name: 'google', display_name: 'Google Workspace', protocol: 'oidc', enabled: true, issuer: 'https://accounts.google.com' },
+        {
+          provider_key: 'github',
+          display_name: 'GitHub',
+          issuer: 'https://github.com',
+          client_id: 'Iv1.demo0000000001',
+          client_secret_set: true,
+          scopes: 'read:user user:email',
+          enabled: true,
+        },
+        {
+          provider_key: 'google',
+          display_name: 'Google Workspace',
+          issuer: 'https://accounts.google.com',
+          client_id: 'demo-google-client.apps.googleusercontent.com',
+          client_secret_set: true,
+          scopes: 'openid profile email',
+          enabled: true,
+        },
       ],
     }
   }
@@ -369,12 +402,26 @@ function resolveDemoGet(path: string): unknown {
   if (path === '/api/admin/delegation-policies') {
     return {
       policies: [
-        { id: 'dp-demo-001', name: 'service-to-service-read', source_client_id: 'acme-web-spa', target_audience: 'https://billing.acme.example', allowed_scopes: ['users:read'], enabled: true },
+        {
+          id: 1,
+          actor_client_id: 'acme-web-spa',
+          allowed_subject_audiences: ['https://api.acme.example'],
+          allowed_target_resources: ['https://billing.acme.example'],
+          allowed_scopes: ['users:read'],
+          max_ttl_seconds: 300,
+          delegation_mode: 'delegation',
+          enabled: true,
+          description: 'Allow Acme Web Console to exchange tokens for Billing Sync',
+        },
       ],
     }
   }
   if (path === '/api/admin/tokens') {
     return { tokens: SAMPLE_TOKENS, total: SAMPLE_TOKENS.length, page: 1, per_page: 20 }
+  }
+  if (path === '/api/admin/logs/export') {
+    const fmt = (config?.params as Record<string, string> | undefined)?.format
+    return buildDemoAuditExportBlob(fmt)
   }
   if (path === '/api/admin/logs') {
     return { logs: SAMPLE_LOGS, total: SAMPLE_LOGS.length, page: 1, per_page: 20 }
@@ -426,11 +473,12 @@ export function createDemoAdapter(): AxiosAdapter {
       )
     }
 
+    const data = resolveDemoGet(path, config)
     return {
-      data: resolveDemoGet(path),
+      data,
       status: 200,
       statusText: 'OK',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': data instanceof Blob ? data.type : 'application/json' },
       config,
     }
   }

@@ -76,6 +76,34 @@ describe('admin demoMode', () => {
     })
   })
 
+  it('matches field shapes expected by detail, provider, template, delegation, and export views', async () => {
+    stubBrowser('https://admin.fulla.dev/admin/?demo=1')
+    installDemoAdapterIfEnabled()
+
+    const client = await axios.get('/api/admin/clients/fulla-portal')
+    expect(typeof client.data.redirect_uris).toBe('string')
+    expect(typeof client.data.allowed_grant_types).toBe('string')
+
+    const providers = await axios.get('/api/admin/upstream-providers')
+    expect(providers.data.providers[0].provider_key).toBe('github')
+
+    const templates = await axios.get('/api/admin/email-templates')
+    expect(templates.data.templates[0].template_key).toBe('email_verification')
+    expect(templates.data.templates[0].locale).toBe('en')
+
+    const policies = await axios.get('/api/admin/delegation-policies')
+    expect(policies.data.policies[0].actor_client_id).toBe('acme-web-spa')
+    expect(Array.isArray(policies.data.policies[0].allowed_target_resources)).toBe(true)
+    expect(policies.data.policies[0].max_ttl_seconds).toBeGreaterThan(0)
+
+    const exported = await axios.get('/api/admin/logs/export', {
+      params: { format: 'csv' },
+      responseType: 'blob',
+    })
+    expect(exported.data).toBeInstanceOf(Blob)
+    expect(await (exported.data as Blob).text()).toContain('oauth2.token.issued')
+  })
+
   it('clears state and restores adapter on exitDemoMode()', () => {
     const { getUrl } = stubBrowser('https://admin.fulla.dev/admin/?demo=1')
     installDemoAdapterIfEnabled()
