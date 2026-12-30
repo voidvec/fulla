@@ -5,6 +5,8 @@
 > zh-CN locale 双语切换**（docs/ 为英文正本，中文树在 website/i18n/zh-CN/），
 > Phase C 三篇深潜完成。
 > 原则：**入库是给别人看的（stranger 能据此完成一件事）；留在本地是给维护者和 agent 看的。**
+> **v4.1（2026-12-30）**：维护者层以 `docs/internal/`（入库、不上站）形式迁入仓库，
+> 原 gitignore 的 `docs-local/` 退役——见 §四 A 第 3 层。
 
 ## 一、入库判据（不变）
 
@@ -170,15 +172,23 @@ ADR 文件命名：`ADR-NNNN[-topic].md` —— 编号必填、零填充；同�
 | `apps/server/openapi.yaml` | API 契约 SSoT（api-reference 导读指向它） |
 | `.claude/rules/`、`TECH_SPECS.md`、`AGENTS.md` | 维护者契约（贡献者区可链接，不入站内容） |
 
-**第 3 层：`docs-local/`（不入库，磁盘保留）** —— 维护者与 agent 的过程档案（history、
-productization-evolution、branding、performance-optimization、performance 报告等）。
-gitignore；判据：不满足第一层三判据（可执行/可决策/可信任）中任何一条的过程性文档。
+**第 3 层：`docs/internal/`（入库、不上站）** —— 维护者与 agent 的文档：唯一的活状态页
+（`status/project-status.md`）、进行中的路线图与计划（`plans/`）、现行有效的设计（`designs/`）、
+带"现状复核"头的审计快照（`audits/`）以及仅维护者需要的说明。该树被 Docusaurus、`llms.txt`
+与 zh-CN 镜像门禁一并排除——**不承担翻译义务**，面向维护者书写（中文正文、英文路径）。
+一份文档只有同时满足三条才归属此层：(1) 不满足第一层三判据中的任何一条；(2) 维护者或 agent
+仍然需要它——未完成的工作、仍然有效的裁定、证据链，或被受跟踪文件/路线图 issue 引用；
+(3) 可以安全地留在公开仓库中（无凭据、无机器本地状态、无未公开定价或个人策略）。
+一次性的过程产物——勾选式任务清单、会话提示词、运行证据、工具状态——不予保留：
+其结果沉淀在 CHANGELOG、git 历史与 GitHub 路线图 issue 中。本层于 2026-12-30 取代原先
+被 gitignore 的 `docs-local/`；逐文件保留依据见 `docs/internal/docs-local-retirement-2026-12.md`，
+层级自身的索引见 `docs/internal/README.md`（均为普通路径，非站内链接）。
 
 **wiki 分工**：GitHub wiki 是自动生成的中文快照镜像（repowiki 转换），不做双向同步；
 其 Home 指向 fulla.dev 为权威内容源（中文读者直达 /zh-CN）。站点与 wiki 内容重叠时以 `docs/` 为准。
 
 **边界速判**：新文档先问"stranger 需要它吗？"——需要 → `docs/` 对应分区；只有维护者/
-agent 需要 → `docs-local/`；是结果数据而非文档 → 仓库数据目录（如 `benchmarks/`）；
+agent 需要 → `docs/internal/`；是结果数据而非文档 → 仓库数据目录（如 `benchmarks/`）；
 是对外承诺 → `docs/` + 版本化（CHANGELOG 引用）。
 
 ## 五、执行 Phase（v3 进度标注）

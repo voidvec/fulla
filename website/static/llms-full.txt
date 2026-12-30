@@ -102,8 +102,9 @@ Notes:
 Personal long-lived API tokens would bypass scope governance, revocation and
 audit paths that the standard grants already provide. Device flow +
 client_credentials cover the same use cases with better security
-characteristics; see the v1.4.0 design notes in
-`docs-local/productization-evolution/` for the trade-off discussion.
+characteristics; see the v1.4.0 design notes (§C of
+`docs/internal/designs/tenancy/v1.4.0-profile-orgs-automation-design.md`) for
+the trade-off discussion.
 
 
 ---
@@ -1187,9 +1188,9 @@ Source: https://fulla.dev/docs/benchmark/competitor-benchmark-design
 > **Version**: v1.2 (2026-08-28 revision: GC-jitter root cause analysis — WSL2 I/O scheduling pauses, not runtime GC; adds `--discard-spikes` / `--env-monitor` to run-gc-jitter.sh; Cleaned P99 stats in COMPARISON.md)
 > **Date**: 2026-08-15
 > **Document type**: Technical design (Phase 0.5 implementation blueprint, **not code** — for implementation see the §7 milestones)
-> **Upstream planning**: [Evolution Plan §3 Phase 0] (productization-evolution-plan: locally maintained archive), item P0 "self-hosted competitor comparison benchmark"
-> **Prerequisites**: Benchmark infrastructure design (internal archive, moved to local maintenance along with the productization-evolution directory), M1–M4 delivered (S1–S6 self-test data committed under `benchmarks/results/`)
-> **Verification target**: The competitor column (Keycloak/Ory) order-of-magnitude reference numbers in survey report §3.1 (internal archive, moved to local maintenance)
+> **Upstream planning**: [Evolution Plan §3 Phase 0] (the evolution plan was a maintainer document retired on 2026-12-30), item P0 "self-hosted competitor comparison benchmark"
+> **Prerequisites**: Benchmark infrastructure design (tracked at `docs/internal/designs/platform/benchmark-facility-design.md`), M1–M4 delivered (S1–S6 self-test data committed under `benchmarks/results/`)
+> **Verification target**: The competitor column (Keycloak/Ory) order-of-magnitude reference numbers in the 2026-08 survey report §3.1 (maintainer document retired on 2026-12-30)
 
 ---
 
@@ -4087,7 +4088,7 @@ combination (Python 3.10+, Conan, CMake and the native toolchain required):
 python3 tools/feature-matrix/run.py \
   --social ON --webauthn OFF \
   --build-dir build/social-on-webauthn-off \
-  --evidence-dir docs-local/feature-matrix/social-on-webauthn-off
+  --evidence-dir build/feature-matrix/social-on-webauthn-off
 ```
 
 Use a new evidence directory for each attempt; earlier results are never
@@ -11946,6 +11947,9 @@ Source: https://fulla.dev/docs/documentation-governance
 > Phase C deep-dives complete.
 > Principle: **what ships in the repo is for strangers (they can get one
 > thing done with it); what stays local is for maintainers and agents.**
+> **v4.1 (2026-12-30)**: the maintainer layer moved in-repo as
+> `docs/internal/` (tracked, excluded from the site) and the gitignored
+> `docs-local/` was retired — see §4A Layer 3.
 
 ## 1. In-repo criteria (unchanged)
 
@@ -12126,10 +12130,24 @@ by absolute link, never copied:
 | `apps/server/openapi.yaml` | API contract SSoT (api-reference points at it) |
 | `.claude/rules/`, `TECH_SPECS.md`, `AGENTS.md` | Maintainer contracts (linkable from contribute, not site content) |
 
-**Layer 3: `docs-local/` (untracked, on disk)** — maintainer/agent process
-archives (history, productization-evolution, branding,
-performance-optimization, perf reports). gitignored; criterion: process
-documents that satisfy none of the three layer-1 criteria.
+**Layer 3: `docs/internal/` (tracked, excluded from the site)** —
+maintainer/agent documents: the single live status page
+(`status/project-status.md`), active roadmaps and plans (`plans/`), governing
+designs (`designs/`), audit snapshots carrying a re-check header (`audits/`),
+and maintainer-only notes. The tree is excluded from Docusaurus, from
+`llms.txt` and from the zh-CN mirror gate — it carries **no translation duty**
+and is written for maintainers (Chinese bodies, English paths). A document
+belongs here only when all three hold: (1) it satisfies none of the layer-1
+criteria; (2) a maintainer or agent still needs it — open work, a standing
+decision, an evidence chain, or a citation from a tracked file or a roadmap
+issue; (3) it is safe to keep in a public repository (no credentials,
+machine-local state, unpublished pricing or personal strategy). Transient
+process artifacts — checkbox task lists, session prompts, run evidence, tool
+state — are not kept: their outcome lives in CHANGELOG, git history and the
+GitHub roadmap issues. This layer replaced the former gitignored
+`docs-local/` on 2026-12-30; the per-file retention rationale is
+`docs/internal/docs-local-retirement-2026-12.md`, and the layer's own index
+is `docs/internal/README.md` (both are plain paths, not site links).
 
 **Wiki division of labor**: the GitHub wiki is an auto-generated Chinese
 snapshot mirror (repowiki conversion), not bidirectionally synced; its Home
@@ -12138,7 +12156,7 @@ to /zh-CN). When site and wiki overlap, `docs/` wins.
 
 **Quick boundary test for a new document**: ask "does a stranger need it?" —
 yes → the matching docs/ zone (English) + the zh tree; only maintainers/
-agents → docs-local/; it's results data, not documentation → a repo data
+agents → `docs/internal/`; it's results data, not documentation → a repo data
 directory (e.g. `benchmarks/`); it's an outward commitment → docs/ +
 versioned (referenced from CHANGELOG).
 

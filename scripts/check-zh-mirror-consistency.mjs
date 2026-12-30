@@ -14,6 +14,10 @@
 //     reason and is expected to shrink to zero)
 // Version-string drift is a WARNING: legitimate translations occasionally
 // cite different versions, so it reports without failing.
+//
+// docs/internal/ is skipped on both sides: those maintainer/agent documents
+// are tracked but excluded from the site (docusaurus exclude + llms filter),
+// so they carry no translation duty — same boundary as gen-llms-txt.mjs.
 
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -36,6 +40,7 @@ async function walkMarkdown(dir, prefix = '') {
   const files = [];
   for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory() && rel === 'internal') continue;
     if (entry.isDirectory()) files.push(...(await walkMarkdown(path.join(dir, entry.name), rel)));
     else if (entry.name.endsWith('.md') && entry.name !== 'README.md') files.push(rel);
   }

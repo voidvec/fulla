@@ -1,8 +1,10 @@
 # Documentation
 
-The **user-facing** documentation tree, organized by audience (maintainer
-process docs live outside the repo in `docs-local/`; criteria in
-[documentation-governance.md](documentation-governance.md)). This tree is the
+The **user-facing** documentation tree, organized by audience. Maintainer and
+agent documents live in [`internal/`](internal/) — tracked in git but excluded
+from the site, the `llms.txt` export and the zh-CN mirror gate (criteria in
+[documentation-governance.md](documentation-governance.md), per-file retention
+rationale in `internal/docs-local-retirement-2026-12.md`). This tree is the
 **English canonical** and the sole content source of
 [fulla.dev](https://fulla.dev) (Docusaurus, zero copies); the Chinese
 translation mirrors it at `website/i18n/zh-CN/` and is served at

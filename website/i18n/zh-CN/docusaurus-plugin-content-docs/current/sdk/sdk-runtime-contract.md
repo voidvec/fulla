@@ -98,7 +98,7 @@ targets，使用其导出的 feature 定义，不要
 python3 tools/feature-matrix/run.py \
   --social ON --webauthn OFF \
   --build-dir build/social-on-webauthn-off \
-  --evidence-dir docs-local/feature-matrix/social-on-webauthn-off
+  --evidence-dir build/feature-matrix/social-on-webauthn-off
 ```
 
 每次尝试使用新的证据目录，不覆盖已有结果；消费者/安装目录也必须全新，若上次

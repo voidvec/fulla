@@ -65,5 +65,6 @@ Notes:
 Personal long-lived API tokens would bypass scope governance, revocation and
 audit paths that the standard grants already provide. Device flow +
 client_credentials cover the same use cases with better security
-characteristics; see the v1.4.0 design notes in
-`docs-local/productization-evolution/` for the trade-off discussion.
+characteristics; see the v1.4.0 design notes (§C of
+`docs/internal/designs/tenancy/v1.4.0-profile-orgs-automation-design.md`) for
+the trade-off discussion.

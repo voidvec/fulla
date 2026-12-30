@@ -57,4 +57,4 @@ curl -X POST https://your-fulla.example/oauth2/token \
 
 个人长期 API 令牌会绕过标准授权已有的 scope 治理、吊销与审计路径。
 设备流 + client_credentials 覆盖同样的场景且安全特性更好；权衡讨论见
-`docs-local/productization-evolution/` 的 v1.4.0 设计笔记。
+`docs/internal/designs/tenancy/v1.4.0-profile-orgs-automation-design.md` §C 的 v1.4.0 设计笔记。

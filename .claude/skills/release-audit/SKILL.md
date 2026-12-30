@@ -1,6 +1,6 @@
 ---
 name: release-audit
-description: 发版前/里程碑收官全量9维审计标准SOP（业务范围/架构实现/数据架构/质量工程/安全扫描/可观测与审计/性能容量/部署升级/契约与文档），支持自动化聚合脚本+并行深度审查+分级放行门禁，产出结构化审计报告落盘 docs-local/audits/
+description: 发版前/里程碑收官全量9维审计标准SOP（业务范围/架构实现/数据架构/质量工程/安全扫描/可观测与审计/性能容量/部署升级/契约与文档），支持自动化聚合脚本+并行深度审查+分级放行门禁，产出结构化审计报告落盘 docs/internal/audits/
 ---
 
 # 发版前 9 维全面审计标准 SOP（Release Audit）
@@ -24,7 +24,7 @@ Phase 2: 9 维并行深度审查（按 4–5 组只读子代理并行深挖，�
    ↓
 Phase 3: 缺陷去重、严重度定级（P0/P1/P2/P3）与 Go/No-Go 放行判定
    ↓
-Phase 4: 落盘标准审计报告（docs-local/audits/release-audit-<ver>-<date>.md）并更新索引
+Phase 4: 落盘标准审计报告（docs/internal/audits/release-audit-<ver>-<date>.md）并更新索引
    ↓
 Phase 5: 用户裁定门（确认本版本必修项 vs 转 GitHub tracking issue 项）→ 修复闭环 → 交接 release-engineering
 ```
@@ -33,7 +33,7 @@ Phase 5: 用户裁定门（确认本版本必修项 vs 转 GitHub tracking issue
 1. **代码事实优先于文档声称**：任何"已完成/已修复"结论必须核实到具体 `file:line` 或实际命令输出，禁止照抄旧状态文档或 CHANGELOG。
 2. **禁止无证据定级**：每条发现必须包含：`ID`、`维度`、`严重度`、`位置（file:line）`、`事实与复现路径`、`影响面`、`修复建议`、`处置建议（本版修 / 转 issue / 豁免）`。
 3. **非破坏性执行**：Phase 1–4 为纯只读审计，不修改业务代码、不修改基线文件、不推 tag；修复在 Phase 5 经用户裁定后启动。
-4. **文档治理合规**：审计报告属于内部过程证据，按 `docs/documentation-governance.md` 落盘至 `docs-local/audits/`（不入库）；需要对外追溯的遗留项用英文套用 `.github/ISSUE_TEMPLATE/tracking.md` 建 GitHub issue。
+4. **文档治理合规**：审计报告属于内部过程证据，按 `docs/documentation-governance.md` 落盘至 `docs/internal/audits/`（入库、不进站点；内容须可公开——不得含凭据或机器本地路径）；需要对外追溯的遗留项用英文套用 `.github/ISSUE_TEMPLATE/tracking.md` 建 GitHub issue。
 
 ---
 
@@ -41,9 +41,9 @@ Phase 5: 用户裁定门（确认本版本必修项 vs 转 GitHub tracking issue
 
 ### 维度 1：业务及功能范围完整性（D1 - Business & Functional）
 核对"承诺交付的业务能力"与"代码真实闭环"是否完全对齐：
-- [ ] **Roadmap 工作包逐项对账**：对照当前收官的 Roadmap（如 `docs-local/plans/IAM-Roadmap/iam-improvement-roadmap-2026-10.md`），确认每个工作包（P0–P3）均已落地并验收，无"部分占位/硬编码桩/仅后端无前端或仅前端无后端"的半成品。
+- [ ] **Roadmap 工作包逐项对账**：对照当前收官的 Roadmap（如 `docs/internal/plans/iam-roadmap/iam-improvement-roadmap-2026-10.md`），确认每个工作包（P0–P3）均已落地并验收，无"部分占位/硬编码桩/仅后端无前端或仅前端无后端"的半成品。
 - [ ] **核心协议与 RFC 完整度**：核对 OAuth 2.0/2.1（PKCE S256、PAR RFC 9126、Token Exchange RFC 8693、Resource Indicators RFC 8707、Device Flow RFC 8628、Revocation RFC 7009、Introspection RFC 7662）、OIDC Core 1.0（Discovery、JWKS、ID Token claims、userinfo scope 门控、`offline_access`、Back-channel Logout、RP-Initiated Logout）、DCR、SCIM 2.0、Upstream OIDC Federation、Webhooks。
-- [ ] **双前端能力闭环**：对照 `apps/server/openapi.yaml` 与 `docs-local/audits/frontend-gap-analysis-*.md`，检查 `frontends/user` 与 `frontends/admin` 是否覆盖核心用户/管理员旅程，有无死入口、陈旧 API 调用或未接线的配置项。
+- [ ] **双前端能力闭环**：对照 `apps/server/openapi.yaml` 与 `docs/internal/audits/frontend-gap-analysis-*.md`，检查 `frontends/user` 与 `frontends/admin` 是否覆盖核心用户/管理员旅程，有无死入口、陈旧 API 调用或未接线的配置项。
 - [ ] **多租户/组织/RBAC 语义闭环**：检查组织上下文（`org_ctx`）、组织审批/consent request、所有权转移、自定义角色 scope 授权（双链路：ScopeDecisionEngine + IdentityService）是否存在逻辑缺口。
 - [ ] **官方 Demo 与接入闭环**：检查 `examples/` 与快速开始流程是否能端到端跑通最新协议约束（如 PKCE 强制、audience 验证、redirect_uri 精确匹配）。
 
@@ -82,7 +82,7 @@ Phase 5: 用户裁定门（确认本版本必修项 vs 转 GitHub tracking issue
   - 提权与越权边界（Admin API 双门控 role+scope、委派管理员 scope 越权、CSV 批量导入角色校验、SCIM 权限边界、多租户 org 隔离）。
 - [ ] **密码学与密钥管理**：密码哈希（PBKDF2-SHA256 310K、legacy SHA-256 默认拒绝）、CSPRNG 使用、JWK 自动轮换与 Vault AppRole 凭据保护、AES-GCM nonce 唯一性、HMAC 签名常量时间比较（Webhook/盲索引）。
 - [ ] **输入验证、注入与 SSRF/XSS/CSRF**：raw SQL 仅限 6 种豁免、SSRF 防护（Upstream OIDC discovery / Webhook 外发 / JWKS URI 是否拦私网/回环/元数据 IP 与重定向绕过）、CSP 与模板转义、Cookie 安全属性（HttpOnly/Secure/SameSite）。
-- [ ] **历史审计遗留复核**：回查 `docs-local/audits/security-audit-2026-09.md` 与 `code-risk-review-2026-11.md` 中标记为"待处理/开放"的高危条目（如 TOTP 明文加密、webhook 内存安全、提权链等）是否已全部真修复。
+- [ ] **历史审计遗留复核**：回查 `docs/internal/audits/security-audit-2026-09.md` 与 `docs/internal/audits/code-risk-review-2026-11.md` 中标记为"待处理/开放"的高危条目（如 TOTP 明文加密、webhook 内存安全、提权链等）是否已全部真修复。
 
 ### 维度 6：可观测性与审计（D6 - Observability & Audit）
 核对生产可观测性、审计防篡改与排障就绪度：
@@ -149,14 +149,14 @@ python tools/release-audit/run_audit_checks.py --target-version <vX.Y.Z> --inclu
 
 ### Step 3：汇总、去重与报告落盘（Phase 3–4）
 - 交叉校验 4 路发现，去除误报（任何高危发现由主代理直接 `read_file` 复核原代码行！）。
-- 按下方模板生成报告至 `docs-local/audits/release-audit-<target-version>-<YYYY-MM-DD>.md`，并在 `docs-local/audits/README.md` 登记一行索引。
+- 按下方模板生成报告至 `docs/internal/audits/release-audit-<target-version>-<YYYY-MM-DD>.md`，并在 `docs/internal/audits/README.md` 登记一行索引。
 - 向用户呈现精炼的执行摘要 + 分级裁定清单，**等待用户裁定后再启动修复与发版**。
 
 ---
 
 ## 五、标准化审计报告模板
 
-报告落盘路径：`docs-local/audits/release-audit-<target-version>-<YYYY-MM-DD>.md`
+报告落盘路径：`docs/internal/audits/release-audit-<target-version>-<YYYY-MM-DD>.md`
 
 ```markdown
 # fulla 发版前全面审计报告（<target-version>）

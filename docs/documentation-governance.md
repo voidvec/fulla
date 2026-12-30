@@ -12,6 +12,9 @@ sidebar_label: Documentation Governance
 > Phase C deep-dives complete.
 > Principle: **what ships in the repo is for strangers (they can get one
 > thing done with it); what stays local is for maintainers and agents.**
+> **v4.1 (2026-12-30)**: the maintainer layer moved in-repo as
+> `docs/internal/` (tracked, excluded from the site) and the gitignored
+> `docs-local/` was retired — see §4A Layer 3.
 
 ## 1. In-repo criteria (unchanged)
 
@@ -192,10 +195,24 @@ by absolute link, never copied:
 | `apps/server/openapi.yaml` | API contract SSoT (api-reference points at it) |
 | `.claude/rules/`, `TECH_SPECS.md`, `AGENTS.md` | Maintainer contracts (linkable from contribute, not site content) |
 
-**Layer 3: `docs-local/` (untracked, on disk)** — maintainer/agent process
-archives (history, productization-evolution, branding,
-performance-optimization, perf reports). gitignored; criterion: process
-documents that satisfy none of the three layer-1 criteria.
+**Layer 3: `docs/internal/` (tracked, excluded from the site)** —
+maintainer/agent documents: the single live status page
+(`status/project-status.md`), active roadmaps and plans (`plans/`), governing
+designs (`designs/`), audit snapshots carrying a re-check header (`audits/`),
+and maintainer-only notes. The tree is excluded from Docusaurus, from
+`llms.txt` and from the zh-CN mirror gate — it carries **no translation duty**
+and is written for maintainers (Chinese bodies, English paths). A document
+belongs here only when all three hold: (1) it satisfies none of the layer-1
+criteria; (2) a maintainer or agent still needs it — open work, a standing
+decision, an evidence chain, or a citation from a tracked file or a roadmap
+issue; (3) it is safe to keep in a public repository (no credentials,
+machine-local state, unpublished pricing or personal strategy). Transient
+process artifacts — checkbox task lists, session prompts, run evidence, tool
+state — are not kept: their outcome lives in CHANGELOG, git history and the
+GitHub roadmap issues. This layer replaced the former gitignored
+`docs-local/` on 2026-12-30; the per-file retention rationale is
+`docs/internal/docs-local-retirement-2026-12.md`, and the layer's own index
+is `docs/internal/README.md` (both are plain paths, not site links).
 
 **Wiki division of labor**: the GitHub wiki is an auto-generated Chinese
 snapshot mirror (repowiki conversion), not bidirectionally synced; its Home
@@ -204,7 +221,7 @@ to /zh-CN). When site and wiki overlap, `docs/` wins.
 
 **Quick boundary test for a new document**: ask "does a stranger need it?" —
 yes → the matching docs/ zone (English) + the zh tree; only maintainers/
-agents → docs-local/; it's results data, not documentation → a repo data
+agents → `docs/internal/`; it's results data, not documentation → a repo data
 directory (e.g. `benchmarks/`); it's an outward commitment → docs/ +
 versioned (referenced from CHANGELOG).
 
