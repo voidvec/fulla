@@ -15,6 +15,7 @@ release tag (per `drogon-upgrade-roadmap` DR-1.1 / H-2):
 | `0005-2665-http-framing-backport.patch` | `57116128` / `#2665` | Backport RFC 9112 HTTP request/response framing hardening (no `#2659` dependency) |
 | `0006-win32-drogon-ctl-rpcrt4.patch` | Local portability fix | Link `_drogon_ctl` with `ws2_32`/`rpcrt4` on Windows static builds (`with_boost=False`) |
 | `0007-session-manager-shutdown-null-deref.patch` | Local bugfix | Guard `sessionMapPtr_` in `SessionManager::changeSessionId()` timer callback against null deref during `~SessionManager()` (`sessionMapPtr_.reset()`) |
+| `0008-transaction-keep-alive-during-exec-new-task.patch` | Local bugfix (upstream issue pending) | Keep `TransactionImpl` alive via `thisPtr_` in `execNewTask()` until `idleCb_()` runs after `PgConnection` prepared-statement `DEALLOCATE` eviction (prevents premature `COMMIT` racing with `DEALLOCATE` and poisoning pooled PG connections) |
 
 ## Usage
 
