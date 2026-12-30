@@ -23,6 +23,10 @@
     "message": "ADR",
     "description": "Navbar item with label ADR"
   },
+  "item.label.Live Demo": {
+    "message": "在线体验",
+    "description": "Navbar item with label Live Demo"
+  },
   "item.label.GitHub": {
     "message": "GitHub",
     "description": "Navbar item with label GitHub"

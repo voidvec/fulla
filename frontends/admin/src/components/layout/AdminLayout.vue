@@ -5,16 +5,18 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '../../stores/auth'
 import { usePermissionsStore, filterNavSections } from '../../stores/permissions'
 import { useThemeStore } from '../../stores/theme'
+import { isDemoMode } from '../../demo/demoMode'
 import AppLogo from '../shared/AppLogo.vue'
 import LocaleSwitcher from '../ui/LocaleSwitcher.vue'
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const auth = useAuthStore()
 const permissions = usePermissionsStore()
 const theme = useThemeStore()
 const router = useRouter()
 const route = useRoute()
 
+const demoModeActive = computed(() => isDemoMode())
 const sidebarCollapsed = ref(false)
 const mobileMenuOpen = ref(false)
 const userMenuOpen = ref(false)
@@ -528,6 +530,27 @@ const displayName = computed(() => auth.user?.name || t('adminLayout.defaultUser
           </div>
         </div>
       </header>
+
+      <!-- Demo Mode Banner -->
+      <div
+        v-if="demoModeActive"
+        class="bg-warning-50 border-b border-warning-200 px-4 py-2 text-xs text-warning-700 flex flex-wrap items-center justify-between gap-2 shrink-0"
+      >
+        <span>
+          {{
+            locale === 'zh-CN'
+              ? '交互式演示模式 — 当前展示内置示例数据（只读预览，不连接生产库）。本地运行 docker compose up 可体验完整读写功能。'
+              : 'Interactive Demo Mode — Exploring built-in sample data (read-only preview). Run docker compose up locally for full read/write.'
+          }}
+        </span>
+        <button
+          type="button"
+          class="font-semibold underline hover:no-underline cursor-pointer"
+          @click="handleLogout"
+        >
+          {{ locale === 'zh-CN' ? '退出演示' : 'Exit Demo' }}
+        </button>
+      </div>
 
       <!-- Page Content -->
       <main class="flex-1 overflow-y-auto">

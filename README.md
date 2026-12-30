@@ -20,6 +20,10 @@ full support for user authentication, MFA, WebAuthn, RBAC and multi-tenancy — 
 (`find_package(fulla-*)`). Includes admin console, user-facing frontend, and a comprehensive
 test suite.
 
+> **Live Demo:**
+> - **Admin Console (Interactive Preview, no login required):** [admin.fulla.dev/admin/?demo=1](https://admin.fulla.dev/admin/?demo=1)
+> - **User Portal (Live Instance, invite-only registration):** [app.fulla.dev](https://app.fulla.dev) — [request an invite code](https://github.com/voidvec/fulla/discussions)
+>
 > **Roadmap — open core:** the open-source core is the base for optional commercial
 > enhancement modules (enterprise integration & support offerings, planned). Everything
 > needed to run a complete IAM is and stays open source under AGPL-3.0 — see
