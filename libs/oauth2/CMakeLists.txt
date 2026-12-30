@@ -53,6 +53,16 @@ target_include_directories(${PROJECT_NAME}
 file(GLOB_RECURSE FULLA_FULLA_SOURCES "src/*.cc")
 target_sources(${PROJECT_NAME} PRIVATE ${FULLA_FULLA_SOURCES})
 
+if(MSVC)
+    # JwkManager uses std::atomic_load/atomic_store on std::shared_ptr<const KeySet>
+    # because Apple Clang libc++ does not yet ship std::atomic<std::shared_ptr<T>>
+    # and changing JwkManager.h would break the public ABI surface.
+    set_source_files_properties(
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/jwk/JwkManager.cc"
+        PROPERTIES COMPILE_DEFINITIONS "_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING"
+    )
+endif()
+
 target_link_libraries(${PROJECT_NAME} PUBLIC fulla::common OpenSSL::Crypto)
 
 if(NOT DEFINED CMAKE_CXX_STANDARD OR CMAKE_CXX_STANDARD STREQUAL "")
