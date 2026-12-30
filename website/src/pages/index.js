@@ -19,7 +19,17 @@ const STRINGS = {
     subtitle:
       'A production-grade OAuth2 / OIDC authorization server that runs out of the box (Docker / Helm) — or embed it into your C++ project as an SDK (find_package(fulla-*)). Ships with an admin console, a user frontend, and official Python / Go clients.',
     ctaDocs: 'Read the Docs',
+    ctaDemo: 'Live Demo',
     ctaQuick: 'Quick Start',
+    demoTitle: 'Try fulla online',
+    demoSubtitle: 'Explore the full Admin Console with zero setup, or test the live User Portal.',
+    demoAdminTitle: 'Admin Console (Interactive Preview)',
+    demoAdminDesc: 'Click through every screen — dashboard, users, OAuth2 clients, RBAC, OIDC keys, audit logs, and webhooks — powered by built-in sample data (no login required, read-only).',
+    demoAdminCta: 'Launch Admin Demo',
+    demoUserTitle: 'User Portal (Live Instance)',
+    demoUserDesc: 'Experience real email verification, OAuth2 + PKCE sign-in, MFA, and session management on app.fulla.dev. Registration is invite-only — request an invite code via GitHub Discussions.',
+    demoUserCta: 'Open User Portal',
+    demoInviteCta: 'Request Invite Code',
     quickTitle: 'Up and running in five minutes',
     quickText:
       'One command pulls up the full stack: backend (OAuth2/OIDC) + PostgreSQL 17 + Redis + user frontend + admin console + Prometheus. Seed data is built in — sign in to the admin console with admin / admin and walk the whole flow.',
@@ -86,7 +96,17 @@ const STRINGS = {
     subtitle:
       '生产级 OAuth2 / OIDC 授权服务器，开箱即用（Docker / Helm）；亦可作为可嵌入 SDK（find_package(fulla-*)）集成进你的 C++ 工程。附管理后台、用户前端与官方 Python / Go 客户端。',
     ctaDocs: '阅读文档',
+    ctaDemo: '在线体验',
     ctaQuick: '快速开始',
+    demoTitle: '在线体验 fulla',
+    demoSubtitle: '零部署秒进交互式管理后台预览，或体验线上真实用户前端。',
+    demoAdminTitle: '管理后台（交互式演示）',
+    demoAdminDesc: '免密一键浏览全部管理页面——仪表盘、用户、OAuth2 客户端、RBAC、OIDC 密钥、审计日志与 Webhook，内置示例数据（只读预览）。',
+    demoAdminCta: '打开管理后台演示',
+    demoUserTitle: '用户前端（线上实例）',
+    demoUserDesc: '在 app.fulla.dev 体验真实邮箱验证、OAuth2 + PKCE 登录、MFA 与会话管理。当前采用受邀注册，可通过 GitHub Discussions 申请体验邀请码。',
+    demoUserCta: '访问用户前端',
+    demoInviteCta: '申请体验邀请码',
     quickTitle: '五分钟跑起来',
     quickText:
       '一条命令拉起全栈：后端（OAuth2/OIDC）+ PostgreSQL 17 + Redis + 用户前端 + 管理后台 + Prometheus。种子数据内置，admin / admin 登录管理后台即可体验完整流程。',
@@ -240,13 +260,86 @@ export default function Home() {
             </p>
             <p className={styles.heroSubtitle}>{t.subtitle}</p>
             <div className={styles.heroCtas}>
-              <Link className="button button--primary button--lg" to="/docs/intro">
+              <a
+                className="button button--primary button--lg"
+                href="https://admin.fulla.dev/admin/?demo=1"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t.ctaDemo}
+              </a>
+              <Link className="button button--secondary button--lg" to="/docs/intro">
                 {t.ctaDocs}
               </Link>
               <Link className="button button--secondary button--lg" to="/docs/operate/docker-deployment">
                 {t.ctaQuick}
               </Link>
               {githubBtn}
+            </div>
+          </div>
+        </section>
+
+        {/* ---------------- Live Demo ---------------- */}
+        <section id="demo" className={clsx(styles.section, styles.featuresSection)}>
+          <div className="container">
+            <h2 className={styles.sectionTitle}>{t.demoTitle}</h2>
+            <p className={styles.sectionSubtitle}>{t.demoSubtitle}</p>
+            <div style={{ maxWidth: '960px', margin: '0 auto 2rem' }}>
+              <video
+                controls
+                muted
+                loop
+                playsInline
+                preload="metadata"
+                poster="/media/fulla-demo-poster.png"
+                style={{
+                  width: '100%',
+                  borderRadius: '12px',
+                  border: '1px solid var(--ifm-color-emphasis-200)',
+                  boxShadow: '0 8px 30px rgba(0, 0, 0, 0.08)',
+                  display: 'block',
+                }}
+              >
+                <source src="/media/fulla-demo.mp4" type="video/mp4" />
+              </video>
+            </div>
+            <div className="row">
+              <div className={clsx('col col--6', styles.featureCard)}>
+                <h3>{t.demoAdminTitle}</h3>
+                <p>{t.demoAdminDesc}</p>
+                <div className={styles.heroCtas} style={{ justifyContent: 'flex-start', marginTop: '1rem' }}>
+                  <a
+                    className="button button--primary"
+                    href="https://admin.fulla.dev/admin/?demo=1"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t.demoAdminCta}
+                  </a>
+                </div>
+              </div>
+              <div className={clsx('col col--6', styles.featureCard)}>
+                <h3>{t.demoUserTitle}</h3>
+                <p>{t.demoUserDesc}</p>
+                <div className={styles.heroCtas} style={{ justifyContent: 'flex-start', marginTop: '1rem' }}>
+                  <a
+                    className="button button--secondary"
+                    href="https://app.fulla.dev"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t.demoUserCta}
+                  </a>
+                  <a
+                    className="button button--outline button--secondary"
+                    href="https://github.com/voidvec/fulla/discussions"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {t.demoInviteCta}
+                  </a>
+                </div>
+              </div>
             </div>
           </div>
         </section>

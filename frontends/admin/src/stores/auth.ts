@@ -6,6 +6,7 @@ import type { NormalizedError } from '../services/errorAdapter'
 import { getErrorMessage } from '../services/messages'
 import { generatePkcePair, randomId } from '../utils/pkce'
 import { usePermissionsStore } from './permissions'
+import { isDemoMode, getDemoUser, getDemoAccessToken, exitDemoMode } from '../demo/demoMode'
 
 // Refresh token is persisted in sessionStorage so a page refresh can restore the
 // session without re-prompting credentials. The access token stays in memory only
@@ -349,6 +350,15 @@ export const useAuthStore = defineStore('auth', () => {
    * succeed client-side regardless of backend availability.
    */
   async function logout() {
+    if (isDemoMode()) {
+      exitDemoMode()
+      accessToken.value = null
+      refreshToken.value = null
+      user.value = null
+      persistRefreshToken(null)
+      usePermissionsStore().reset()
+      return
+    }
     try {
       const access = accessToken.value
       const refresh = refreshToken.value
@@ -395,6 +405,14 @@ export const useAuthStore = defineStore('auth', () => {
    * restored. See A-LOGIN-014.
    */
   async function restoreSession(): Promise<boolean> {
+    if (isDemoMode()) {
+      accessToken.value = getDemoAccessToken()
+      user.value = getDemoUser()
+      const permissions = usePermissionsStore()
+      permissions.reset()
+      permissions.adoptAdminRole()
+      return true
+    }
     const persisted = loadPersistedRefreshToken()
     if (!persisted) return false
     refreshToken.value = persisted

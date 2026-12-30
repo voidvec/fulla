@@ -130,6 +130,11 @@ const config = {
           },
           { to: '/docs/adr/ADR-0001', label: 'ADR', position: 'left' },
           {
+            href: 'https://admin.fulla.dev/admin/?demo=1',
+            label: 'Live Demo',
+            position: 'left',
+          },
+          {
             type: 'localeDropdown',
             position: 'right',
           },

@@ -15,11 +15,14 @@ import '@fontsource/noto-sans-sc/700.css'
 import '@fontsource-variable/archivo'
 import '@fontsource-variable/jetbrains-mono'
 import './style.css'
+import { installDemoAdapterIfEnabled } from './demo/demoMode'
 
 if (import.meta.env.VITE_API_BASE_URL) {
   axios.defaults.baseURL = import.meta.env.VITE_API_BASE_URL
   axios.defaults.withCredentials = true
 }
+
+installDemoAdapterIfEnabled()
 
 const app = createApp(App)
 const pinia = createPinia()
