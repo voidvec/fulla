@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://fulla.dev/sitemap.xml
+Sitemap: https://fulla.dev/zh-CN/sitemap.xml

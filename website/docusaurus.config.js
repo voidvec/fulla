@@ -20,6 +20,7 @@ const config = {
   tagline: 'High-performance open-source IAM core · C++17',
   url: 'https://fulla.dev',
   baseUrl: '/',
+  trailingSlash: true,
   onBrokenLinks: 'throw',
   favicon: 'img/favicon.svg',
   organizationName: 'voidvec',
