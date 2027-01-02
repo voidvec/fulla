@@ -77,6 +77,8 @@ def main() -> None:
                    "-o", f"&:with_social={args.social}", "-o", f"&:with_webauthn={args.webauthn}",
                    "--lockfile=" + str(repo / "conan.lock"), "--format=json",
                    "--build=never" if args.offline else "--build=missing"]
+        if not args.offline and args.webauthn:
+            install.append("--build=libcbor/*")
         if args.offline:
             install.append("--no-remote")
         if args.lockfile_partial:
