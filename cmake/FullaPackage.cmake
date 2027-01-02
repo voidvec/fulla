@@ -66,7 +66,7 @@ function(fulla_package)
     set(_export_set "${AP_PACKAGE}Targets")
     set(_version "${FULLA_PROJECT_VERSION}")
     if(NOT _version)
-        set(_version "1.10.1")
+        set(_version "2.0.0")
     endif()
 
     # Consumers get fulla::<export-name>, matching the in-tree ALIAS and

@@ -11,16 +11,27 @@ Changelog entries are written in English (see CONTRIBUTING).
 
 ## [Unreleased]
 
-### ⚠️ Breaking (toolchain — anchored to `v2.0.0` MAJOR)
+## [2.0.0] - 2027-01-02
 
-- **Minimum C++ standard raised unconditionally from C++17 to C++20 (`CR-2.2`, `ADR-0017`)**: updated root `CMakeLists.txt`, `examples/full-stack-host`, all CMake presets, CI workflows (`-cpp20-` cache keys), and local `tools/conan/drogon` recipe (`check_min_cppstd(self, 20)`) to C++20; removed the obsolete C++20 `std::codecvt_utf8_utf16` redefinition branch from `cmake/orm_compat.h`; added `tools/conan/check_cppstd_abi.py` to prevent stale `cppstd=17` framework packages in the resolved Conan graph.
+### ⚠️ Breaking (toolchain — MAJOR)
+
+- **Minimum C++ standard raised unconditionally from C++17 to C++20 (`CR-2.2`, `ADR-0017`, #611)**: updated root `CMakeLists.txt`, `examples/full-stack-host`, all CMake presets, CI workflows (`-cpp20-` cache keys), and local `tools/conan/drogon` recipe (`check_min_cppstd(self, 20)`) to C++20; removed the obsolete C++20 `std::codecvt_utf8_utf16` redefinition branch from `cmake/orm_compat.h`; added `tools/conan/check_cppstd_abi.py` to prevent stale `cppstd=17` framework packages in the resolved Conan graph. C++17 downstreams can remain on the `release/1.10` (`v1.10.x`) maintenance branch during its 3-month critical security backport window.
 
 ### Added
 
-- **Framework-neutral C++20 coroutine `Task<T>` and `#2640` verification (`CR-2.1`, `CR-2.5`)**: added `libs/common/include/fulla/common/coro/Task.h` (zero Drogon dependency, lazy, symmetric transfer, `Task<T&>` forbidden) with 10,000-iteration stack-depth tests, bidirectional `drogon::Task` interop tests, `when_all` fast-error/slow-success lifetime tests, and compile-time + runtime verification of upstream `#2640` (`CallbackAwaiter::await_resume()` by value).
-- **Runtime coroutine migration switch & unified `dispatchCoro` trampoline (`CR-2.3`)**: added `custom_config.coroutines.migrated_routes_enabled` (`FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1|0`) anchored across all 5 shipped configs, `CoroSwitch`, and `dispatchCoro` (member-function pointer only, by-value path parameter copying, `OnceResponse`, unified exception handling).
-- **ADR-0017, transition-flag release policy, and coroutine static guards (`CR-2.4`)**: added bilingual `ADR-0017` (superseding `ADR-0012`, amending `ADR-0006`), added the Transition Flag lifecycle clause to bilingual `versioning-and-release.md`, added `arch-guard` rules `R6`/`R7`, and added `tools/coro-guard/coro_guard.py` wired into CI `static-checks`.
-- **Read-only domain contexts on `OAuth2Plugin` (`AR-2a`)**: added `libs/drogon/include/fulla/drogon/plugin/PluginContexts.h` (`ProtocolContext`, `IdentityContext`, `StorageContext`, `ObservabilityContext`) and ADDITIVE accessors on `OAuth2Plugin` without breaking or deprecating existing `getXxx()` methods yet.
+- **Framework-neutral C++20 coroutine `Task<T>` and `#2640` verification (`CR-2.1`, `CR-2.5`, #611)**: added `libs/common/include/fulla/common/coro/Task.h` (zero Drogon dependency, lazy, symmetric transfer, `Task<T&>` forbidden) with 10,000-iteration stack-depth tests, bidirectional `drogon::Task` interop tests, `when_all` fast-error/slow-success lifetime tests, and compile-time + runtime verification of upstream `#2640` (`CallbackAwaiter::await_resume()` by value).
+- **Runtime coroutine migration switch & unified `dispatchCoro` trampoline (`CR-2.3`, #611)**: added `custom_config.coroutines.migrated_routes_enabled` (`FULLA_COROUTINES_MIGRATED_ROUTES_ENABLED=1|0`) anchored across all 5 shipped configs, `CoroSwitch`, and `dispatchCoro` (member-function pointer only, by-value path parameter copying, `OnceResponse`, unified exception handling).
+- **ADR-0017, transition-flag release policy, and coroutine static guards (`CR-2.4`, #611)**: added bilingual `ADR-0017` (superseding `ADR-0012`, amending `ADR-0006`), added the Transition Flag lifecycle clause to bilingual `versioning-and-release.md`, added `arch-guard` rules `R6`/`R7`, and added `tools/coro-guard/coro_guard.py` wired into CI `static-checks`.
+- **Read-only domain contexts on `OAuth2Plugin` (`AR-2a`, #611)**: added `libs/drogon/include/fulla/drogon/plugin/PluginContexts.h` (`ProtocolContext`, `IdentityContext`, `StorageContext`, `ObservabilityContext`) and ADDITIVE accessors on `OAuth2Plugin` without breaking or deprecating existing `getXxx()` methods yet.
+- **Stage 3 Phase A/B coroutine bridge, dual-mode CI, and pool-pressure verification (`CR-3.1`, `CR-3.2`, `CR-3.3`, `CR-3.5`, `FT-4.1`, #591, #595)**: added `AwaitCb.h` lock-free 3-state callback-to-coroutine bridge with timeout cancellation, migrated Pilot 0 (`GitHubController::login`) and Pilot 1 (`PasswordResetController`), added `CoroDualMode` CTest & `coro-guard` C3 twin check, recorded `FT-4.1` NO-GO ruling (`is_fast: false` retained), and added `CoroPoolPressureTest` / `CoroPoolLivePostgresTest` (`CoroPhaseB`).
+- **Stage 3 W1 dual-mode coroutine migrations (#599, #601)**: migrated `GoogleController`, `WeChatController`, `AuthorizeContextController`, and `UpstreamLoginController` behind `CoroSwitch` with frozen callback twins and dual-mode test coverage.
+- **H-5 coroutine runtime observability & multi-replica rollback foundation (#600)**: added per-request `async.mode` (`coro`/`callback`) tagging in JSON access logs and OTLP spans, always-on `fulla_coro_migrated_routes_enabled` Prometheus gauge, auto-generated startup inventory summary, and bilingual multi-replica rollback runbooks (`observability.md`).
+- **LTS / `release/*` CI coverage & monotonic `:latest` release guard (#628)**: added `tools/release/release_channel.py`, rolling `<MAJOR>.<MINOR>` Docker tags, monotonic `:latest` / GitHub `Latest` / npm `latest` protection, `release/*` CI triggers with DB-migration guard, and updated bilingual `versioning-and-release.md` with the `release/1.10` 3-month C++17 maintenance window and future `v2.x` LTS policy.
+
+### Changed
+
+- **Framework-level HTTP error responses (`D9`)**: retained Drogon's default 400/404/405/413 responses (guarded by the contract suite introduced in `v1.10.0`) with zero breaking HTTP envelope changes in `v2.0.0`.
+- **Social login cleanup (`D10`, #591)**: removed the unreachable raw `HttpClient` fallback path in `GitHubController` and ratcheted `arch-guard` `R4b`/`R4c` baselines down.
 
 ## [1.10.1] - 2026-12-30
 

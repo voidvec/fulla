@@ -526,4 +526,4 @@ See [Commercial Licensing](https://fulla.dev/commercial) for details and contact
 
 ---
 
-**Project Status**: Production Ready | **Version**: v1.10.1
+**Project Status**: Production Ready | **Version**: v2.0.0
