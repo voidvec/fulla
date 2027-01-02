@@ -3,14 +3,14 @@
 Typed Go SDK for [Fulla](https://github.com/voidvec/fulla) — the embeddable C++ OAuth2/OIDC
 authorization server.
 
-- **Module path:** `github.com/voidvec/fulla/clients/go` (monorepo subdirectory module)
+- **Module path:** `github.com/voidvec/fulla/clients/go/v2` (monorepo subdirectory module)
 - **API surface:** generated from the server's single-source OpenAPI spec (`apps/server/openapi.yaml`)
   with [oapi-codegen](https://github.com/oapi-codegen/oapi-codegen) v2.8.0 — 178 operations, typed
   request/response models
 - **Auth layer:** handwritten (`auth/` package) — token lifecycle is too sensitive to template
 
 ```bash
-go get github.com/voidvec/fulla/clients/go
+go get github.com/voidvec/fulla/clients/go/v2
 ```
 
 > The Go module proxy serves subdirectory modules from nested git tags (`clients/go/vX.Y.Z`) which the
@@ -24,7 +24,7 @@ package main
 import (
 	"context"
 
-	af "github.com/voidvec/fulla/clients/go/auth"
+	af "github.com/voidvec/fulla/clients/go/v2/auth"
 )
 
 func main() {
@@ -82,7 +82,7 @@ Everything under `generated/` is the typed surface of the whole server API
 (`generated.ClientWithResponses` offers per-endpoint typed responses):
 
 ```go
-import "github.com/voidvec/fulla/clients/go/generated"
+import "github.com/voidvec/fulla/clients/go/v2/generated"
 
 client, _ := generated.NewClientWithResponses("http://localhost:5555")
 resp, _ := client.GetWellKnownOpenidConfigurationWithResponse(ctx)
@@ -109,8 +109,8 @@ or the spec — committed generated code can never go stale.
 ## Versioning
 
 Go modules in subdirectories resolve from nested tags (`clients/go/vX.Y.Z`) created by the release
-pipeline. The module path carries no `/vN` suffix, so it serves v0/v1 versions; a future v2 of the
-server API will move the module to `.../clients/go/v2` (Go module semantic import versioning).
+pipeline. Starting with v2.0.0, the module path carries the `/v2` suffix (`github.com/voidvec/fulla/clients/go/v2`)
+per Go module semantic import versioning (v1.x releases remain available under `github.com/voidvec/fulla/clients/go`).
 
 ## Local network note
 

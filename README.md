@@ -6,7 +6,7 @@
 ![Security](https://github.com/voidvec/fulla/actions/workflows/security.yml/badge.svg)
 [![Release](https://img.shields.io/github/v/release/voidvec/fulla)](https://github.com/voidvec/fulla/releases/latest)
 [![PyPI](https://img.shields.io/pypi/v/fulla-oauth2.svg)](https://pypi.org/project/fulla-oauth2/)
-[![Go Reference](https://pkg.go.dev/badge/github.com/voidvec/fulla/clients/go.svg)](https://pkg.go.dev/github.com/voidvec/fulla/clients/go)
+[![Go Reference](https://pkg.go.dev/badge/github.com/voidvec/fulla/clients/go/v2.svg)](https://pkg.go.dev/github.com/voidvec/fulla/clients/go/v2)
 [![npm](https://img.shields.io/npm/v/@fulla/client.svg)](https://www.npmjs.com/package/@fulla/client)
 ![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C.svg)
 ![Conan](https://img.shields.io/badge/Conan-2.x-6699CB.svg)
@@ -333,7 +333,7 @@ client = m2m_client("http://localhost:5555", "backend-svc", "…", scopes=["toke
 ```
 
 ```go
-// Go (github.com/voidvec/fulla/clients/go)
+// Go (github.com/voidvec/fulla/clients/go/v2)
 client, _ := af.NewM2MClient(ctx, "http://localhost:5555", "backend-svc", "…", []string{"tokens:read"})
 ```
 
