@@ -1,4 +1,4 @@
-module github.com/voidvec/fulla/clients/go
+module github.com/voidvec/fulla/clients/go/v2
 
 go 1.26.0
 

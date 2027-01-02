@@ -7,7 +7,7 @@
 `.github/workflows/release.yml`（严格 SemVer tag `vX.Y.Z` 触发）。
 
 > 非 C++ 消费者：官方维护的 **Python**（PyPI [`fulla-oauth2`](https://pypi.org/project/fulla-oauth2/)）、
-> **Go**（`github.com/voidvec/fulla/clients/go`）与 **TypeScript/JavaScript**（npm
+> **Go**（`github.com/voidvec/fulla/clients/go/v2`）与 **TypeScript/JavaScript**（npm
 > [`fulla-oauth2`](https://www.npmjs.com/package/fulla-oauth2)，v1.6.0 起）HTTP 客户端开箱即用，
 > 见 [clients/](https://github.com/voidvec/fulla/tree/master/clients)。
 > 可运行的浏览器应用集成示例见

@@ -16,6 +16,7 @@ Changelog entries are written in English (see CONTRIBUTING).
 ### ⚠️ Breaking (toolchain — MAJOR)
 
 - **Minimum C++ standard raised unconditionally from C++17 to C++20 (`CR-2.2`, `ADR-0017`, #611)**: updated root `CMakeLists.txt`, `examples/full-stack-host`, all CMake presets, CI workflows (`-cpp20-` cache keys), and local `tools/conan/drogon` recipe (`check_min_cppstd(self, 20)`) to C++20; removed the obsolete C++20 `std::codecvt_utf8_utf16` redefinition branch from `cmake/orm_compat.h`; added `tools/conan/check_cppstd_abi.py` to prevent stale `cppstd=17` framework packages in the resolved Conan graph. C++17 downstreams can remain on the `release/1.10` (`v1.10.x`) maintenance branch during its 3-month critical security backport window.
+- **Go SDK module path updated to `/v2` (#629)**: per Go Modules semantic import versioning for `clients/go/v2.0.0`, `clients/go/go.mod` now declares `module github.com/voidvec/fulla/clients/go/v2`. Update Go imports from `github.com/voidvec/fulla/clients/go/...` to `github.com/voidvec/fulla/clients/go/v2/...`.
 
 ### Added
 
