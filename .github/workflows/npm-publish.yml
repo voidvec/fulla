@@ -13,6 +13,12 @@ name: npm publish (fulla-oauth2)
 
 on:
   workflow_dispatch:
+    inputs:
+      dist_tag:
+        description: "Optional npm dist-tag override (leave empty to auto-detect: latest / lts-X.Y / next)"
+        type: string
+        required: false
+        default: ""
 
 env:
   # Mapped once so step-level `if` can branch on secret presence (the
@@ -37,6 +43,8 @@ jobs:
         working-directory: clients/ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full tag list is needed to decide npm dist-tag
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -56,6 +64,22 @@ jobs:
         working-directory: .
         run: python tools/clients/regen_clients.py --check --ts-only
 
+      - name: Resolve npm dist-tag
+        id: dist_tag
+        working-directory: .
+        run: |
+          override="${{ inputs.dist_tag }}"
+          if [ -n "$override" ]; then
+            echo "tag=${override}" >> "$GITHUB_OUTPUT"
+            echo "Using explicit npm dist-tag: ${override}"
+          else
+            python3 tools/release/release_channel.py --selftest
+            pkg_ver=$(node -p "require('./clients/ts/package.json').version")
+            tag=$(python3 tools/release/release_channel.py --version "${pkg_ver}" --tags-from-git | awk -F= '$1=="npm_dist_tag"{print $2}')
+            echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+            echo "Resolved npm dist-tag for ${pkg_ver}: ${tag}"
+          fi
+
       - name: Build + unit tests (tsc emit + vitest red lines)
         run: npm run check
 
@@ -64,11 +88,11 @@ jobs:
 
       - name: Publish (no-op with a notice until NPM_TOKEN exists — D7)
         if: ${{ env.HAS_NPM_TOKEN == 'true' }}
-        run: npm publish --access public
+        run: npm publish --access public --tag "${{ steps.dist_tag.outputs.tag }}"
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Notice when NPM_TOKEN is absent (expected pre-v1.6.0)
         if: ${{ env.HAS_NPM_TOKEN != 'true' }}
         run: |
-          echo "::notice::NPM_TOKEN is not configured — verified build+pack only, publish skipped (decision D7)."
+          echo "::notice::NPM_TOKEN is not configured — verified build+pack only, publish skipped (decision D7). Resolved dist-tag: ${{ steps.dist_tag.outputs.tag }}."
