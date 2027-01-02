@@ -166,7 +166,7 @@ jobs:
         run: |
           rm -rf "$PRESET_DIR"
           conan export tools/conan/drogon
-          conan install . --output-folder="$PRESET_DIR" --build=missing -s build_type=Release -s compiler.cppstd=20
+          conan install . --output-folder="$PRESET_DIR" --build=missing --build="libcbor/*" -s build_type=Release -s compiler.cppstd=20
 
       - name: Add drogon_ctl (Conan package) to PATH
         # drogon_create_views() invokes `drogon_ctl` at BUILD time (needed by

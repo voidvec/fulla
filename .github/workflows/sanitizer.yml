@@ -105,7 +105,7 @@ jobs:
       - name: Configure CMake using Conan (Debug + address,undefined)
         run: |
           conan export tools/conan/drogon
-          conan install . --output-folder=build/$PRESET --build=missing \
+          conan install . --output-folder=build/$PRESET --build=missing --build="libcbor/*" \
             -s build_type=Debug -s compiler.cppstd=20
           # drogon_ctl lives in the Conan package cache, not in $PATH;
           # drogon_create_views() invokes it at build time, so prepend its
@@ -244,7 +244,7 @@ jobs:
           test "$(date +%z)" = "+0000"
           mkdir -p "build/$PRESET"
           conan export tools/conan/drogon
-          conan install . --output-folder=build/$PRESET --build=missing \
+          conan install . --output-folder=build/$PRESET --build=missing --build="libcbor/*" \
             -s build_type=Debug -s compiler.cppstd=20 \
             -pr:h default -pr:h tools/sanitizers/tsan-dependencies.profile \
             --format=json --out-file="build/$PRESET/conan-tsan-graph.json"

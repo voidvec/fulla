@@ -77,7 +77,7 @@ jobs:
       - name: Configure CMake using Conan (Debug + FULLA_TEST_COVERAGE=ON)
         run: |
           conan export tools/conan/drogon
-          conan install . --output-folder=build/$PRESET --build=missing \
+          conan install . --output-folder=build/$PRESET --build=missing --build="libcbor/*" \
             -s build_type=Debug -s compiler.cppstd=20
           # drogon_ctl lives in the Conan package cache, not in $PATH;
           # drogon_create_views() invokes it at build time, so prepend
