@@ -244,6 +244,12 @@ class [[nodiscard]] TimeoutCallbackBridgeAwaiter
         {
             auto state = state_;
             auto factory = timeoutFactory_;
+#if defined(_MSC_VER)
+// C4702: when a test's timeoutFactory always throws, MSVC flags the lambda
+// epilogue as unreachable under /W4 /WX. The code is reachable for other T.
+#pragma warning(push)
+#pragma warning(disable : 4702)
+#endif
             timerId = loop_->runAfter(
               timeoutSeconds_,
               [state, factory]() {
@@ -257,6 +263,9 @@ class [[nodiscard]] TimeoutCallbackBridgeAwaiter
                   }
               }
             );
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#endif
         }
 
         try
