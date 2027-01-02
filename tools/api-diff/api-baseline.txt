@@ -1,6 +1,6 @@
 // api-diff baseline -- Fulla SDK public header skeletons.
 // Regenerate ONLY via: python tools/api-diff/api_diff.py --update-baseline
-// version: 1.10.1
+// version: 2.0.0
 === libs/common/include/fulla/common/config/ConfigManager.h
 #pragma once
 #include <string>
@@ -1873,7 +1873,7 @@ struct OtlpHttpTracerConfig
 bool enabled = false;
 std::string endpoint = "http://localhost:4318/v1/traces";
 std::string serviceName = "fulla-auth";
-std::string serviceVersion = "1.10.1";
+std::string serviceVersion = "2.0.0";
 double sampleRatio = 1.0;
 size_t maxQueueSize = 2048;
 size_t maxBatchSize = 128;
