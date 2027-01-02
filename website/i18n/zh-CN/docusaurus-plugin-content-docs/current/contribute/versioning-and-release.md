@@ -186,27 +186,41 @@ release/1.2:    └──●(cherry-pick fix)──● tag v1.2.1
 ```
 
 **约定**：
-- 分支命名：`release/<MAJOR>.<MINOR>`（如 `release/1.2`）。
-- 该分支**只接受 cherry-pick 的 bug fix**，不接受新功能。
+- 分支命名：`release/<MAJOR>.<MINOR>`（如 `release/1.10`）。
+- **Master-first 回移**：修复优先合入 `master`，再 cherry-pick（跨 MAJOR 代码结构分化时则等价移植）至 `release/*`。
+- 该分支**只接受 CVE / 安全修复与 P0 缺陷修复**——禁止新功能、禁止公共头破坏性变更、**严禁新增或修改 DB schema migration**（`release/*` PR 在 CI 中自动拦截 `apps/server/migrations/**` 变更）。
+- 核心 CI（`ci.yml`）、安全扫描（`security.yml`）、SDK（`clients-sdk.yml`）、OpenAPI 治理（`openapi-governance.yml`）与互操作测试（`interop.yml`）均覆盖 `release/*` 分支。
 - 每个 patch release 打一个 `v<MAJOR>.<MINOR>.<PATCH>` tag，触发 `release.yml`。
-- **维护窗口**：仅维护**最新一个** release branch 的 patch。上一个 branch
-  在新 minor 发布后 EOL（不提供 LTS —— 见 §8）。
+- **维护窗口**：默认仅维护**最新一个** release branch 的 patch；新 minor 发布后上一个分支即 EOL，但指定的过渡维护 / LTS 版本线除外（见 §8）。
 
 ---
 
-## 8. LTS（长期支持）
+## 8. LTS（长期支持）与维护窗口
 
-**当前阶段不提供 LTS。** 仅维护最新 minor 的 patch release。当下游用户规模
-增长、升级成本显现时再评估是否引入 LTS（如 Node.js / Kubernetes 模式）。
+### 当前过渡维护线（`release/1.10`）
+
+- **`v1.10.x`（`release/1.10`）** 是最后一个 **C++17** minor 版本线。依据 Drogon 升级路线图（裁定 D8），`release/1.10` 在 `v2.0.0` 发布后保留 **3 个月关键安全回移维护期**，为 C++17 下游提供有界迁移窗口。
+- 仅回移关键安全漏洞（CVE）与 P0 崩溃/数据完整性修复，不接受新特性与 DB schema 变更。
+
+### LTS 政策（自 `v2.x` 起）
+
+- **最多并行维护 2 条线**：当前最新 minor 线 + 最多 1 条指定 LTS 线。
+- **锚定规则**：`v2.0.0`（C++20 转型与协程双态迁移开关版本）**不作为** LTS。首个正式 LTS 将在临时迁移开关日落、架构收敛后的稳定 `v2.x` minor 版本上挂牌。
+- **生命周期**：**6 个月 Active**（P0/P1 bug + CVE）+ **6 个月 Security-only**（仅高危 CVE），挂牌当天同步公布明确 EOL 日期。
+- **红线约束**：无新特性、无 DB schema 迁移、无 SDK 破坏性变更，锁定依赖锁文件（`conan.lock`）。
 
 ---
 
-## 9. `latest` tag 语义与生产部署
+## 9. `latest` 与滚动 Minor Tag 语义
 
-- `:latest` 指向**最新正式版**（不含 pre-release）。
+- **`:latest` 单调不倒退**：`release.yml` 通过 `tools/release/release_channel.py` 将本次 tag 与仓库内全部既有正式 SemVer tag 比对：
+  - 仅当本次发版为非预发布版本**且**版本号不低于所有既有正式 SemVer tag 时，才推进 Docker `:latest`、GitHub Release `Latest` 与 npm `latest`。
+  - 在旧维护/LTS 分支上发补丁（例如 `v2.0.0` 之后在 `release/1.10` 发 `v1.10.2`）**绝不会**导致 `:latest`、GitHub `Latest` 或 npm `latest` 倒退。
+- **滚动 Minor 镜像标签（`:<MAJOR>.<MINOR>`）**：凡属该 minor 系列最高 patch 的正式版，都会同步更新 `:<MAJOR>.<MINOR>`（如 `ghcr.io/voidvec/fulla-backend:1.10`），便于维护分支用户跟踪同一 minor 线内的补丁。
+- **npm dist-tag**：`npm-publish.yml` 对回移版本自动使用 `--tag lts-<MAJOR>.<MINOR>`（预发布版本使用 `--tag next`），也支持手动覆盖。
 - [`deploy/docker/docker-compose.prod.yml`](https://github.com/voidvec/fulla/blob/master/deploy/docker/docker-compose.prod.yml)
   使用 `${FULLA_VERSION:-latest}`：部署便利的默认值。
-- ⚠️ **生产部署应显式 pin 到具体版本号**（`FULLA_VERSION=1.2.0`），
+- ⚠️ **生产部署应显式 pin 到具体版本号**（`FULLA_VERSION=1.10.1`），
   不要依赖 `latest` —— 它会在新版本发布时不可控地滚动。
 
 ---
@@ -296,12 +310,16 @@ git push origin master --tags
 ### 11.2 紧急安全 PATCH（从 release branch）
 
 ```sh
-# 1. 基于 release/<MAJOR>.<MINOR> 分支 cherry-pick fix commit
-git checkout release/1.2
+# 1. 修复先合入 master，再基于 release/<MAJOR>.<MINOR> 分支 cherry-pick（或等价移植）
+git checkout release/1.10
 git cherry-pick <fix-commit-sha>
 
 # 2. 在该分支上 bump PATCH（步骤同 11.1 的 2–6，但操作对象是 release branch）
 ```
+
+> ℹ️ `release/*` 上不涉及热路径的紧急安全补丁可豁免五场景压测门槛（§11.0 第 1 项）以缩短
+> CVE 响应时间；CI、契约测试、`api-diff`、签名与 SBOM 门禁仍为强制项。若仓库已存在更高
+> 正式版本，`release.yml` 会自动保持 `:latest` 与 GitHub `Latest` 不倒退。
 
 ### 11.3 MAJOR（走 pre-release 通道）
 

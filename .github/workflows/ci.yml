@@ -19,9 +19,9 @@ name: CI
 
 on:
   push:
-    branches: ["master"]
+    branches: ["master", "release/*"]
   pull_request:
-    branches: ["master"]
+    branches: ["master", "release/*"]
   workflow_dispatch:
 
 concurrency:
@@ -147,6 +147,20 @@ jobs:
         run: |
           python3 tools/openapi-governance/check_spec_governance.py --selftest
           python3 tools/openapi-governance/check_spec_governance.py
+
+      - name: Check release channel classifier
+        run: python3 tools/release/release_channel.py --selftest
+
+      - name: Guard against DB schema migrations on release/* branches
+        if: github.event_name == 'pull_request' && startsWith(github.base_ref, 'release/')
+        run: |
+          git fetch --no-tags --depth=1 origin "${GITHUB_BASE_REF}"
+          changed=$(git diff --name-only "origin/${GITHUB_BASE_REF}...HEAD" -- apps/server/migrations/)
+          if [ -n "$changed" ]; then
+            echo "::error::DB schema migrations are forbidden on release/* maintenance branches:"
+            echo "$changed"
+            exit 1
+          fi
 
   frontend:
     name: Frontend Property Tests

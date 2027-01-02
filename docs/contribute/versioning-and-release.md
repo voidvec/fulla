@@ -210,32 +210,72 @@ release/1.2:    └──●(cherry-pick fix)──● tag v1.2.1
 ```
 
 **Conventions**:
-- Branch naming: `release/<MAJOR>.<MINOR>` (e.g. `release/1.2`).
-- The branch **accepts only cherry-picked bug fixes**, no new features.
+- Branch naming: `release/<MAJOR>.<MINOR>` (e.g. `release/1.10`).
+- **Master-first backport**: fixes land on `master` first and are cherry-picked
+  (or ported when code structures diverge across majors) onto `release/*`.
+- The branch **accepts only CVE / security fixes and P0 bug fixes** — no new
+  features, no breaking public-header changes, and **no DB schema migrations**
+  (`apps/server/migrations/**` is guarded in CI on `release/*` PRs).
+- Core CI (`ci.yml`), security (`security.yml`), SDK (`clients-sdk.yml`),
+  OpenAPI governance (`openapi-governance.yml`), and interop (`interop.yml`)
+  all run on `release/*` branches.
 - Each patch release cuts a `v<MAJOR>.<MINOR>.<PATCH>` tag, which triggers
   `release.yml`.
-- **Maintenance window**: patches are maintained only for the **latest**
-  release branch. The previous branch is EOL once a new minor is released
-  (no LTS — see §8).
+- **Maintenance window**: by default, patches are maintained only for the
+  **latest** release branch; the previous branch is EOL once a new minor is
+  released, except for designated maintenance / LTS lines (see §8).
 
 ---
 
-## 8. LTS (Long-Term Support)
+## 8. LTS (Long-Term Support) & Maintenance Windows
 
-**No LTS at the current stage.** Only the latest minor's patch releases are
-maintained. Whether to introduce LTS (à la the Node.js / Kubernetes model) will
-be reconsidered when the downstream user base grows and upgrade costs become
-visible.
+### Current transition maintenance line (`release/1.10`)
+
+- **`v1.10.x` (`release/1.10`)** is the final **C++17** minor line. Per the
+  Drogon upgrade roadmap (decision D8), `release/1.10` retains a **3-month
+  critical security backport window** after `v2.0.0` is released so C++17
+  downstreams have a bounded migration window.
+- Only critical security fixes (CVEs) and P0 crash/data-integrity fixes are
+  backported to `release/1.10`; no new features or DB schema migrations are
+  accepted.
+
+### LTS policy (starting in `v2.x`)
+
+- **At most 2 active lines** are maintained concurrently: the current latest
+  minor plus at most 1 designated LTS line.
+- **Anchor rule**: `v2.0.0` (the C++20 transition and dual-mode coroutine
+  migration release) is **not** an LTS. The first formal LTS will be designated
+  on a post-migration stable `v2.x` minor once the temporary migration flag has
+  sunsetted.
+- **Lifecycle**: **6 months Active** (P0/P1 bugs + CVEs) + **6 months
+  Security-only** (critical CVEs only), with an explicit EOL date published at
+  designation.
+- **Strict red lines**: no new features, no DB schema migrations, no SDK
+  breaking changes, and pinned dependency lockfiles (`conan.lock`).
 
 ---
 
-## 9. `latest` Tag Semantics and Production Deployment
+## 9. `latest` & Rolling Minor Tag Semantics
 
-- `:latest` points to the **latest official release** (pre-releases excluded).
+- **Monotonic `:latest` (never regresses)**: `release.yml` compares the
+  released tag against all existing final SemVer tags (`tools/release/release_channel.py`):
+  - Docker `:latest`, GitHub Release `Latest`, and npm `latest` advance
+    **only** when the release is a non-prerelease tag **and** is greater than
+    or equal to every existing final SemVer tag.
+  - Patching an older maintenance/LTS branch (e.g. releasing `v1.10.2` after
+    `v2.0.0`) **never** rolls `:latest`, GitHub `Latest`, or npm `latest`
+    backward.
+- **Rolling minor Docker tags (`:<MAJOR>.<MINOR>`)**: every final release that
+  is the highest patch in its minor series also updates `:<MAJOR>.<MINOR>`
+  (e.g. `ghcr.io/voidvec/fulla-backend:1.10`), allowing maintenance-branch users
+  to track patches within a single minor line.
+- **npm dist-tags**: `npm-publish.yml` automatically publishes backport
+  releases under `--tag lts-<MAJOR>.<MINOR>` (and pre-releases under `--tag next`)
+  unless overridden.
 - [`deploy/docker/docker-compose.prod.yml`](https://github.com/voidvec/fulla/blob/master/deploy/docker/docker-compose.prod.yml)
   uses `${FULLA_VERSION:-latest}`: a default for deployment convenience.
 - ⚠️ **Production deployments should pin an explicit version number**
-  (`FULLA_VERSION=1.2.0`) instead of relying on `latest` — it rolls
+  (`FULLA_VERSION=1.10.1`) instead of relying on `latest` — it rolls
   uncontrollably whenever a new version is published.
 
 ---
@@ -343,12 +383,18 @@ git-cliff-generated notes + verification guidance).
 ### 11.2 Emergency Security PATCH (from a release branch)
 
 ```sh
-# 1. Cherry-pick the fix commit onto the release/<MAJOR>.<MINOR> branch
-git checkout release/1.2
+# 1. Land the fix on master first, then cherry-pick (or port) onto release/<MAJOR>.<MINOR>
+git checkout release/1.10
 git cherry-pick <fix-commit-sha>
 
-# 2. Bump PATCH on that branch (same steps 2–6 as 11.1, but targeting the release branch)
+# 2. Bump PATCH on that branch (steps 2–6 of 11.1, targeting the release branch)
 ```
+
+> ℹ️ Emergency security patches on `release/*` that do not touch request hot
+> paths may waive the five-scenario benchmark gate (§11.0 part 1) to shorten
+> CVE response time; all CI, contract, `api-diff`, signing, and SBOM gates
+> remain mandatory. `release.yml` automatically preserves `:latest` / GitHub
+> `Latest` monotonicity when a higher final SemVer tag already exists.
 
 ### 11.3 MAJOR (via the pre-release channel)
 

@@ -63,10 +63,15 @@ jobs:
       version: ${{ steps.ver.outputs.version }}
       release_version: ${{ steps.ver.outputs.release_version }}
       prerelease: ${{ steps.ver.outputs.prerelease }}
+      major_minor: ${{ steps.ver.outputs.major_minor }}
+      is_latest: ${{ steps.ver.outputs.is_latest }}
+      is_latest_in_minor: ${{ steps.ver.outputs.is_latest_in_minor }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full tag list is needed to decide whether :latest should advance
 
-      - name: Read version from cmake/Version.cmake
+      - name: Read version and classify release channel
         id: ver
         run: |
           major=$(grep -oP 'FULLA_PROJECT_VERSION_MAJOR \K\d+' cmake/Version.cmake)
@@ -75,17 +80,15 @@ jobs:
           repo_version="${major}.${minor}.${patch}"
           echo "version=${repo_version}" >> "$GITHUB_OUTPUT"
           if [ "${{ github.ref_type }}" = "tag" ]; then
-            tag_version="${GITHUB_REF_NAME#v}"
-            echo "release_version=${tag_version}" >> "$GITHUB_OUTPUT"
-            if [[ "$tag_version" == *-* ]]; then
-              echo "prerelease=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "prerelease=false" >> "$GITHUB_OUTPUT"
-            fi
+            target_version="${GITHUB_REF_NAME#v}"
           else
-            echo "release_version=${repo_version}" >> "$GITHUB_OUTPUT"
-            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+            target_version="${repo_version}"
           fi
+          echo "release_version=${target_version}" >> "$GITHUB_OUTPUT"
+          python3 tools/release/release_channel.py --selftest
+          channel_out=$(python3 tools/release/release_channel.py --version "${target_version}" --tags-from-git)
+          echo "$channel_out"
+          echo "$channel_out" >> "$GITHUB_OUTPUT"
 
       - name: Tag must match SemVer format and repo version
         if: github.ref_type == 'tag'
@@ -354,6 +357,9 @@ jobs:
     env:
       VERSION: ${{ needs.version-check.outputs.release_version }}
       PRERELEASE: ${{ needs.version-check.outputs.prerelease }}
+      MAJOR_MINOR: ${{ needs.version-check.outputs.major_minor }}
+      IS_LATEST: ${{ needs.version-check.outputs.is_latest }}
+      IS_LATEST_IN_MINOR: ${{ needs.version-check.outputs.is_latest_in_minor }}
     steps:
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -362,12 +368,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Merge per-arch tags into <version> (+ latest for final releases)
+      - name: Merge per-arch tags into <version> (+ rolling minor / latest when monotonic)
         run: |
           for image in backend frontend admin; do
             ref="${IMAGE_PREFIX}-${image}"
             tags=(-t "${ref}:${VERSION}")
-            if [ "${PRERELEASE}" != "true" ]; then
+            if [ "${PRERELEASE}" != "true" ] && [ "${IS_LATEST_IN_MINOR}" = "true" ]; then
+              tags+=(-t "${ref}:${MAJOR_MINOR}")
+            fi
+            if [ "${PRERELEASE}" != "true" ] && [ "${IS_LATEST}" = "true" ]; then
               tags+=(-t "${ref}:latest")
             fi
             docker buildx imagetools create \
@@ -430,6 +439,7 @@ jobs:
       VERSION: ${{ needs.version-check.outputs.release_version }}
       BASE_VERSION: ${{ needs.version-check.outputs.version }}
       PRERELEASE: ${{ needs.version-check.outputs.prerelease }}
+      IS_LATEST: ${{ needs.version-check.outputs.is_latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -601,7 +611,11 @@ jobs:
         run: |
           flags=()
           if [ "${PRERELEASE}" = "true" ]; then
-            flags+=(--prerelease)
+            flags+=(--prerelease --latest=false)
+          elif [ "${IS_LATEST}" = "true" ]; then
+            flags+=(--latest)
+          else
+            flags+=(--latest=false)
           fi
           gh release create "$GITHUB_REF_NAME" \
             --title "Fulla $GITHUB_REF_NAME" \
