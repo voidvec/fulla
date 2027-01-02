@@ -3,7 +3,7 @@ module github.com/voidvec/fulla/clients/go/v2
 go 1.26.0
 
 require (
-	github.com/oapi-codegen/runtime v1.10.0
+	github.com/oapi-codegen/runtime v1.11.0
 	golang.org/x/oauth2 v0.38.0
 )
 
